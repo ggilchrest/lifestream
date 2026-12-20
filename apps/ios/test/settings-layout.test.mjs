@@ -5,7 +5,9 @@ test('phone settings group controls without overflow at narrow and enlarged size
  await page.evaluate(()=>{for(const id of ['health-inventory-panel','calendar-connections-panel'])document.getElementById(id).hidden=false;});
  await page.addScriptTag({content:`const nav=(${createSettingsNavigation.toString()})();nav.home();`});
  const rows=page.locator('[data-page]>summary');
- assert.deepEqual(await rows.allTextContents(),['Assistant profile','Voice & audio','Appearance','Apple Health','Calendar','Connection & privacy','Diagnostics']);
+ const transcription=page.locator('[data-page="voice"] #force-server-transcription');
+ assert.equal(await transcription.isChecked(),false);
+ assert.deepEqual(await rows.allTextContents(),['Assistant profile','Voice & audio','Appearance','Apple Health','Calendar','Connection & privacy','Reminder notifications','Diagnostics']);
  for(const [width,height,font,theme] of [[320,700,16,'light'],[375,812,23,'dark'],[844,390,20,'dark']]){
   await page.setViewportSize({width,height});await page.emulateMedia({colorScheme:theme});
   await page.evaluate(size=>{document.documentElement.style.fontSize=size+'px'},font);

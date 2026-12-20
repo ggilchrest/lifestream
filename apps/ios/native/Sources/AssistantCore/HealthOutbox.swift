@@ -392,6 +392,15 @@ public final class HealthOutbox {
         lock.lock();defer { lock.unlock() };let e=try enrollment(id,in:read())
         return HealthOutboxStatus(pending:e.queue.filter { !$0.quarantined }.count,quarantined:e.queue.filter { $0.quarantined }.count,paused:e.paused || pendingPauses.contains(id),requiresRebind:e.requiresRebind,policyConfirmed:policyReady.contains(id),localChangePending:pendingPauses.contains(id) || pendingNarrowings[id] != nil)
     }
+    /// Metadata-only migration check. An anchor is bound to its exact query
+    /// predicate. A missing legacy plan must never silently start a new history
+    /// scan when the original enrollment still holds an incompatible cursor.
+    public func canContinueHealthCursor(enrollment id: UUID, category: String, anchorScope: String) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let e = try enrollment(id, in:read())
+        let prefix = category + "\u{0}"
+        return e.anchors[prefix + anchorScope] != nil || !e.anchors.keys.contains { $0.hasPrefix(prefix) }
+    }
     /// Cursor scope includes category/predicate/mapping; the caller creates this opaque key.
     public func anchor(for scope: String, ticket: HealthCollectionTicket) throws -> Data? {
         lock.lock(); defer { lock.unlock() }

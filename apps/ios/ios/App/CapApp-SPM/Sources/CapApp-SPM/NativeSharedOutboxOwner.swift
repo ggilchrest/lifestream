@@ -185,7 +185,7 @@ final class NativeSharedOutboxOwner {
     func resumeHealth()throws{guard available,!busy,!inStorage else{throw Failure.unavailable};healthGeneration &+= 1;healthFenced=false}
     func cancelAdmission(){commandFrame?.configuration.revoke();admission?.configuration.revoke();if reservingCalendar{calendarToken &+= 1};if activeCalendar{calendarFenced=true}}
     func revoke(){commandFrame?.configuration.revoke();commandFrame?.custody.revoke();admission?.configuration.revoke();admission?.custody.revoke();revoked=true;healthGeneration &+= 1;healthFenced=true;calendarToken &+= 1}
-    enum DeferredWork:Hashable {case pause,retirement,authority,calendarCancellation,healthConfigurationRetirement,healthSavedSelectionProtection,healthSavedPolicyInvalidation,healthBackgroundPreferenceProtection}
+    enum DeferredWork:Hashable {case pause,retirement,authority,managedHealthWithdrawal,calendarCancellation,healthConfigurationRetirement,healthSavedSelectionProtection,healthSavedPolicyInvalidation,healthBackgroundPreferenceProtection}
     private var deferred:[DeferredWork:()->Void]=[:]
     /// At most one action for each owned lifecycle purpose. A still-entered
     /// storage frame retains these actions; it does not spin or poll the queue.

@@ -13,6 +13,8 @@ import { PwceCapabilityDiscovery } from './pwce-capabilities.ts';
 import { PwceWorldContext } from "./pwce-world.ts";
 import { validatePwceProfile } from "../config/pwce.ts";
 import { SHARED_PROVIDER_PREEMPTION_BOUND_MS, SHARED_PROVIDER_SLOT_RELEASE_BOUND_MS } from "@lifestream/runtime/understanding/coordinator";
+import { expectedGpuReady } from "./gpu-readiness.ts";
+import { sameHostInferenceEndpoint } from "../config/local-inference-endpoint.ts";
 
 export type ProviderHealthStatus = "healthy" | "degraded" | "unavailable";
 export type ProviderInstanceHealth = {
@@ -54,6 +56,7 @@ const createNemoSocket = (url: string): NemoSocketBridge => {
 };
 
 const descriptors: Record<string, ProviderDescriptor> = {
+  "public-github":{implementation:"lifestream:public-github-read",revision:"1.0.0",status:"healthy",fixture:false},
   fixture: { implementation: "@lifestream/providers-fixture", revision: "workspace", status: "healthy", fixture: true },
   system: { implementation: "node:system", revision: process.version, status: "healthy", fixture: false },
   unavailable: { implementation: "none", revision: "none", status: "unavailable", fixture: false, reason: "provider is explicitly unavailable in the selected profile" },
@@ -75,8 +78,10 @@ export class ProviderRegistry {
   readonly pwceCapabilities?: PwceCapabilityDiscovery;
   private readonly config: RuntimeConfig;
   private probing: Promise<void> | undefined;
-  constructor(config: RuntimeConfig) {
+  private readonly gpuReady: typeof expectedGpuReady;
+  constructor(config: RuntimeConfig, gpuReady: typeof expectedGpuReady = expectedGpuReady) {
     this.config = config;
+    this.gpuReady = gpuReady;
     const instances: Record<string, ProviderInstanceHealth> = {};
     for (const [id, provider] of Object.entries(config.providers)) {
       const descriptor = descriptors[provider];
@@ -140,6 +145,11 @@ if (config.providers.tts === "voxcpm" && config.ttsProfile) this.tts = new VoxCp
       const ollama = this.config.providers.inference === "ollama-mac-local";
       const apiKey = process.env.LIFESTREAM_INFERENCE_API_KEY;
       if (this.config.providers.inference === "ai5090-development" && !apiKey) { this.providers.inference = Object.freeze({ ...current, status: "unavailable", reason: "Inference credential is not loaded; start the conversation connection launcher." }); return; }
+      if (this.config.inferenceProfile.requiredGpu && !sameHostInferenceEndpoint(new URL(this.config.inferenceProfile.endpoint))) {
+        const { reason: _previousReason, ...base } = current;
+        this.providers.inference = Object.freeze({ ...base, status: "unavailable", reason: "configured inference GPU endpoint is no longer on this host" });
+        return;
+      }
       const response = await fetch(`${this.config.inferenceProfile.endpoint.replace(/\/$/u, "")}${ollama ? "/api/tags" : "/v1/models"}`, { signal: controller.signal, ...(!ollama && apiKey ? { headers: { authorization: `Bearer ${apiKey}` } } : {}) });
       let healthy = response.ok;
       if (healthy && ollama) {
@@ -150,6 +160,11 @@ if (config.providers.tts === "voxcpm" && config.ttsProfile) this.tts = new VoxCp
       if (healthy && !ollama) {
         const payload = await response.json() as { data?: Array<{ id?: string }> };
         healthy = payload.data?.some(model => model.id === this.config.inferenceProfile?.servedModelName) === true;
+      }
+      if (healthy && this.config.inferenceProfile.requiredGpu && !await this.gpuReady(this.config.inferenceProfile.requiredGpu, controller.signal)) {
+        const { reason: _previousReason, ...base } = current;
+        this.providers.inference = Object.freeze({ ...base, status: "unavailable", reason: "configured inference GPU or service GPU execution is unavailable" });
+        return;
       }
       if (healthy && this.config.providers.inference === "llama-cpp-local") {
         const canonical = buildCanonicalPrompt({assistantId:"readiness-fixture",sessionId:"readiness-fixture",interactionId:"readiness-fixture",endpointId:null,userInput:"readiness",deadlineAt:new Date(Date.now()+timeoutMs).toISOString()});

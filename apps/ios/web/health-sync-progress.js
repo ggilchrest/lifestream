@@ -21,19 +21,11 @@ export function createHealthSyncProgress({panel, label, bar, toggle, snapshot, s
     bar.hidden = true;
   }
 
-  function settingsStatus(message) {
-    if (view === 'settings' && toggle.checked) {
-      label.textContent = message;
-      panel.hidden = false;
-    }
-  }
-
   function update(value) {
     revision++;
     clear();
     if (!view || !toggle.checked) return;
     if (value?.phase === 'idle') {
-      settingsStatus('No active transfer reported.');
       return;
     } else if (value?.phase === 'reading') {
       label.textContent = 'Reading health records…';
@@ -43,7 +35,6 @@ export function createHealthSyncProgress({panel, label, bar, toggle, snapshot, s
       const {phase, confirmed, total} = value ?? {};
       if (!['syncing', 'finished'].includes(phase) || !Number.isSafeInteger(total) || total <= 0 ||
           !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total) {
-        settingsStatus('Sync activity is unavailable.');
         return;
       }
       const category = categoryLabels.get(value.category) ?? 'Health';
@@ -54,10 +45,7 @@ export function createHealthSyncProgress({panel, label, bar, toggle, snapshot, s
         bar.max = total;
         bar.value = confirmed;
       }
-      if (phase === 'finished') timer = setTimeout(() => {
-        clear();
-        settingsStatus('Last sync pass finished.');
-      }, 1800);
+      if (phase === 'finished') timer = setTimeout(clear, 1800);
     }
     bar.hidden = false;
     panel.hidden = false;
@@ -67,7 +55,6 @@ export function createHealthSyncProgress({panel, label, bar, toggle, snapshot, s
     const ticket = ++revision;
     clear();
     if (view && toggle.checked) {
-      settingsStatus('Checking sync activity…');
       void snapshot().then(value => {
         if (ticket === revision) update(value?.healthSyncProgress);
       }).catch(() => {

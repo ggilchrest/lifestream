@@ -143,9 +143,31 @@ export class PresentationPackages {
   }
 }
 
+// The reserved principal-wide endpoint is disjoint from generated UUID endpoints.
+// Keep this preference in the existing portable presentation store so old selected
+// databases and their explicit migration inventories remain usable. Default scope
+// survives snapshot restoration and is never returned as an actual endpoint selection.
+export const mouthSettingsEndpoint='@principal-mouth-settings-v1';
+export const defaultMouthSettings={maxOpen:0.65,attackMs:75,releaseMs:135} as const;
+type MouthSettings={maxOpen:number;attackMs:number;releaseMs:number};
+export function validMouthSettings(value:unknown):value is MouthSettings {
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const v=value as Record<string,unknown>;
+  return Object.keys(v).length===3&&Object.entries({maxOpen:[0,1],attackMs:[10,250],releaseMs:[20,500]}).every(([key,[min,max]])=>typeof v[key]==='number'&&Number.isFinite(v[key])&&Number(v[key])>=min!&&Number(v[key])<=max!);
+}
 export class PresentationSelection {
   private readonly database: Database;
   constructor(database: Database) {this.database=database;}
+  readMouthSettings(principalId:string):MouthSettings {
+    const row=this.database.connection.prepare("SELECT package_digest AS settings FROM presentation_selections WHERE principal_id=? AND endpoint_id=? AND scope_id='default' AND package_id='@mouth-settings'").get(principalId,mouthSettingsEndpoint);
+    try{const value=JSON.parse(String(row?.settings));if(validMouthSettings(value))return value;}catch{/* Older database or invalid preference: use safe defaults. */}
+    return {...defaultMouthSettings};
+  }
+  saveMouthSettings(principalId:string,value:MouthSettings):MouthSettings {
+    if(!validMouthSettings(value))throw Error('Invalid mouth settings');
+    this.database.durableTransaction(tx=>tx.run("INSERT INTO presentation_selections VALUES (?,?,'default','@mouth-settings',?,1) ON CONFLICT(principal_id,endpoint_id,scope_id) DO UPDATE SET package_digest=excluded.package_digest,revision=revision+1",principalId,mouthSettingsEndpoint,JSON.stringify(value)));
+    return this.readMouthSettings(principalId);
+  }
   read(principalId: string, endpointId: string, sessionId: string) {
     const rows=this.database.connection.prepare('SELECT scope_id AS scope, package_id AS id, package_digest AS digest, revision FROM presentation_selections WHERE principal_id=? AND endpoint_id=? AND scope_id IN (?,?)').all(principalId,endpointId,'default',sessionId) as {scope:string;id:string;digest:string;revision:number}[];
     const override=rows.find(r=>r.scope===sessionId);

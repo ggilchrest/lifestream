@@ -1,18 +1,10 @@
+import {startLocalAuthFixture} from '../../server/test/fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {randomBytes} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {createLifestreamServer} from '../../server/src/index.ts';
-import {loadProfile} from '../../server/src/config/loader.ts';
 
 test('control room navigation, labeled records, modal review, five insight perspectives and mobile pages work without hidden-control shortcuts',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:90000},async t=>{
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
- const root=await mkdtemp(join(tmpdir(),'ls-control-room-'));t.after(()=>rm(root,{recursive:true,force:true}));
- const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
- const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex');
- const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken}});await app.start();t.after(()=>app.shutdown());
+ const {app,installerToken,password}=await startLocalAuthFixture(t,'ls-control-room-',true);
  const browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1440,height:1040}});page.setDefaultTimeout(7000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${app.address().port}/control/`);await page.waitForFunction(()=>!!window.lifestreamUI);

@@ -1,3 +1,4 @@
+import {loadCalendarBasicMigrations} from '../../../packages/storage-sqlite/src/mobile-calendar-migrations.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,7 @@ import { listSurface } from '../src/runtime/list-surface.ts';
 test('host restores a Windows reminder, retries a lost wall receipt, and acknowledges one display', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ls-list-')),
     path = join(dir, 'fixture.sqlite');
-  let db = new Database({ path });
+  let db = new Database({migrations:loadCalendarBasicMigrations(true,true,true), path });
   db.migrate();
   t.after(() => {
     db.close();
@@ -68,7 +69,7 @@ test('host restores a Windows reminder, retries a lost wall receipt, and acknowl
   assert.equal(chat('show my reminders list').items[0]!.delivery, 'pending');
   scheduler.close();
   db.close();
-  db = new Database({ path });
+  db = new Database({migrations:loadCalendarBasicMigrations(true,true,true), path });
   db.migrate();
   scheduler = host();
   await scheduler.tick();
@@ -104,7 +105,7 @@ test('host restores a Windows reminder, retries a lost wall receipt, and acknowl
 });
 
 test('edit retries, reopening, cue corrections, invalid times and pagination preserve saved state', (t) => {
-  const db = new Database({ path: ':memory:' });
+  const db = new Database({migrations:loadCalendarBasicMigrations(true,true,true), path: ':memory:' });
   db.migrate();
   t.after(() => db.close());
   const now = Date.parse('2026-11-24T18:00:00Z');

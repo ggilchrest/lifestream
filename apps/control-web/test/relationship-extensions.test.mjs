@@ -1,14 +1,10 @@
+import {startLocalAuthFixture} from '../../server/test/fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp,rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createLifestreamServer } from '../../server/src/index.ts';
-import { loadProfile } from '../../server/src/config/loader.ts';
 
 test('extension review pages keep draft, preview and activation in order with scoped readable records',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:90000},async t=>{
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),root=await mkdtemp(join(tmpdir(),'ls-extensions-browser-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};const installerToken=randomBytes(32).toString('hex');const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken}});await app.start();t.after(()=>app.shutdown());const browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1360,height:960}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);const {app,installerToken}=await startLocalAuthFixture(t,'ls-extensions-browser-');const browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1360,height:960}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/control/contracts/initiative-api.schema.json',route=>route.fulfill({status:404,contentType:'application/json',body:'{}'}));
  await page.goto(`http://127.0.0.1:${app.address().port}/control/`);await page.waitForFunction(()=>!!window.lifestreamUI);
  assert.match(await page.locator('.relationship-initiative').textContent(),/updated runtime/);

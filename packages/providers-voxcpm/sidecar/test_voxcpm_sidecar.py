@@ -23,6 +23,20 @@ SPEC.loader.exec_module(sidecar)
 DIGEST_BASE = "sha256:" + "1" * 64
 
 
+class PackagingTests(unittest.TestCase):
+    def test_runtime_images_copy_observation_companions(self):
+        root = MODULE_PATH.parent
+        expected = {"voxcpm_sidecar.py", "lifecycle_observation.py", "transport_observation.py"}
+        for dockerfile in ("Dockerfile.runtime", "Dockerfile.voice-controls"):
+            copied = set()
+            for line in (root / dockerfile).read_text().splitlines():
+                if line.startswith("COPY "):
+                    copied.update(line.split()[1:-1])
+            self.assertTrue(expected <= copied, dockerfile)
+        self.assertIsNone(sidecar.MODEL)
+        self.assertFalse(sidecar.READY)
+
+
 class FakeModel:
     def __init__(self):
         self.enabled = False
@@ -351,6 +365,88 @@ class SidecarTests(unittest.TestCase):
             sidecar.generate_audio = original_generator
             sidecar.MODEL, sidecar.EVALUATION, sidecar.READY = previous_model, previous_evaluation, previous_ready
 
+
+class ReferenceStyleTests(unittest.TestCase):
+    def test_reference_only_keeps_clip_and_native_style_without_continuation(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        captured = []
+        pcm = b"\0\0" * 32000
+        def generate_streaming(**kwargs):
+            with wave.open(kwargs["reference_wav_path"], "rb") as audio:
+                self.assertEqual(audio.readframes(audio.getnframes()), pcm)
+            captured.append(kwargs)
+            yield b"synthetic chunk"
+        model = SimpleNamespace(generate_streaming=generate_streaming)
+        torch = SimpleNamespace(manual_seed=lambda _: None, cuda=SimpleNamespace(manual_seed_all=lambda _: None))
+        ref = {"dataBase64": base64.b64encode(pcm).decode(), "transcript": ""}
+        with patch.dict(sys.modules, {"torch": torch}), patch.object(sidecar, "MODEL", model), patch.object(sidecar, "BACKEND", "pytorch-cuda"), patch.object(sidecar, "ACTIVE_JOB", None):
+            for mode, pace in [("neutral", .1), ("celebration", 1.0)]:
+                _, degraded, style = sidecar.map_delivery({"deliveryMode": mode, "pace": pace, "energy": .5, "urgency": "normal"})
+                self.assertEqual(degraded, [])
+                self.assertEqual(list(sidecar.generate_audio("Hello.", style, 17, ref)), [b"synthetic chunk"])
+                self.assertEqual(captured[-1]["text"], f"({style})Hello.")
+                self.assertNotIn("prompt_wav_path", captured[-1])
+                self.assertNotIn("prompt_text", captured[-1])
+            self.assertIn("speaking deliberately", captured[0]["text"])
+            self.assertIn("speaking briskly", captured[1]["text"])
+            self.assertIn("cheerful", captured[1]["text"])
+            self.assertEqual(captured[0]["cfg_value"], captured[1]["cfg_value"])
+        # Temporary identity clips must not survive synthesis.
+        for request in captured:
+            self.assertFalse(Path(request["reference_wav_path"]).exists())
+
+    def test_continuation_stays_separate_and_does_not_claim_native_style(self):
+        from unittest.mock import patch
+        calls = []
+        def raw(text, style, seed, path, transcript):
+            calls.append((text, style, seed, path, transcript))
+            yield b"fixture"
+        with patch.object(sidecar, "raw_generate", raw), patch.object(sidecar, "ACTIVE_JOB", None):
+            self.assertEqual(list(sidecar.generate_conditioned("Hello.", "cheerful", 4, "fixture.wav", "Reference words.")), [b"fixture"])
+        self.assertEqual(calls, [("Hello.", "", 4, "fixture.wav", "Reference words.")])
+
+    def test_mapped_instruction_guard_and_cancellation_precede_model_call(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with patch.object(sidecar, "ACTIVE_JOB", None):
+            for invalid in ["(injected)", "instruction\nspoken words", "x" * 601]:
+                with self.assertRaisesRegex(ValueError, "mapped voice instruction"):
+                    list(sidecar.raw_generate("Hello.", invalid, 0, "fixture.wav"))
+        cancelled = threading.Event(); cancelled.set()
+        with patch.object(sidecar, "ACTIVE_JOB", SimpleNamespace(cancelled=cancelled, deadline=time.monotonic()+20)):
+            with self.assertRaisesRegex(sidecar.GenerationStopped, "cancelled"):
+                list(sidecar.raw_generate("Hello.", "calm", 0, "fixture.wav"))
+
+    def test_style_bands_and_urgency_reporting_are_truthful(self):
+        styles = [sidecar.map_delivery({"deliveryMode":"neutral", "pace":value, "energy":.5, "urgency":"normal"})[2] for value in [.1,.34,.35,.5,.65,.66,1]]
+        self.assertEqual(styles[0],styles[1]); self.assertEqual(styles[2],styles[3]); self.assertEqual(styles[3],styles[4]); self.assertEqual(styles[5],styles[6])
+        self.assertNotEqual(styles[0],styles[3]); self.assertNotEqual(styles[3],styles[6])
+        applied,degraded,_ = sidecar.map_delivery({"deliveryMode":"warning", "pace":.5, "energy":.5, "urgency":"critical"})
+        self.assertIn("urgency",degraded); self.assertEqual(applied["urgency"],"normal")
+
+    def test_pre_audio_distinguishes_requested_hints_from_unapplied_continuation(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import numpy as np
+        for transcript in ["", "Reference words."]:
+            events, styles = [], []
+            ref = {"dataBase64":base64.b64encode(b"\0\0"*32000).decode(), "transcript":transcript}
+            def generate(text,style,seed,reference):
+                styles.append(style)
+                yield np.zeros(4,dtype=np.float32)
+            request={"requestId":"fixture-r", "correlationId":"fixture-c", "voiceBundleRevision":1, "deadlineAt":"2999-01-01T00:00:00Z", "text":"Hello.", "delivery":{"deliveryMode":"celebration", "pace":1, "energy":.5, "urgency":"normal"}}
+            with patch.object(sidecar,"synthesis_reference",lambda _: (ref,None)), patch.object(sidecar,"generate_audio",generate), patch.object(sidecar,"ACTIVE_JOB",None), patch.object(sidecar,"EVALUATION",None):
+                sidecar.Handler.generate(SimpleNamespace(event=events.append),request)
+            pre=events[0]
+            self.assertEqual(pre["effectiveSynthesis"]["conditioningMode"],"continuation" if transcript else "reference")
+            self.assertEqual(pre["effectiveSynthesis"]["acousticVerification"],"notVerified")
+            if transcript:
+                self.assertEqual(styles,[""]);self.assertNotIn("pace",pre["appliedDelivery"])
+                self.assertIn("pace",pre["degradedDimensions"])
+            else:
+                self.assertIn("speaking briskly",styles[0]);self.assertEqual(pre["degradedDimensions"],[])
+                self.assertEqual(pre["appliedDelivery"]["pace"],1)
 
 if __name__ == "__main__":
     unittest.main()

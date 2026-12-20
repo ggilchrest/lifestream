@@ -46,6 +46,15 @@ export function installConversationRoom({anchor,api,context}){
  const output=new ConversationOutput({onState:state,onReplyAudio:detail=>window.dispatchEvent(new CustomEvent('lifestream-response-playback',{detail})),onClosed:()=>{urgent?.audioClosed();capture?.stop(false);renderBusy();},onError:error=>{capture?.stop();status(error.message,true);renderBusy();},
  onMessage:message=>{
   if(message.type==='turnStarted'){if(!same(voiceScope,voiceEpoch))throw new Error('Voice scope changed.');$('timing').textContent='No pending timing adjustment.';capture.receive(message);output.beginReply(message.interactionTraceId);renderBusy();return true;}
+  if(message.type==='groundedCitation'){
+   const trace=message.interactionTraceId,entry=voiceTurns.get(trace);
+   if(!same(voiceScope,voiceEpoch)||!capture?.traces.has(trace)||output.turn?.trace!==trace||output.turn.stopped||output.turn.terminal||!entry?.text||entry.stopped||entry.savedCanonicalHandoff||!entry.node.isConnected||document.documentElement.dataset.audienceProtected==='true')return true;
+   const fields=['clauseId','sourceId','sourceRevision','locator','title','url'];if(fields.some(key=>typeof message[key]!=='string'||!message[key].trim()||message[key].length>(key==='url'?2048:512)))return true;
+   let url;try{url=new URL(message.url);if(url.protocol!=='https:'||url.username||url.password)return true;}catch{return true;}
+   entry.citationKeys??=new Set();const key=JSON.stringify(fields.map(field=>message[field]));if(entry.citationKeys.has(key)||entry.citationKeys.size>=64)return true;entry.citationKeys.add(key);
+   let list=entry.node.querySelector('[data-grounded-citations]');if(!list){list=document.createElement('ul');list.dataset.groundedCitations='';list.setAttribute('aria-label','Sources for this answer');entry.node.append(list);}
+   const row=document.createElement('li'),link=document.createElement('a');link.href=url.href;link.textContent=message.title;link.target='_blank';link.rel='noopener noreferrer';row.append(link,document.createTextNode(' ? '+message.locator));list.append(row);return true;
+  }
   if(message.type==='listSurface'){if(!capture?.traces.has(message.interactionTraceId)||!same(voiceScope,voiceEpoch))return true;const entry=voiceTurns.get(message.interactionTraceId);if(entry)renderList(message.messages,entry,voiceScope,voiceEpoch);return true;}
   if(message.type==='transcript'){if(!capture?.traces.has(message.interactionTraceId)||!same(voiceScope,voiceEpoch)||typeof message.text!=='string'||message.text.length>16000)throw new Error('Unexpected voice transcript.');const entry=addTurn('user',message.text);mark(entry,'Recognized voice');if(message.reviewListRequest===true&&!$('message').value)$('message').value=message.text;return true;}
   if(message.event?.payload.type==='terminal'){capture?.receive(message);renderBusy();}
@@ -56,19 +65,21 @@ export function installConversationRoom({anchor,api,context}){
  }});
  // Optional catalog polling must not sign out a still-authorized conversation
  // when administration expires. Cache failure skips the cue; it renews no grants.
- const ackCache=new AcknowledgmentCache({audio:()=>output.audio,current:()=>output.connected&&!!auth().session&&location.hash==='#conversation'&&!document.hidden,mode:()=>({requiresSync:!$('ack-audio-only').checked,accepts:track=>presentation.acceptsSpeech(track)}),manifest:async signal=>{const response=await fetch(`/api/admin/v1/assistants/${scope().assistantId}/acknowledgments`,{credentials:'same-origin',signal});if(!response.ok)throw Error('Acknowledgment catalog unavailable.');return response.json();},artifact:async(kind,id,signal)=>{const response=await fetch(`/api/admin/v1/assistants/${scope().assistantId}/acknowledgments/${kind}/${id}`,{credentials:'same-origin',signal});if(!response.ok)throw Error('Acknowledgment artifact unavailable.');return response.arrayBuffer();},onMeasure:detail=>{window.dispatchEvent(new CustomEvent('lifestream-acknowledgment-playback',{detail}));}});
+ const ackCache=new AcknowledgmentCache({audio:()=>output.audio,current:()=>output.connected&&!!auth().session&&location.hash==='#conversation'&&!document.hidden&&document.documentElement.dataset.audienceProtected!=='true'&&!!voiceScope&&same(voiceScope,voiceEpoch),mode:()=>({requiresSync:!$('ack-audio-only').checked,accepts:track=>presentation.acceptsSpeech(track)}),manifest:async signal=>{const response=await fetch(`/api/runtime/v1/assistants/${scope().assistantId}/acknowledgments`,{credentials:'same-origin',signal});if(!response.ok)throw Error('Acknowledgment catalog unavailable.');return response.json();},artifact:async(kind,id,signal)=>{const response=await fetch(`/api/runtime/v1/assistants/${scope().assistantId}/acknowledgments/${kind}/${id}`,{credentials:'same-origin',signal});if(!response.ok)throw Error('Acknowledgment artifact unavailable.');return response.arrayBuffer();},onMeasure:detail=>{window.dispatchEvent(new CustomEvent('lifestream-acknowledgment-playback',{detail}));}});
  output.acknowledgments=ackCache;
  const refreshAcknowledgments=()=>{void ackCache.refresh().then(()=>{if(ackCache.snapshot)$('ack-status').textContent=`${ackCache.entries.size}/5 cached audio cues. ${$('ack-audio-only').checked?'Audio-only fallback allowed for this session.':'Cues play only when their mouth timing matches the selected appearance.'} Actual reply latency is measured separately.`;else $('ack-status').textContent='Acknowledgments unavailable; ordinary replies continue.';});};
  $('ack-audio-only').onchange=()=>{ackCache.stop();refreshAcknowledgments();};
  window.addEventListener('lifestream-acknowledgments',()=>{ackCache.clear();refreshAcknowledgments();});
- const ackTimer=setInterval(()=>{if(output.connected)refreshAcknowledgments();},30000);window.addEventListener('pagehide',()=>{clearInterval(ackTimer);ackCache.clear();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)ackCache.clear();else if(output.connected)refreshAcknowledgments();});
+ window.addEventListener('hashchange',()=>{if(location.hash!=='#conversation')ackCache.clear();});
+ const ackTimer=setInterval(()=>{if(output.connected&&capture?.active&&!capture.pending&&!capture.speaking&&!output.turn)refreshAcknowledgments();},30000);window.addEventListener('pagehide',()=>{clearInterval(ackTimer);ackCache.clear();});
  capture=new ConversationCapture({output,current:()=>!!voiceScope&&same(voiceScope,voiceEpoch),onBegin:()=>{request?.abort();busy=false;void suspend().catch(error=>status(error.message,true));renderBusy();},onState:text=>{presentation.state(capture?.speaking?'listening':capture?.pending?'preparing':'idle');$('mic-status').textContent=text;renderBusy();},onError:error=>{if(voiceScope&&same(voiceScope,voiceEpoch))status(error.message,true);renderBusy();}});
  $('sensitivity').oninput=()=>capture.frames?.configure($('sensitivity').value);
  $('mic-stop').onclick=()=>{epoch++;busy=false;request?.abort();capture.stop();void suspend().catch(()=>{});status('Microphone stopped. Speech output must be enabled again.');renderBusy();};
  $('mic-start').onclick=run(async()=>{if(capture.active||busy)return;const s=scope(),ticket=epoch;busy=true;renderBusy();try{
   const connection=output.connected?Promise.resolve():output.connect();void connection.catch(()=>{});await suspend();await connection;if(!same(s,ticket))return;
   let value=await api('/api/runtime/v1/session-context');if(!value.endpoint)throw new Error('Review and apply session disclosure before starting the microphone.');if(!value.endpoint.inputModalities.includes('audio'))value=await api('/api/runtime/v1/session-context',{method:'POST',body:JSON.stringify({expectedRevision:value.revision,mode:'audio',audienceScope:value.endpoint.privacyClass==='personal'?'authenticatedSession':'unknown'})});
-  if(!same(s,ticket))return;session=value;voiceScope=s;voiceEpoch=ticket;refreshAcknowledgments();await capture.start({sessionId:s.sessionId,expectedSessionRevision:value.revision,endpointId:value.endpoint.endpointId,assistantId:s.assistantId,...(s.relationshipId?{relationshipId:s.relationshipId}:{})});if(!same(s,ticket))return;capture.frames.configure($('sensitivity').value);status('Microphone is on. Speak naturally to reply; openings remain separately controlled.');
+  if(!same(s,ticket))return;session=value;voiceScope=s;voiceEpoch=ticket;await capture.start({sessionId:s.sessionId,expectedSessionRevision:value.revision,endpointId:value.endpoint.endpointId,assistantId:s.assistantId,...(s.relationshipId?{relationshipId:s.relationshipId}:{})});if(!same(s,ticket))return;refreshAcknowledgments();capture.frames.configure($('sensitivity').value);status('Microphone is on. Speak naturally to reply; openings remain separately controlled.');
  }catch(error){if(same(s,ticket))capture.stop();throw error;}finally{if(epoch===ticket){busy=false;renderBusy();}}});
  const acknowledge=async(entry,kind)=>{if(!same(entry.scope,entry.epoch))throw new Error('Conversation scope changed.');const result=await call({operation:'acknowledge',sessionId:entry.scope.sessionId,opportunityId:entry.opportunityId,receiptId:entry.receiptId,kind},entry.scope);if(same(entry.scope,entry.epoch))renderRecords(result);};
  const suspend=async({close=false}={})=>{
@@ -140,20 +151,30 @@ export function installConversationRoom({anchor,api,context}){
   if(!same(s,ticket))throw Error('Conversation changed during urgent output setup.');session=value;renderDisclosure();renderBusy();
  }});
  const wall=document.createElement('section');wall.setAttribute('aria-label','Reminders');$('turns').before(wall);
- let polling=false;
+ const reminderClient=crypto.randomUUID();
+ let polling=false,expires,wallEpoch=0;
  const cards=new Map();
- function clearWall(){cards.clear();wall.replaceChildren();}
+ function clearWall(){wallEpoch++;clearTimeout(expires);cards.clear();wall.replaceChildren();}
+ const audienceCovered=()=>session?.reminderPrivateOnly&&document.documentElement.dataset.audienceProtected==='true';
+ const reminderAudience=new MutationObserver(()=>{if(audienceCovered())clearWall();});
+ reminderAudience.observe(document.documentElement,{attributes:true,attributeFilter:['data-audience-protected']});
+ function wallVisible(){return !audienceCovered()&&!document.hidden&&!wall.closest('[hidden],[inert]')&&!!wall.getClientRects().length&&location.hash==='#conversation';}
+
  async function pollWall(){
-  if(polling||!session?.reminderDisplay||document.hidden||location.hash!=='#conversation')return;
-  const s=scope(),ticket=epoch;
-  const poll=shown=>api('/api/runtime/v1/reminder-display',{method:'POST',body:JSON.stringify({assistantId:s.assistantId,shown})});
+  if(!session?.reminderDisplay||!wallVisible()){if(cards.size)clearWall();return;}
+  if(polling)return;
+  const s=scope(),ticket=epoch,generation=wallEpoch;
+  const current=()=>wallEpoch===generation&&same(s,ticket)&&wallVisible();
+  const poll=action=>api('/api/runtime/v1/reminder-display',{method:'POST',body:JSON.stringify({assistantId:s.assistantId,clientId:reminderClient,...action})});
   polling=true;
   try{
-   const result=await poll();
-   if(!same(s,ticket)||document.hidden)return;
+   const sent=performance.now(),result=await poll();
+   if(!current())return;
+   const remaining=5700-(performance.now()-sent);if(remaining<=0){clearWall();return;}
+   clearTimeout(expires);expires=setTimeout(clearWall,remaining);
    const visible=new Set();
    for(const card of result.cards){
-    if(!same(s,ticket)||document.hidden)return;
+    if(!current())return;
     visible.add(card.key);
     if(cards.has(card.key)&&cards.get(card.key).dataset.disclosure!==card.disclosure){cards.get(card.key).remove();cards.delete(card.key);}
     if(!cards.has(card.key)){
@@ -163,15 +184,24 @@ export function installConversationRoom({anchor,api,context}){
       buttonRevision=revision;$('message').value=name==='chat'?item:name+' '+item+(name==='snooze'?' for 10 minutes':'');
       $('message-form').requestSubmit();buttonRevision=undefined;
      }))continue;
+     if(card.disclosure==='private'){
+      const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss';
+      dismiss.onclick=async()=>{if(!current())return;dismiss.disabled=true;
+       try{const result=await poll({dismiss:card.key});if(current()&&!result.activeKeys.includes(card.key))clearWall();}
+       catch{if(current())dismiss.disabled=false;}
+      };
+      section.append(dismiss);
+     }
      cards.set(card.key,section);wall.append(section);
     }
     const buttons=cards.get(card.key).querySelectorAll('button');
     for(const button of buttons)button.disabled=!card.delivered;
     if(!card.delivered){
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-     if(!same(s,ticket)||document.hidden||!cards.get(card.key)?.isConnected)return;
-     const receipt=await poll(card.key);
-     if(!same(s,ticket)||document.hidden)return;
+     if(!current()||!cards.get(card.key)?.isConnected)return;
+     const receipt=await poll({shown:card.key});
+     if(!current())return;
+     if(!receipt.activeKeys.includes(card.key)){cards.get(card.key)?.remove();cards.delete(card.key);continue;}
      if(receipt.cards.some(x=>x.key===card.key&&x.delivered&&x.disclosure===card.disclosure))for(const button of buttons)button.disabled=false;
     }
    }
@@ -181,7 +211,7 @@ export function installConversationRoom({anchor,api,context}){
  const wallTimer=setInterval(()=>void pollWall().catch(clearWall),1500);
  for(const event of ['lifestream-audience','lifestream-auth','lifestream-assistant','lifestream-session-context','hashchange'])window.addEventListener(event,clearWall);
  document.addEventListener('visibilitychange',clearWall);
- window.addEventListener('pagehide',()=>{clearInterval(wallTimer);clearWall();});
+ window.addEventListener('pagehide',()=>{reminderAudience.disconnect();clearInterval(wallTimer);clearWall();});
  const scopeChanged=()=>{let next='';try{next=JSON.stringify(scope());}catch{}if(next===scopeKey)return;clear();scopeKey=next;$('scope').textContent=next?'Refresh to read this Assistant’s session.':'Sign in and select an Assistant.';if(next){presentation.refresh();automaticMemory.refresh();}if(next)void refresh().catch(error=>status(error.message,true));};
  for(const event of ['lifestream-auth','lifestream-assistant','lifestream-relationship'])window.addEventListener(event,scopeChanged);
  // Presentation owns these event resets and refreshes. A second reset here

@@ -1,3 +1,4 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Database,MemoryRepository} from '@lifestream/storage-sqlite';
@@ -17,7 +18,7 @@ test('operator inspection/forget guards scope and revision and cannot replay for
 
 test('authenticated public memory API configures explicit visual consent, inspects typed episodes and forgets with CSRF and ownership',async t=>{
  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{randomBytes}=await import('node:crypto'),{createLifestreamServer}=await import('../src/index.ts'),{loadProfile}=await import('../src/config/loader.ts');
- const root=await mkdtemp(join(tmpdir(),'ls-visual-memory-http-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex'),app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();t.after(()=>app.shutdown());
+ const {root,config}=await isolatedLocalAuthProfile(t,'ls-visual-memory-http-');const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex'),app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();t.after(()=>app.shutdown());
  const base=`http://127.0.0.1:${app.address().port}`;let cookie='',csrf='';const request=(path:string,body?:unknown,headers:Record<string,string>={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{origin:base,cookie,'content-type':'application/json','x-lifestream-csrf':csrf,...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const setup=await request('/api/auth/v1/setup',{username:'synthetic',password,installerToken});assert.equal(setup.status,201);cookie=setup.headers.get('set-cookie')!.split(';')[0]!;const identity=(await setup.json()).session;csrf=identity.csrfToken;
  const a=await (await request('/api/admin/v1/assistants',{displayName:'Synthetic visual-memory Assistant'})).json();assert.equal((await request(`/api/admin/v1/assistants/${a.assistantId}/activate`,{profileId:a.profile.profileId,expectedActiveRevision:null})).status,200);const relationship=(await (await request(`/api/admin/v1/assistants/${a.assistantId}/relationships`,{})).json()).relationship;

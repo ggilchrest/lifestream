@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {canonicalGameDigest as digest} from './game-canonical-digest.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {boundedGameDataSnapshot} from '@lifestream/contracts/game-journal';
 import {gameEpisodeSnapshot,gameEpisodeDigest} from '@lifestream/contracts/game-memory';
@@ -15,8 +16,6 @@ export type GameEpisodeAdviceSource=Readonly<{
 }>;
 const validator=createContractValidator(),schema='https://lifestream.dev/contracts/local-game-activity/1.0.0#/$defs/';
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex');
-const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
-const digest=(v:unknown)=>hash(JSON.stringify(canonical(v)));
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(v);
 const present=(tx:Transaction)=>!!tx.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='game_episode_advice_sources'");
 export const gameAdviceCustodyKey=(v:string)=>hash(v);

@@ -10,6 +10,7 @@ import { pwceIdentity } from '../src/composition/pwce-identity.ts';
 import { createLifestreamServer } from '../src/index.ts';
 import { loadProfile } from '../src/config/loader.ts';
 import { Database } from '@lifestream/storage-sqlite';
+import { createContractValidator } from '@lifestream/contracts';
 import { EXPECTED_PWCE_PROFILE, EXPECTED_PWCE_ARTIFACTS, EXPECTED_PWCE_GENERATED_CLIENT_SHA256 } from '../../../packages/providers-pwce/src/client.ts';
 import { EXPECTED_PWCE_CAPABILITY_BUNDLE as bundle } from '../../../packages/providers-pwce/src/capability-bundle.ts';
 const descriptor=bundle.capabilities[0], operations=['context.getPreparedInputs','context.query','evidence.get','events.subscribe','authority.evaluate','authority.authorizeDispatch','authority.getGrants','capabilities.getSnapshot','capabilities.invoke','capabilities.getInvocation','trace.publish','health.get'];
@@ -18,7 +19,7 @@ const call=()=>({requestId:randomUUID(),correlationId:randomUUID(),deadlineAt:ne
 const owner=()=>({assistantId:randomUUID(),endpointId:randomUUID(),sessionId:randomUUID(),principalId:randomUUID(),conversationId:randomUUID(),interactionTraceId:randomUUID(),revision:'1',audienceKnown:true,isCurrent:()=>true});
 function gateway(t){
  const originalFetch=globalThis.fetch, requests=[],streams=new Map(),snapshots=new Map();
- const state={hook:async()=>{},badAuthority:false,badSchema:false,badSite:null,sequence:0};
+ const state={hook:async()=>{},badAuthority:false,badSchema:false,badSite:null,sequence:0,grantUnavailable:false};
  const profile={endpoint:'http://pwce.synthetic.invalid',worldRef:'world.personal.v1',executionEnvironmentRef:'test',siteRefs:['home.one','home.two'],principalRef:'agent.fixture',lifestreamEnvironmentId:randomUUID(),tokenSecretRef:'gateway',timeoutMs:5000,maximumPromptBytes:4096};
  t.mock.method(globalThis,'fetch',async(url,init={})=>{
   const u=new URL(String(url));if(u.origin!==profile.endpoint)return originalFetch(url,init);
@@ -35,6 +36,7 @@ function gateway(t){
    const envelope={profileId:'pwce-agent-gateway.v1',profileVersion:'1.0.0',requestId:body.requestId,correlationId:body.correlationId,worldRef:body.worldRef,executionEnvironmentRef:body.executionEnvironmentRef};
    if(body.operation==='events.subscribe')return json({...envelope,principalRef:profile.principalRef,siteRef:body.siteRef,events:[],nextCursor:body.afterCursor,resyncRequired:false,hasMore:false});
    if(body.operation==='authority.evaluate')return json({...envelope,outcome:state.previewDenied?'denied':body.approvalRequired?'approval_required':'allowed',...(body.approvalRequired?{}:{capabilityRef:descriptor.capabilityRef,effectClass:descriptor.effectClass}),rationaleCodes:['synthetic_policy'],requirements:body.approvalRequired?['runtime_human_approval']:[],limitations:[]});
+   if(body.operation==='authority.getGrants'&&state.grantUnavailable)return new Response('unavailable',{status:503});
    assert.equal(body.operation,'capabilities.getSnapshot');
    if(!snapshots.has(body.authorityContextRef))snapshots.set(body.authorityContextRef,{snapshotRef:randomUUID(),principalRef:profile.principalRef,siteRefs:profile.siteRefs,sourceRevision:0,invalidationSequence:0,issuedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+60000).toISOString(),capabilities:[{...descriptor,available:true,authorization:'grant_required'}],availability:'configured',limitations:[]});
    return json({...envelope,...snapshots.get(body.authorityContextRef)});
@@ -101,6 +103,26 @@ test('authenticated HTTP discovery requires audience and cannot mint local grant
  assert.equal(f.db.connection.prepare('SELECT COUNT(*) AS count FROM canonical_grants').get().count,0);assert.equal(f.db.connection.prepare('SELECT COUNT(*) AS count FROM pwce_admission_custody').get().count,0);
 });
 
+test('scoped HTTP grant-list provider refusal keeps the canonical failure without local fallback',async t=>{
+ const f=await http(t);f.state.grantUnavailable=true;
+ assert.equal((await f.send('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession'})).status,200);
+ assert.equal((await f.send(f.path)).status,200);
+ const assistantId=f.path.split('/')[5],path=`/api/authority/v1/grants?assistantId=${encodeURIComponent(assistantId)}`,validator=createContractValidator();
+ const assertFailure=(result,code)=>{
+  assert.equal(result.status,503);const contract=validator.validate('https://lifestream.dev/contracts/runtime-api/1.0.0#/$defs/ListAuthorityGrantsResponse',result.body);
+  assert.equal(contract.valid,true,JSON.stringify(contract));assert.equal(result.body.status,'failed');assert.equal(result.body.result,null);assert.equal(result.body.sourceRevision,null);assert.equal(result.body.error.code,code);assert.equal(result.body.error.retryable,true);
+ };
+ // The real provider can throw on an unavailable underlying gateway. Test the distinct failed-result branch at the provider boundary, not by changing production error mapping.
+ assertFailure(await f.send(path),'authority_unavailable');
+ assert.equal(f.requests.filter(r=>r.body?.operation==='authority.getGrants').length,1);
+ const refusal=t.mock.method(PwceCapabilityDiscovery.prototype,'getGrants',async(owner,call,payload)=>{
+  assert.equal(owner.assistantId,assistantId);assert.equal(owner.isCurrent(),true);assert.deepEqual(payload,{states:[],page:{limit:50,cursor:null}});
+  const result={schemaVersion:'1.0.0',operation:'AuthorityProvider.getGrants',requestId:call.requestId,correlationId:call.correlationId,providerRef:'pwce',completedAt:new Date().toISOString(),outcome:{status:'retryableFailure',payload:null,error:{code:'synthetic_unavailable',message:'Synthetic unavailable provider result.',retryable:true,correlationId:call.correlationId,details:[]}}};
+  assert.equal(validator.validate('https://lifestream.dev/contracts/provider-messages/1.0.0#/$defs/GrantQueryResult',result).valid,true);return result;
+ });
+ assertFailure(await f.send(path),'pwce_grants_unavailable');assert.equal(refusal.mock.callCount(),1);
+ assert.equal(f.db.connection.prepare('SELECT COUNT(*) AS count FROM canonical_grants').get().count,0);
+});
 test('HTTP audience withdrawal during discovery rejects the late response',async t=>{
  const f=await http(t);await f.send('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession'});
  let release,entered;const gate=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);f.state.hook=async phase=>{if(phase==='capabilities.getSnapshot'){entered();await gate;}};

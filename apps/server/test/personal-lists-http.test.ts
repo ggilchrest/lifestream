@@ -7,18 +7,20 @@ import { join } from 'node:path';
 import { loadProfile } from '../src/config/loader.ts';
 import { createLifestreamServer } from '../src/index.ts';
 
-test('saved list across authenticated chat sessions and revision-bound A2UI actions', async (t) => {
+for(const explicitCalendar of [false,true])test(`${explicitCalendar?'explicit Calendar consent':'public default'}: saved list across authenticated chat sessions and revision-bound A2UI actions`, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'ls-chat-list-')),
     config = loadProfile('test');
   config.storage = { databasePath: join(root, 'db.sqlite'), artifactDirectory: join(root, 'artifacts') };
   config.authority.authentication = 'local-password';
   const installerToken = randomUUID(),
     password = randomUUID();
-  const app = createLifestreamServer({
+  const app = createLifestreamServer({...(explicitCalendar?{personalLists:true,mobileSchemaPlan:"calendar-consent/1" as const}:{}),
     config,
     localAuth: { stateDirectory: join(root, 'auth'), installerToken },
   });
   await app.start();
+  const ids=app.health.migrations.ids.filter(id=>id>77);assert.deepEqual(ids,explicitCalendar?[84,86,87,89,90,91,92,93,94,95]:[91,92,94,95]);
+  assert.deepEqual(app.health.migrations.expectedIds,app.health.migrations.ids);
   t.after(async () => {
     await app.shutdown();
     await rm(root, { recursive: true, force: true });
@@ -89,4 +91,13 @@ test('saved list across authenticated chat sessions and revision-bound A2UI acti
   await login(false);
   assert.match(await (await chat('Show my shopping list')).text(), /wood glue \(done\)/);
   assert.doesNotMatch(await (await chat("What's left?")).text(), /wood glue/);
+});
+
+
+test('explicit no-list ordinary host preserves the selected historical core without adding list or mobile storage',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'ls-no-list-host-')),config=loadProfile('test');config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'assets')};
+ const app=createLifestreamServer({config,personalLists:false});await app.start();t.after(async()=>{await app.shutdown();await rm(root,{recursive:true,force:true});});
+ assert.equal(app.health.migrations.ids.at(-1),77);assert.deepEqual(app.health.migrations.ids,app.health.migrations.expectedIds);
+ assert.equal(app.database.connection.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='personal_lists'").get()!.n,0);
+ assert.equal(app.database.connection.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='mobile_context_enrollments'").get()!.n,0);
 });

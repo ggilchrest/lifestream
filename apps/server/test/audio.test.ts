@@ -2,12 +2,32 @@ import {VisualTurnEvidence} from '../src/runtime/visual-turn-evidence.ts';
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { AudioSession, hasAudioEnergy, VOICE_TURN_DEADLINE_MS } from "../src/runtime/audio.ts";
+import { AudioSession as RuntimeAudioSession, hasAudioEnergy, VOICE_TURN_DEADLINE_MS } from "../src/runtime/audio.ts";
 import {defaultVoiceSettings} from '../src/runtime/voice-settings.ts';
 import {VisualObservationStore} from '@lifestream/runtime/perception/observation';
 import {createPreparedTurnBinding} from '@lifestream/runtime/inference/prompt';
 import type {VisualScope} from '@lifestream/runtime/perception/port';
 import type {HostRuntimeInput} from '../src/runtime/inference.ts';
+
+// Legacy synthetic providers emit sentence units; model protocol tests use the
+// real AudioSession directly in voice-response.test.ts, including malformed EOF.
+class AudioSession extends RuntimeAudioSession {
+ constructor(...args:ConstructorParameters<typeof RuntimeAudioSession>){
+  const [socket,deps,sessionId]=args,provider=deps.inference;
+  const wrapped=new Proxy(provider,{get(target,key,receiver){
+   const method=Reflect.get(target,key,receiver);if(key!=="generate"||typeof method!=="function")return method;
+   return async function*(request:Parameters<typeof provider.generate>[0],context:Parameters<typeof provider.generate>[1]){
+    yield {kind:"text",text:JSON.stringify({version:"voice-response/1"})+"\n"};let terminal=false;
+    for await(const chunk of Reflect.apply(method,target,[request,context])){
+     if(chunk.kind==="text")yield {...chunk,text:JSON.stringify({channel:"speech",text:chunk.text?.trim()??""})+"\n"};
+     else {yield chunk;if(chunk.kind==="done"||chunk.kind==="error")terminal=true;}
+    }
+    if(!terminal)yield {kind:"done"};
+   };
+  }});
+  super(socket,{...deps,inference:wrapped},sessionId);
+ }
+}
 
 const frame = (value: number) => { const bytes = Buffer.alloc(4800 * 2); for (let offset = 0; offset < bytes.length; offset += 2) bytes.writeInt16LE(value, offset); return { frameId: randomUUID(), sequence: 0, format: { encoding: "pcm_s16le" as const, sampleRateHz: 16000 as const, channels: 1 as const }, sampleOffset: 0, sampleCount: 4800, dataBase64: bytes.toString("base64") }; };
 
@@ -281,7 +301,7 @@ test("canonical audio interrupt fences downstream work and playback", async () =
   let release: (() => void) | undefined;
   const stt = { async *transcribe() { yield { kind: "data" as const, sequence: 0, payload: { type: "committed" as const, utteranceId: randomUUID(), text: "hello", startSample: 0, endSample: 4800, speakerRef: null, confidence: 0 } }; } };
   const inference = { async *generate(_request: unknown, context: { signal: AbortSignal }) { yield { kind: "text" as const, text: "answer" }; await new Promise<void>((resolve) => { release = resolve; context.signal.addEventListener("abort", () => { resolve(); }, { once: true }); }); } };
-  const tts = { synthesize: async function* () { yield { kind: "terminal" as const, sequence: 0, segmentId: randomUUID(), outcome: "cancelled" as const, outputSamples: 0, frameCount: 0, disposition: "cancelled" as const, degradedDimensions: [], mappingRevision: "test" }; } };
+  const tts = { synthesize: async function* (_request:unknown,signal:AbortSignal) { await new Promise<void>(resolve=>{if(signal.aborted)resolve();else signal.addEventListener('abort',()=>resolve(),{once:true});});yield { kind: "terminal" as const, sequence: 0, segmentId: randomUUID(), outcome: "cancelled" as const, outputSamples: 0, frameCount: 0, disposition: "cancelled" as const, degradedDimensions: [], mappingRevision: "test" }; } };
   const sessionId = randomUUID(); const endpointId = randomUUID(); const audioInputId = randomUUID(); const correlationId = randomUUID(); const session = new AudioSession(socket, { stt: stt as never, inference: inference as never, tts: tts as never }, sessionId);
   await session.message(JSON.stringify({ type: "start", request: { schemaVersion: "1.0.0", requestId: randomUUID(), correlationId, sessionId, expectedSessionRevision: 1, endpointId, audioInputId, format: { encoding: "pcm_s16le", sampleRateHz: 16000, channels: 1 } } }));
   await session.message(JSON.stringify({ type: "frame", audioInputId, frame: frame(0) }));
@@ -400,11 +420,11 @@ test('audio bookkeeping cannot cross the turn deadline and still start inference
   finally{await f.close();}
 });
 
-test('audio visual receipts distinguish iterator exhaustion, synthesis and exact endpoint software acknowledgment',async()=>{
+test('audio visual receipts distinguish framed completion, synthesis and exact endpoint software acknowledgment',async()=>{
   const f=visualAudioHarness();
   try{
     await f.start();await f.turn();
-    assert.equal(f.receipts().find(item=>item.stage==='generationEnded')!.outcome,'exhausted');
+    assert.equal(f.receipts().find(item=>item.stage==='generationEnded')!.outcome,'completed');
     assert.ok(f.receipts().some(item=>item.stage==='synthesisCompleted'));
     assert.ok(f.receipts().every(item=>!item.endpointAcknowledged));
     const included=f.receipts().find(item=>item.stage==='providerInvoked')!;
@@ -449,4 +469,138 @@ test('audio provider lookup failure is distinct from actual invocation',async()=
     assert.ok(f.receipts().some(item=>item.stage==='admissionRejected'&&item.outcome==='provider_unavailable'));
     assert.ok(f.receipts().every(item=>item.stage!=='providerInvoked'&&item.stage!=='generationEnded'&&!item.endpointAcknowledged));assert.doesNotMatch(JSON.stringify(f.receipts()),/PRIVATE_AUDIO_LOOKUP/);
   }finally{await f.close();}
+});
+
+test('ordinary conversation projects both explicit saved reference modes without changing stored transcript',async()=>{
+ for(const mode of ['reference','continuation'] as const){
+  const events:any[]=[],designs:any[]=[],reference={sampleRateHz:16000 as const,dataBase64:Buffer.alloc(64000,9).toString('base64'),transcript:'Synthetic source',consent:true as const},settings={...defaultVoiceSettings,seed:9,reference,conditioningMode:mode};
+  const tts={voiceControls:async()=>({description:true,reference:true}),withVoiceDesign(v:any){designs.push(v);return this;},async *synthesize(request:any){yield {kind:'data',segmentId:request.segmentId,frame:frame(1200)};yield {kind:'terminal',outcome:'succeeded'};}},stt={async *transcribe(){yield {kind:'data',payload:{type:'committed',text:'Hello.'}};yield {kind:'terminal',outcome:'succeeded'};}},inference={async *generate(){yield {kind:'text',text:'Synthetic reply.'};}},sessionId=randomUUID(),audioInputId=randomUUID();
+  const session=new AudioSession({readyState:1,send:value=>events.push(JSON.parse(value)),close:()=>{}},{stt:stt as never,inference:inference as never,tts:tts as never,resolveVoice:()=>({settings,voiceProfile:{voiceRef:'saved-voice:synthetic',revision:1},language:'en',current:()=>true})},sessionId);
+  await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(100)}));await session.message(JSON.stringify({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800}));assert.equal(events.at(-1).event.payload.state,'completed');assert.equal(designs[0].reference.transcript,mode==='reference'?'':'Synthetic source');assert.equal(designs[0].reference.dataBase64,reference.dataBase64);assert.equal(settings.reference.transcript,'Synthetic source');session.close();
+ }
+});
+import {TurnAcknowledgment,LOOKUP_ACKNOWLEDGMENT_THRESHOLD_MS,resolveAcknowledgmentPolicy,type AcknowledgmentPolicyOptions} from '../src/runtime/turn-acknowledgment.ts';
+test('reentrant currentness retirement wins before generic and lookup cue offers',()=>{
+ for(const mode of ['generic','lookup-only'] as const)for(const reason of ['cancelled','lookupSettled','answerReady'] as const){
+  let now=0,offers=0,retirements=0,callback=()=>{};
+  const cue:TurnAcknowledgment=new TurnAcknowledgment({
+   current:()=>{cue.retire(reason);return true;},
+   offer:()=>{offers++;return true;},retire:()=>{retirements++;},
+   clock:{now:()=>now,schedule(fn){callback=fn;return {cancel(){}};}}
+  },{mode});
+  if(mode==='generic')cue.generic();
+  else{cue.generic();assert.equal(offers,0);cue.start();now=LOOKUP_ACKNOWLEDGMENT_THRESHOLD_MS;callback();}
+  assert.equal(cue.phase,'retired',mode);assert.equal(offers,0,mode);assert.equal(retirements,0,mode);
+  cue.generic();cue.start();callback();assert.equal(offers,0,mode);
+ }
+});
+test('acknowledgment policy keeps legacy defaults and rejects invalid operator configuration',()=>{
+ assert.deepEqual(resolveAcknowledgmentPolicy(),{mode:'generic',lookupThresholdMs:400});
+ for(const threshold of [150,275,500]){
+  let now=0,offers=0,callback=()=>{},scheduled=0;
+  const cue=new TurnAcknowledgment({current:()=>true,offer:()=>{offers++;return true;},retire:()=>{},clock:{now:()=>now,schedule(fn,delay){callback=fn;scheduled=delay;return {cancel(){}};}}},{mode:'lookup-only',lookupThresholdMs:threshold});
+  cue.generic();assert.equal(offers,0);cue.start();assert.equal(scheduled,threshold);
+  now=threshold-1;callback();assert.equal(offers,0);assert.equal(scheduled,1);
+  now=threshold;callback();cue.generic();callback();assert.equal(offers,1);
+ }
+ for(const invalid of [{lookupThresholdMs:149},{lookupThresholdMs:501},{lookupThresholdMs:200.5},{lookupThresholdMs:NaN},{lookupThresholdMs:Infinity},{lookupThresholdMs:'200'},{mode:'typo'},{unknown:true},null,[]])assert.throws(()=>resolveAcknowledgmentPolicy(invalid as never),/Invalid acknowledgment/);
+});
+test('old peer ignores cue retirement; lookup-only policy suppresses direct and fast offers and uses configured threshold',async()=>{
+ const cases:{name:string;policy?:AcknowledgmentPolicyOptions;lookupMs?:number;expected:number}[]=[
+  {name:'legacy default direct',expected:1},
+  {name:'explicit generic direct',policy:{mode:'generic'},expected:1},
+  {name:'lookup-only direct',policy:{mode:'lookup-only'},expected:0},
+  {name:'lookup-only fast',policy:{mode:'lookup-only',lookupThresholdMs:150},lookupMs:10,expected:0},
+  {name:'lookup-only configured slow',policy:{mode:'lookup-only',lookupThresholdMs:150},lookupMs:270,expected:1},
+  {name:'lookup-only default threshold',policy:{mode:'lookup-only'},lookupMs:270,expected:0},
+  {name:'lookup-only upper threshold',policy:{mode:'lookup-only',lookupThresholdMs:500},lookupMs:270,expected:0}
+ ];
+ for(const scenario of cases){
+  const events:any[]=[],legacyEvents:any[]=[];let dispatches=0,catalogReads=0,releases=0,lookupAt=0,offerAt=0,lookupsEnabled=scenario.lookupMs!==undefined;
+  const assistantId=randomUUID(),sessionId=randomUUID(),audioInputId=randomUUID();
+  const socket={readyState:1,send(raw:string){const event=JSON.parse(raw);events.push(event);if(event.type==='acknowledgment')offerAt=performance.now();if(event.type!=='acknowledgmentRetired')legacyEvents.push(event);},close(){}};
+  const stt={async *transcribe(){yield {kind:'data',payload:{type:'committed',text:'Synthetic question.'}};yield {kind:'terminal',outcome:'succeeded'};}};
+  const inference={async *generate(){yield {kind:'text',text:'Direct answer.'};}};
+  const tts={async *synthesize(request:any){yield {kind:'data',segmentId:request.segmentId,frame:{...frame(100),format:request.format}};yield {kind:'terminal',outcome:'succeeded'};}};
+  const session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never,...(scenario.policy?{acknowledgmentPolicy:scenario.policy}:{}),
+   outputLease:()=>({current:()=>true,release(){releases++;}}),
+   acknowledgment:()=>{catalogReads++;return {revision:1,binding:'synthetic',clipIds:['clip']};},
+   prepare:input=>({assistantId,endpointId:input.endpointId,isCurrent:()=>true,
+    runtimeSelfContext:{sourceRevision:'synthetic',runtimeStatus:'ready',inputModalities:{text:'active',microphone:'activeForSession',visual:'activeForSession'},outputModalities:{text:'active',speechGeneration:'healthy',speechDelivery:'notObserved',presentation:'notConfigured'},endpointScope:'sessionEndpoint',audienceScope:'authenticatedSession',permissionState:'authenticatedSession',limitations:[]},
+    groundedTurn:{async start({current,lookupStarted,lookupSettled}){
+      if(!lookupsEnabled)return null;dispatches++;lookupAt=performance.now();lookupStarted?.();await new Promise(resolve=>setTimeout(resolve,scenario.lookupMs));lookupSettled?.();
+      return {isCurrent:current,async *generate(){yield {kind:'text',text:'Checked answer.'};yield {kind:'done'};}};
+    }}})},sessionId);
+  try{
+   await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));
+   const turn=async()=>{await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(100)}));await session.message(JSON.stringify({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800}));const trace=legacyEvents.findLast(e=>e.type==='turnStarted').interactionTraceId,samples=legacyEvents.filter(e=>e.type==='audio'&&e.interactionTraceId===trace).reduce((n,e)=>n+e.chunk.frame.sampleCount,0);
+    assert.ok(samples>0,scenario.name);assert.equal(legacyEvents.at(-1).event.payload.state,'completed',scenario.name);
+    // Old peer acknowledges only substantive PCM, never the cue or retirement.
+    await session.message(JSON.stringify({type:'playbackSettled',interactionTraceId:trace,outcome:'completed',receivedSamples:samples}));};
+   await turn();assert.equal(dispatches,lookupsEnabled?1:0,scenario.name);assert.equal(catalogReads,scenario.expected,scenario.name);assert.equal(events.filter(e=>e.type==='acknowledgment').length,scenario.expected,scenario.name);
+   assert.equal(events.filter(e=>e.type==='acknowledgmentRetired').length,scenario.expected,scenario.name);
+   if(lookupsEnabled&&scenario.expected){assert.ok(offerAt-lookupAt>=150);assert.ok(offerAt-lookupAt<270);console.info(JSON.stringify({fixture:'configured-cue',thresholdMs:150,offerAfterLookupMs:Math.round((offerAt-lookupAt)*10)/10}));}
+   lookupsEnabled=false;await turn();assert.equal(releases,2,scenario.name);
+   assert.equal(events.filter(e=>e.type==='acknowledgment').length,scenario.expected+(scenario.policy?.mode==='lookup-only'?0:1),scenario.name);
+  }finally{session.close();}
+ }
+});
+test('lookup cue monotonic clock, settlement wins same-tick decision and one allowance',()=>{
+ for(const timing of [0,399,400,401] as const){
+  let now=0,current=true,callback:()=>void=()=>{},offered=0,retired=0;
+  const cue=new TurnAcknowledgment({current:()=>current,offer:()=>{offered++;return true;},retire:()=>{retired++;},clock:{now:()=>now,schedule(fn){callback=fn;return {cancel(){}};}}});
+  cue.start();now=timing;
+  if(timing<=LOOKUP_ACKNOWLEDGMENT_THRESHOLD_MS)cue.retire('lookupSettled');
+  callback();cue.generic();cue.start();cue.retire('lookupSettled');callback();cue.retire('cancelled');
+  assert.equal(offered,timing===401?1:0);assert.equal(retired,offered);
+  current=false;
+ }
+});
+test('lookup cues follow an admitted recognized turn, do not wait for answer and never consume a second generic allowance',async()=>{
+ for(const mode of ['fast','slow','cancel-before','cancel-after','broken','revoked','warm','denied','queued'] as const){
+  const events:any[]=[],times:{kind:string;at:number}[]=[],ttsInputs:string[]=[];let leaseCurrent=true,evidenceCurrent=true;let catalogReads=0,dispatches=0;
+  const assistantId=randomUUID();
+  const record=(kind:string)=>times.push({kind,at:performance.now()});
+  const socket={readyState:1,send(raw:string){const value=JSON.parse(raw);events.push(value);record(value.type);},close(){}};
+  const stt={async *transcribe(){yield {kind:'data',payload:{type:'committed',text:'Describe the synthetic fixture.'}};yield {kind:'terminal',outcome:'succeeded'};}};
+  const inference={async *generate(){record('unapproved-inference');yield {kind:'text',text:'Unapproved synthetic draft.'};}};
+  const tts={async *synthesize(request:any){ttsInputs.push(request.text);if(mode==='queued'){record('evidence-revoked');evidenceCurrent=false;}yield {kind:'data',segmentId:request.segmentId,frame:{...frame(100),format:request.format}};yield {kind:'terminal',outcome:'succeeded'};}};
+  const sessionId=randomUUID(),audioInputId=randomUUID(),session=new AudioSession(socket,{
+   stt:stt as never,inference:inference as never,tts:tts as never,
+   outputLease:()=>({current:()=>leaseCurrent,release(){}}),
+   prepare:input=>({assistantId,endpointId:input.endpointId,isCurrent:()=>true,
+    runtimeSelfContext:{sourceRevision:'synthetic',runtimeStatus:'ready',inputModalities:{text:'active',microphone:'activeForSession',visual:'activeForSession'},outputModalities:{text:'active',speechGeneration:'healthy',speechDelivery:'notObserved',presentation:'notConfigured'},endpointScope:'sessionEndpoint',audienceScope:'authenticatedSession',permissionState:'authenticatedSession',limitations:[]},
+    prepareHealth:async()=>{record('context-start');if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,580));record('context-settled');},
+   groundedTurn:{start:async({signal,interactionId,current,lookupStarted,lookupSettled})=>{
+    const turn={isCurrent:()=>evidenceCurrent&&current(),citationFor:()=>mode==='denied'?undefined:({clauseId:'checked',sourceId:'fixture',sourceRevision:'1',locator:'paragraph-1',title:'Fixture',url:'https://example.invalid/fixture'}),async *generate(){record('inference');yield {kind:'text' as const,text:mode==='denied'?'I have no verified evidence.':'A synthetic result.'};yield {kind:'done' as const};}};
+    if(mode==='warm'||mode==='denied'||mode==='queued')return turn;
+    lookupStarted?.();dispatches++;record('lookup-start');await new Promise<void>(resolve=>{
+    const timer=setTimeout(()=>{record('lookup-settled');lookupSettled?.();resolve();},mode==='fast'||dispatches>1?10:530);
+    signal.addEventListener('abort',()=>{clearTimeout(timer);record('lookup-cancelled');lookupSettled?.();resolve();},{once:true});
+    if(dispatches===1&&(mode==='cancel-before'||mode==='cancel-after'))setTimeout(()=>void session.message(JSON.stringify({type:'interrupt',interactionTraceId:interactionId,reason:'synthetic'})),mode==='cancel-before'?30:460);
+    if(mode==='revoked')setTimeout(()=>{leaseCurrent=false;},30);
+   });return turn;}}}),
+   acknowledgment:()=>{catalogReads++;if(mode==='broken')throw Error('Unavailable');return {revision:1,binding:'synthetic',clipIds:['clip']};}
+  },sessionId);
+  await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format,continuationMode:'ordered-v1'}}));
+  await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(100)}));
+  await session.message(JSON.stringify({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800}));
+  const offers=events.filter(e=>e.type==='acknowledgment'),retires=events.filter(e=>e.type==='acknowledgmentRetired');
+  assert.equal(dispatches,['warm','denied','queued'].includes(mode)?0:1,mode);assert.equal(offers.length,mode==='slow'||mode==='cancel-after'?1:0,mode);assert.equal(retires.length,offers.length,mode);
+  assert.equal(catalogReads,mode==='slow'||mode==='cancel-after'||mode==='broken'?1:0,mode);
+  assert.ok(!times.some(t=>t.kind==='unapproved-inference'));assert.doesNotMatch(JSON.stringify(events),/Unapproved synthetic draft/);
+  if(mode==='slow'){const get=(kind:string)=>times.find(t=>t.kind===kind)!.at;assert.ok(get('lookup-start')<=get('context-start'));assert.ok(get('lookup-start')<get('acknowledgment'));assert.ok(get('acknowledgment')<get('context-settled'));assert.ok(get('acknowledgment')<get('lookup-settled'));assert.ok(get('lookup-settled')<get('audio'));assert.equal(offers[0].outputGeneration,offers[0].interactionTraceId);assert.equal(retires[0].reason,'lookupSettled');}
+  if(mode.startsWith('cancel')||mode==='revoked'||mode==='queued')assert.equal(events.filter(e=>e.type==='audio').length,0,mode);else {assert.ok(events.some(e=>e.type==='audio'),mode);assert.equal(events.some(e=>e.type==='groundedCitation'&&e.clauseId==='checked'),mode!=='denied',mode);const text=events.filter(e=>e.event?.payload.type==='textDelta').map(e=>e.event.payload.text).join('');assert.equal(ttsInputs.join(' '),text);}
+  const origin=(times.find(t=>t.kind==='lookup-start')??times.find(t=>t.kind==='context-start'))!.at;console.info(JSON.stringify({fixture:'lookup-cue',mode,clock:'performance.now',events:times.filter(t=>['lookup-start','context-start','context-settled','acknowledgment','acknowledgmentRetired','lookup-settled','lookup-cancelled','audio','inference','evidence-revoked'].includes(t.kind)).map(t=>({kind:t.kind,relativeMs:Math.round((t.at-origin)*10)/10}))}));
+  if(mode.startsWith('cancel')){
+   const abandoned=events.find(e=>e.type==='turnStarted').interactionTraceId;
+   await session.message(JSON.stringify({type:'continueInput',audioInputId,afterCommitSequence:1}));
+   await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(100)}));
+   await session.message(JSON.stringify({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800}));
+   assert.equal(dispatches,2);assert.equal(events.filter(e=>e.type==='acknowledgment').length,offers.length);
+   const next=events.findLast(e=>e.type==='turnStarted').interactionTraceId;assert.notEqual(next,abandoned);
+   assert.ok(events.some(e=>e.type==='audio'&&e.interactionTraceId===next));assert.ok(!events.some(e=>e.type==='audio'&&e.interactionTraceId===abandoned));
+  }
+  session.close();
+ }
 });

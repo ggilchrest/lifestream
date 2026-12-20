@@ -8,6 +8,19 @@ private final class MemoryHealthStorage: HealthSnapshotStorage {
     func replace(_ bytes: Data) throws { if failWrite { throw NSError(domain:"locked",code:1) }; data = bytes }
 }
 final class HealthOutboxTests: XCTestCase {
+    func testPreferenceMigrationPreservesCursorAndRefusesUnknownPredicate() throws {
+        let original = MemoryHealthStorage(), box = HealthOutbox(storage:original)
+        try box.setHuman(owner)
+        try box.enroll(enrollment,human:owner,enabledTypes:["sleep","heartRate"],confirmedPolicyRevision:1,confirmedSourceNamespace:"synthetic-source")
+        let ticket = try box.ticket(enrollment:enrollment,type:"sleep")
+        try box.commit(scope:"original-predicate",expectedAnchor:nil,nextAnchor:Data([3]),changes:[change()],ticket:ticket)
+        let before = original.data
+        XCTAssertTrue(try box.canContinueHealthCursor(enrollment:enrollment,category:"sleep",anchorScope:"original-predicate"))
+        XCTAssertFalse(try box.canContinueHealthCursor(enrollment:enrollment,category:"sleep",anchorScope:"new-predicate"))
+        XCTAssertTrue(try box.canContinueHealthCursor(enrollment:enrollment,category:"heartRate",anchorScope:"new-predicate"))
+        XCTAssertEqual(before,original.data)
+        XCTAssertEqual(try box.anchor(for:"original-predicate",ticket:ticket),Data([3]))
+    }
     private let owner = UUID(), other = UUID(), enrollment = UUID()
     private func change(_ id: String = "source-1") -> HealthChange { HealthChange(upstreamId:id,operation:.upsert,body:Data("synthetic".utf8),expectedPolicyRevision:1,mappingVersion:"healthkit-v1") }
     private func make(_ storage: MemoryHealthStorage) throws -> HealthOutbox {

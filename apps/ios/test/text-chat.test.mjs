@@ -1,27 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,copyFile} from 'node:fs/promises';
+import {mkdtemp,rm,copyFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {existsSync} from 'node:fs';
 import {spawn,spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {createLifestreamServer} from '../../server/src/index.ts';
-import {loadProfile} from '../../server/src/config/loader.ts';
+
+
 
 async function probe(t){
  const root=await mkdtemp(join(tmpdir(),'ls-ios-text-'));t.after(()=>rm(root,{recursive:true,force:true}));
- const source=name=>new URL('../ios/App/CapApp-SPM/Sources/CapApp-SPM/'+name,import.meta.url).pathname;
+ const source=name=>fileURLToPath(new URL('../ios/App/CapApp-SPM/Sources/CapApp-SPM/'+name,import.meta.url));
  await copyFile(new URL('./text-probe.swift',import.meta.url),join(root,'main.swift'));
- for(const args of [
-  ['-emit-library','-emit-module','-module-name','AssistantCore',new URL('../native/Sources/AssistantCore/VoiceProtocol.swift',import.meta.url).pathname,new URL('../native/Sources/AssistantCore/BoundedVoiceAudit.swift',import.meta.url).pathname,'-o',join(root,'libAssistantCore.dylib'),'-emit-module-path',join(root,'AssistantCore.swiftmodule')],
-  ['-D','DEBUG','-I',root,'-L',root,'-lAssistantCore','-Xlinker','-rpath','-Xlinker',root,source('NativeTransport.swift'),source('ConnectionStore.swift'),source('NativeText.swift'),join(root,'main.swift'),'-o',join(root,'probe')]
- ]){const result=spawnSync('swiftc',args,{encoding:'utf8'});assert.equal(result.status,0,result.stderr);}
+ const pkg=fileURLToPath(new URL('../native',import.meta.url));
+ const buildArgs=['build','--package-path',pkg,'-j','4'];
+ const built=spawnSync('swift',buildArgs,{encoding:'utf8'});assert.equal(built.status,0,built.stderr);
+ const bin=spawnSync('swift',[...buildArgs,'--show-bin-path'],{encoding:'utf8'}).stdout.trim(),objects=join(bin,'AssistantCore.build');
+ const core=existsSync(join(bin,'AssistantCore.o'))?['-I',bin,join(bin,'AssistantCore.o')]:
+  ['-I',join(bin,'Modules'),...(await readdir(objects)).filter(n=>n.endsWith('.o')).map(n=>join(objects,n))];
+ const argumentsList=['-D','DEBUG',...core,source('NativeTransport.swift'),source('ConnectionStore.swift'),source('NativeText.swift'),join(root,'main.swift'),'-o',join(root,'probe')];
+ const compiled=spawnSync('swiftc',argumentsList,{encoding:'utf8'});assert.equal(compiled.status,0,compiled.stderr);
  const run=configuration=>new Promise((resolve,reject)=>{const child=spawn(join(root,'probe'),[],{stdio:['pipe','pipe','pipe']});let out='',error='';child.stdout.on('data',x=>out+=x);child.stderr.on('data',x=>error+=x);child.on('error',reject);child.on('close',code=>{if(code!==0)return reject(Error(error||`Native text probe exited ${code}`));try{resolve(JSON.parse(out))}catch{reject(Error(out+error))}});child.stdin.end(JSON.stringify(configuration)+'\n');});
  return {root,run};
 }
 
-test('native typed chat completes the real isolated runtime SSE protocol without audio',{timeout:90000},async t=>{
+test('native typed chat completes the real isolated runtime SSE protocol without audio',{timeout:240000},async t=>{
+ const {createLifestreamServer}=await import('../../server/src/index.ts'),{loadProfile}=await import('../../server/src/config/loader.ts');
  const {root,run}=await probe(t),config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
  const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex'),app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'auth'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();t.after(()=>app.shutdown());
  const endpoint=`http://127.0.0.1:${app.address().port}`;let cookie='',csrf='';
@@ -39,7 +46,7 @@ test('native text rejects incomplete, mismatched, failed and oversized replies a
  const server=createServer(async(req,res)=>{
   if(req.url==='/api/auth/v1/sign-in'){res.writeHead(200,{'content-type':'application/json','set-cookie':'lifestream_123=syntheticCookie; Path=/; HttpOnly'}).end(JSON.stringify({session:{csrfToken:'synthetic-csrf'}}));return;}
   assert.equal(req.url,'/api/runtime/v1/messages');assert.equal(req.headers['x-lifestream-csrf'],'synthetic-csrf');assert.match(req.headers.cookie,/syntheticCookie/);requests++;res.on('close',()=>{closed=true;closedAt=Date.now()});
-  let body='';for await(const chunk of req)body+=chunk;assert.deepEqual(JSON.parse(body),{assistantId,userInput:'Synthetic typed question.'});
+  let body='';for await(const chunk of req)body+=chunk;assert.deepEqual(JSON.parse(body),{assistantId,userInput:'Synthetic typed question.',requestId:trace,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
   if(scenario==='context-preparation'||scenario==='context-changed'){
    const message=scenario==='context-preparation'?'Current world context is unavailable.':'Current interaction context is unavailable.';
    res.writeHead(409,{'content-type':'application/json'}).end(JSON.stringify({code:'runtime_context_changed',message}));return;
@@ -50,21 +57,128 @@ test('native text rejects incomplete, mismatched, failed and oversized replies a
   }
   res.writeHead(200,{'content-type':'text/event-stream'});res.write(start);
   if(['cancel','changeOrigin'].includes(scenario)){res.write(': waiting\n\n');return;}
+  if(scenario==='presentation'){
+   const description={intro:'Here it is.',fallbackText:'List: two tasks'};
+   res.end(frame('message.delta',{interactionId,text:'List: two tasks',listPresentation:description})+frame('message.surface',{interactionId,messages:[]})+complete);return;
+  }
   if(scenario==='error'){res.end(frame('message.delta',{interactionId,text:'Do not show'})+frame('interaction.error',{code:'runtime_input_stale',message:'Scope changed'}));return;}
+  if(scenario==='not-saved'){res.end(frame('interaction.error',{interactionId,code:'list_items_not_saved'}));return;}
   if(scenario==='mismatch'){res.end(frame('message.delta',{interactionId:randomUUID(),text:'Do not show'})+complete);return;}
   if(scenario==='large'){res.end(frame('message.delta',{interactionId,text:'x'.repeat(65537)})+complete);return;}
   res.end(delta+(scenario==='incomplete'?'':complete));
  });await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();server.close();});const input={endpoint:`http://127.0.0.1:${server.address().port}`,password:'synthetic-password',assistantId};
  const good=await run(input);assert.deepEqual(good,{ok:true,result:{text:'Synthetic reply.',trace,interactionTraceId:interactionId},active:false,physicalAudio:false});
- for(const value of ['incomplete','mismatch','error','large','cancel','changeOrigin','context-preparation','context-changed','foreign-error','malformed-error','oversized-error','wrong-content-type','wrong-code','unauthorized']){
+ for(const value of ['incomplete','mismatch','error','not-saved','large','cancel','changeOrigin','context-preparation','context-changed','foreign-error','malformed-error','oversized-error','wrong-content-type','wrong-code','unauthorized']){
   scenario=value;closed=false;const before=requests;const result=await run({...input,[value]:'true'});assert.equal(result.ok,false,value);assert.equal(result.active,false,value);assert.ok(result.message.length,value);assert.ok(!JSON.stringify(result).includes('Do not show'));assert.ok(!JSON.stringify(result).includes('DO_NOT_SHOW_PRIVATE_SERVER_TEXT'));assert.equal(closed,true,value);assert.equal(requests,before+1,'no automatic replay of a failed request');
+  if(value==='not-saved')assert.equal(result.message,'The items were not saved. Try again with the list name and items.');
   if(value==='context-preparation')assert.match(result.message,/could not prepare.*runtime_context_changed/);
   if(value==='context-changed')assert.match(result.message,/changed before.*runtime_context_changed/);
   if(['foreign-error','malformed-error','oversized-error','wrong-content-type','wrong-code'].includes(value))assert.equal(result.message,'The server could not accept this message (409).');
   if(value==='unauthorized')assert.equal(result.message,'Sign in again to send a message.');
   if(['cancel','changeOrigin'].includes(value))assert.ok(Date.now()-closedAt>=200,'request closed before the probe process exited');
  }
- assert.equal(requests,15);
+ assert.equal(requests,16);
  scenario='context-preparation';const diagnostic=await run({...input,diagnostics:'true'});assert.deepEqual(diagnostic.diagnostics,[{event:'http_text',status:409,turn:23}]);assert.ok(!JSON.stringify(diagnostic.diagnostics).includes('Synthetic typed question'));
- const blank=await run({...input,input:' '});assert.equal(blank.ok,false);assert.equal(requests,16,'invalid blank input is rejected before network dispatch');
+ scenario='presentation';const card=await run(input);
+ assert.equal(card.ok,true);assert.deepEqual(card.result.listPresentation,{intro:'Here it is.',fallbackText:'List: two tasks'});
+ assert.equal(card.result.text,'List: two tasks');assert.deepEqual(card.result.surface,[]);
+ const blank=await run({...input,input:' '});assert.equal(blank.ok,false);assert.equal(requests,18,'invalid blank input is rejected before network dispatch');
+});
+
+test('progressive text survives 45s, split UTF-8, idle comments, interrupted EOF and stale scope',{timeout:240000},async t=>{
+ const {run}=await probe(t),assistantId=randomUUID(),posts=new Map();
+ const event=(name,data)=>Buffer.from('event: '+name+'\r\ndata: '+JSON.stringify(data)+'\r\n\r\n');
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const server=createServer(async(req,res)=>{
+  if(req.url==='/api/auth/v1/sign-in'){
+   res.writeHead(200,{'content-type':'application/json','set-cookie':'lifestream_123=syntheticCookie; Path=/; HttpOnly'}).end(JSON.stringify({session:{csrfToken:'synthetic-csrf'}}));return;
+  }
+  assert.equal(req.url,'/api/runtime/v1/messages');
+  let body='';for await(const chunk of req)body+=chunk;
+  const {userInput:mode}=JSON.parse(body),interactionId=randomUUID();
+  posts.set(mode,(posts.get(mode)??0)+1);
+  res.writeHead(200,{'Content-Type':'text/event-stream'});
+  res.write(event('interaction.started',{assistantId,interactionId}));
+  const chunk=event('message.delta',{interactionId,text:'Café 🌊'}),split=chunk.indexOf(Buffer.from('🌊'))+2;
+  res.write(chunk.subarray(0,split));await sleep(40);res.write(chunk.subarray(split));
+  if(mode==='idle'){const timer=setInterval(()=>res.write(': heartbeat\n\n'),75);res.on('close',()=>clearInterval(timer));return;}
+  if(mode==='incomplete'){res.end();return;}
+  if(mode==='mismatch'){res.end(event('message.delta',{interactionId:randomUUID(),text:'invalid'}));return;}
+  if(mode==='stop'){return;}
+  if(mode==='active'){
+   for(let i=0;i<5;i++){await sleep(9300);res.write(event('message.delta',{interactionId,text:' progress'}));}
+  }
+  res.end(event('interaction.completed',{interactionId}));
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();server.close()});
+ await Promise.all(['active','idle','incomplete','mismatch','stop'].map(async mode=>{
+  const result=await run({endpoint:'http://127.0.0.1:'+server.address().port,password:'synthetic-password',assistantId,input:mode,timing:'true',idleSeconds:mode==='idle'?'1':'15',...(mode==='stop'?{cancel:'true'}:{})});
+  assert.equal(posts.get(mode),1);assert.equal(result.active,false);assert.ok(result.paints[0].ms<3000);
+  assert.equal(result.paints[0].bytes,Buffer.byteLength('Café 🌊'));
+  if(mode==='active'){assert.equal(result.ok,true);assert.ok(result.endMs>45000);assert.ok(result.paints.length>=5);assert.equal(result.result.text,'Café 🌊'+' progress'.repeat(5));}
+  else {assert.equal(result.ok,false);if(mode==='idle'){assert.match(result.message,/stopped making progress/);assert.ok(result.endMs<3500);}}
+ }));
+});
+
+
+test('negotiated delivery gates actual native drafts while legacy peers retain progressive rendering',{timeout:90000},async t=>{
+ const {run}=await probe(t),assistantId=randomUUID();
+ const event=(name,data)=>'event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n';
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const server=createServer(async(req,res)=>{
+  if(req.url==='/api/auth/v1/sign-in'){
+   res.writeHead(200,{'content-type':'application/json','set-cookie':'lifestream_123=syntheticCookie; Path=/; HttpOnly'}).end(JSON.stringify({session:{csrfToken:'synthetic-csrf'}}));return;
+  }
+  assert.equal(req.url,'/api/runtime/v1/messages');
+  let body='';for await(const chunk of req)body+=chunk;
+  const {userInput:mode}=JSON.parse(body),interactionId=randomUUID();
+  const textDeliveryVersion=mode==='legacy'?undefined:mode==='unknown'?2:mode==='malformed'?true:1;
+  const released=mode==='legacy'?{}:{delivery:'incrementalText'};
+  const ordinary='First visible words. ',withheld='Committed card fallback.',hidden='Tool-derived final words.';
+  const card=[{surfaceUpdate:{surfaceId:'list',components:[{id:'root',component:{Text:{text:{literalString:'List card'}}}}]}},{beginRendering:{surfaceId:'list',root:'root'}}];
+  res.writeHead(200,{'Content-Type':'text/event-stream'});
+  res.write(event('interaction.started',{assistantId,interactionId,textDeliveryVersion}));
+  res.write(event('input.manifest',{}));
+  if(['legacy','marked','mixed','unknown','malformed','stale'].includes(mode))res.write(event('message.delta',{interactionId,text:ordinary,...released}));
+  if(['card','mixed','stale'].includes(mode)){
+   await sleep(150);
+   res.write(event('message.delta',{interactionId,text:withheld,listPresentation:{intro:'List saved.',fallbackText:withheld},delivery:'incrementalText'}));
+   res.write(event('message.surface',{interactionId,messages:card}));
+  }
+  if(['card','mixed'].includes(mode)){
+   await sleep(150);
+   res.write(event('message.delta',{interactionId,text:hidden,delivery:'incrementalText'}));
+  }
+  if(mode==='unmarked'){
+   res.write(event('message.delta',{interactionId,text:withheld}));
+   await sleep(150);res.write(event('message.delta',{interactionId,text:hidden,delivery:'incrementalText'}));
+  }
+  if(mode==='read-only'){
+   res.write(event('capability.read-only',{name:'fixture'}));
+   res.write(event('message.delta',{interactionId,text:hidden,delivery:'incrementalText'}));
+  }
+  await sleep(450);
+  if(mode==='stale'){res.end(event('interaction.error',{interactionId,code:'runtime_input_stale'}));return;}
+  res.end(event('interaction.completed',{interactionId}));
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();server.close();});
+ const base={endpoint:'http://127.0.0.1:'+server.address().port,password:'synthetic-password',assistantId,timing:'true'};
+ for(const mode of ['legacy','marked','mixed','card','unmarked','read-only','unknown','malformed','stale']){
+  const result=await run({...base,input:mode});
+  const progressive=['legacy','marked','mixed','stale'].includes(mode);
+  assert.equal(result.active,false,mode);
+  assert.equal(result.ok,mode!=='stale',mode);
+  if(progressive){
+   assert.equal(result.paints.length,1,mode);
+   assert.equal(result.paints[0].bytes,Buffer.byteLength('First visible words. '),mode);
+   assert.ok(result.endMs-result.paints[0].ms>250,'first native paint precedes terminal: '+mode);
+  }else assert.deepEqual(result.paints,[],mode);
+  assert.ok(result.paints.every(p=>p.surface===0&&p.presentation===0),'no card or descriptor in progress: '+mode);
+  if(mode==='mixed'||mode==='card'){
+   assert.ok(result.result.surface);
+   assert.equal(result.result.listPresentation.intro,'List saved.');
+   assert.equal(result.result.text,(mode==='mixed'?'First visible words. ':'')+'Committed card fallback.Tool-derived final words.');
+  }
+  if(mode==='read-only')assert.equal(result.result.text,'Tool-derived final words.');
+ }
 });

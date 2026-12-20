@@ -7,7 +7,7 @@ import {createQualificationReport} from './qualification-report.mjs';
 
 // Scores already collected local measurements. Never opens a camera, contacts a
 // provider, or produces synthetic results in place of missing measurements.
-// node --experimental-strip-types scripts/qualify-visual-performance.mjs --input measurements.json --output /operator-local/new-report.json
+// node --experimental-transform-types scripts/qualify-visual-performance.mjs --input measurements.json --output /operator-local/new-report.json
 export async function evaluateVisualPerformanceFile(inputPath,outputPath){
   if(typeof inputPath!=='string'||!inputPath)throw new Error('A local measurement input is required.');
   const file=await open(resolve(inputPath),'r');let bytes;

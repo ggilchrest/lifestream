@@ -15,6 +15,7 @@ export type ListItem = {
 type Command =
   | { kind: 'show' | 'left' | 'create'; list?: string; page?: number }
   | { kind: 'add'; list: string; title: string }
+  | { kind: 'batch'; list: string; titles: string[] }
   | { kind: 'remind'; title: string; clock?: string; cue?: string | undefined }
   | {
       kind: 'done' | 'reopen' | 'cancel' | 'edit' | 'snooze' | 'reschedule';
@@ -39,6 +40,7 @@ export function listCommand(input: unknown): Command | undefined {
   if ((m = /^what['\u2019]?s left (?:on|in) (?:my |the )?(.+?) list$/i.exec(text)))
     return { kind: 'left', list: m[1]! };
   if (/^what['’]?s left$/i.test(text)) return { kind: 'left' };
+  if ((m = /^show me (?:my |the )(.+?) list$/i.exec(text))) return { kind: 'show', list: m[1]! };
   if ((m = /^(?:show|open|display) (?:my |the )?(.+?) list$/i.exec(text)))
     return { kind: 'show', list: m[1]! };
   if ((m = /^create (?:a |the )?(.+?) list$/i.exec(text))) return { kind: 'create', list: m[1]! };
@@ -157,9 +159,10 @@ export function executeList(
   key: string,
   zone: string,
   now: number,
+  requestDigest?: string,
 ) {
   if (!owner || !key || key.length > 128) throw new ListCommandError('Invalid request identity.');
-  const digest = createHash('sha256')
+  const digest = requestDigest ?? createHash('sha256')
     .update(JSON.stringify([cmd, zone]))
     .digest('hex');
   return db.transaction((tx) => {
@@ -170,9 +173,19 @@ export function executeList(
     );
     if (prior && prior.digest !== digest) throw new ListCommandError('Request ID conflict.');
     let list = 'list' in cmd ? cmd.list : undefined;
+    if (requestDigest && list && !prior) {
+      const matches = tx.all<{name:string}>('SELECT name FROM personal_lists WHERE owner=? AND name=? COLLATE NOCASE LIMIT 2', owner, list);
+      if (matches.length>1) throw new ListCommandError('Choose a unique list name.');
+      list=matches[0]?.name??list;
+    }
+    if (cmd.kind==='batch' && (!Array.isArray(cmd.titles)||cmd.titles.length<1||cmd.titles.length>20||cmd.titles.some(title=>typeof title!=='string'||!title.trim()||title.length>512))) throw new ListCommandError('Invalid list items.');
     if (list && list.length > 100) throw new ListCommandError('List name too long.');
     if ('title' in cmd && cmd.title.length > 512) throw new ListCommandError('Item title too long.');
     if (cmd.kind === 'remind') list = 'reminders';
+    if (!prior && cmd.kind==='batch') {
+      tx.run('INSERT OR IGNORE INTO personal_lists VALUES (?,?)',owner,list);
+      for (const title of cmd.titles) tx.run('INSERT INTO personal_list_items(id,owner,list,title) VALUES (?,?,?,?)',randomUUID(),owner,list,title);
+    }
     if (!prior && (cmd.kind === 'create' || cmd.kind === 'add' || cmd.kind === 'remind')) {
       tx.run('INSERT OR IGNORE INTO personal_lists VALUES (?,?)', owner, list);
       if (cmd.kind === 'add' || cmd.kind === 'remind') {
@@ -309,6 +322,7 @@ export function executeList(
         (summary.join(', ') || 'No items.') +
         (next ? ' More items: ' + next + '.' : ''),
       items,
+      list:list??null,
       heading,
       next,
     };

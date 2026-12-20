@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync,mkdtempSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {rm} from 'node:fs/promises';
+import {once} from 'node:events';
 import {join,resolve,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash,randomUUID} from 'node:crypto';
@@ -9,15 +12,48 @@ import {observe} from '../../../packages/providers-bizhawk/test/game-host-fixtur
 import {gameHostDigest,GAME_HOST_PROTOCOL as protocol} from '../../../packages/contracts/src/game-host.ts';
 const supported=process.platform==='win32'&&process.env.PLAYWRIGHT_MODULE&&process.env.LIFESTREAM_TEST_DESKTOP_EXECUTABLE;
 const hash=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
-test('actual packaged Electron binds the broker, exposes read-only readiness and shows its window',{skip:!supported,timeout:30000},async()=>{
- const {_electron}=await import(process.env.PLAYWRIGHT_MODULE),profile=mkdtempSync(join(tmpdir(),'native-composition-readiness-'));
- const app=await _electron.launch({executablePath:process.env.LIFESTREAM_TEST_DESKTOP_EXECUTABLE,args:['--url','http://127.0.0.1:43182/control/#account','--user-data-dir='+profile]});
- try{const page=await app.firstWindow();await page.waitForLoadState();
+test('actual packaged Electron binds the broker, exposes read-only readiness and shows its window',{skip:!supported,timeout:30000},async t=>{
+ const {_electron}=await import(process.env.PLAYWRIGHT_MODULE);
+ // The packaged game-host broker is deliberately bound to this exact origin.
+ // Own that fixed test port before launching; never reuse an outside listener.
+ const origin='http://127.0.0.1:43182',url=origin+'/control/#account';
+ const server=createServer((request,response)=>{
+  if(request.method==='GET'&&request.url==='/control/'){
+   response.writeHead(200,{'content-type':'text/html; charset=utf-8'});
+   response.end('<!doctype html><title>Synthetic readiness peer</title><h1>Synthetic readiness peer</h1>');
+  }else{response.writeHead(401,{'content-type':'application/json','cache-control':'no-store'});response.end('{"error":"synthetic_peer_unauthenticated"}');}
+ });
+ const profileRoot=resolve(tmpdir()),profilePrefix=join(profileRoot,'native-composition-readiness-');
+ let app,profile;
+ t.after(async()=>{
+  try{await app?.close();}finally{
+   try{if(server.listening)await new Promise((resolve,reject)=>{server.close(error=>error?reject(error):resolve());server.closeAllConnections();});}
+   finally{if(profile){
+    assert.equal(resolve(profile),profile);assert.equal(dirname(profile),profileRoot);assert.ok(profile.startsWith(profilePrefix));
+    // A rejected Playwright launch can leave Windows Chromium descendants releasing file handles.
+    // Retry only filesystem sharing errors on this invocation's directory, not readiness or assertions.
+    // Node's internal rm retries apply at each directory level. Bound retries of the whole profile:
+    // at most eleven attempts and 5.5 seconds of scheduled backoff, not an absolute I/O timeout.
+    for(let attempt=0; ; attempt++){
+     try{
+      await rm(profile,{recursive:true,force:true});
+      break;
+     }catch(error){
+      if(attempt===10||!['EBUSY','EMFILE','ENFILE','ENOTEMPTY','EPERM'].includes(error?.code))throw error;
+      await new Promise(done=>setTimeout(done,100*(attempt+1)));
+     }
+    }
+   }}
+  }
+ });
+ server.listen({host:'127.0.0.1',port:43182,exclusive:true});await once(server,'listening');
+ profile=mkdtempSync(profilePrefix);
+ app=await _electron.launch({executablePath:process.env.LIFESTREAM_TEST_DESKTOP_EXECUTABLE,args:['--url',url,'--user-data-dir='+profile],timeout:20000});
+ const page=await app.firstWindow();await page.waitForURL(url,{waitUntil:'load'});await page.getByRole('heading',{name:'Synthetic readiness peer'}).waitFor();
   const proof=await app.evaluate(({BrowserWindow,Menu})=>{const w=BrowserWindow.getAllWindows()[0],p=w.webContents.getLastWebPreferences();return {visible:w.isVisible(),sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration,readinessMenu:!!Menu.getApplicationMenu().getMenuItemById('game-host-readiness'),startEnabled:Menu.getApplicationMenu().getMenuItemById('game-host-start').enabled};});
   assert.deepEqual(proof,{visible:true,sandbox:true,contextIsolation:true,nodeIntegration:false,readinessMenu:true,startEnabled:false});
   const result=await page.evaluate(async()=>({readiness:await window.lifestreamDesktop.gameHostReadiness(),status:await window.lifestreamDesktop.gameHostStatus(),hasStart:typeof window.lifestreamDesktop.startGameHost!=='undefined'}));
   assert.equal(result.hasStart,false);assert.equal(result.status.enabled,false);assert.equal(result.readiness.authenticated,false);assert.equal(result.readiness.ready,false);assert.equal('csrfToken' in result.readiness,false);
- }finally{await app.close();}
 });
 test('actual Electron composition authenticates owned graphical BizHawk, accepts frame zero and fences on stop',{skip:!supported||!process.env.LIFESTREAM_NATIVE_COMPOSITION_FIXTURE,timeout:45000},async()=>{
  const {_electron}=await import(process.env.PLAYWRIGHT_MODULE),fixture=JSON.parse(readFileSync(process.env.LIFESTREAM_NATIVE_COMPOSITION_FIXTURE,'utf8'));

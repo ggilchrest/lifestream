@@ -62,3 +62,18 @@ test('NeMo drops an unsent short remainder on cancellation, deadline or invalid 
  assert.equal(events.at(-1)?.outcome,mode==='cancel'?'cancelled':mode==='deadline'?'timedOut':'failed');assert.equal(socket.sent.length,1);assert.equal(socket.onmessage,null);
  }
 });
+
+test("NeMo preserves direct-caller fractional sample disposition and exact odd residual bytes",async()=>{
+ const socket=new FakeSocket(),provider=new NemoSpeechProvider({baseUrl:'http://stt.invalid',model:'test',webSocketFactory:()=>{queueMicrotask(()=>socket.onopen?.());return socket;}});
+ // The server's audio-frame schema admits only integer counts. The adapter
+ // historically accepts this direct-call shape, so the selector must preserve it.
+ async function* stream(){
+  yield {type:'frame' as const,audioInputId:'half',frame:{frameId:'0',sequence:0,format,sampleOffset:0,sampleCount:1.5,dataBase64:'AQID'}};
+  yield {type:'frame' as const,audioInputId:'half',frame:{frameId:'1',sequence:1,format,sampleOffset:1.5,sampleCount:1,dataBase64:'BAU='}};
+  yield {type:'end' as const,audioInputId:'half',nextSequence:2,sampleCount:2.5};
+ }
+ const events=[];for await(const event of provider.transcribe({deadlineAt:new Date(Date.now()+1000).toISOString(),now:()=>new Date().toISOString()},stream()))events.push(event);
+ assert.equal(events.at(-1)?.outcome,'succeeded');assert.equal(events.at(-1)?.inputSamples,2.5);
+ const chunks=socket.sent.filter((v):v is ArrayBuffer=>typeof v!=='string').map(v=>Buffer.from(v));
+ assert.deepEqual(chunks.map(b=>b.length),[5]);assert.deepEqual(Buffer.concat(chunks),Buffer.from([1,2,3,4,5]));
+});

@@ -29,9 +29,10 @@ test('mobile resource and aggregate limits accept detailed models and reject inv
  const item=bytes=>({id:'synthetic',manifest:{resources:bytes.map(bytes=>({bytes}))}});
  assert.doesNotThrow(()=>assertMobilePresentation({id:'neutral'}));
  assert.doesNotThrow(()=>assertMobilePresentation(item([90_000_000,2_000_000])));
- assert.doesNotThrow(()=>assertMobilePresentation(item([mobilePresentationLimits.resourceBytes,mobilePresentationLimits.resourceBytes])));
- assert.throws(()=>assertMobilePresentation(item([mobilePresentationLimits.resourceBytes+1])),/128 MiB/);
- assert.throws(()=>assertMobilePresentation(item([mobilePresentationLimits.resourceBytes,mobilePresentationLimits.resourceBytes,1])),/256 MiB/);
+ assert.doesNotThrow(()=>assertMobilePresentation(item([136*1024*1024])));
+ assert.doesNotThrow(()=>assertMobilePresentation(item([mobilePresentationLimits.resourceBytes,mobilePresentationLimits.packageBytes-mobilePresentationLimits.resourceBytes])));
+ assert.throws(()=>assertMobilePresentation(item([mobilePresentationLimits.resourceBytes+1])),/144 MiB/);
+ assert.throws(()=>assertMobilePresentation(item([mobilePresentationLimits.resourceBytes,mobilePresentationLimits.packageBytes-mobilePresentationLimits.resourceBytes,1])),/256 MiB/);
  for(const bytes of [0,-1,NaN,Infinity,1.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>assertMobilePresentation(item([bytes])));
  assert.throws(()=>assertMobilePresentation({id:'unvalidated'}));
 });

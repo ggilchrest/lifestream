@@ -1,0 +1,2 @@
+import {registerDailyReadinessCases} from './daily-readiness-cases.mjs';
+registerDailyReadinessCases({"start":"const initiativeAnchor=","end":"const memoryAnchor=","ownerName":"initiativeControls","readyName":"initiativeControlsReady","installerName":"installDailyInitiativeControls","query":"initiative","policyInstaller":"installDailyInitiativePolicy","includeRoom":true,"projectionReadyName":"memoryProjectionReady"});

@@ -19,6 +19,7 @@ final class ProducerDriver {
  }
 }
 var joinedDriver=ProducerDriver(),joinedIdentity:[String:Any]=[:],joinedOrigin="",joinedHideControl=false,joinedControls=0,joinedSelected=0,joinedSDKFactories=0,joinedQueries=0,joinedClocks=0,joinedProtected=true,joinedFileResolves=0
+var preferenceHTTP: (([String:Any])->Data?)?
 var joinedSnapshotSerial=0
 var joinedRequestBytes:[Data]=[],joinedResponseBytes:[Data]=[],joinedWireEvidence:[[String:Any]]=[]
 func joinedBody(_ request:URLRequest)->Data{
@@ -31,6 +32,14 @@ final class ActualProducerNetwork:URLProtocol {
  override func startLoading(){DispatchQueue.main.async{[self] in
   check(request.url?.host=="offline.invalid","fake transport refuses real origin")
   let body=joinedBody(request),parsed=(try? JSONSerialization.jsonObject(with:body)) as? [String:Any]
+  if let parsed,parsed["operation"] as? String=="phoneHealthPreference" {
+   check(request.httpMethod=="POST" && request.url?.path=="/api/runtime/v1/mobile-context-policy","exact preference route")
+   check(request.value(forHTTPHeaderField:"x-lifestream-csrf")==joinedIdentity["csrf"] as? String &&
+         request.value(forHTTPHeaderField:"x-lifestream-user-context")?.isEmpty==false,"real native CSRF and effective context")
+   guard let bytes=preferenceHTTP?(parsed) else{client?.urlProtocol(self,didFailWithError:URLError(.notConnectedToInternet));return}
+   client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
+   client?.urlProtocol(self,didLoad:bytes);client?.urlProtocolDidFinishLoading(self);return
+  }
   if parsed?["operation"] as? String=="control"{joinedControls+=1;if joinedHideControl{joinedHideControl=false;_ = joinedDriver.call("fault",["mode":"hideNextCompletedResponse"])}}
   if parsed?["operation"] as? String=="ingestSelected"{joinedSelected+=1}
   if parsed?["operation"] as? String=="calendar",(parsed?["payload"] as? [String:Any])?["operation"] as? String=="policy"{
@@ -103,12 +112,13 @@ final class HealthSDK:NativeHealthSDK{
  var queryHandles:[Query]=[]
  var plans:[NativeHealthCollectionPlan]=[]
  var observerPrepares=0,registrations=0,observerStops=0,automaticCompletions=0,observerBackground:[Bool]=[]
+ var peakObservers=0
  var observerCallbacks:[(Error?,@escaping()->Void)->Void]=[]
  func prepareObservation(plan:NativeHealthCollectionPlan,background:Bool)->NativeHealthObservationDelegate?{
   observerPrepares+=1;observerBackground.append(background);prepareHook?()
   if stage=="unsupported"{return nil}
   return {[self] notify,registered in
-   registrations+=1;observerCallbacks.append(notify);registered(true);submitHook?()
+   registrations+=1;peakObservers=max(peakObservers,registrations-observerStops);observerCallbacks.append(notify);registered(true);submitHook?()
    if stage=="empty-rearm"{DispatchQueue.main.async{notify(nil){self.automaticCompletions+=1}}}
    return ObserverQuery{self.observerStops+=1}
   }
@@ -208,6 +218,66 @@ default:source.healthResumeConfiguredReturn(input:input,completion:done)}}}
  }
  transport.healthContextPairedWillChange={source.healthContextWillChange(authorityChanged:$0,notification:$1)}
  check(files.opens==0 && factories==0 && joinedRequestBytes.isEmpty && sdk.statusReads==0,"construction inert")
+ if stage=="managed-first" || stage=="managed-second" {
+  source.managesHealthIntent=true
+  let human=UUID(uuidString:joinedIdentity["principalId"] as! String)!, endpoint=UUID(uuidString:joinedIdentity["endpointId"] as! String)!
+  let aim=HealthIntentScope(origin:"https://offline.invalid",owner:human,endpoint:endpoint,assistant:UUID(uuidString:"c0dd0b84-2c31-4493-b24d-a2feedaac632")!)
+  let journal=HealthIntentJournal(directory:stateURL.deletingLastPathComponent().appendingPathComponent("preferences"))
+  let second=stage=="managed-second"
+  let enrolled=UUID(uuidString:selected["enrollmentId"] as! String)!, namespace=UUID(uuidString:selected["sourceNamespace"] as! String)!
+  var writes=0, networkDown=false
+  let server=stateURL.deletingLastPathComponent().appendingPathComponent("synthetic-preference.json")
+  preferenceHTTP={ payload in
+   if networkDown{return nil}
+   check(payload["assistantId"] as? String==aim.assistant.uuidString.lowercased(),"explicit Assistant")
+   if payload["action"] as? String=="set" {
+    check(Set(payload.keys)==["operation","action","assistantId","requestId","enabled","revision"] &&
+          UUID(uuidString:payload["requestId"] as? String ?? "") != nil,"exact saved operation")
+    writes+=1;try! stored(["enabled":payload["enabled"]!,"revision":payload["revision"]!]).write(to:server)
+   } else {check(Set(payload.keys)==["operation","action","assistantId"],"read-only preference")}
+   let value=(try? Data(contentsOf:server)).flatMap{ (try? JSONSerialization.jsonObject(with:$0)) as? [String:Any] }
+   let enabled=value?["enabled"] as? Bool ?? false, revision=value?["revision"] as? Int ?? 0
+   let descriptor:[String:Any]=["revision":selected["revision"]!,"enrollmentId":enrolled.uuidString,"sourceNamespace":namespace.uuidString,"categories":["SleepSegment"]]
+   return stored(["requested":enabled,"effective":enabled,"revision":revision,"feed":enabled ? "ready":"off","source":enabled ? descriptor as Any:NSNull()])
+  }
+  let authenticated:Bool=await withCheckedContinuation{ c in transport.request("/api/auth/v1/user-context",maxBytes:65536){ r in
+    if case .success(let (_,http))=r { c.resume(returning:http.statusCode==200) }else{c.resume(returning:false)}
+  }}
+  check(authenticated,"synthetic current self")
+  let worker=HealthIntentWorker(journal:journal,authorized:{ $0==aim },send:{ scope,op,done in
+    transport.healthPreferenceRequest(scope:scope,operation:op,done:done)
+  },confirmed:{ _,row,receipt in
+   guard row.canCollect,receipt.feed == .ready,let descriptor=receipt.source else{return}
+   source.setManagedFeed(.init(origin:aim.origin,owner:human,endpoint:endpoint,namespace:descriptor.namespace,enrollment:descriptor.enrollment,
+                               revision:descriptor.revision,categories:["sleep"],seed:row.firstEnabledAt!))
+  },fence:{ _ in source.setManagedFeed(nil) },retry:{_ in})
+  source.nativeHealthOpportunity(foreground:true,background:false)
+  failureDiagnostic={ fputs("Managed runtime state: "+(source.savedHealthRecoveryStatus()["state"] as? String ?? "unknown")+"; query count "+String(sdk.queries)+"\n",stderr) }
+  if !second {delayOperation="ingest";_ = try! worker.set(true,scope:aim)}
+  else {worker.wake(aim)}
+  await waitUntil{sdk.queries>0}
+  if !second {
+   await waitUntil{delayedDelivery != nil}
+   let row=try! journal.read(aim)
+   check(row.effective==true && row.pending==nil && writes==1,"stalled real upload leaves access confirmed")
+   delayedDelivery?();delayedDelivery=nil
+  }
+  await waitUntil{connection.host.runtime?.observationState=="armed"}
+  check(factories==1 && sdk.registrations>=1 && sdk.peakObservers==1 && sdk.permissionEntries==0,"one worker from an empty or saved catalog, no OS sheet; factories=\(factories) peakObservers=\(sdk.peakObservers) registrations=\(sdk.registrations)")
+  check(sdk.plans.allSatisfy{$0.ongoingSharing},"ongoing predicate admits new samples after app reopen")
+  if second {
+   check(writes==0 && seenAnchors["sleep"]?.first! != nil,"new process resumed original cursor, no new save or tap")
+   source.nativeHealthOpportunity(foreground:true,background:false);source.nativeHealthOpportunity(foreground:true,background:false)
+   await waitUntil{connection.host.runtime?.observationState=="armed"}
+   check(factories==1 && files.opens==1,"overlapping foreground opportunities keep one native owner")
+   networkDown=true;_ = try! worker.set(false,scope:aim)
+   let stopped=sdk.queries
+   sdk.observerCallbacks.last?(nil,{})
+   for _ in 0..<12{await turn()}
+   check(sdk.queries==stopped && !(try! journal.read(aim)).canCollect,"offline Off fences later observer")
+  }
+  finishSaved();return
+ }
  if ["absent","cold","cold-disabled","cold-protected","cold-policy-denied","cold-disabled-stop-enable"].contains(stage) || stage.hasPrefix("cold-stop-"){
   if stage=="cold-protected"{joinedProtected=false}
   if stage.hasPrefix("cold-stop-restore-"){delayOperation="inventory"}

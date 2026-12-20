@@ -70,4 +70,26 @@ final class OrderedVoiceInputTests: XCTestCase {
   _ = gate.push(Array(repeating:0,count:197));XCTAssertEqual(gate.bufferedUnframedSamples,320)
   gate.reset();XCTAssertEqual(gate.bufferedUnframedSamples,0)
  }
+ func testLocalTranscriptWaitsForFinalAndReleasesPCMBeforeUpload() {
+  var queue=PendingVoiceSegments();let pcm=Data(repeating:7,count:3200)
+  XCTAssertTrue(queue.append(pcm));XCTAssertTrue(queue.finish(diagnosticTurn:9,awaitingLocal:true))
+  XCTAssertNil(queue.pop());XCTAssertEqual(queue.bufferedSamples,1600)
+  XCTAssertTrue(queue.resolveLocal(" local words "))
+  XCTAssertFalse(queue.resolveLocal("late duplicate"))
+  XCTAssertEqual(queue.bufferedSamples,0)
+  let segment=queue.pop()
+  XCTAssertEqual(segment?.localTranscript,"local words");XCTAssertEqual(segment?.frames,[])
+  XCTAssertEqual(segment?.samples,0);XCTAssertEqual(segment?.diagnosticTurn,9)
+  XCTAssertNil(queue.pop())
+ }
+ func testLocalFailurePreservesExactPCMAndFIFOForSingleFallback() {
+  var queue=PendingVoiceSegments();let first=Data(repeating:1,count:3200),second=Data(repeating:2,count:640)
+  XCTAssertTrue(queue.append(first));XCTAssertTrue(queue.finish(awaitingLocal:true))
+  XCTAssertTrue(queue.append(second));XCTAssertTrue(queue.finish())
+  XCTAssertNil(queue.pop());XCTAssertTrue(queue.resolveLocal("   "));XCTAssertFalse(queue.resolveLocal(nil))
+  let fallback=queue.pop();XCTAssertNil(fallback?.localTranscript);XCTAssertEqual(fallback?.frames,[first])
+  XCTAssertEqual(queue.pop()?.frames,[second]);XCTAssertEqual(queue.bufferedSamples,0)
+  XCTAssertTrue(queue.append(first));XCTAssertTrue(queue.finish(awaitingLocal:true));queue.clear()
+  XCTAssertFalse(queue.resolveLocal("late after stop"));XCTAssertNil(queue.pop());XCTAssertEqual(queue.bufferedSamples,0)
+ }
 }

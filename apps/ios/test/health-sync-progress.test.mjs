@@ -83,20 +83,22 @@ test('new events beat older snapshots and leaving a private session clears count
   assert.equal(ui.panel.hidden, true);
 });
 
-test('Health Settings reports native idle, unavailable and live activity independently of access', async () => {
+test('Health Settings only shows actual record transfer activity', async () => {
   const ui = screen();
   ui.setView('home');
   ui.setView('settings');
   ui.snapshots[1]({healthSyncProgress:{phase:'idle'}});
   ui.snapshots[0]({healthSyncProgress:counts(12, 48)});
   await Promise.resolve();
-  assert.equal(ui.label.textContent, 'No active transfer reported.');
+  assert.equal(ui.panel.hidden, true);
+  assert.equal(ui.label.textContent, '');
   assert.equal(ui.bar.hidden, true);
   ui.update(counts(6, 11));
   assert.equal(ui.bar.hidden, false);
   assert.equal(ui.bar.value, 6);
   ui.update({});
-  assert.equal(ui.label.textContent, 'Sync activity is unavailable.');
+  assert.equal(ui.panel.hidden, true);
+  assert.equal(ui.label.textContent, '');
   assert.equal(ui.bar.value, undefined);
   ui.setView(null);
   assert.equal(ui.panel.hidden, true);

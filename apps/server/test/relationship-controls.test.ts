@@ -1,15 +1,13 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomBytes,randomUUID } from 'node:crypto';
-import { mkdtemp,rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createLifestreamServer } from '../src/index.ts';
-import { loadProfile } from '../src/config/loader.ts';
 
 test('real authenticated tuning pins activation, rolls back failed transactions and inspects the actual stream',async t=>{
- const root=await mkdtemp(join(tmpdir(),'ls-controls-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};let now=Date.now();const installerToken=randomBytes(32).toString('hex');const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken,now:()=>now}});await app.start();t.after(()=>app.shutdown());const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
+ const {root,config}=await isolatedLocalAuthProfile(t,'ls-controls-');let now=Date.now();const installerToken=randomBytes(32).toString('hex');const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken,now:()=>now}});await app.start();t.after(()=>app.shutdown());const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
  const request=(path:string,body?:unknown,extra:Record<string,string>={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...extra},...(body===undefined?{}:{body:JSON.stringify(body)})});const api=async(path:string,body?:unknown)=>{const response=await request(path,body),result=await response.json() as Record<string,any>;assert.ok(response.ok,`${response.status}: ${JSON.stringify(result)}`);return result;};
  const setup=await request('/api/auth/v1/setup',{username:'owner',password:randomBytes(32).toString('hex'),installerToken});headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;headers['x-lifestream-csrf']=((await setup.json()) as Record<string,any>).session.csrfToken;
  const assistant=await api('/api/admin/v1/assistants',{displayName:'Synthetic Tuning'});await api(`/api/admin/v1/assistants/${assistant.assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});const relationship=(await api(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).relationship,path=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${relationship.relationshipId}`;await api('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession'});
@@ -23,5 +21,5 @@ test('real authenticated tuning pins activation, rolls back failed transactions 
  assert.equal((await request('/api/runtime/v1/messages',body,{'x-lifestream-csrf':'wrong'})).status,403);
  const reset=(await api(path+'/configurations',{action:'reset',idempotencyKey:randomUUID()})).configuration;assert.equal(reset.status,'draft');assert.equal(reset.controls.verbosity,0.5);assert.equal((await api(path+'/configurations')).configurations.find((item:Record<string,any>)=>item.status==='active').configurationId,next.configurationId);
  const rollback=(await api(path+`/configurations/${first.configurationId}/rollback`,{expectedRevision:first.revision,idempotencyKey:randomUUID()})).configuration;assert.equal(rollback.status,'draft');assert.equal(rollback.controls.verbosity,0);assert.equal((await activate(rollback)).status,200);assert.equal((await activate(reset)).status,409);
- now+=1800001;assert.equal((await request('/api/runtime/v1/messages',body)).status,401);assert.equal((await request('/api/runtime/v1/messages',{assistantId:assistant.assistantId,userInput:'Continue ordinary conversation.'})).status,200);
+ const activity=()=>db.prepare('SELECT admin_last_activity FROM local_sessions').get()!.admin_last_activity,beforeExpiry=activity();now+=1800001;const expiredPreview=await request('/api/runtime/v1/messages',body);assert.equal(expiredPreview.status,403);assert.equal((await expiredPreview.json() as any).code,'administration_freshness_required');const ordinary=await request('/api/runtime/v1/messages',{assistantId:assistant.assistantId,userInput:'Continue ordinary conversation.'});assert.equal(ordinary.status,200,await ordinary.clone().text());const answer=await ordinary.text();assert.match(answer,/interaction.completed/);assert.match(answer,/Fixture response/);assert.doesNotMatch(answer,/input.inspection|input.prompt-preview/);assert.equal(activity(),beforeExpiry);
 });

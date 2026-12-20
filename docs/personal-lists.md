@@ -65,3 +65,6 @@ A renderer receipt records delivery for the exact item revision. Done on a deliv
 ## Device qualification
 
 Use a controlled host clock and synthetic PWCE and display bindings for source verification. Physical qualification requires checking wall visibility and privacy transitions, reconnecting after a lost receipt, speech draft review, and a fresh cross-device sign-in. Native iPhone build and installation follow the repository iOS build checklist, including the approved asset and audio checks.
+
+
+Public default migration compatibility: the historical core through 77 is augmented only by the existing personal-list migration 91 and list-specific additions 92, 94, and 95. The public 91 receipt and stored rows are preserved. Explicit `personalLists: false`, Calendar/Health plans and research-only selection do not implicitly adopt the public list plan; existing public list cohorts require explicit reviewed migration selection before switching to a mobile/consent plan. The default does not create mobile storage, collection, transmission, or sharing grants.

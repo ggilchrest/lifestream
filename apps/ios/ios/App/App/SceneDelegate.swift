@@ -12,6 +12,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController = AssistantViewController()
         window?.makeKeyAndVisible()
 
+        if let response = connectionOptions.notificationResponse { NativeReminderNotifications.shared.handle(response) }
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 

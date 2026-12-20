@@ -62,7 +62,7 @@ test('malformed, incomplete and failed synthesis cannot claim complete output',a
    if(mode!=='noTerminal')yield {kind:'terminal',outcome:'succeeded',outputSamples:mode==='badCounts'?9:10,frameCount:1,mappingRevision:'map',degradedDimensions:[]};
    if(mode==='postTerminal')yield {kind:'data',segmentId:request.segmentId,frame:f.frame(1),mappingRevision:'map'};
   };
-  await assert.rejects(f.session.speakOutputOnly(f.input),undefined,mode);assert.equal(f.events.at(-1).event.payload.state,'failed');assert.equal(f.service.currentLease(f.sessionId),undefined);
+  await assert.rejects(f.session.speakOutputOnly(f.input),undefined,mode);await new Promise(resolve=>setImmediate(resolve));assert.equal(f.events.at(-1).event.payload.state,'failed');assert.equal(f.service.currentLease(f.sessionId),undefined);
   if(['noAudio','badFrame'].includes(mode))assert.equal(f.counts().emitted,0);else assert.equal(f.events.some(e=>e.type==='stopPlayback'),true);
  }
 });
@@ -86,7 +86,7 @@ test('handoff fences the old output stream and its cleanup cannot release the ne
 test('failed durable emission callbacks stop playback and preserve the observed first write',async()=>{
  for(const afterWrite of [false,true]){
   const f=fixture();if(afterWrite)f.input.emitted=()=>{throw new Error('Synthetic receipt write failure');};else f.input.beforeEmission=()=>{throw new Error('Synthetic admission write failure');};
-  await assert.rejects(f.session.speakOutputOnly(f.input));assert.equal(f.events.some(e=>e.event?.payload.type==='textDelta'),afterWrite);assert.equal(f.events.some(e=>e.type==='stopPlayback'),afterWrite);assert.equal(f.events.filter(e=>e.type==='audio').length,0);assert.equal(f.service.currentLease(f.sessionId),undefined);
+  await assert.rejects(f.session.speakOutputOnly(f.input));await new Promise(resolve=>setImmediate(resolve));assert.equal(f.events.some(e=>e.event?.payload.type==='textDelta'),afterWrite);assert.equal(f.events.some(e=>e.type==='stopPlayback'),afterWrite);assert.equal(f.events.filter(e=>e.type==='audio').length,0);assert.equal(f.service.currentLease(f.sessionId),undefined);
  }
 });
 
@@ -168,4 +168,8 @@ test('output-only success requires both delivery confirmation and exact endpoint
 test('output-only cancellation without an endpoint report keeps ownership only until the existing expiry',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});const f=fixture({autoSettle:false});let entered:()=>void=()=>{};const started=new Promise<void>(r=>{entered=r;});f.input.synthesized=async signal=>{entered();await new Promise<void>((_,reject)=>signal.addEventListener('abort',()=>reject(Error('Cancelled')),{once:true}));};
  const pending=f.session.speakOutputOnly(f.input);await started;await f.session.message(JSON.stringify({type:'interrupt',interactionTraceId:f.input.interactionId,reason:'Stop'}));await assert.rejects(pending);assert.ok(f.service.currentLease(f.sessionId));t.mock.timers.tick(30000);await new Promise(r=>setImmediate(r));assert.equal(f.service.currentLease(f.sessionId),undefined);assert.equal(f.session.outputAvailable,true);
+});
+
+test('output-only and read-aloud voice projection honors both saved reference modes',async()=>{
+ for(const mode of ['reference','continuation'] as const){const f=fixture(),reference={sampleRateHz:16000 as const,dataBase64:Buffer.alloc(64000,9).toString('base64'),transcript:'Synthetic source',consent:true as const},settings={description:'',seed:9,deliveryMode:'neutral' as const,pace:.5,energy:.4,reference,conditioningMode:mode},designs:any[]=[];f.tts.withVoiceDesign=(v:any)=>{designs.push(v);return f.tts;};f.deps.resolveVoice=()=>({settings,voiceProfile:{voiceRef:'saved-voice:synthetic',revision:1},language:'en',current:()=>true});await f.session.speakOutputOnly(f.input);assert.equal(designs[0].reference.dataBase64,reference.dataBase64);assert.equal(designs[0].reference.transcript,mode==='reference'?'':'Synthetic source');assert.equal(settings.reference.transcript,'Synthetic source');assert.equal(designs[0].seed,9);f.session.close();}
 });

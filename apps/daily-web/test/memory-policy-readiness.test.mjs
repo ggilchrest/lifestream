@@ -1,0 +1,2 @@
+import {registerDailyReadinessCases} from './daily-readiness-cases.mjs';
+registerDailyReadinessCases({"start":"const memoryAnchor=","end":"for(const event of ['cancel','close'])settingsDialog.addEventListener","ownerName":"memoryPolicy","readyName":"memoryPolicyReady","installerName":"installDailyMemoryPolicy","query":"automatic memory","policyInstaller":null,"includeRoom":false,"projectionReadyName":"memoryProjectionReady"});

@@ -5,20 +5,76 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10.0.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
+      # Store only dependency downloads, never compiled output or private inputs.
+      - id: store
+        run: |
+          path=$(pnpm store path --silent)
+          key=$(node scripts/ci-application.mjs cache-key "$(pnpm --version)")
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - id: dependency-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: ${{ steps.store.outputs.key }}
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - uses: actions/cache/save@v4
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dependency-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: ${{ steps.dependency-cache.outputs.cache-primary-key }}
+      - name: Shadow routing and selection guard
+        run: |
+          node --test scripts/ci-application.test.mjs
+          node scripts/ci-application.mjs shadow "$BASE_SHA"
+          node scripts/ci-application.mjs verify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # Build from clean source: tests resolve compiled schemas/migrations as well as JS.
       - run: pnpm build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: node scripts/ci-application.mjs verify-assets
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # Both real qualifier entry points and their shared report writer are required.
+      - run: node --test scripts/qualify-local-game.test.mjs scripts/qualify-visual-conversation.test.mjs scripts/qualification-report.test.mjs
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: node scripts/ci-application.mjs test
+        env:
+          CI_CASE_MANIFEST: ${{ runner.temp }}/application-cases.json
+        timeout-minutes: 20
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+
+  required:
+    if: ${{ always() }}
+    needs: [validate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require full application validation
+        env:
+          RESULT: ${{ needs.validate.result }}
+        run: test "$RESULT" = success

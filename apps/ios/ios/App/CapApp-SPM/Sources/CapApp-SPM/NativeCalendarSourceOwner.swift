@@ -36,6 +36,26 @@ final class NativeCalendarSourceOwner {
     }
     private let transport:NativeTransport,connection:NativeHealthConnectionOwner,resources:Resources
     private var sdk:(any NativeCalendarSelectionSDK)?,generation:UInt64=0,active:UUID?,catalog:Catalog?,preview:Preview?,profile:NativeCalendarSavedProfile?,storage:NativeProtectedCalendarStorage?
+    struct ManagedFeed: Equatable {
+        let origin: String, owner: UUID, endpoint: UUID, namespace: UUID, enrollment: UUID
+        let revision: Int, categories: Set<String>, seed: Date
+    }
+    var managesHealthIntent = false
+    var managedHealthAllowed: (ManagedFeed) -> Bool = { _ in true }
+    var managedProblem: ((ManagedFeed, Bool) -> Void)?
+    private var managedFeed: ManagedFeed?
+    private var managedGeneration = 0
+    private var installedManagedGeneration: Int?
+    func setManagedFeed(_ next: ManagedFeed?) {
+        guard managesHealthIntent else { return }
+        if managedFeed != next {
+            managedFeed = next; managedGeneration += 1; installedManagedGeneration = nil
+            savedRecoveryCancellation &+= 1
+            controlRuntime?.fenceManagedHealth()
+            savedWakeRequested = next != nil
+        }
+        if next != nil { recoverSavedHealthOpportunity() }
+    }
     private var savedForegroundAllowed=false,savedBackgroundAllowed=false,savedWakeRequested=false
     private weak var legacyFencedHealthNotification:NativeTransport.HealthContextTransition?
     private weak var legacyFencedHealthRuntime:NativeHealthRuntime?
@@ -245,17 +265,26 @@ final class NativeCalendarSourceOwner {
     /// No schedules, OS prompts, discovery or implicit changing date ranges.
     func recoverSavedHealthOpportunity(manualChoice:HealthOutbox.SavedHealthSelection?=nil,completion:(([String:Any])->Void)?=nil){
         precondition(Thread.isMainThread)
+        let directive = managedFeed, admission = managedGeneration
+        if managesHealthIntent && directive.map(managedHealthAllowed) != true { completion?(reply("unavailable","preference_required")); return }
         guard (savedForegroundAllowed || savedBackgroundAllowed),resources.protectedAvailable(),resources.health != nil else{completion?(reply("unavailable","foreground_or_protection_required"));return}
         guard applicationRestoreCompletion==nil,savedRecoveryJob==nil,active==nil,!composed,!controlRetiring else{completion?(reply("unavailable","original_owner_busy"));return}
-        if let runtime=controlRuntime,runtime.choiceSourceCurrent,runtime.configuration != nil,runtime.canContinueSavedHealthForeground,(savedForegroundAllowed || runtime.backgroundMayContinue){
+        if (!managesHealthIntent || installedManagedGeneration == admission),let runtime=controlRuntime,runtime.choiceSourceCurrent,runtime.configuration != nil,runtime.canContinueSavedHealthForeground,(savedForegroundAllowed || runtime.backgroundMayContinue){
             // A still-current owner is never replaced simply because the app
             // received another active notification. Existing interest coalesces.
             connection.setNativeHealthActivity(foreground:savedForegroundAllowed,eligibleBackground:savedBackgroundAllowed);completion?(savedHealthRecoveryStatus());return
         }
         let id=UUID();savedRecoveryJob=id;active=id;savedWakeRequested=false;savedRecoveryState="pending";savedRecoveryChoices=[];savedRecoveryEnrollment=nil
         let requestedGeneration=generation,requestedCancellation=savedRecoveryCancellation,epoch=transport.epoch,origin=transport.endpoint?.absoluteString
-        func valid()->Bool{self.savedRecoveryJob==id && self.active==id && self.savedRecoveryCancellation==requestedCancellation && (self.savedForegroundAllowed || self.savedBackgroundAllowed) && self.resources.protectedAvailable() && self.generation==requestedGeneration && self.transport.epoch==epoch && self.transport.endpoint?.absoluteString==origin}
-        func finish(_ state:String){finishSavedRecovery(id,state,cancellation:requestedCancellation,completion)}
+        func valid()->Bool{(!self.managesHealthIntent || directive.map(self.managedHealthAllowed)==true) && self.managedGeneration==admission && self.savedRecoveryJob==id && self.active==id && self.savedRecoveryCancellation==requestedCancellation && (self.savedForegroundAllowed || self.savedBackgroundAllowed) && self.resources.protectedAvailable() && self.generation==requestedGeneration && self.transport.epoch==epoch && self.transport.endpoint?.absoluteString==origin}
+        func finish(_ state:String){
+            if let directive,managedGeneration==admission {
+                if ["managedSetupUnavailable","managedSaveUnavailable","savedChoiceChanged","policyOrLocalStateUnavailable","updatesUnavailable"].contains(state) {
+                    managedProblem?(directive,true)
+                } else if state=="restoredEnabled" { managedProblem?(directive,false) }
+            }
+            finishSavedRecovery(id,state,cancellation:requestedCancellation,completion)
+        }
         func bootstrap(){
             guard valid(),let origin else{finish("contextChanged");return}
             // This first authentic Auth read can restore the original effective
@@ -282,6 +311,12 @@ final class NativeCalendarSourceOwner {
                             runtime.readSavedHealthSelections{[self] result in
                                 guard valid(),current(binding),case .success(let values)=result else{finish("storageUnavailable");return}
                                 savedRecoveryChoices=values.map{(UUID(),$0,binding,runtime)}
+                                if let directive {
+                                    guard directive.owner == binding.human, directive.endpoint == binding.endpoint,
+                                          directive.origin == binding.origin else { finish("contextChanged"); return }
+                                    prepareManaged(directive, values, binding, runtime)
+                                    return
+                                }
                                 let eligible=values.filter{$0.updatesEnabled && !$0.requiresRebind && (self.savedForegroundAllowed || $0.backgroundChoice?.enabled==true)}
                                 let off=values.filter{$0.backgroundChoice?.enabled==false && !$0.requiresRebind}
                                 if !self.savedForegroundAllowed,eligible.isEmpty,!off.isEmpty,let health=resources.health{
@@ -297,6 +332,68 @@ final class NativeCalendarSourceOwner {
                             }
                         }
                     }catch{finish("originalOwnerHeld")}
+                }
+            }
+        }
+        func prepareManaged(_ feed:ManagedFeed, _ values:[HealthOutbox.SavedHealthSelection],
+                            _ binding:Binding, _ runtime:NativeHealthRuntime) {
+            guard valid(), current(binding), let health=resources.health, let storage,
+                  !feed.categories.isEmpty, feed.categories.isSubset(of:HealthKitCollector.supportedCategories)
+            else { finish("contextChanged"); return }
+            let saved=values.first { $0.enrollment==feed.enrollment }
+            guard saved == nil || (saved?.namespace==feed.namespace && saved?.requiresRebind==false),
+                  !values.contains(where:{ $0.enrollment != feed.enrollment && $0.updatesEnabled && !$0.requiresRebind })
+            else { finish("savedChoiceChanged"); return }
+            let plans = feed.categories.sorted().map { category -> NativeHealthCollectionPlan in
+                if let old=saved?.plans.first(where:{ $0.category==category }) {
+                    if old.scope.hasPrefix(NativeHealthCollectionPlan.sharingScope) {
+                        return NativeHealthCollectionPlan(category:category,scope:old.scope,mappingVersion:old.mappingVersion,start:old.start,end:old.end)
+                    }
+                    // A fixed historical predicate cannot donate its anchor to a different query.
+                    // Continue at its reviewed endpoint without removing the old queue or cursor.
+                    return NativeHealthCollectionPlan(category:category,scope:NativeHealthCollectionPlan.sharingScope+feed.namespace.uuidString.lowercased(),
+                        mappingVersion:health.mappingVersion,start:old.end,end:old.end.addingTimeInterval(1))
+                }
+                return NativeHealthCollectionPlan(category:category,scope:NativeHealthCollectionPlan.sharingScope+feed.namespace.uuidString.lowercased(),
+                    mappingVersion:health.mappingVersion,start:feed.seed.addingTimeInterval(-30*86400),end:feed.seed)
+            }
+            guard plans.allSatisfy({ $0.mappingVersion==health.mappingVersion && $0.valid }) else { finish("savedChoiceChanged"); return }
+            let root=runtime.rootConfiguration, handback=savedHandbackSDK
+            let config=NativeHealthRuntime.Configuration(provenance:root.provenance,origin:root.origin,human:root.human,session:root.session,
+                endpoint:root.endpoint,enrollment:feed.enrollment,plans:plans,maxBytes:root.maxBytes,maxEvents:root.maxEvents,
+                storageOrigin:root.identity.storageOrigin,protectedFilePolicy:root.identity.protectedFilePolicy,
+                protectedAvailable:resources.protectedAvailable,makeStorage:{try storage.openStorage()},makeSDK:{try handback ?? health.makeSDK()})
+            let descriptor=NativeHealthSetupDescriptor(selector:"intent-health-"+UUID().uuidString.lowercased(),revision:feed.revision,title:"Apple Health",
+                destinationLabel:binding.origin,namespace:feed.namespace,configuration:config,localSetup:.enrollExistingRemote)
+            guard let profile=NativeHealthConnectionOwner.Profile(descriptor:descriptor),connection.installHealthConfiguration(profile,runtime:runtime)
+            else { finish("originalOwnerHeld"); return }
+            func start() {
+                guard valid(),current(binding),runtime.startObservation(configuration:config,namespace:feed.namespace,revision:feed.revision,current:{ [weak self,weak runtime] in
+                    guard let self,let runtime else{return false}
+                    return self.managedGeneration==admission && self.managedHealthAllowed(feed) && self.current(binding) && self.controlRuntime===runtime &&
+                        (self.savedForegroundAllowed || (self.savedBackgroundAllowed && runtime.backgroundMayContinue))
+                }) else { finish("updatesUnavailable"); return }
+                installedManagedGeneration=admission; savedHandbackSDK=nil
+                runtime.setNativeHealthActivity(foreground:savedForegroundAllowed,eligibleBackground:savedBackgroundAllowed)
+                finish("restoredEnabled")
+            }
+            // Exact prior plans preserve the cursor. A local enrollment without a
+            // picker choice is confirmed in place by the existing setup operation.
+            if let saved,saved.updatesEnabled,saved.policyRevision==feed.revision,saved.plans.allSatisfy({ $0.scope.hasPrefix(NativeHealthCollectionPlan.sharingScope) }),Set(saved.plans.map(\.category))==feed.categories {
+                runtime.restoreSavedHealthSelection(saved,configuration:config,manual:false,current:{ valid() && self.current(binding) }) { result in
+                    DispatchQueue.main.async { if case .success=result { start() } else { finish("policyOrLocalStateUnavailable") } }
+                }
+                return
+            }
+            do { try runtime.attachHealth(config) } catch { finish("policyOrLocalStateUnavailable"); return }
+            let dated=Set((saved?.plans ?? []).filter{ !$0.scope.hasPrefix(NativeHealthCollectionPlan.sharingScope) }.map(\.category))
+            runtime.setup(.enrollExistingRemote,expectedSourceNamespace:feed.namespace,managedRevision:feed.revision,datedContinuations:dated) { result in
+                // The setup callback precedes the original policy and session drain.
+                DispatchQueue.main.async { [self] in
+                    guard valid(),self.current(binding),case .success=result else { finish("managedSetupUnavailable"); return }
+                    runtime.rememberHealthSelection(configuration:config,namespace:feed.namespace,revision:feed.revision,enabled:true,current:{ valid() && self.current(binding) }) { result in
+                        DispatchQueue.main.async { if case .success=result { start() } else { finish("managedSaveUnavailable") } }
+                    }
                 }
             }
         }

@@ -33,9 +33,15 @@ try{
  const slices=JSON.parse(world.content).slices;assert.deepEqual(slices.map(s=>s.siteRefs),[['home.one'],['home.two']]);assert.ok(slices.every(s=>s.executionEnvironmentRef==='replay'));
  const items=slices.flatMap(s=>s.items);assert.equal(items.find(i=>i.subjectRef==='home.one::sensor.conflict').knowledgeState,'conflicted');assert.deepEqual(items.find(i=>i.subjectRef==='home.one::sensor.conflict').contradictions.map(i=>i.value),[false,true]);assert.equal(items.find(i=>i.subjectRef==='home.one::sensor.stale').knowledgeState,'stale');assert.equal(items.find(i=>i.subjectRef==='home.two::sensor.foreign').value,999);results.push('actual provider prompt preserves multiple sites, replay mode, conflicts and stale state');
  assert.match(text,/input.prompt-preview/);assert.ok(text.includes(world.sourceRevision));results.push('inspection reflects actual world source digest');
- const denied=await request('/api/authority/v1/grants');assert.equal(denied.status,503);const deniedBody=await denied.json();
- const deniedContract=createContractValidator().validate('https://lifestream.dev/contracts/runtime-api/1.0.0#/$defs/ListAuthorityGrantsResponse',deniedBody);
- assert.equal(deniedContract.valid,true,JSON.stringify(deniedContract));assert.equal(deniedBody.status,'failed');assert.equal(deniedBody.result,null);assert.equal(deniedBody.error.code,'pwce_authority_unavailable');results.push('no local grant fallback under PWCE selection; canonical failure envelope');
+ const validator=createContractValidator();
+ const assertGrantFailure=async(response,status,code)=>{
+  assert.equal(response.status,status);const body=await response.json();
+  const contract=validator.validate('https://lifestream.dev/contracts/runtime-api/1.0.0#/$defs/ListAuthorityGrantsResponse',body);
+  assert.equal(contract.valid,true,JSON.stringify(contract));assert.equal(body.status,'failed');assert.equal(body.result,null);assert.equal(body.sourceRevision,null);assert.equal(body.error.code,code);assert.equal(body.error.retryable,status===503);
+ };
+ // The qualified-context producer cannot acquire a capability catalog; the canonical transport refusal is distinct from a failed grant-query outcome.
+ await assertGrantFailure(await request('/api/authority/v1/grants'),422,'pwce_grant_query_unsupported');results.push('missing assistant scope rejects invalid grant query');
+ await assertGrantFailure(await request(`/api/authority/v1/grants?assistantId=${encodeURIComponent(assistant.assistantId)}`),503,'authority_unavailable');results.push('no local grant fallback under PWCE selection; canonical failure envelope');
  hold=true;text=await stream();assert.match(text,/interaction.completed/);results.push('admitted generation survives one-second cache reuse age');
  const started=new Promise(resolve=>{entered=resolve;});const active=stream();await started;entered=undefined;
  await api('/api/runtime/v1/session-context',{expectedRevision:1,mode:'text',audienceScope:'unknown'});

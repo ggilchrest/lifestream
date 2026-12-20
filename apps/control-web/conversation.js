@@ -1,4 +1,4 @@
-import {previewPlayback} from './preview-playback.js';
+import {previewPlayback,previewDeliveryFeedback} from './preview-playback.js';
 import {VadStream} from './vad-stream.js';
 let vadStream=null,captureContext=null;
 import {SpeechGate,PRE_ROLL_FRAMES,END_SILENCE_SECONDS} from './speech-gate.js';
@@ -32,12 +32,13 @@ async function refreshVoiceOptions(){
   ++referenceGeneration;$("voice-reference-file").value="";$("voice-preset").value="";
   try{
     const response=await fetch("/api/runtime/v1/voice-options",{cache:"no-store",signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error("Voice capability check failed");
-    const options=await response.json(),supported=options.descriptionSupported===true;referenceSupported=options.referenceSupported===true;for(const id of ["voice-reference-file","voice-reference-transcript","voice-reference-consent"])$(id).disabled=!referenceSupported;setStatus("reference-status",referenceSupported?"Reference cloning available: choose a 2–20 second clip. It is sent only when you preview or start an applied live session. Clear/reload releases it; no training or permanent save.":"Reference cloning is unavailable on this installed sidecar. No clip will be sent. Tone, pace and energy remain available.");
+    const options=await response.json(),supported=options.descriptionSupported===true;referenceSupported=options.referenceSupported===true;for(const id of ["voice-reference-file","voice-reference-transcript","voice-reference-consent"])$(id).disabled=!referenceSupported;setStatus("reference-status",referenceSupported?"Reference cloning available: choose a 2–20 second clip. Leave transcript empty for reference plus delivery hints; adding a transcript selects continuation and can disable these hints. It is sent only when you preview or start an applied live session. Clear/reload releases it; no training or permanent save.":"Reference cloning is unavailable on this installed sidecar. No clip will be sent. Tone, pace and energy remain available.");
     for(const id of ["voice-description","voice-seed","voice-preset"])$(id).disabled=!supported;
     const draft=voiceDrafts.get(activeProfile)||{description:"",seed:0,deliveryMode:"neutral",pace:.5,energy:.4,reference:null};referenceAudio=referenceSupported?draft.reference:null;$("voice-reference-transcript").value=referenceAudio?.transcript||"";$("voice-reference-consent").checked=referenceAudio?.consent===true;
     $("voice-description").value=draft.description;$("voice-seed").value=draft.seed;$("voice-tone").value=draft.deliveryMode;$("voice-pace").value=draft.pace;$("voice-energy").value=draft.energy;
     activeVoiceSettings={...draft,description:supported?draft.description:"",seed:supported?draft.seed:0,reference:referenceSupported?draft.reference:null};
-    setStatus("voice-capabilities",supported?"Description and repeatable seed supported. Tone, pace and energy are conditioning requests, not guarantees. A fixed seed is not a speaker lock.":"This sidecar supports tone, pace and energy. Description and seed are unavailable on its installed version; no fixed reference speaker is configured.");
+    setStatus("voice-capabilities",supported?"Description and repeatable seed supported. Delivery hints are requests, not measured outcomes. Pace below 0.35 is deliberate, 0.35–0.65 normal, above 0.65 brisk; energy uses the same bands. These are not speed multipliers. A fixed seed is not a speaker lock.":"Description and seed are unavailable. Delivery support depends on the conditioning mode; preview reports unapplied controls.");
+    $("voice-capabilities").textContent+=(options.deliveryHintsSupported===true?" Native reference-style hints are available.":" This sidecar has not advertised native reference-style hints; inspect preview feedback.")+" Sample [angry] or [excited] tags are not parsed; use Delivery controls.";
     setStatus("voice-service-class",activeProfile==="mac-local"?"Mac-local uses sentence-batch speech generation. Long replies can pause; interactive-speed acceptance is not claimed.":"ai5090 uses incremental RTX 3080 speech generation after setup. Cold startup and response setup can be slow; readiness does not certify conversational latency.");
     setStatus("voice-settings-status",`Applied for ${activeProfile}: ${activeVoiceSettings.deliveryMode} tone. Session-test settings only.`);
   }catch(error){referenceSupported=false;referenceAudio=null;activeVoiceSettings={...activeVoiceSettings,description:"",seed:0,reference:null};for(const id of ["voice-description","voice-seed","voice-preset","voice-reference-file","voice-reference-transcript","voice-reference-consent"])$(id).disabled=true;setStatus("voice-capabilities",error.message,"error");setStatus("reference-status","Reference capability unavailable; no clip will be sent.","error");}
@@ -179,7 +180,7 @@ async function ttsTest(){
     setStatus("events","Events: generating test speech…");
     const response=await fetch("/api/runtime/v1/tts",{method:"POST",headers:fixtureHeaders,signal:AbortSignal.any([AbortSignal.timeout(190000),ttsTestController.signal]),body:JSON.stringify({text:$("voice-preview-text").value.trim()||"This is a live Assistant text to speech test.",voiceSettings})});
     if(!response.ok){const problem=await response.json();throw new Error(problem.message||`TTS unavailable (${response.status})`)}
-    const custody=ttsPreview=previewPlayback(response,fixtureHeaders,()=>{ttsTestController?.abort();stopPlayback();});
+    const custody=ttsPreview=previewPlayback(response,fixtureHeaders,()=>{ttsTestController?.abort();stopPlayback();});const degraded=new Set();
     reader=response.body.getReader();
     const decoder=new TextDecoder();let buffer="",frames=0,terminal=null;
     while(true){
@@ -187,7 +188,7 @@ async function ttsTest(){
       buffer+=decoder.decode(value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";
       for(const line of lines){
         if(!line.trim())continue;const event=JSON.parse(line);
-        if(event.kind==="preAudio")setStatus("events","Events: TTS pre-audio received");
+        for(const dimension of Array.isArray(event.degradedDimensions)?event.degradedDimensions:[])degraded.add(dimension);if(event.kind==="preAudio")setStatus("events",previewDeliveryFeedback([...degraded]));
         if(event.kind==="data"){custody.received(event.frame.sampleCount);playVoiceChunk({frame:event.frame});frames++}
         if(event.kind==="terminal")terminal=event;
       }
@@ -201,7 +202,7 @@ async function ttsTest(){
       new Promise((_,reject)=>{playbackTimer=setTimeout(()=>reject(new Error("Browser playback did not finish; check audio output and retry")),Math.min(185000,Math.max(5000,(ttsCursor-audioContext.currentTime)*1000+5000)));})
     ]);}finally{clearTimeout(playbackTimer);}
     if(ttsTestController.signal.aborted||ttsPreview!==custody)throw Error('Preview stopped');ttsPreview=null;ttsPreviewSettlement=custody.finish('completed');if(!await ttsPreviewSettlement)throw Error('Playback ended but confirmation was unavailable. Retry after ownership expires.');
-    setStatus("events",`Events: TTS succeeded (${frames} frames) — browser playback finished`);
+    setStatus("events",`Events: TTS succeeded (${frames} frames) — browser playback finished. ${previewDeliveryFeedback([...degraded])}`);
   }catch(error){stopPlayback();throw error;
   }finally{
     if(reader){await reader.cancel().catch(()=>{});reader.releaseLock();}

@@ -1,0 +1,25 @@
+.activity-workspace{display:flex;flex-direction:column;gap:16px;min-width:0;padding:24px;box-sizing:border-box;height:100%}
+.activity-workspace-tabs{display:flex;gap:8px;overflow-x:auto;flex-shrink:0}
+.activity-workspace-tabs [role=tab]{min-height:44px;white-space:nowrap;border-bottom:2px solid transparent;border-radius:0}
+.activity-workspace-tabs [aria-selected=true]{border-bottom-color:currentColor;font-weight:600}
+.activity-workspace-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.activity-workspace-toolbar button,.activity-workspace-toolbar a{min-height:44px;display:inline-flex;align-items:center}
+.activity-workspace :is(button,a,select,[role=tabpanel]):focus-visible{outline:2px solid var(--shell-accent,var(--green,currentColor));outline-offset:2px}
+.activity-workspace [role=tabpanel]{min-width:0;flex:1;overflow:auto;border-radius:20px}
+.activity-workspace [hidden]{display:none!important}
+.activity-assistant-display{min-width:0;min-height:240px;height:min(56vh,640px);overflow:hidden}
+.activity-assistant-display .presentation-stage{height:100%;width:100%;max-width:100%;margin:0}
+.activity-assistant-display canvas{display:block;width:100%;height:100%;object-fit:contain}
+.activity-assistant-display[data-display-ready=false] .presentation-stage{visibility:hidden}
+.activity-workspace-status{margin:0;min-height:1.5em}
+.unified-shell .workspace[data-shell-mode][data-activity-collapsed][data-navigation-collapsed][data-activity-maximized=true]{grid-template-columns:minmax(0,1fr)}
+.shell-activity:fullscreen{overflow:auto;background:var(--shell-canvas,var(--surface,#fff));color:var(--shell-text,var(--ink,#18314c));padding:0}
+.shell-activity:fullscreen .activity-assistant-display{height:calc(100vh - 280px);min-height:200px}
+@media(max-width:1023px){.activity-workspace{padding:16px}.activity-assistant-display{height:44vh}}
+
+.desktop-viewer{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin-top:16px}
+.desktop-viewer>p,.desktop-viewer-display{flex:0 0 100%;margin:0}
+.desktop-viewer>button{min-height:44px}
+.desktop-viewer-display{min-height:240px;height:min(56vh,640px);background:var(--shell-canvas,var(--surface,#fff))}
+.desktop-viewer-display iframe{display:block;border:0;width:100%;height:100%;min-height:240px}
+.shell-activity:fullscreen .desktop-viewer-display{height:calc(100vh - 340px)}

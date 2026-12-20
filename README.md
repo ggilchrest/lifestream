@@ -20,10 +20,12 @@ The first two commands validate the workspace tooling without private access. Pr
 
 The private specification is a separate Git repository at `.private/`; its contents, private reports, and credentials must not be committed here. Public CI never fetches the private repository or needs its credentials. The historical `spec-lock.json` is retained as provenance and is not an implementation gate.
 
-The application workspace is implemented. Its current package metadata requires Node 24 or newer and pins `pnpm@10.0.0`. Application checks are `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, and `pnpm test:browser-surface`; actual-browser and selected-provider checks have additional environment requirements documented by their harnesses. Bootstrap checks alone do not exercise the application.
+The application workspace is implemented. Its current package metadata requires Node 24 or newer and pins `pnpm@10.0.0`. Application checks are `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, and `pnpm test:browser-surface`; actual-browser and selected-provider checks have additional environment requirements documented by their harnesses. Bootstrap checks alone do not exercise the application. The public application test command and CI runner use Node 24 TypeScript transform mode (including parameter properties); the full test-file inventory and case accounting remain unchanged apart from newly added tests.
 
 For personal chat commands and host display setup, see [Personal lists and reminder displays](docs/personal-lists.md).
 
 ## License
 
 This repository contains an [Apache 2.0 license](LICENSE). This does not resolve licensing of private specification content or authorize its publication; release/licensing reconciliation remains a recorded specification decision.
+
+Direct source-loading launchers and development checks (including `start-isolated-auth.mjs`, `start-relationship-review.mjs`, PWCE checks and `qualify-s*-development.mjs`) require `node --experimental-transform-types scripts/<command>.mjs` on the pinned Node 24 runtime. Their existing fixture/provider prerequisites and authorization boundaries still apply.

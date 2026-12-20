@@ -8,7 +8,7 @@ import {Database,MemoryRepository,VisualMemoryRepository,quarantineGameExperienc
 import {LocalAuthentication} from '../auth/local-auth.ts';
 import {RelationshipRecovery} from './relationship-recovery.ts';
 import {quarantineRestoredExperience} from './experience-recovery.ts';
-import {PresentationPackages} from './presentation-packages.ts';
+import {PresentationPackages,mouthSettingsEndpoint} from './presentation-packages.ts';
 const hash=(bytes:Buffer|string)=>createHash('sha256').update(bytes).digest('hex');
 type Artifact={path:string;bytes:number;sha256:string};
 type Manifest={schemaVersion:'1.0.0';kind:'lifestream.candidate-snapshot';snapshotId:string;createdAt:string;files:Artifact[];safetyEpoch:number;packageCount:number};
@@ -18,7 +18,7 @@ async function files(directory:string,prefix=''):Promise<Artifact[]>{if(prefix.s
 async function copyInventory(source:string,target:string,inventory:Artifact[]){for(const file of inventory){if(!file.path||file.path.startsWith('/')||file.path.split('/').some(p=>!p||p==='..'||p==='.')||!Number.isSafeInteger(file.bytes)||file.bytes<0||file.bytes>192*1024*1024||!/^[a-f0-9]{64}$/.test(file.sha256))throw Error('Invalid recovery manifest');const input=join(source,file.path),output=join(target,file.path),info=await lstat(input);if(info.isSymbolicLink()||!info.isFile())throw Error('Recovery file changed');const canonical=await realpath(input);if(!canonical.startsWith(source+sep))throw Error('Recovery file escaped custody');await mkdir(dirname(output),{recursive:true,mode:0o700});await copyFile(input,output);const bytes=await readFile(output);if(bytes.length!==file.bytes||hash(bytes)!==file.sha256)throw Error('Recovery bytes differ from manifest');}}
 async function safety(directory:string){const entries=await files(directory);if(entries.reduce((sum,f)=>sum+f.bytes,0)>32*1024*1024)throw Error('Safety state exceeds supported bounds');return entries;}
 function catalog(directory:string){const packages=new PresentationPackages({directory,ownerPrincipalId:'snapshot'});if(packages.failures.length)throw Error('A presentation package failed validation');return packages.list('snapshot');}
-function unavailableSelections(db:DatabaseSync,directory:string){const packages=catalog(directory);return db.prepare("SELECT package_id AS id,package_digest AS digest FROM presentation_selections WHERE scope_id='default'").all().filter(row=>!(row.id==='neutral'&&row.digest==='neutral-v1')&&!packages.some(p=>p.id===row.id&&p.digest===row.digest)).length;}
+function unavailableSelections(db:DatabaseSync,directory:string){const packages=catalog(directory);return db.prepare("SELECT package_id AS id,package_digest AS digest FROM presentation_selections WHERE scope_id='default' AND endpoint_id<>?").all(mouthSettingsEndpoint).filter(row=>!(row.id==='neutral'&&row.digest==='neutral-v1')&&!packages.some(p=>p.id===row.id&&p.digest===row.digest)).length;}
 
 function separate(target:string,sources:string[]){if(sources.some(source=>target===source||target.startsWith(source+sep)))throw Error('Recovery destination must be separate from source');}
 

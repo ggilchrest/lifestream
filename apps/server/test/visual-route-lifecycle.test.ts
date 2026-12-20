@@ -135,7 +135,7 @@ test('camera capability, renewal and exact stop use conversation auth after admi
   const f=await fixture(t),started=await f.enable();
   f.expireAdministration();
   const admin=await fetch(f.base+'/api/admin/v1/assistants',{headers:f.headers});
-  assert.equal(admin.status,401,'the test must actually cross the administration idle boundary');
+  assert.equal(admin.status,403,'the test must actually cross the administration idle boundary');assert.equal((await admin.json() as any).code,'administration_freshness_required');
   const offered=await f.capabilities();
   assert.equal(offered.available,true);
   assert.equal(offered.camera.leaseId,started.leaseId);

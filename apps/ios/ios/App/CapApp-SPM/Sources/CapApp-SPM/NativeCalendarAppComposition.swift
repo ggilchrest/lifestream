@@ -2,6 +2,7 @@ import Foundation
 import AssistantCore
 #if canImport(UIKit)
 import UIKit
+import Network
 #endif
 #if os(iOS) && canImport(HealthKit)
 import HealthKit
@@ -41,6 +42,8 @@ public final class NativeCalendarAppComposition {
         private var restoreID:UUID?,restoreCallbacks:[(Result<[String:Any],Error>)->Void]=[]
         private var foreground=false,background=false
         #if canImport(UIKit)
+        private var preference: NativeHealthPreference?
+        private let network = NWPathMonitor()
         private var lifecycleObservers:[NSObjectProtocol]=[]
         #endif
 
@@ -57,11 +60,19 @@ public final class NativeCalendarAppComposition {
             let owners=ApplicationOwners(transport:transport,connection:connection,source:source)
             transport.healthContextTransition={[weak source] event in source?.observeHealthContextTransition(event)}
             transport.healthContextPairedWillChange={[weak source] changed,notice in source?.healthContextWillChange(authorityChanged:changed,notification:notice)}
+            #if os(iOS)
+            let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/Lifestream/HealthSharingIntent/v1")
+            preference = NativeHealthPreference(transport:transport, source:source, file:file)
+            transport.healthPreference = preference
+            #endif
             application=owners;return owners
         }
         func nativeOpportunity(foreground:Bool,background:Bool){
             precondition(Thread.isMainThread);self.foreground=foreground;self.background=background
             guard restoreID==nil,let application else{return}
+            #if os(iOS)
+            if foreground || background { preference?.opportunity() } else { preference?.invalidate() }
+            #endif
             application.source.nativeHealthOpportunity(foreground:foreground,background:background)
         }
         func startApplication(foreground:Bool,background:Bool,makeTransport:()->NativeTransport={NativeTransport()}){
@@ -100,6 +111,10 @@ public final class NativeCalendarAppComposition {
         func startNativeLifecycle(){
             guard enabled,lifecycleObservers.isEmpty else{return}
             func state()->(Bool,Bool){let value=UIApplication.shared.applicationState;return(value == .active,value == .background)}
+            network.pathUpdateHandler = { [weak self] path in
+                if path.status == .satisfied { DispatchQueue.main.async { self?.preference?.opportunity() } }
+            }
+            network.start(queue:DispatchQueue(label:"Lifestream.health-preference-network"))
             let initial=state();startApplication(foreground:initial.0,background:initial.1)
             func observe(_ name:Notification.Name,_ action:@escaping()->Void){lifecycleObservers.append(NotificationCenter.default.addObserver(forName:name,object:nil,queue:.main){_ in action()})}
             observe(UIApplication.didBecomeActiveNotification){[weak self] in self?.nativeOpportunity(foreground:true,background:false)}
@@ -109,7 +124,7 @@ public final class NativeCalendarAppComposition {
             observe(UIApplication.protectedDataDidBecomeAvailableNotification){[weak self] in let current=state();self?.nativeOpportunity(foreground:current.0,background:current.1)}
             observe(UIApplication.willTerminateNotification){[weak self] in self?.nativeOpportunity(foreground:false,background:false)}
         }
-        deinit{lifecycleObservers.forEach{NotificationCenter.default.removeObserver($0)}}
+        deinit{network.cancel();lifecycleObservers.forEach{NotificationCenter.default.removeObserver($0)}}
         #endif
         func bind(transport:NativeTransport,connection:NativeHealthConnectionOwner)->NativeCalendarSourceOwner?{
             precondition(Thread.isMainThread)

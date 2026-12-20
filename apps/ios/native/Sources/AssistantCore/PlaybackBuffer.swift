@@ -137,3 +137,59 @@ public struct PlaybackBuffer {
         return .none
     }
 }
+// Acknowledgments are presentation only; their lifecycle is independent of
+// response PCM tickets and never participates in answer settlement.
+public struct AcknowledgmentFence {
+    public struct Ticket: Equatable {
+        public let trace: String
+        public let generation: Int
+        public let wireGeneration: String
+    }
+    private var current: Ticket?
+    private var offered = false
+    private var eligible = false
+    private var retired = true
+
+    public init() {}
+    public mutating func begin(trace: String, generation: Int) {
+        current = Ticket(trace: trace, generation: generation, wireGeneration: trace)
+        offered = false
+        eligible = true
+        retired = false
+    }
+    /// Consume even an unavailable offer. Duplicate packets must not retry playback.
+    public mutating func offer(trace: String, generation: Int, wireGeneration: String?) -> Ticket? {
+        guard let ticket = current, eligible, !offered, !retired,
+              ticket.trace == trace, ticket.generation == generation,
+              wireGeneration == nil || wireGeneration == ticket.wireGeneration else { return nil }
+        offered = true
+        return ticket
+    }
+    public func permits(_ ticket: Ticket) -> Bool {
+        !retired && offered && current == ticket
+    }
+    @discardableResult public mutating func retire(trace: String, generation: Int, wireGeneration: String?, lookupSettled: Bool = false, rendered: Bool = false) -> Bool {
+        guard let ticket = current, ticket.trace == trace, ticket.generation == generation,
+              wireGeneration == nil || wireGeneration == ticket.wireGeneration else { return false }
+        if lookupSettled { return closeEligibility(trace: trace, generation: generation, wireGeneration: wireGeneration, rendered: rendered) }
+        eligible = false
+        retired = true
+        return true
+    }
+    /// Lookup/answer readiness closes future admission. A cue with current
+    /// render evidence may continue during independent answer prebuffering.
+    /// Return true when the host must stop an unstarted or invalid cue.
+    @discardableResult public mutating func closeEligibility(trace: String, generation: Int, wireGeneration: String?, rendered: Bool) -> Bool {
+        guard let ticket = current, ticket.trace == trace, ticket.generation == generation,
+              wireGeneration == nil || wireGeneration == ticket.wireGeneration else { return false }
+        eligible = false
+        if rendered && offered && !retired { return false }
+        retired = true
+        return true
+    }
+    public mutating func invalidate() {
+        eligible = false
+        retired = true
+        current = nil
+    }
+}

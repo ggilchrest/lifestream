@@ -39,7 +39,7 @@ test('a fresh browser signs in, chooses disclosure and runs a host-prepared case
 
 
 test('standalone launcher prints only its private credential path and quits its owned service',{timeout:15000},async t=>{
- const child=spawn(process.execPath,['scripts/start-initiative-review.mjs'],{stdio:['pipe','pipe','pipe']}),chunks=[];let sent=false;const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>resolve(code));});t.after(()=>{if(child.exitCode===null)child.kill('SIGTERM');});
+ const child=spawn(process.execPath,['--experimental-transform-types','scripts/start-initiative-review.mjs'],{stdio:['pipe','pipe','pipe']}),chunks=[];let sent=false;const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>resolve(code));});t.after(()=>{if(child.exitCode===null)child.kill('SIGTERM');});
  child.stdout.on('data',chunk=>{chunks.push(chunk.toString());if(!sent&&chunks.join('').includes('Commands:')){sent=true;child.stdin.end('sessions\nquit\n');}});child.stderr.on('data',()=>{});
  assert.equal(await done,0);const output=chunks.join(''),credentialsPath=output.match(/Private credentials file: ([^\n]+)/u)?.[1],url=output.match(/Synthetic review: (http:\/\/[^\n]+)/u)?.[1];assert.ok(credentialsPath);t.after(()=>rm(dirname(credentialsPath),{recursive:true,force:true}));
  const credentials=JSON.parse(await readFile(credentialsPath,'utf8'));assert.equal(output.includes(credentials.password),false);assert.match(output,/fixture responses/u);assert.match(output,/No eligible browser sessions/u);await assert.rejects(fetch(url));

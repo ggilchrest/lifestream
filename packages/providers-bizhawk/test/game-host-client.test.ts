@@ -70,7 +70,9 @@ test('native startup deadline fences and closes a late connection before backend
  h.options.openNative=async(...args)=>{await new Promise(r=>setTimeout(r,80));return open(...args);};
  const client=new WindowsGameHostClient(h.options);await assert.rejects(client.run());await assert.rejects(client.ready);
  await new Promise(r=>setTimeout(r,90));assert.equal(client.snapshot.reason,'transportLost');assert.equal(h.calls.length,0);assert.equal(h.closeCount,1);
- for(const value of [0,22001,Infinity])assert.throws(()=>new WindowsGameHostClient({...h.options,nativeStartupTimeoutMs:value}));
+ // The selected watchdog allows a finite native startup budget up to 120 s.
+ assert.doesNotThrow(()=>new WindowsGameHostClient({...h.options,nativeStartupTimeoutMs:120000}));
+ for(const value of [0,120001,Infinity])assert.throws(()=>new WindowsGameHostClient({...h.options,nativeStartupTimeoutMs:value}));
 });
 
 for(const kind of ['observe','action']as const)test(kind+' admits exactly once before native I/O and validates original completion',async()=>{

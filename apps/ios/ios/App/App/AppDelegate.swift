@@ -8,8 +8,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        NativeReminderNotifications.shared.start()
         NativeCalendarAppComposition.applicationDidLaunch()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        NativeReminderNotifications.shared.registered(token)
+    }
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NativeReminderNotifications.shared.registrationFailed()
+    }
+    func application(_ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any], fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        NativeReminderNotifications.shared.handleRemote(info) { updated in completion(updated ? .newData : .noData) }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

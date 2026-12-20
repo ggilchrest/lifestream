@@ -1,3 +1,5 @@
+from lifecycle_observation import begin as lifecycle_begin, mark as lifecycle_mark
+from transport_observation import observe
 """Single-worker, loopback-only VoxCPM2 streaming sidecar."""
 import io, re, subprocess, uuid
 from dataclasses import dataclass
@@ -13,7 +15,7 @@ from contextlib import contextmanager
 BACKEND = os.environ.get("VOXCPM_BACKEND", "pytorch-cuda")
 RUNTIME_REVISION = os.environ.get("VOXCPM_RUNTIME_REVISION", "19b6bf7590025418821a86dcb817504e0ad7e5df")
 MODEL_REVISION = os.environ.get("VOXCPM_MODEL_SNAPSHOT", "")
-MAPPING_REVISION = "voxcpm2-map-2"
+MAPPING_REVISION = "voxcpm2-map-3"
 FORMAT = {"encoding": "pcm_s16le", "sampleRateHz": 48000, "channels": 1}
 READY = False
 MODEL = None
@@ -85,7 +87,8 @@ class ControlServer(ThreadingHTTPServer):
         self.clients=threading.BoundedSemaphore(8)
         super().__init__(*args,**kwargs)
     def process_request(self,request,client_address):
-        if not self.clients.acquire(False): self.shutdown_request(request); return
+        observe('connection_accepted',client_address[1])
+        if not self.clients.acquire(False): observe('capacity_refusal',client_address[1]); self.shutdown_request(request); return
         try: super().process_request(request,client_address)
         except BaseException: self.clients.release(); raise
     def process_request_thread(self,request,client_address):
@@ -744,9 +747,10 @@ def generate_conditioned(text, style, seed, reference_path=None, transcript=""):
     # then use its isolated reference-audio slot with the exact spoken text.
     import numpy as np
     if reference_path:
-        # Preserve the selected reference itself, not a freshly redesigned
-        # intermediate voice. Style controls are explicitly degraded below.
-        yield from raw_generate(text,"",seed,reference_path,transcript)
+        # Native reference-only cloning accepts mapped style while retaining
+        # the exact selected clip. Continuation remains a separate mode.
+        # Only bounded adapter-authored mapping enters the instruction prefix.
+        yield from raw_generate(text, "" if transcript else style, seed, reference_path, transcript)
         return
     with tempfile.TemporaryDirectory(prefix="lifestream-voice-anchor-") as directory:
         anchor_path = os.path.join(directory, "anchor.wav")
@@ -773,6 +777,8 @@ def generate_conditioned(text, style, seed, reference_path=None, transcript=""):
 
 def raw_generate(text, style, seed, reference_path=None, transcript="", max_tokens=375, prompt_path=None):
     check_generation()
+    if not isinstance(style,str) or len(style)>600 or any(ord(c)<32 or c in "()" for c in style):
+        raise ValueError("invalid mapped voice instruction")
     if BACKEND == "mlx":
         import mlx.core as mx
         import numpy as np
@@ -805,9 +811,9 @@ def map_delivery(delivery):
     if mode not in STYLES:
         mode = "neutral"; degraded.append("deliveryMode")
     pace, energy, urgency = delivery.get("pace"), delivery.get("energy"), delivery.get("urgency")
-    if not isinstance(pace, (int, float)) or not 0 <= pace <= 1:
+    if type(pace) not in (int, float) or not 0 <= pace <= 1:
         pace = .5; degraded.append("pace")
-    if not isinstance(energy, (int, float)) or not 0 <= energy <= 1:
+    if type(energy) not in (int, float) or not 0 <= energy <= 1:
         energy = .5; degraded.append("energy")
     if urgency not in ("low", "normal", "high", "critical"):
         urgency = "normal"; degraded.append("urgency")
@@ -815,7 +821,9 @@ def map_delivery(delivery):
     style += ", speaking deliberately" if pace < .35 else ", speaking briskly" if pace > .65 else ""
     style += ", with restrained energy" if energy < .35 else ", with strong energy" if energy > .65 else ""
     applied = dict(delivery)
-    applied.update(deliveryMode=mode, pace=pace, energy=energy, urgency=urgency)
+    # Urgency is not an independently implemented acoustic dimension.
+    if urgency != "normal": degraded.append("urgency")
+    applied.update(deliveryMode=mode, pace=pace, energy=energy, urgency="normal")
     return applied, sorted(set(degraded)), style
 
 def validate(request):
@@ -862,16 +870,47 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     # Network/control work is separate from the single main-thread model worker.
     timeout = 5
+    def setup(self):
+        super().setup()
+        try: self._lifecycle=lifecycle_begin()
+        except Exception: self._lifecycle=None
+    def lifecycle(self,method,*args):
+        try: lifecycle_mark(self,method,*args)
+        except Exception: pass
+    def observation(self,event):
+        if event=="stream_io_closed": self.lifecycle("terminal","ioClosed")
+        if event in {'connection_accepted','request_header_complete','request_header_rejected','request_header_timeout','handler_closed'} or getattr(self,'path',None)=='/v1/tts/synthesize': observe(event,self.client_address[1],getattr(self,'observation_request_id',None))
+    def log_error(self,format,*args):
+        if format=='Request timed out: %r': self.observation('request_read_timeout' if getattr(self,'observation_body_read',False) else 'request_header_timeout')
+        return super().log_error(format,*args)
+    def parse_request(self):
+        parsed=super().parse_request()
+        if parsed: self.lifecycle("mark","headerParsedMs")
+        self.observation('request_header_complete' if parsed else 'request_header_rejected')
+        return parsed
+    def finish(self):
+        try: return super().finish()
+        finally:
+            self.lifecycle('finish')
+            self.observation('handler_closed')
     def end_headers(self):
+        self.observation('headers_attempt')
+        self.lifecycle('mark','responseHeadersAttemptedMs')
         self.send_header("connection", "close")
         self.close_connection = True
         super().end_headers()
+        self.lifecycle("mark","responseHeadersWrittenMs")
     def json(self, status, payload):
         data=json.dumps(payload,separators=(",",":")).encode()
         self.send_response(status); self.send_header("content-type","application/json")
         self.send_header("content-length",str(len(data))); self.end_headers(); self.wfile.write(data)
     def event(self, payload):
+        if payload.get('kind')=='terminal': self.lifecycle('mark','terminalWriteAttemptedMs')
         self.wfile.write((json.dumps(payload,separators=(",",":"))+"\n").encode()); self.wfile.flush()
+        if payload.get('kind')=='terminal':
+            self.lifecycle('mark','terminalWrittenMs')
+            self.lifecycle('terminal',payload.get('outcome'))
+        elif payload.get('kind')=='data': self.lifecycle('data',payload.get('sampleCount'))
     def terminal(self, outcome):
         self.send_response(200); self.send_header("content-type","application/x-ndjson")
         self.send_header("connection","close"); self.end_headers()
@@ -880,7 +919,7 @@ class Handler(BaseHTTPRequestHandler):
         if evaluation_http(self,"GET"): return
         if self.path=="/healthz": return self.json(200,{"status":"alive","busy":LOCK.locked(),"queuedJobs":JOBS.qsize()})
         if self.path=="/readyz": return self.json(200 if READY else 503,{"status":"ready" if READY else "unavailable","runtimeRevision":RUNTIME_REVISION,"modelRevision":MODEL_REVISION,"mappingRevision":MAPPING_REVISION,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None})
-        if self.path=="/v1/capabilities": return self.json(200,{"protocolVersion":"voxcpm.loopback.v1","contractVersion":"2.0.0","streaming":True,"workers":1,"ready":READY,"format":FORMAT,"backend":BACKEND,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None,"evaluation":{"hotSwap":bool(EVALUATION)},"spokenTextIsolation":"reference-anchor-v1","voiceDesignControl":"voxcpm.voice-design.v1","voiceReferenceControl":"voxcpm.voice-reference.v1","synthesisSettingsControl":{"version":"voxcpm.synthesis-settings.v1","inferenceTimesteps":{"min":10,"max":50,"default":10},"cfgValue":{"min":2.0,"max":4.0,"default":2.0}}})
+        if self.path=="/v1/capabilities": return self.json(200,{"protocolVersion":"voxcpm.loopback.v1","contractVersion":"2.0.0","streaming":True,"workers":1,"ready":READY,"format":FORMAT,"backend":BACKEND,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None,"evaluation":{"hotSwap":bool(EVALUATION)},"spokenTextIsolation":"reference-anchor-v1","voiceDesignControl":"voxcpm.voice-design.v1","voiceReferenceControl":"voxcpm.voice-reference.v1","deliveryHintsControl":{"version":"voxcpm.delivery-hints.v1","referenceStyle":True,"continuationStyle":False,"paceBands":[0.35,0.65],"energyBands":[0.35,0.65],"acousticVerification":"notVerified"},"synthesisSettingsControl":{"version":"voxcpm.synthesis-settings.v1","inferenceTimesteps":{"min":10,"max":50,"default":10},"cfgValue":{"min":2.0,"max":4.0,"default":2.0}}})
         self.json(404,{"error":"not_found"})
     def do_POST(self):
         if evaluation_http(self,"POST"): return
@@ -888,7 +927,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size=int(self.headers.get("content-length","0"))
             if not 1<size<=1048576: raise ValueError()
-            request=json.loads(self.rfile.read(size))
+            self.observation_body_read=True;self.observation('body_read_begin')
+            self.lifecycle('mark','bodyReadStartedMs')
+            raw=self.rfile.read(size);self.observation_body_read=False
+            self.lifecycle('body',len(raw))
+            self.lifecycle('mark','bodyReadCompletedMs')
+            request=json.loads(raw);del raw
+            self.observation_request_id=request.get('requestId') if isinstance(request,dict) else None
+            self.lifecycle('identify',self.observation_request_id)
+            self.observation('body_read_complete')
         except (ValueError,json.JSONDecodeError): return self.terminal("malformedRequest")
         failure=validate(request)
         if failure: return self.terminal(failure)
@@ -902,12 +949,14 @@ class Handler(BaseHTTPRequestHandler):
                 until=time.monotonic()+min(5,max(0,remaining))
                 while time.monotonic()<until:
                     readable,_,_=select.select([self.connection],[],[],0)
-                    if readable and self.connection.recv(1,socket.MSG_PEEK)==b'': return
+                    if readable and self.connection.recv(1,socket.MSG_PEEK)==b'': self.observation('peer_eof'); return
                     if LOCK.acquire(timeout=min(.05,max(0,until-time.monotonic()))): acquired=True;break
             finally: WAITING.release()
             if not acquired: return self.terminal('providerUnavailable')
         job=SynthesisJob(request)
-        try: JOBS.put_nowait(job)
+        try:
+            JOBS.put_nowait(job); self.observation('job_enqueue')
+            self.lifecycle('mark','jobEnqueuedMs')
         except queue.Full: LOCK.release(); return self.terminal('providerUnavailable')
         try:
             self.send_response(200); self.send_header('content-type','application/x-ndjson')
@@ -917,7 +966,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Detect peer close even when the model has not yielded. This
                 # fences output now; compute stops at its next safe yield.
                 readable,_,_=select.select([self.connection],[],[],0)
-                if readable and self.connection.recv(1,socket.MSG_PEEK)==b'': break
+                if readable and self.connection.recv(1,socket.MSG_PEEK)==b'': self.observation('peer_eof'); break
                 try: event=job.events.get(timeout=.05)
                 except queue.Empty:
                     if job.done.is_set(): break
@@ -933,7 +982,7 @@ class Handler(BaseHTTPRequestHandler):
                 next_sequence=event['sequence']+1
                 if event['kind']=='data': samples+=event['sampleCount'];frames+=1
                 if event['kind']=='terminal': break
-        except (BrokenPipeError,ConnectionResetError,TimeoutError,OSError): pass
+        except (BrokenPipeError,ConnectionResetError,TimeoutError,OSError): self.observation('stream_io_closed')
         finally: job.cancelled.set()
 
     def generate(self,request):
@@ -945,12 +994,16 @@ class Handler(BaseHTTPRequestHandler):
             reference, registered_digest = synthesis_reference(request)
             reference_digest=registered_digest or (hashlib.sha256(base64.b64decode(reference["dataBase64"])).hexdigest() if reference else None)
             if reference:
-                degraded=sorted(set(degraded+['deliveryMode','pace','energy']))
-                # Keep the reference timbre; only describe the chosen delivery.
+                # Preserve the reference timbre, request only mapped delivery.
                 style=style.replace("adult voice", "delivery")
+                if reference["transcript"]:
+                    degraded=sorted(set(degraded+['deliveryMode','pace','energy']))
+                    for dimension in ['deliveryMode','pace','energy']: applied.pop(dimension,None)
             if design["description"]:
                 style=design["description"] + "; " + style
-            self.event({"kind":"preAudio","sequence":sequence,"requestId":request["requestId"],"correlationId":request["correlationId"],"voiceBundleRevision":request["voiceBundleRevision"],"requestedDelivery":request["delivery"],"appliedDelivery":applied,"degradedDimensions":degraded,"mappingRevision":MAPPING_REVISION,"effectiveSynthesis":{"spokenTextIsolation":"reference-anchor-v1","voiceDesign":style,"voiceDescription":design["description"],"seed":design["seed"],"referenceDigest":reference_digest,"conditioningMode":"continuation" if reference and reference["transcript"] else "reference" if reference else "description","cfgValue":synthesis_settings()["cfgValue"],"inferenceTimesteps":synthesis_settings()["inferenceTimesteps"],"backend":BACKEND,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None},"format":FORMAT,"runtimeRevision":RUNTIME_REVISION,"modelRevision":MODEL_REVISION})
+            style_applied=not(reference and reference["transcript"])
+            if not style_applied: style=""
+            self.event({"kind":"preAudio","sequence":sequence,"requestId":request["requestId"],"correlationId":request["correlationId"],"voiceBundleRevision":request["voiceBundleRevision"],"requestedDelivery":request["delivery"],"appliedDelivery":applied,"degradedDimensions":degraded,"mappingRevision":MAPPING_REVISION,"effectiveSynthesis":{"spokenTextIsolation":("native-instruct-v1" if BACKEND=="mlx" else "native-parenthetical-v1") if reference and style_applied else "continuation-plain-v1" if reference else "reference-anchor-v1","voiceDesign":style,"voiceDescription":design["description"],"voiceDesignApplied":bool(style_applied),"acousticVerification":"notVerified","seed":design["seed"],"referenceDigest":reference_digest,"conditioningMode":"continuation" if reference and reference["transcript"] else "reference" if reference else "description","cfgValue":synthesis_settings()["cfgValue"],"inferenceTimesteps":synthesis_settings()["inferenceTimesteps"],"backend":BACKEND,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None},"format":FORMAT,"runtimeRevision":RUNTIME_REVISION,"modelRevision":MODEL_REVISION})
             sequence+=1; deadline=datetime.fromisoformat(request["deadlineAt"].replace("Z","+00:00"))
             generator=generate_audio(request["text"],style,design["seed"],reference)
             import numpy as np

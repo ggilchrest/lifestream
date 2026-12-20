@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {types} from 'node:util';
+import {boundedTraceSnapshot,freezeTrace as freeze} from './bounded-trace-snapshot.ts';
 import {createContractValidator} from '@lifestream/contracts';
 import {isFinalizedTurnRequest,type FinalizedTurn} from '@lifestream/runtime/inference/prompt';
 import type {InferenceRequest} from '@lifestream/runtime/inference';
@@ -9,7 +9,7 @@ import type {VisualTurnReceipt} from './visual-turn-evidence.ts';
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(value);
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 const diagnostic=(value:string,maximum:number)=>value.length<=maximum?value:`sha256:${sha(value)}`;
-function freeze<T>(value:T):T{if(value&&typeof value==='object'){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;}
+
 type Revision=Readonly<{providerRef:string;revision:string;highWaterMark:null}>;
 type Artifact=Readonly<{reference:string;sha256:string;mediaType:'application/json';schemaRef:string;byteLength:number}>;
 type Capture=Readonly<{scope:Readonly<{assistantId:string;conversationId:string;sessionId:string;endpointId:string;environmentId:string;interactionId:string}>;
@@ -21,20 +21,7 @@ type Capture=Readonly<{scope:Readonly<{assistantId:string;conversationId:string;
 export type TurnContextTrace=Readonly<{events:readonly Readonly<Record<string,unknown>>[];manifest:Capture['artifact'];coverage:'bounded_best_effort';complete:false;durable:false;deliveryProved:false}>;
 const captures=new WeakSet<object>();
 const traces=new WeakSet<object>();
-function receiptSnapshot(value:unknown):VisualTurnReceipt|null {
-  let nodes=0;const seen=new Set<object>();
-  const copy=(v:unknown,depth=0):unknown=>{
-    if(++nodes>4096||depth>16)throw Error('bound');
-    if(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v))return v;
-    if(typeof v==='string'&&Buffer.byteLength(v)<=8192)return v;
-    if(!v||typeof v!=='object'||types.isProxy(v)||seen.has(v))throw Error('plain');
-    const array=Array.isArray(v);if(Object.getPrototypeOf(v)!==(array?Array.prototype:Object.prototype))throw Error('prototype');seen.add(v);
-    const out:Record<string,unknown>|unknown[]=array?[]:{};
-    for(const key of Reflect.ownKeys(v)){if(array&&key==='length')continue;if(typeof key!=='string')throw Error('key');const descriptor=Object.getOwnPropertyDescriptor(v,key)!;if(!descriptor.enumerable||!Object.hasOwn(descriptor,'value'))throw Error('accessor');Object.defineProperty(out,key,{value:copy(descriptor.value,depth+1),enumerable:true,writable:true,configurable:true});}
-    seen.delete(v);return out;
-  };
-  try{const result=copy(value);if(Buffer.byteLength(JSON.stringify(result))>32768)return null;return result as VisualTurnReceipt;}catch{return null;}
-}
+
 
 /** The internal nine-section manifest is explicitly different from the published
  * provider InputManifest. Its bytes contain digests/metadata, never prompt text.
@@ -75,7 +62,7 @@ export function materializeTurnContextTrace(capture:Capture,clock:{occurredAtMs:
 export function correlateTurnContextTrace(trace:TurnContextTrace,receipt:VisualTurnReceipt){
   try{
     if(!traces.has(trace))return null;
-    const snapshot=receiptSnapshot(receipt);if(!snapshot)return null;receipt=snapshot;
+    const snapshot=boundedTraceSnapshot<VisualTurnReceipt>(receipt);if(!snapshot)return null;receipt=snapshot;
     const first=trace.events[0]!,view=first.payload as Capture['view'],f=receipt.finalized;
     if(receipt.stage!=='finalized'||receipt.interactionId!==first.interactionTraceId||receipt.occurredAtMs!==Date.parse(first.eventTime as string)||!f||f.viewId!==view.viewId||f.revision!==view.revision||f.manifestDigest!==trace.manifest.reference.sha256)return null;
     const manifest=JSON.parse(trace.manifest.bytes) as InferenceRequest['manifest'];

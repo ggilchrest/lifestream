@@ -6,6 +6,16 @@
   const lists = { requests: { rows: [], cursor: null }, grants: { rows: [], cursor: null } };
   const status = text => { $('cap-status').textContent = text; };
   const path = invocationId => `${S.base()}/tools/invocations/${encodeURIComponent(invocationId)}`;
+  const inspectPreparation = async r => {
+    const value = await S.request(path(r.invocationId) + '/preparation');
+    if (value.executionOwner === 'ctSession' || r.scope.capabilityId === 'game.ct-controller') {
+      const p = value.preparation?.request, s = p?.scope;
+      if (value.executionOwner !== 'ctSession' || r.scope.capabilityId !== 'game.ct-controller' || value.permissionRequestId !== r.requestId || value.grantsAuthority !== false || value.dispatchStarted !== false || !p ||
+        ['assistantId','endpointId','environmentId','sessionId','invocationId','inputDigest','effectSummary','requestedClass','grantExpiresAt','reviewAfter','expiresAt'].some(key => p[key] !== r[key]) ||
+        ['capabilityId','capabilityVersion','operation'].some(key => s?.[key] !== r.scope[key]) || ['targetRefs','dataScopeRefs'].some(key => JSON.stringify(s?.[key]) !== JSON.stringify(r.scope[key]))) throw new Error('The CT run preparation no longer matches this request. Review CT again.');
+    }
+    return value;
+  };
   const envelope = payload => ({ schemaVersion: '1.0.0', requestId: crypto.randomUUID(), correlationId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), payload });
   const show = key => { if(key!=="prepare")$("cap-status").hidden=false; for (const p of document.querySelectorAll('[data-cap-panel]')) p.hidden = p.dataset.capPanel !== key; for (const b of document.querySelectorAll('[data-cap-view]')) b.setAttribute('aria-pressed', String(b.dataset.capView === key)); };
   for (const b of document.querySelectorAll('[data-cap-view]')) b.onclick = () => show(b.dataset.capView);
@@ -122,24 +132,18 @@
     })));
     $('cap-' + kind + '-more').hidden = !lists[kind].cursor;
   };
-  const loadList = async (kind, more = false, announce = false) => {
+  const loadList = async (kind, more = false) => {
     const selected = lists[kind], cursor = more ? selected.cursor : null, requestNo=(selected.requestNo||0)+1; selected.requestNo=requestNo;
     if(kind==='grants'){delete selected.summary;$('cap-grants').replaceChildren(el('p','Reading permissions…'));}
-    let value;try{value = await S.request(`${root}/${kind}?assistantId=${encodeURIComponent(S.assistant())}&limit=20${$('cap-'+kind+'-state').value ? '&states='+encodeURIComponent($('cap-'+kind+'-state').value) : ''}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);}catch(error){
-      if(selected!==lists[kind]||selected.requestNo!==requestNo)return;
-      if(kind==='grants')$('cap-grants').replaceChildren(el('p','No current permission summary is available. Refresh permissions to try again.'));
-      throw error;
-    }
+    let value;try{value = await S.request(`${root}/${kind}?assistantId=${encodeURIComponent(S.assistant())}&limit=20${$('cap-'+kind+'-state').value ? '&states='+encodeURIComponent($('cap-'+kind+'-state').value) : ''}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);}catch(error){if(kind==='grants'&&selected===lists[kind]&&selected.requestNo===requestNo)$('cap-grants').replaceChildren(el('p','No current permission summary is available. Refresh permissions to try again.'));throw error;}
     if (selected !== lists[kind] || selected.requestNo!==requestNo) return;
     selected.rows = more ? [...selected.rows,...value.result[kind]] : value.result[kind]; selected.cursor = value.result.nextCursor;if(kind==='grants'){selected.summary=value.result.externalSummary;selected.sourceRevision=value.result.sourceRevision;} recordRows(kind);
-    // Announce only inside the same current response that rendered the list.
-    if(announce)status(selected.summary?'PWCE permission summary loaded. Approval and action results remain separate.':`Current ${kind} loaded. Select a record to inspect it.`);
   };
   const loadRequests = () => loadList('requests');
   $('cap-grants-class').onchange = () => { resetDetails(); recordRows('grants'); };
   for(const kind of ['requests','grants']) $('cap-'+kind+'-state').onchange=run(async () => { resetDetails(); await loadList(kind); });
   for (const kind of ['requests','grants']) {
-    $('cap-' + kind + '-refresh').onclick = run(async () => { resetDetails(); await loadList(kind,false,true); });
+    $('cap-' + kind + '-refresh').onclick = run(async () => { resetDetails(); await loadList(kind); status(lists[kind].summary?'PWCE permission summary loaded. Approval and action results remain separate.':`Current ${kind} loaded. Select a record to inspect it.`); });
     $('cap-' + kind + '-more').onclick = run(() => loadList(kind,true));
   }
   const action = (parent, label, url, command, done, confirmation) => {
@@ -166,22 +170,22 @@
     resetDetails(); const ticket = version, r = (await S.request(`${root}/requests/${encodeURIComponent(id)}`)).result;
     if (ticket !== version) return; show('requests'); const panel = $('cap-request-detail'); panel.hidden = false; $('cap-requests').hidden=true; $('cap-requests-more').hidden=true; button(panel,'Back to request list',() => { resetDetails(); $('cap-requests-refresh').focus(); }); const h = heading(panel,'2. Review this request'); requestDetails(panel,r); h.focus();
     let retained;
-    try { retained = await S.request(path(r.invocationId) + '/preparation'); }
+    try { retained = await inspectPreparation(r); }
     catch (error) { if (ticket === version) panel.append(el('p',`Exact prepared arguments unavailable: ${error.message}. Approval and dispatch are withheld.`)); }
     if (ticket !== version) return;
-    if (retained) { panel.append(el('h4','Exact action arguments'),fields(retained.input && typeof retained.input === 'object' && !Array.isArray(retained.input) ? retained.input : { Value:retained.input })); disclosure(panel,'Exact typed input',{Input:retained.input}); }
+    if (retained) { panel.append(el('h4',retained.executionOwner === 'ctSession' ? 'Exact CT run constraints' : 'Exact action arguments'),fields(retained.input && typeof retained.input === 'object' && !Array.isArray(retained.input) ? retained.input : { Value:retained.input })); disclosure(panel,'Exact typed input',{Input:retained.input}); }
     const actions = el('div',undefined,'actions'); panel.append(actions);
     if (r.state === 'pending') {
       if (retained && Date.parse(r.expiresAt) > Date.now()) {
         const label = el('label',undefined,'security-confirm'), check = el('input'); check.type = 'checkbox'; label.append(check,el('span','I reviewed these exact targets, arguments, effect and permission terms.')); panel.insertBefore(label,actions);
         const approveLabel = r.requestedClass === 'allowOnce' ? 'Approve once' : r.requestedClass === 'allowSession' ? 'Approve for this session' : `Approve until ${r.grantExpiresAt}`;
-        const approve = action(actions,approveLabel,`${root}/requests/${r.requestId}/approve`,envelope({ requestId:r.requestId, expectedRevision:r.revision, confirmationDigest:r.confirmationDigest, grantClass:r.requestedClass, expiresAt:r.grantExpiresAt, reviewAfter:r.reviewAfter }),async result => { await selectGrant(result.result.grant.grantId,retained); status('Permission granted. The action has not been run. Review the grant and choose Run approved action.'); },check);
+        const approve = action(actions,approveLabel,`${root}/requests/${r.requestId}/approve`,envelope({ requestId:r.requestId, expectedRevision:r.revision, confirmationDigest:r.confirmationDigest, grantClass:r.requestedClass, expiresAt:r.grantExpiresAt, reviewAfter:r.reviewAfter }),async result => { await selectGrant(result.result.grant.grantId,retained); status(retained.executionOwner === 'ctSession' ? 'Controller permission granted. Return to CT to review and start this run.' : 'Permission granted. The action has not been run. Review the grant and choose Run approved action.'); },check);
         timer = setTimeout(() => { if (ticket === version) { approve.disabled = true; check.disabled = true; check.checked = false; status('This request has expired. Prepare a fresh action and review again.'); } },Math.max(0,Date.parse(r.expiresAt) - Date.now()));
       } else panel.append(el('p','Approval unavailable. The request may have expired or its prepared context is inaccessible.'));
       for (const decision of ['deny','cancel']) action(actions,decision === 'deny' ? 'Deny request' : 'Cancel request',`${root}/requests/${r.requestId}/${decision}`,envelope({ requestId:r.requestId, expectedRevision:r.revision, confirmationDigest:r.confirmationDigest, reason:{ code:`human_${decision}`,summary:`Human chose to ${decision} this request.` } }),async () => { await selectRequest(r.requestId); status(`Request ${decision === 'deny' ? 'denied' : 'cancelled'} by the server.`); });
     }
     if (r.grantId) button(actions,'Inspect recorded grant',() => selectGrant(r.grantId,retained));
-    if (r.state === 'pending' && retained) button(actions,'Check existing reusable permissions',async () => {
+    if (r.state === 'pending' && retained && retained.executionOwner !== 'ctSession') button(actions,'Check existing reusable permissions',async () => {
       const result = await S.request(`${root}/grants?assistantId=${encodeURIComponent(S.assistant())}&limit=100`);
       if (ticket !== version) return;
       const candidates = result.result.grants.filter(v => v.eligible && v.grant.grantClass !== 'allowOnce' && v.grant.scope.capabilityId === r.scope.capabilityId);
@@ -204,10 +208,17 @@
     }
     const resultPanel = el('section',undefined,'security-outcome'); panel.append(resultPanel);
     try {
-      if (!retained) { const r = (await S.request(`${root}/requests/${g.grantRequestId}`)).result; retained = await S.request(path(r.invocationId) + '/preparation'); }
+      if (!retained || retained.executionOwner === 'ctSession') { const r = (await S.request(`${root}/requests/${g.grantRequestId}`)).result; retained = await inspectPreparation(r); }
       if (ticket !== version) return;
       const p = retained.preparation.request, target = path(p.invocationId);
       if (p.assistantId !== S.assistant()) throw new Error('Prepared Assistant changed.');
+      if (retained.executionOwner === 'ctSession') {
+        if (retained.permissionRequestId !== g.grantRequestId || ['assistantId','endpointId','sessionId','environmentId'].some(key => p[key] !== g[key]) || p.requestedClass !== g.grantClass || p.grantExpiresAt !== g.expiresAt ||
+          ['capabilityId','capabilityVersion','operation'].some(key => p.scope[key] !== g.scope[key]) || ['targetRefs','dataScopeRefs'].some(key => JSON.stringify(p.scope[key]) !== JSON.stringify(g.scope[key]))) throw new Error('The CT permission no longer matches this run.');
+        resultPanel.append(el('h4','Reviewed CT run'),fields({Effect:p.effectSummary, Constraints:retained.input}),el('p','Return to CT to start the reviewed run. Controller consent, native session approval, shared inference consent and current game-frame review are still required.'));
+        const link=el('a','Return to CT in Daily');link.href='/daily/';resultPanel.append(link);
+        return; // The CT owner performs per-action admission; generic dispatch is not a CT launcher.
+      }
       resultPanel.append(el('h4','Prepared action for this permission'),fields({ 'Invocation ID':p.invocationId, Effect:p.effectSummary, Arguments:retained.input }));
       if (view.eligible) action(resultPanel,'Run approved action',target+'/dispatch',{grantId:g.grantId,idempotencyKey:retained.idempotencyKey},async result => { renderResult(resultPanel,result,target); status('Dispatch response received. Read the actual action result below.'); });
       button(resultPanel,'Read original result',async () => { const result = await S.request(target); if (ticket === version) renderResult(resultPanel,result,target); });

@@ -1,3 +1,4 @@
+import {assertPortableComputeConfiguration} from "../src/runtime/portable-compute-configuration.ts";
 import {VisualTurnEvidence} from '../src/runtime/visual-turn-evidence.ts';
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -88,7 +89,12 @@ test("real-authenticated ordinary turns use one scoped view, reviewed correction
   const captured:InferenceRequest[]=[];const original=FixtureInferenceProvider.prototype.generate;FixtureInferenceProvider.prototype.generate=async function*(request,context){captured.push(request);yield* original.call(this,request,context);};t.after(()=>{FixtureInferenceProvider.prototype.generate=original;});
   const turn=async(assistantId:string,userInput='Explain recursion.')=>{const response=await fetch(base+'/api/runtime/v1/messages',{method:'POST',headers,body:JSON.stringify({assistantId,userInput,memory:'SPOOFED_SOURCE_MUST_NOT_ENTER',preparedRelationshipContext:{approvedBaseline:['SPOOFED_PRIVATE_VIEW']}})});assert.equal(response.status,200);const result=await response.text();assert.match(result,/interaction.completed/);return captured.at(-1)!.sections.find(section=>section.kind==='preparedMemory')!;};
   const first=await turn(one),warm=await turn(one),other=await turn(two);assert.match(first.content,/exactly two short sentences/);assert.equal(first.contentDigest,warm.contentDigest);assert.match(other.content,/short numbered explanation/);assert.doesNotMatch(other.content,/exactly two short sentences/);assert.doesNotMatch(first.content,/SPOOFED_/);
-  const path=`/api/admin/v1/assistants/${one}`;const memory=(await post(path+'/memories',{content:'The synthetic project language is Java.'})).body.memory;await post(path+`/memories/${memory.id}/lifecycle`,{status:'active',expectedRevision:1});assert.match((await turn(one,'What language does the synthetic project use?')).content,/project language is Java/);
+  const path=`/api/admin/v1/assistants/${one}`;const memory=(await post(path+'/memories',{content:'The synthetic project language is Java.'})).body.memory;await post(path+`/memories/${memory.id}/lifecycle`,{status:'active',expectedRevision:1});
+  const lexicalControl=await turn(one,'What language does the synthetic project use?');
+  const lexicalCandidate=await turn(one,'WHAT LANGUAGE DOES THE SYNTHETIC PROJECT USE?');
+  assert.match(lexicalCandidate.content,/project language is Java/);
+  assert.equal(lexicalCandidate.contentDigest,lexicalControl.contentDigest);
+  assert.deepEqual(Buffer.from(lexicalCandidate.content),Buffer.from(lexicalControl.content));
   let release!:()=>void;const held=new Promise<void>(resolve=>{release=resolve;});FixtureInferenceProvider.prototype.generate=async function*(){await held;yield {kind:'text',text:'INVALIDATED_PRIVATE_OUTPUT'};yield {kind:'done'};};
   const pending=await fetch(base+'/api/runtime/v1/messages',{method:'POST',headers,body:JSON.stringify({assistantId:one,userInput:'Explain the synthetic project language.'})});const output=pending.text();
   const proposal=(await post(path+`/memories/${memory.id}/correction`,{content:'The synthetic project language is Python.'})).body.event;
@@ -100,16 +106,32 @@ test("real-authenticated ordinary turns use one scoped view, reviewed correction
   assert.equal((await post('/api/runtime/v1/session-context',{expectedRevision:1,mode:'text',audienceScope:'unknown'})).status,200);const withheld=await turn(one);assert.doesNotMatch(withheld.content,/two short sentences|project language is Python/);assert.match(withheld.content,/audience scope is unknown/);
 });
 
- test("typed deadline and caller cancellation retain distinct terminal reasons", async t => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const mode of ["deadline", "cancel"] as const) {
-    const outer = new AbortController(); let output = "";
-    const response = { destroyed: false, writeHead() {}, write(value: string) { output += value; }, end() {} } as unknown as import("node:http").ServerResponse;
-    const provider: InferenceProvider = { async *generate(_request, context) { await new Promise<void>(resolve => context.signal.addEventListener("abort", () => resolve(), { once: true })); yield { kind: "text", text: "LATE_OUTPUT" }; } };
-    const pending = streamMessage(response, provider, { userInput: "synthetic" }, "session", outer.signal);
-    if (mode === "deadline") t.mock.timers.tick(30001); else outer.abort();
+ test("typed fixed total deadline, no-progress stall and caller cancellation retain distinct terminal reasons", async t => {
+  t.mock.timers.enable({apis:["setTimeout","Date"],now:Date.now()});
+  for (const mode of ["deadline", "stall", "cancel"] as const) {
+    const outer=new AbortController();let output="";
+    const response={destroyed:false,writeHead(){},write(value:string){output+=value;return true;},end(){}} as unknown as import("node:http").ServerResponse;
+    let stepReady!: (resume:()=>void)=>void;
+    let nextStep=new Promise<()=>void>(r=>{stepReady=r;});
+    const provider:InferenceProvider={async *generate(_request,context){
+      // Actual admitted nonempty progress resets only the 120s stall timer, not the fixed 600s total budget.
+      for(let i=0;i<(mode==='deadline'?6:1);i++){
+        yield {kind:'text',text:'SYNTHETIC_EARLY_PROGRESS '};
+        if(mode==='deadline'&&i<5){await new Promise<void>(resume=>stepReady(resume));}
+        else stepReady(()=>{});
+      }
+      if(!context.signal.aborted)await new Promise<void>(resolve=>context.signal.addEventListener('abort',()=>resolve(),{once:true}));
+      yield {kind:'text',text:'LATE_OUTPUT'};
+    }};
+    const pending=streamMessage(response,provider,{userInput:'synthetic'},'session',outer.signal);
+    let resume=await nextStep;
+    if(mode==='deadline'){
+      for(let i=0;i<5;i++){nextStep=new Promise<()=>void>(r=>{stepReady=r;});t.mock.timers.tick(100000);resume();resume=await nextStep;}
+      t.mock.timers.tick(100001);
+    }else if(mode==='stall')t.mock.timers.tick(120001);else outer.abort();
     await pending;
-    assert.match(output, mode === "deadline" ? /deadline_exceeded/u : /cancelled/u); assert.doesNotMatch(output, /runtime_input_stale|LATE_OUTPUT|interaction.completed/u);
+    assert.match(output,mode==='deadline'?/deadline_exceeded/u:mode==='stall'?/inference_stalled/u:/cancelled/u);
+    assert.doesNotMatch(output,/runtime_input_stale|LATE_OUTPUT|interaction.completed/u);
   }
  });
 
@@ -167,7 +189,7 @@ test('typed finalization joins awaited world context to the originally selected 
 
 test('typed bookkeeping cannot admit a request after its deadline before the timer runs',async t=>{
   const start=Date.now();t.mock.timers.enable({apis:['Date'],now:start});
-  const f=finalizedTextHarness(t);f.input.onInferenceRequest=()=>t.mock.timers.setTime(start+30001);
+  const f=finalizedTextHarness(t);f.input.onInferenceRequest=()=>t.mock.timers.setTime(start+600001);
   await f.run();assert.equal(f.requests.length,0);assert.match(f.output(),/deadline_exceeded/);assert.doesNotMatch(f.output(),/SAFE_SYNTHETIC_REPLY|message.delta|interaction.completed/);
 });
 
@@ -233,4 +255,13 @@ test('provider method lookup failure is not a claimed provider invocation',async
   const f=finalizedTextHarness(t);Object.defineProperty(f.provider,'generate',{get(){throw Error('PRIVATE_LOOKUP_ERROR');}});await f.run();
   assert.ok(f.receipts().some(item=>item.stage==='admissionRejected'&&item.outcome==='provider_unavailable'));
   assert.ok(f.receipts().every(item=>item.stage!=='providerInvoked'&&item.stage!=='generationEnded'));assert.doesNotMatch(JSON.stringify(f.receipts()),/PRIVATE_LOOKUP_ERROR/);
+});
+
+test("portable compute configuration rejects retired explicit selection without loading an artifact", () => {
+  const original=process.env.LIFESTREAM_NATIVE_COMPUTE;
+  try {
+    delete process.env.LIFESTREAM_NATIVE_COMPUTE; assert.doesNotThrow(()=>assertPortableComputeConfiguration());
+    for(const mode of ["","control"])assert.doesNotThrow(()=>assertPortableComputeConfiguration(mode));
+    for(const mode of ["all","answerAggregate","sleepUnion","contextScore","sttFrame","ttsFrame","importPrepare","typo","x".repeat(200)])assert.throws(()=>assertPortableComputeConfiguration(mode),{message:"native compute selection unavailable"});
+  }finally{if(original===undefined)delete process.env.LIFESTREAM_NATIVE_COMPUTE;else process.env.LIFESTREAM_NATIVE_COMPUTE=original;}
 });
