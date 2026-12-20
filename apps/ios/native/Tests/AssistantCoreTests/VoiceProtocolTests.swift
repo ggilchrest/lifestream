@@ -10,10 +10,13 @@ final class VoiceProtocolTests: XCTestCase {
         XCTAssertFalse(EndpointPolicy.permits("/api/admin/v1/assistants", method: "POST"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/presentation/resources/sample/model.glb", method: "GET"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/presentation", method: "POST"))
+        XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/presentation/mouth-settings", method: "GET"))
+        XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/presentation/mouth-settings", method: "POST"))
     }
     func testHistoryRequestsKeepTheAudienceNeededForServerAdmission() {
         XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations",method:"POST"))
         XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations/select",method:"POST"))
+        XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/list-surfaces",method:"POST"))
         XCTAssertFalse(EndpointPolicy.preservesAudience("/api/runtime/v1/session-context",method:"POST"))
         XCTAssertFalse(EndpointPolicy.preservesAudience("/api/auth/v1/sign-out",method:"POST"))
         XCTAssertFalse(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations/erase",method:"POST"))
@@ -22,6 +25,9 @@ final class VoiceProtocolTests: XCTestCase {
     func testHistoryRoutesAreNarrowlyAllowedForPostOnly() {
         XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/conversations", method: "POST"))
         XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/conversations/select", method: "POST"))
+        XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/list-surfaces",method:"POST"))
+        XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/list-surfaces",method:"GET"))
+        XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/list-surfaces/other",method:"POST"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/conversations/erase", method: "POST"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/conversations", method: "GET"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/conversations?other=1", method: "POST"))

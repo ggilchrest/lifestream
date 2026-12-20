@@ -58,9 +58,10 @@ for(const fault of ['neutral-catalog','missing-model','changed-model'])test(`all
  const data=Buffer.from('synthetic'),item={id:'sample',digest:'a'.repeat(64),manifest:{schemaVersion:'1.4.0',model:'model.glb',animations:{},resources:[{path:'model.glb',bytes:data.length,sha256:sha(data)}]}},catalog={schemaVersion:'1.0.0',neutral:{id:'neutral'},packages:[item]};
  try{
   await writeFile(join(root,'required.json'),JSON.stringify(catalog));await writeFile(join(pub,'bundled-appearances.json'),JSON.stringify(fault==='neutral-catalog'?{...catalog,packages:[]}:catalog));
-  const names=['animation-playlist.js','presentation-runtime.js','presentation-core.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js','packages/runtime/src/embodiment/controller.ts'],shared=[];
+  const names=['constellation.js','constellation.svg','constellation-license.md','animation-playlist.js','presentation-runtime.js','presentation-transfer.js','presentation-core.js','presentation-mouth-settings.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js','packages/runtime/src/embodiment/controller.ts'],shared=[];
   for(const path of names)shared.push({path,sha256:sha(await readFile(join(source,path.startsWith('packages/')?path:'apps/control-web/'+path)))});
   await writeFile(join(pub,'shared-renderer-manifest.json'),JSON.stringify({shared}));
+  for(const path of ['constellation.svg','constellation-license.md'])await writeFile(join(pub,path),await readFile(join(source,'apps/control-web',path)));
   if(fault==='changed-model'){await mkdir(join(pub,'appearances/sample'),{recursive:true});await writeFile(join(pub,'appearances/sample/model.glb'),Buffer.alloc(data.length));}
   const run=spawnSync(process.execPath,[script,'--source',source,'--public',pub,'--expected-catalog',join(root,'required.json'),'--expected-audio',join(root,'required.wav'),'--output',join(root,'evidence'),'--dependencies',join(root,'node_modules')],{encoding:'utf8',timeout:10000});
   assert.notEqual(run.status,0);assert.match(run.stderr,fault==='neutral-catalog'?/Packaged catalog differs/:fault==='missing-model'?/ENOENT/:/AssertionError/);

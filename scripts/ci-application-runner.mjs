@@ -53,8 +53,9 @@ async function runFile(file, i, cwd, scratch, timeoutMs, active, typeMode) {
 
 // The historical selection has four workers. A stuck file cannot retain a
 // worker forever or suppress all later files; even a timeout is a failed result.
-export async function runFiles(files, { cwd, concurrency = 4, timeoutMs = 300_000, typeMode = 'strip' }) {
+export async function runFiles(files, { cwd, concurrency = 4, timeoutMs = 300_000, typeMode = 'transform', fileTimeouts = {} }) {
   if (!files.length || concurrency < 1 || timeoutMs < 1 || !['strip','transform'].includes(typeMode)) throw new Error('Invalid application test schedule');
+  if(!fileTimeouts||Object.getPrototypeOf(fileTimeouts)!==Object.prototype||Reflect.ownKeys(fileTimeouts).some(file=>typeof file!=='string'||!files.includes(file)||!Number.isSafeInteger(fileTimeouts[file])||fileTimeouts[file]<1||fileTimeouts[file]>900_000))throw new Error('Invalid per-file test timeout schedule');
   const scratch = mkdtempSync(join(tmpdir(), 'application-ci-'));
   const results = new Array(files.length);
   let next = 0;
@@ -67,7 +68,7 @@ export async function runFiles(files, { cwd, concurrency = 4, timeoutMs = 300_00
     await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, async () => {
       while (!cancelled && next < files.length) {
         const i = next++;
-        try { results[i] = await runFile(files[i], i, cwd, scratch, timeoutMs, active, typeMode); }
+        try { results[i] = await runFile(files[i], i, cwd, scratch, Object.hasOwn(fileTimeouts,files[i])?fileTimeouts[files[i]]:timeoutMs, active, typeMode); }
         catch (error) {
           console.error(`CI_FILE_ERROR ${files[i]}: ${error.message}`);
           results[i] = { file: files[i], status: 'fail', cases: [], runnerError: true };

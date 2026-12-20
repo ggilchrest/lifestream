@@ -3,7 +3,7 @@ import Foundation
 import AssistantCore
 
 final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSocketDelegate {
-    struct Pending { var data=Data(); var response:HTTPURLResponse?; var limit=64*1024*1024; var onResponse:((HTTPURLResponse)->Void)?; let done:(Result<(Data,HTTPURLResponse),Error>)->Void }
+    struct Pending { var data=Data(); var response:HTTPURLResponse?; var limit=64*1024*1024; var onResponse:((HTTPURLResponse)->Void)?; var onTextBytes:((Data)->Void)?; var received=0; let done:(Result<(Data,HTTPURLResponse),Error>)->Void }
     struct RestoredConnection {
         let connection:SavedConnection?
         let authState:String
@@ -31,12 +31,26 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
     /// retain their original Bool callback; no inferred ignore-next authority.
     var healthContextPairedWillChange:((Bool,HealthContextTransition?)->Void)?
     private func notifyHealthContextWillChange(_ changed:Bool,notification:HealthContextTransition?=nil){
+        #if os(iOS)
+        if changed || notification?.kind == .authResponse {
+            healthPreference?.authorityChanged()
+        }
+        #endif
         healthContextPairedWillChange?(changed,notification);healthContextWillChange?(changed)
     }
 
     var auditChanged:(()->Void)?
     var auditStopConfirmed:(()->Void)?
     var endpoint:URL?; var csrf=""; var epoch=0
+    #if os(iOS)
+    weak var healthPreference: NativeHealthPreference?
+    var healthPreferenceContextReference: String? { effectiveContextRef }
+    var rememberedHealthAssistant: UUID? {
+        guard let raw = connection?.settings, let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String:Any]
+        else { return nil }
+        return UUID(uuidString: obj["assistantId"] as? String ?? "")
+    }
+    #endif
     private var effectiveContextRef:String?
     var healthSharingProblem: String?
     private var effectiveOwner:(principal:String,session:String)?
@@ -51,6 +65,12 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
     private var connectionExpiry:DispatchWorkItem?
     private var connectionExpiryID:UUID?
     private var socketEpochs=[ObjectIdentifier:Int]()
+    #if DEBUG && targetEnvironment(simulator)
+    // The isolated witness can deny unrelated synthetic traffic before URLSession
+    // converts the POST body to a stream. No fixture admission hook on a phone.
+    var fixtureAdmission: ((String,String,String?) -> Bool)?
+    var fixtureHTTP: ((String,Int) -> Void)?
+    #endif
     private let connectionClock:()->TimeInterval
     var connectionChanged:(([String:Any])->Void)?
     init(store:ConnectionStore=KeychainConnectionStore(),audit:BoundedVoiceAudit=BoundedVoiceAudit(),connectionClock:@escaping()->TimeInterval={ProcessInfo.processInfo.systemUptime}){self.store=store;self.audit=audit;self.connectionClock=connectionClock;super.init()}
@@ -106,7 +126,23 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration:config,delegate:self,delegateQueue:.main)
     }
+    // Conversation text can progress for several minutes. Only this session gets
+    // the longer resource deadline; its authentication comes from the current origin.
+    private var textSession: URLSession?
+    private func conversationSession() -> URLSession {
+        if let textSession { return textSession }
+        let config = session.configuration
+        config.timeoutIntervalForResource = 600
+        let streamSession = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        textSession = streamSession
+        return streamSession
+    }
     private func reset() {
+        textSession?.invalidateAndCancel()
+        textSession = nil
+        #if os(iOS)
+        healthPreference?.invalidate()
+        #endif
         healthContextTransition?(.init(kind:.connectionReset,oldPrincipal:effectiveOwner?.principal,oldSession:effectiveOwner?.session,proposedPrincipal:nil,proposedSession:nil,authData:nil))
         notifyHealthContextWillChange(true)
         healthSharingProblem=nil; audit.invalidatePendingStatus();auditChanged?();endpoint=nil;epoch += 1;csrf="";effectiveContextRef=nil;effectiveOwner=nil;effectiveIsSelf=false;socketEpochs.removeAll();noteConnection(.reset);session.invalidateAndCancel();session=makeSession()
@@ -249,15 +285,25 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
         try store.save(saved);connection=saved
     }
     @discardableResult
-    func request(_ path:String,method:String="GET",body:String?=nil,timeout:Double=15,internalPreview:Bool=false,internalHealth:Bool=false,internalCalendarConsent:Bool=false,internalHealthConsent:Bool=false,internalHealthControl:Bool=false,maxBytes:Int=64*1024*1024,onResponse:((HTTPURLResponse)->Void)?=nil,done:@escaping(Result<(Data,HTTPURLResponse),Error>)->Void) -> URLSessionDataTask? {
+    func request(_ path:String,method:String="GET",body:String?=nil,timeout:Double=15,internalPreview:Bool=false,internalHealth:Bool=false,internalCalendarConsent:Bool=false,internalHealthConsent:Bool=false,internalHealthControl:Bool=false,internalReminder:Bool=false,internalAcknowledgment:Bool=false,maxBytes:Int=64*1024*1024,onResponse:((HTTPURLResponse)->Void)?=nil,onTextBytes:((Data)->Void)?=nil,done:@escaping(Result<(Data,HTTPURLResponse),Error>)->Void) -> URLSessionDataTask? {
+        #if DEBUG && targetEnvironment(simulator)
+        if fixtureAdmission?(path,method,body) == false {done(.failure(URLError(.resourceUnavailable)));return nil}
+        #endif
         let previewAllowed=internalPreview && method=="POST" && ["/api/runtime/v1/tts","/api/runtime/v1/tts/playback","/api/runtime/v1/voice-reference-preview"].contains(path)
         let healthAllowed=internalHealth && method=="POST" && path=="/api/runtime/v1/mobile-context"
         let healthControlObject=body.flatMap{(try? JSONSerialization.jsonObject(with:Data($0.utf8))) as? [String:Any]}
         let healthControlAllowed=internalHealthControl && method=="POST" && path=="/api/runtime/v1/mobile-context" &&
             healthControlObject?["producerPin"] as? [String:String]==["schemaId":MobileOrdinaryControl.schemaId,"schemaVersion":"1.0.0","digest":MobileOrdinaryControl.schemaDigest] && ["control","reconcile"].contains(healthControlObject?["operation"] as? String ?? "")
         let healthConsentAllowed=internalHealthConsent && method=="POST" && path=="/api/runtime/v1/mobile-context-policy" && body.flatMap{(try? JSONSerialization.jsonObject(with:Data($0.utf8))) as? [String:Any]}?["producerPin"] as? [String:String]==MobileHealthSourceConsent.pin
-        let healthStorageAllowed = internalHealthConsent && method == "POST" && path == "/api/runtime/v1/mobile-context-policy" && ["preparePhoneStorage","phoneAssistantSharing"].contains(healthControlObject?["operation"] as? String ?? "")
-        guard let endpoint,(EndpointPolicy.permits(path,method:method)||previewAllowed||healthAllowed||healthConsentAllowed||healthStorageAllowed||healthControlAllowed||(internalCalendarConsent && method=="POST" && path=="/api/runtime/v1/mobile-context-policy")),body?.utf8.count ?? 0 <= ((healthConsentAllowed || healthControlAllowed) ? 131072:65536),maxBytes>0,maxBytes<=64*1024*1024 else {done(.failure(VoiceError.invalidEndpoint));return nil}
+        let healthStorageAllowed = internalHealthConsent && method == "POST" && path == "/api/runtime/v1/mobile-context-policy" && ["preparePhoneStorage","phoneAssistantSharing","phoneHealthPreference"].contains(healthControlObject?["operation"] as? String ?? "")
+        let reminderAllowed = internalReminder && effectiveIsSelf && currentEffectiveOwner != nil && !csrf.isEmpty && method == "POST" && ["/api/runtime/v1/reminder-display","/api/runtime/v1/reminder-device"].contains(path)
+        let acknowledgmentAllowed = internalAcknowledgment && method=="GET" && effectiveIsSelf && currentEffectiveOwner != nil && path.range(of:"^/api/runtime/v1/assistants/[a-fA-F0-9-]{36}/acknowledgments(?:/(?:audio|visemes)/[a-f0-9]{64})?$",options:.regularExpression) != nil
+        guard let endpoint,(acknowledgmentAllowed||EndpointPolicy.permits(path,method:method)||reminderAllowed||previewAllowed||healthAllowed||healthConsentAllowed||healthStorageAllowed||healthControlAllowed||(internalCalendarConsent && method=="POST" && path=="/api/runtime/v1/mobile-context-policy")),body?.utf8.count ?? 0 <= ((healthConsentAllowed || healthControlAllowed) ? 131072:65536),maxBytes>0,maxBytes<=64*1024*1024 else {done(.failure(VoiceError.invalidEndpoint));return nil}
+        #if os(iOS)
+        if method != "GET" && ["/api/runtime/v1/session-context","/api/runtime/v1/audience/personal-session","/api/auth/v1/sign-out"].contains(path) {
+            healthPreference?.invalidate()
+        }
+        #endif
         var req=URLRequest(url:endpoint.appendingPathComponent(String(path.dropFirst())))
         req.httpMethod=method;req.timeoutInterval=timeout;req.httpBody=body?.data(using:.utf8)
         req.setValue(endpoint.absoluteString.trimmingCharacters(in:CharacterSet(charactersIn:"/")),forHTTPHeaderField:"Origin")
@@ -272,8 +318,13 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
         }
         let auditLabels=(audienceRead || path=="/api/runtime/v1/audience/lease") ? audit.correlation():nil
         if ["/api/auth/v1/sign-in","/api/auth/v1/session"].contains(path){if connectionStatus.reason != .restoring{noteConnection(.connecting)}}else{noteConnection(.retrying)}
-        let ticket=epoch,task=session.dataTask(with:req)
-        pending[ObjectIdentifier(task)]=Pending(limit:maxBytes,onResponse:onResponse,done:{[weak self] result in
+        let streaming = onTextBytes != nil
+        if streaming {
+            guard path == "/api/runtime/v1/messages", method == "POST" else {done(.failure(VoiceError.invalidEndpoint));return nil}
+            req.setValue("text/event-stream", forHTTPHeaderField:"Accept")
+        }
+        let ticket=epoch,task=(streaming ? conversationSession() : session).dataTask(with:req)
+        pending[ObjectIdentifier(task)]=Pending(limit:maxBytes,onResponse:onResponse,onTextBytes:onTextBytes,done:{[weak self] result in
             guard let self,self.epoch==ticket else {done(.failure(VoiceError.staleTurn));return}
             if (internalHealth || internalHealthControl || internalHealthConsent),
                case .success(let (data, response)) = result, response.statusCode >= 400 {
@@ -326,9 +377,36 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
                     if path=="/api/auth/v1/sign-in",response.statusCode==200 {try self.rememberSession(response,body:body)}
                     if path=="/api/auth/v1/session",response.statusCode==401 {try self.expireSession()}
                 }
-                if self.epoch==ticket{self.observeConnection(result,path:path)};done(result)
-            }catch{if self.epoch==ticket{self.noteConnection(.unavailable)};done(.failure(error))}
+                #if os(iOS)
+                if self.epoch==ticket, case .success(let (bytes,http))=result {
+                    self.healthPreference?.observe(path:path,status:http.statusCode,data:bytes)
+                }
+                #endif
+                // An optional asset miss/timeout is not an ordinary connection
+                // failure. A genuine 401 still follows the existing auth fence.
+                if self.epoch==ticket{
+                    if !internalAcknowledgment{self.observeConnection(result,path:path)}
+                    else if case .success((_,let response))=result,response.statusCode==401{self.observeConnection(result,path:path)}
+                };done(result)
+            }catch{if self.epoch==ticket && !internalAcknowledgment{self.noteConnection(.unavailable)};done(.failure(error))}
         });task.resume();return task
+    }
+    func healthPreferenceRequest(scope:HealthIntentScope, operation:HealthIntentOperation?, done:@escaping (HealthIntentWorker.Reply)->Void) {
+        guard effectiveIsSelf, let owner=currentEffectiveOwner, UUID(uuidString:owner.principal)==scope.owner,
+              endpoint?.absoluteString==scope.origin, !csrf.isEmpty,
+              let body=try? HealthPreferenceReceipt.request(assistant:scope.assistant,operation:operation)
+        else { done(.transient); return }
+        let ticket=epoch
+        request("/api/runtime/v1/mobile-context-policy",method:"POST",body:body,internalHealthConsent:true,maxBytes:4096) { [weak self] result in
+            guard let self, self.epoch==ticket, self.effectiveIsSelf, self.currentEffectiveOwner?.session==owner.session,
+                  self.currentEffectiveOwner?.principal==owner.principal,case .success(let (data,http))=result else {done(.transient);return}
+            if http.statusCode==200,let receipt=try? HealthPreferenceReceipt.parse(data) {done(.success(receipt));return}
+            let code=((try? JSONSerialization.jsonObject(with:data)) as? [String:Any])?["code"] as? String
+            if http.statusCode==409,["stale_preference","preference_conflict"].contains(code) {done(.conflict)}
+            else if http.statusCode==403 {done(.rejected("scope_ineligible"))}
+            else if http.statusCode==409 && code=="ambiguous_health_source" {done(.rejected("ambiguous_health_source"))}
+            else {done(.transient)}
+        }
     }
     func webSocket() throws -> URLSessionWebSocketTask {
         guard let endpoint else {throw VoiceError.invalidEndpoint}
@@ -343,11 +421,20 @@ final class NativeTransport: NSObject, URLSessionDataDelegate, URLSessionWebSock
     }
     func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
         guard let response=response as? HTTPURLResponse,let item=pending[ObjectIdentifier(dataTask)],response.expectedContentLength <= item.limit else {completionHandler(.cancel);return}
+        #if DEBUG && targetEnvironment(simulator)
+        if let path=dataTask.originalRequest?.url?.path {fixtureHTTP?(path,response.statusCode)}
+        #endif
         pending[ObjectIdentifier(dataTask)]?.response=response;item.onResponse?(response);completionHandler(.allow)
     }
     func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){
-        guard let p=pending[ObjectIdentifier(dataTask)],p.data.count+data.count <= p.limit else {dataTask.cancel();return}
-        pending[ObjectIdentifier(dataTask)]?.data.append(data)
+        let id = ObjectIdentifier(dataTask)
+        guard let p = pending[id], data.count <= p.limit - p.received else {dataTask.cancel();return}
+        pending[id]?.received += data.count
+        if let consume = p.onTextBytes, p.response?.statusCode == 200 {
+            consume(data)
+        } else {
+            pending[id]?.data.append(data)
+        }
     }
     func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
         if let ticket=socketEpochs.removeValue(forKey:ObjectIdentifier(task)),ticket==epoch,let error,(error as? URLError)?.code != .cancelled{noteConnection(.networkFailure)}

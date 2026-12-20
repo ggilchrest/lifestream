@@ -1,3 +1,5 @@
+import {createApns,type ApnsConfig} from './reminder-apns.ts';
+import type {ReminderPush} from '../runtime/reminder-device.ts';
 import { PwceGatewayClient, PwceContextSession } from '@lifestream/providers-pwce';
 import type { RuntimeConfig } from '../config/schema.ts';
 import { personPlace } from '../runtime/reminder-host.ts';
@@ -18,13 +20,13 @@ type PersonBinding = {
     audienceRef: string;
   };
 };
-export type ReminderBindings = { displays: DisplayBinding[]; people: PersonBinding[] };
+export type ReminderBindings = { displays: DisplayBinding[]; people: PersonBinding[]; apns?:ApnsConfig };
 
 /** Local composition supplies opaque identity/zone bindings. No discovery or automatic enrollment. */
 export function configureReminders(
   bindings: ReminderBindings,
   config: RuntimeConfig,
-  options: { now?: () => number; fetchImpl?: typeof fetch; token?: string } = {},
+  options: { now?: () => number; fetchImpl?: typeof fetch; token?: string; phonePush?:ReminderPush } = {},
 ) {
   if (
     !Array.isArray(bindings.people) ||
@@ -81,6 +83,7 @@ export function configureReminders(
   const sessions = new Map<string, { session: PwceContextSession; expires: number }>();
   const reminderHost = {
     now,
+    phonePush:options.phonePush??(bindings.apns?createApns(bindings.apns):undefined),
     close: () => {
       for (const entry of sessions.values()) entry.session.close();
       sessions.clear();

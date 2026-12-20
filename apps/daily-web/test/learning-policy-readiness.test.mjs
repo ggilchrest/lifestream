@@ -1,0 +1,2 @@
+import {registerDailyReadinessCases} from './daily-readiness-cases.mjs';
+registerDailyReadinessCases({"start":"const learningAnchor=","end":"async function requestCloseSettings(){","ownerName":"learningPolicy","readyName":"learningPolicyReady","installerName":"installDailyLearningPolicy","query":"learning","policyInstaller":null,"includeRoom":false,"projectionReadyName":"learningProjectionReady"});

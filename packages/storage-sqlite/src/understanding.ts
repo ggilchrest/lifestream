@@ -1,3 +1,4 @@
+import { ResearchLibrary } from "./research-library.ts";
 import { createHash } from "node:crypto";
 import { createContractValidator } from "@lifestream/contracts";
 import type { Database, Transaction } from "./database.ts";
@@ -41,8 +42,8 @@ const numericScore=(scores:Record<string,unknown>,name:string):number|undefined=
 export class UnderstandingRepository {
   private readonly database: Database;
   private readonly now: () => number;
-  private projectionMergeActive=false;
-  constructor(database: Database, now: () => number = Date.now) { this.database=database;this.now=now; }
+  private projectionMergeActive=false; readonly research:ResearchLibrary;
+  constructor(database: Database, now: () => number = Date.now) { this.database=database;this.now=now;this.research=new ResearchLibrary(database,now); }
   /** Payloads expire; hashed admission identities remain to prevent historical replay. */
   recover(): void {
     this.database.transaction(tx=>{
@@ -52,6 +53,7 @@ export class UnderstandingRepository {
       tx.run("UPDATE understanding_work SET payload_json=NULL WHERE expires_ms<=?",time);
       tx.run("DELETE FROM understanding_artifacts WHERE fresh_until_ms<=?",time);
     });
+    this.research.cleanupExpired();
     this.refreshSourceNotes();
     this.maintainProjectionIndex();
   }
@@ -61,6 +63,7 @@ export class UnderstandingRepository {
       tx.run("UPDATE understanding_work SET payload_json=NULL,state=CASE WHEN state IN ('queued','admitted','running','paused','staged') THEN 'expired' ELSE state END WHERE work_id IN (SELECT work_id FROM understanding_work WHERE expires_ms<=? AND payload_json IS NOT NULL LIMIT 128)",this.now());
       tx.run("DELETE FROM understanding_artifacts WHERE artifact_id IN (SELECT artifact_id FROM understanding_artifacts WHERE fresh_until_ms<=? LIMIT 128)",this.now());
     });
+    this.research.cleanupExpired();
     this.refreshSourceNotes();
     this.maintainProjectionIndex();
   }
@@ -295,6 +298,6 @@ export class UnderstandingRepository {
     if(row){const record=JSON.parse(row.payload) as UnderstandingRecord;if(record.status!=='suppressed'){record.status='suppressed';record.revision=Math.max(Number(record.revision)+1,target.expectedRevision+1);valid(record,'UnderstandingCandidate',scope);tx.run('UPDATE understanding_artifacts SET revision=?,payload_json=? WHERE artifact_id=?',record.revision,JSON.stringify(record),target.candidateId);}tx.run('DELETE FROM understanding_projection WHERE artifact_id=?',target.candidateId);}
   }
   purge(relationshipId:string):void {
-    this.database.transaction(tx=>{tx.run("DELETE FROM understanding_artifacts WHERE relationship_id=?",relationshipId);tx.run("UPDATE understanding_work SET payload_json=NULL,state=CASE WHEN state='published' THEN state ELSE 'cancelled' END WHERE relationship_id=?",relationshipId);});
+    this.database.transaction(tx=>{ResearchLibrary.purgeRelationship(tx,relationshipId);tx.run("DELETE FROM understanding_artifacts WHERE relationship_id=?",relationshipId);tx.run("UPDATE understanding_work SET payload_json=NULL,state=CASE WHEN state='published' THEN state ELSE 'cancelled' END WHERE relationship_id=?",relationshipId);});
   }
 }

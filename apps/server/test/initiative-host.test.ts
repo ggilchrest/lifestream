@@ -5,6 +5,7 @@ import {WebSocket} from 'ws';
 import {join} from 'node:path';
 import test,{type TestContext} from 'node:test';
 import {createContractValidator} from '@lifestream/contracts';
+import {unifiedDesktopContractPin} from '@lifestream/contracts/unified-desktop-contracts';
 import {Database} from '@lifestream/storage-sqlite';
 import type {InferenceProvider,InferenceRequest} from '@lifestream/runtime/inference';
 import {createLifestreamServer} from '../src/index.ts';
@@ -12,10 +13,11 @@ import type {InitiativeSimulationEvent} from '../src/runtime/initiative-host.ts'
 import {extensionSettings} from '../../../tests/fixtures/extension-settings.ts';
 const validator=createContractValidator(),apiId='https://lifestream.dev/contracts/initiative-api/1.0.0';
 
-async function fixture(t:TestContext,enabled=true,modality:'text'|'speech'='text',catalog=false,adaptation=false){
+async function fixture(t:TestContext,enabled=true,modality:'text'|'speech'='text',catalog=false,adaptation=false,historyFixture=false){
  const {root,config}=await isolatedLocalAuthProfile(t,'initiative-host-');
+ if(historyFixture){const mask=process.umask(0o077);t.after(()=>process.umask(mask));}
  const events=new Map<string,InitiativeSimulationEvent>(),installerToken=randomUUID();
- const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken},...(enabled?{initiativeSimulation:{...(catalog?{list:()=>[...events.keys()]}:{}),resolve:(_scope:unknown,_session:string,id:string)=>events.get(id)}}:{})});await app.start();t.after(()=>app.shutdown());
+ const app=createLifestreamServer({config,...(historyFixture?{historyRetention:{mode:'localUserConsent' as const,retention:'untilDeletion' as const,journalInitialization:'initializeEmpty' as const},historyStateRoot:root}:{}),localAuth:{stateDirectory:join(root,'safety'),installerToken},...(enabled?{initiativeSimulation:{...(catalog?{list:()=>[...events.keys()]}:{}),resolve:(_scope:unknown,_session:string,id:string)=>events.get(id)}}:{})});await app.start();t.after(()=>app.shutdown());
  const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
  const send=async(path:string,body?:unknown,extra:Record<string,string>={})=>{const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...extra},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:response.status,body:await response.json() as any};};
  const setup=await fetch(base+'/api/auth/v1/setup',{method:'POST',headers,body:JSON.stringify({username:'owner',password:randomUUID()+randomUUID(),installerToken})});assert.equal(setup.status,201);headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;const auth=(await setup.json() as any).session;headers['x-lifestream-csrf']=auth.csrfToken;
@@ -24,7 +26,7 @@ async function fixture(t:TestContext,enabled=true,modality:'text'|'speech'='text
  const rel=(await send(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).body.relationship;
  const path=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${rel.relationshipId}`,route=path+'/initiative/v1';
  if(modality==='speech'){(app as any).providers.stt={};(app as any).providers.tts={};}
- const endpoint=(await send('/api/runtime/v1/session-context',{expectedRevision:0,mode:modality==='speech'?'audio':'text',audienceScope:'authenticatedSession'})).body.endpoint;
+ const endpoint=(await send('/api/runtime/v1/session-context',{expectedRevision:0,mode:modality==='speech'?'audio':'text',audienceScope:'authenticatedSession',...(historyFixture?{endpointClass:'desktopCompanion',bindingKey:randomUUID()}: {})})).body.endpoint;
  const declaration=(await send(path+'/candidates',{content:'Allow a synthetic social opening in this explicitly reviewed test session.',category:'declaration',contextUse:'baseline',source:'authored',sourceFamily:'synthetic-owner',uncertainty:'low',expectedRevision:rel.revision,idempotencyKey:randomUUID()})).body;
  assert.equal((await send(path+`/candidates/${declaration.candidate.candidateId}/decision`,{decision:'approved',expectedRevision:(await send(path)).body.relationship.revision,idempotencyKey:randomUUID()})).status,200);
  const settings={...structuredClone(extensionSettings.initiative),adaptation:{enabled:adaptation,maximumDeferralSeconds:adaptation?1:0},preset:'custom',proactiveness:5,dimensions:{initiative:5,warmth:5,curiosity:3,followThrough:3,persistence:0},allowedContexts:['privateAvailable'],endpointIds:[endpoint.endpointId],allowedModalities:[modality],allowedKinds:['arrivalReturn','availableCheckIn','groundedFollowUp'],consentRefs:[declaration.candidate.candidateId],tuning:{...extensionSettings.initiative.tuning,openingsPerHour:2,openingsPerDay:8,minimumGapSeconds:120,checkInIntervalSeconds:300}};
@@ -187,16 +189,25 @@ test('lost speech playback acknowledgment expires unknown and never releases a r
 });
 
 test('authenticated microphone start requires the current audio endpoint and closes when disclosure changes',{timeout:15000},async t=>{
- const f=await fixture(t,true,'speech');let recognition=0;
+ const f=await fixture(t,true,'speech',false,false,true);let recognition=0;
  (f.app as any).providers.stt={async *transcribe(){recognition++;yield {kind:'terminal',outcome:'failed'};}};
- const endpoint=(await f.send('/api/runtime/v1/session-context')).body.endpoint;
- const connect=async()=>{const wire:any[]=[];const socket=new WebSocket(f.base.replace('http:','ws:')+'/api/runtime/v1/audio',{origin:f.base,headers:{cookie:f.headers.cookie!}});t.after(()=>socket.close());socket.on('message',data=>wire.push(JSON.parse(data.toString())));await new Promise<void>((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});return {socket,wire};};
+ const pin=unifiedDesktopContractPin('conversation-history'),route='/api/runtime/v1/conversations';
+ const refresh=async()=>{const value=await f.send('/api/auth/v1/user-context');assert.equal(value.status,200);f.headers['x-lifestream-user-context']=value.body.contextRef;};
+ await refresh();const retention=await f.send('/api/runtime/v1/conversation-retention',{assistantId:f.assistant.assistantId,schemaVersion:'1.0.0',operation:'set',expectedRevision:0,enabled:false,retention:'untilDeletion',bodyScope:'textAndTranscripts'});assert.equal(retention.status,200);
+ const created=await f.send(route,{producerPin:pin,request:{schemaVersion:'1.0.0',operation:'create',operationId:randomUUID(),idempotencyKey:randomUUID(),payload:{assistantId:f.assistant.assistantId,title:'Synthetic microphone scope'}}});assert.equal(created.status,200,created.body.code);const conversationId=created.body.result.conversationId;
+ const select=async()=>{const current=(await f.send('/api/runtime/v1/session-context')).body;const selected=await f.send(route+'/select',{producerPin:pin,conversationId,assistantId:f.assistant.assistantId,expectedSessionRevision:current.revision});assert.equal(selected.status,200,JSON.stringify(selected.body));return (await f.send('/api/runtime/v1/session-context')).body;};
+ let current=await select();let endpoint=current.endpoint;
+ const connect=async()=>{const wire:any[]=[];const socket=new WebSocket(f.base.replace('http:','ws:')+'/api/runtime/v1/audio?userContextRef='+encodeURIComponent(f.headers['x-lifestream-user-context']!),{origin:f.base,headers:{cookie:f.headers.cookie!}});t.after(()=>socket.close());socket.on('message',data=>wire.push(JSON.parse(data.toString())));await new Promise<void>((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});return {socket,wire};};
  const request=(revision:number,endpointId=endpoint.endpointId)=>({schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),sessionId:f.auth.sessionId,expectedSessionRevision:revision,endpointId,audioInputId:randomUUID(),format:{encoding:'pcm_s16le',sampleRateHz:16000,channels:1},assistantId:f.assistant.assistantId,relationshipId:f.rel.relationshipId});
- for(const invalid of [request(0),request(1,randomUUID())]){const c=await connect();c.socket.send(JSON.stringify({type:'start',request:invalid}));await until(()=>c.socket.readyState===WebSocket.CLOSED);assert.equal(c.wire.some(e=>e.type==='accepted'),false);assert.equal(c.wire.find(e=>e.type==='error').problem.code,'audio_input_scope_changed');}
- const c=await connect(),input=request(1);c.socket.send(JSON.stringify({type:'start',request:input}));await until(()=>c.wire.some(e=>e.type==='accepted'));
+ for(const invalid of [request(current.revision-1),request(current.revision,randomUUID())]){const c=await connect();c.socket.send(JSON.stringify({type:'start',request:invalid}));await until(()=>c.socket.readyState===WebSocket.CLOSED);assert.equal(c.wire.some(e=>e.type==='accepted'),false);assert.equal(c.wire.find(e=>e.type==='error').problem.code,'audio_input_scope_changed');}
+ const c=await connect(),input=request(current.revision);c.socket.send(JSON.stringify({type:'start',request:input}));await until(()=>c.wire.some(e=>e.type==='accepted')||c.socket.readyState===WebSocket.CLOSED);assert(c.wire.some(e=>e.type==='accepted'));
  c.socket.send(JSON.stringify({type:'frame',audioInputId:input.audioInputId,frame:{frameId:randomUUID(),sequence:0,format:input.format,sampleOffset:0,sampleCount:10,dataBase64:Buffer.alloc(20).toString('base64')}}));
- assert.equal((await f.send('/api/runtime/v1/session-context',{expectedRevision:1,mode:'audio',audienceScope:'unknown'})).status,200);await until(()=>c.socket.readyState===WebSocket.CLOSED);assert.equal(recognition,0);assert.equal(c.wire.find(e=>e.type==='error').problem.code,'audio_input_scope_changed');
- const fresh=await connect();fresh.socket.send(JSON.stringify({type:'start',request:request(2)}));await until(()=>fresh.wire.some(e=>e.type==='accepted'));assert.equal(fresh.wire.some(e=>e.type==='error'),false);
+ assert.equal((await f.send('/api/runtime/v1/session-context',{expectedRevision:current.revision,mode:'audio',audienceScope:'unknown'})).status,200);await until(()=>c.socket.readyState===WebSocket.CLOSED);assert.equal(recognition,0);assert.equal(c.wire.find(e=>e.type==='error').problem.code,'audio_input_scope_changed');
+ current=(await f.send('/api/runtime/v1/session-context')).body;await refresh();endpoint=current.endpoint;
+ const withheld=await connect();withheld.socket.send(JSON.stringify({type:'start',request:request(current.revision)}));await until(()=>withheld.socket.readyState===WebSocket.CLOSED);assert.equal(withheld.wire.some(e=>e.type==='accepted'),false);assert.equal(recognition,0);
+ assert.equal((await f.send('/api/runtime/v1/session-context',{expectedRevision:current.revision,mode:'audio',audienceScope:'authenticatedSession'})).status,200);await refresh();current=await select();endpoint=current.endpoint;
+ const fresh=await connect();fresh.socket.send(JSON.stringify({type:'start',request:request(current.revision)}));await until(()=>fresh.wire.some(e=>e.type==='accepted')||fresh.socket.readyState===WebSocket.CLOSED);assert(fresh.wire.some(e=>e.type==='accepted'));assert.equal(fresh.wire.some(e=>e.type==='error'),false);
+
 });
 
 test('forgetting clears shared dialogue and stale browser history cannot reintroduce it',{timeout:15000},async t=>{

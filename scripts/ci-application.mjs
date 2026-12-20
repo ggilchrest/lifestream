@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 export const patterns = ['tests/**/*.test.ts', 'packages/**/*.test.ts', 'apps/**/*.test.ts'];
 const digest = (s) => createHash('sha256').update(s).digest('hex');
+// Only the measured expanded Health fixture has a larger bounded file budget.
+export const applicationFileTimeouts=Object.freeze({'apps/server/test/health-sharing-network.test.ts':900_000});
 
 export function verifySelection(expected, actual) {
   const files = [...new Set(actual)].sort();
@@ -94,7 +96,7 @@ async function main() {
   console.log(JSON.stringify({ files: files.length, sha256: digest(files.join('\n') + '\n'), scheduleSha256: digest(expected.join('\n') + '\n') }));
   if (mode === 'test') {
     // The fixed roster order is a measured scheduling hint, never a coverage filter.
-    const results = await runFiles(expected, { cwd: root });
+    const results = await runFiles(expected, { cwd: root, fileTimeouts:applicationFileTimeouts });
     const manifest = [...results].sort((a,b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0).map(({ file, status, counts, cases }) => ({ file, status, counts, cases }));
     console.log(JSON.stringify({ files: results.length, failedFiles: results.filter(row => row.status !== 'pass').length,
       caseManifestSha256: digest(JSON.stringify(manifest)) }));

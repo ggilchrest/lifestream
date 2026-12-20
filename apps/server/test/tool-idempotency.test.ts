@@ -13,7 +13,7 @@ import type { CapabilityDefinition } from '../../../packages/runtime/src/capabil
 const capability: CapabilityDefinition = { id: 'synthetic.echo', version: '1.0.0', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
   outputSchema: { type: 'object' }, sideEffect: 'reversible', authorization: 'required', idempotency: 'idempotent', latencyClass: 'fast',
   offlineAvailable: true, simulationSupported: true, route: 'synthetic-fixture' };
-async function setup(t: { after(callback: () => unknown): void }) {
+async function setup(t: { after(callback: () => unknown): void }, scopedMember=false) {
   const directory = mkdtempSync(join(tmpdir(), 'ls-tool-retry-'));
   const config = loadProfile('test'); config.authority.authentication = 'local-password';
   config.storage = { databasePath: join(directory, 'db.sqlite'), artifactDirectory: join(directory, 'artifacts') };
@@ -30,6 +30,11 @@ async function setup(t: { after(callback: () => unknown): void }) {
   headers.cookie = enrolled.headers.get('set-cookie')!.split(';')[0]!;
   headers['x-lifestream-csrf'] = ((await enrolled.json()) as any).session.csrfToken;
   const assistant = await (await request('/api/admin/v1/assistants', { displayName: 'Synthetic retry test' })).json() as any;
+  if(scopedMember){
+    const password=randomBytes(24).toString('hex'),created=await request('/api/auth/v1/accounts',{username:'scoped-member',password});assert.equal(created.status,201);
+    const member=await created.json() as {principalId:string};assert.equal((await request('/api/auth/v1/permissions',{principalId:member.principalId,assistantId:assistant.assistantId,administer:true})).status,200);
+    const signIn=await request('/api/auth/v1/sign-in',{username:'scoped-member',password});assert.equal(signIn.status,200);headers.cookie=signIn.headers.get('set-cookie')!.split(';')[0]!;headers['x-lifestream-csrf']=((await signIn.json()) as any).session.csrfToken;
+  }
   const path = `/api/authority/v1/assistants/${assistant.assistantId}`;
   const grant = (await (await request(path + '/grants', { scope: [capability.id], durationMode: 'allowPersistent', durationSeconds: 3600 })).json() as any).grant;
   assert.equal((await request(path + `/grants/${grant.id}/decision`, { expectedRevision: 1, decision: 'active' })).status, 200);
@@ -101,8 +106,8 @@ test('failed result persistence retains the original invocation without dispatch
   assert.equal((db.connection.prepare('SELECT response_json FROM tool_invocation_requests').get() as any).response_json, null);
 });
 
-test('current Assistant permission is required even to replay a previously successful response', async t => {
-  const f = await setup(t), payload = { idempotencyKey: randomUUID(), grantId: f.grantId, input: { text: 'synthetic' } };
+test('current non-system-admin Assistant permission is required even to replay a previously successful response', async t => {
+  const f = await setup(t,true), payload = { idempotencyKey: randomUUID(), grantId: f.grantId, input: { text: 'synthetic' } };
   const path = f.path + `/tools/${capability.id}/invoke`;
   assert.equal((await f.request(path, payload)).status, 200);
   const db = new Database({ path: f.options.config.storage.databasePath }); t.after(() => db.close());
@@ -122,8 +127,8 @@ test('recorded output is withheld when schema access is revoked, without erasing
   assert.equal(effects, 1);
 });
 
-async function loseReply(t: { after(callback: () => unknown): void }) {
-  const f = await setup(t), invoke = f.provider.invoke.bind(f.provider);
+async function loseReply(t: { after(callback: () => unknown): void }, scopedMember=false) {
+  const f = await setup(t,scopedMember), invoke = f.provider.invoke.bind(f.provider);
   let effects = 0;
   f.provider.invoke = async (...args) => { effects++; await invoke(...args); throw new Error('synthetic lost reply after effect'); };
   const payload = { idempotencyKey: randomUUID(), grantId: f.grantId, input: { text: 'synthetic lost reply' } };
@@ -175,8 +180,8 @@ test('status refuses another configured provider identity after restart before c
   try { assert.equal((await f.request(f.statusPath)).status, 503); assert.equal(reads, 0); } finally { await restarted.shutdown(); }
 });
 
-test('status rejects cross-session lookup and rechecks Assistant access after the provider await', async t => {
-  const f = await loseReply(t), db = new Database({ path: f.options.config.storage.databasePath }); t.after(() => db.close());
+test('status rejects cross-session lookup and rechecks non-system-admin Assistant access after the provider await', async t => {
+  const f = await loseReply(t,true), db = new Database({ path: f.options.config.storage.databasePath }); t.after(() => db.close());
   db.connection.prepare("UPDATE tool_invocation_requests SET session_id='other-session'").run();
   assert.equal((await f.request(f.statusPath)).status, 404);
   const binding = JSON.parse((db.connection.prepare('SELECT binding_json FROM tool_recovery_bindings').get() as any).binding_json);
@@ -248,4 +253,12 @@ test('status rejects a different invocation identity and never treats that respo
   const result = await f.request(f.statusPath); assert.equal(result.status, 503); assert.equal((await result.json() as any).result, undefined);
   const db = new Database({ path: f.options.config.storage.databasePath }); t.after(() => db.close());
   assert.equal(db.connection.prepare('SELECT * FROM tool_recovery_observations').all().length, 0); assert.equal(f.effects(), 1);
+});
+
+
+test('system-wide administration survives ordinary Assistant ACL removal but cannot substitute for a current purpose grant',async t=>{
+ const f=await setup(t),db=new Database({path:f.options.config.storage.databasePath});t.after(()=>db.close());let effects=0;const original=f.provider.invoke.bind(f.provider);f.provider.invoke=async(...args)=>{effects++;return original(...args);};
+ db.connection.prepare('UPDATE local_assistant_permissions SET administer=0').run();
+ const assistantId=f.path.split('/').at(-1);assert.equal((await f.request(`/api/admin/v1/assistants/${assistantId}`)).status,200);
+ const denied=await f.request(f.path+`/tools/${capability.id}/invoke`,{idempotencyKey:randomUUID(),grantId:randomUUID(),input:{text:'synthetic ungranted'}});assert.notEqual(denied.status,200);assert.equal(effects,0);
 });

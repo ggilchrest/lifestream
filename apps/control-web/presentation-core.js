@@ -1,6 +1,7 @@
 // Shared presentation mechanics. Hosts supply approved bytes and own UI, identity and I/O.
 import * as THREE from 'three';
 import {SpeechMotion} from './presentation-speech.js';
+import {defaultMouthSettings} from './presentation-mouth-settings.js';
 import {FaceMotion} from './presentation-motion.js';
 import {validateAnimationClips} from './presentation-state.js';
 import {AnimationPlaylist} from './animation-playlist.js';
@@ -92,14 +93,26 @@ export function createPresentation(parsed,manifest,{urls=[],label,randomAnimatio
 
 // Restore overlays before body evaluation; speech owns the mouth, then face owns
 // only its declared targets. Private authoring adapters may supply their own layers.
-export function applyPresentationFrame(value,{sample,delta=0,bodyMotion=true,face,applyBody,applySpeech}={}) {
+export function applyPresentationFrame(value,{sample,delta=0,bodyMotion=true,face,applyBody,applySpeech,speechClock}={}) {
  if(!value)return;
  value.faceMotion?.beginFrame();value.speechMotion?.beginFrame();
  if(applyBody)applyBody(sample);else if(value.adapter)value.adapter.update(delta,{motionEnabled:bodyMotion});else{value.playlist?.update(delta,{paused:!bodyMotion});if(bodyMotion)value.mixer?.update(delta);}
- const level=sample?.playing?Math.min(1,sample.amplitude*5):0;
- if(value.mouthAction){value.mouthAction.time=level*value.mouthAction.getClip().duration;value.mouthMixer.update(0);}
- if(value.mouth?.node)value.mouth.node.morphTargetInfluences[value.mouth.index]=level*value.mouth.gain;else if(value.mouth)value.mouth.scale.y=1+level*10;
- if(applySpeech)applySpeech(sample);else value.speechMotion?.apply(sample);
+ if(value.mouthAction||value.mouth||value.speechMotion){
+  const settings=value.mouthSettings??defaultMouthSettings;
+  const previous=value.mouthTrace===sample?.trace?(value.mouthLevel??0):0;
+  const rms=Number.isFinite(sample?.amplitude)?Math.max(0,Math.min(1,sample.amplitude)-.012):0;
+  // A soft knee keeps louder syllables distinct; a single-frame peak cannot snap the jaw open.
+  const target=settings.maxOpen*-Math.expm1(-3*rms*(value.mouth?.gain??1));
+  const response=target>previous?settings.attackMs:settings.releaseMs;
+  const step=-Math.expm1(-Math.max(0,delta)*1000/response);
+  const next=sample?.playing?Math.min(settings.maxOpen,previous+(target-previous)*step):0;
+  const level=value.mouthLevel=next<.0001?0:next;
+  value.mouthTrace=sample?.playing?sample.trace:undefined;
+  if(value.mouthAction){value.mouthAction.time=level*value.mouthAction.getClip().duration;value.mouthMixer.update(0);}
+  if(value.mouth?.node)value.mouth.node.morphTargetInfluences[value.mouth.index]=level;else if(value.mouth)value.mouth.scale.y=1+level*10;
+  if(!applySpeech)value.speechMotion?.apply(sample,level,settings,speechClock);
+ }
+ if(applySpeech)applySpeech(sample);
  if(face)value.faceMotion?.apply(face);
 }
 

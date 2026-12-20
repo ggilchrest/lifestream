@@ -503,7 +503,7 @@ final class NativeHealthRuntime: NativeHealthPolicySuspending {
             }
         }
     }
-    func setup(_ action:LocalSetup,expectedSourceNamespace:UUID?=nil,completion:@escaping(Result<Void,Error>)->Void){
+    func setup(_ action:LocalSetup,expectedSourceNamespace:UUID?=nil,managedRevision:Int?=nil,datedContinuations:Set<String>=[],completion:@escaping(Result<Void,Error>)->Void){
         precondition(Thread.isMainThread)
         guard observationOperations==0,observationLocal==nil,calendarReadPermissionRun==nil,permissionRun==nil,permissionReservation==nil else{completion(.failure(Failure.busy));return}
         if action == .resumeExistingLocal,let p=pauseOperation,p.persistence=="savedPaused",p.drained,!p.resumeUnconfirmed,!p.firstPending {try? root.resumeHealth()}
@@ -533,7 +533,24 @@ final class NativeHealthRuntime: NativeHealthPolicySuspending {
                         if let expectedSourceNamespace{guard proof.sourceNamespace.flatMap(UUID.init(uuidString:))==expectedSourceNamespace else{throw Failure.sourceMismatch}}
                         let selected=Set(configuration.plans.map(\.category));guard selected.isSubset(of:proof.healthKitTypes) else{throw Failure.invalid}
                         var localAction = action
-                        if action == .enrollExistingRemote && configuration.plans.allSatisfy({ $0.ongoingSharing }) {
+                        if let managedRevision {
+                            guard action == .enrollExistingRemote, proof.revision == managedRevision,
+                                  expectedSourceNamespace != nil
+                            else { throw Failure.stale }
+                            if !adopted { try outbox.setHuman(rootConfiguration.human); adopted = true }
+                            do {
+                                let state = try outbox.status(enrollment:configuration.enrollment)
+                                guard !state.paused, !state.requiresRebind, !state.localChangePending else { throw Failure.unavailable }
+                                for plan in configuration.plans where !datedContinuations.contains(plan.category) {
+                                    guard try outbox.canContinueHealthCursor(enrollment:configuration.enrollment,category:plan.category,anchorScope:plan.anchorScope)
+                                    else { throw Failure.sourceMismatch }
+                                }
+                                // The authenticated preference and current policy may advance
+                                // types/revision. This retains queued event IDs and all anchors.
+                                try outbox.resume(proof:proof,selectedTypes:selected)
+                                localAction = .confirmExistingLocal
+                            } catch HealthOutboxError.notEnrolled { localAction = .enrollExistingRemote }
+                        } else if action == .enrollExistingRemote && configuration.plans.allSatisfy({ $0.ongoingSharing }) {
                             if !adopted { try outbox.setHuman(rootConfiguration.human); adopted = true }
                             if (try? outbox.status(enrollment: configuration.enrollment)) != nil {
                                 localAction = .confirmExistingLocal
@@ -1838,6 +1855,17 @@ extension NativeHealthRuntime {
     private var backgroundCollectionEligible:Bool{
         backgroundForeground || (backgroundInactive && backgroundMayContinue &&
             configuration?.plans.allSatisfy{backgroundCategories[$0.category]?.known==true && backgroundCategories[$0.category]?.inFlight==nil}==true)
+    }
+    /// Stop the live producer, in-flight delivery and late collection callbacks.
+    /// The incumbent saved plans/anchors stay in their original protected outbox.
+    func fenceManagedHealth() {
+        guard configuration != nil else { return }
+        observationInterest = nil; ready = false; operationGeneration &+= 1
+        root.fenceHealth()
+        root.afterFrame(.managedHealthWithdrawal) { [self] in
+            stopBackgroundEffects(); collector?.stop(); sessionOwner?.cancel(); setupTask?.cancel()
+            publishSyncProgress()
+        }
     }
     func suspendNativeHealthActivity(){backgroundForeground=false;backgroundInactive=false}
     func setNativeHealthActivity(foreground:Bool,eligibleBackground:Bool){

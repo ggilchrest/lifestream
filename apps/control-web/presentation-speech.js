@@ -1,10 +1,15 @@
 import {PropertyBinding} from 'three';
 
+// Host-owned clock names; neither a manifest nor an incoming sample selects its host.
+export const webSpeechClock='AudioContext.currentTime';
+export const nativeSpeechClock='AVAudioPlayerNode.playerTime';
+
 /** Data-only cue-to-pose mapping. Timing belongs to the active audio sample. */
 export class SpeechMotion {
  constructor(root,clips,{cueSet,poses,transitionSeconds=.04}={}) {
   if(typeof cueSet!=='string'||!cueSet||cueSet.length>128||!poses||Array.isArray(poses)||typeof poses!=='object'||!Object.keys(poses).length||Object.keys(poses).length>32||!Number.isFinite(transitionSeconds)||transitionSeconds<0||transitionSeconds>.1)throw Error('Invalid speech mapping.');
-  this.cueSet=cueSet;this.transitionSamples=transitionSeconds*48000;this.targets=new Map();this.poses=new Map();this.saved=new Map();this.scope=null;this.previousOffset=null;this.cue=null;this.applied=null;
+  this.cueSet=cueSet;this.transitionSamples=transitionSeconds*48000;this.targets=new Map();this.poses=new Map();this.restCues=new Set();
+  this.scope=null;this.previousOffset=null;this.cue=null;this.overlayApplied=false;
   const nodes=new Map();root.traverse(node=>{const values=nodes.get(node.name)??[];values.push(node);nodes.set(node.name,values);});
   for(const [cue,name] of Object.entries(poses)) {
    if(!/^[A-Za-z0-9_-]{1,32}$/.test(cue)||typeof name!=='string')throw Error('Invalid speech cue.');
@@ -23,20 +28,48 @@ export class SpeechMotion {
   if(new Set([...this.targets.values()].map(x=>x.node)).size>64)throw Error('Speech target bound exceeded.');
   this.tracks=[...this.targets.keys()];
   // Sparse poses reset their other owned targets to the authored neutral pose.
-  for(const pose of this.poses.values())for(const [name,{node,property}] of this.targets)if(!pose.has(name))pose.set(name,node[property].clone());
+  for(const target of this.targets.values()){
+   const neutral=target.node[target.property];
+   target.neutral=neutral.clone();target.saved=neutral.clone();target.from=neutral.clone();target.raw=neutral.clone();
+  }
+  for(const [cue,pose] of this.poses){
+   let atRest=true;
+   for(const [name,target] of this.targets){
+    if(!pose.has(name))pose.set(name,target.neutral);
+    if(!pose.get(name).equals(target.neutral))atRest=false;
+   }
+   if(atRest)this.restCues.add(cue);
+  }
  }
  accepts(track){return track?.cueSet===this.cueSet&&Array.isArray(track.cues)&&track.cues.length>0&&track.cues.every(cue=>this.poses.has(cue.cue));}
- restore(){for(const [name,value] of this.saved){const {node,property}=this.targets.get(name);node[property].copy(value);}this.saved.clear();}
+ restore(){
+  if(!this.overlayApplied)return;
+  for(const {node,property,saved} of this.targets.values())node[property].copy(saved);
+  this.overlayApplied=false;
+ }
  beginFrame(){this.restore();}
- reset(){this.restore();this.scope=null;this.previousOffset=null;this.cue=null;this.applied=null;}
- apply(sample){
-  if(this.saved.size)throw Error('Speech motion requires beginFrame before another application.');
-  if(!sample?.playing||sample.clock!=='AudioContext.currentTime'||sample.cueSet!==this.cueSet||!this.poses.has(sample.viseme)||!Number.isSafeInteger(sample.sampleOffset)||sample.sampleOffset<0||typeof sample.trace!=='string'||!sample.trace||typeof sample.segmentId!=='string'||!sample.segmentId){this.reset();return false;}
-  const scope=JSON.stringify([sample.trace,sample.segmentId]),fresh=scope!==this.scope||this.previousOffset!==null&&sample.sampleOffset<this.previousOffset;
-  if(fresh){this.scope=scope;this.cue=null;this.applied=null;}
-  if(this.cue!==sample.viseme){this.cue=sample.viseme;this.startedOffset=sample.sampleOffset;this.from=this.applied??new Map([...this.targets].map(([name,{node,property}])=>[name,node[property].clone()]));}
-  this.previousOffset=sample.sampleOffset;const weight=this.transitionSamples===0?1:Math.min(1,(sample.sampleOffset-this.startedOffset)/this.transitionSamples),pose=this.poses.get(sample.viseme);this.applied=new Map();
-  for(const [name,{node,property}] of this.targets){this.saved.set(name,node[property].clone());node[property].copy(this.from.get(name));if(property==='quaternion')node[property].slerp(pose.get(name),weight);else node[property].lerp(pose.get(name),weight);this.applied.set(name,node[property].clone());}
+ reset(){this.restore();this.scope=null;this.previousOffset=null;this.cue=null;}
+ apply(sample,strength=1,settings,expectedClock=webSpeechClock){
+  if(this.overlayApplied)throw Error('Speech motion requires beginFrame before another application.');
+  if(!sample?.playing||(expectedClock!==webSpeechClock&&expectedClock!==nativeSpeechClock)||sample.clock!==expectedClock||sample.cueSet!==this.cueSet||!this.poses.has(sample.viseme)||!Number.isSafeInteger(sample.sampleOffset)||sample.sampleOffset<0||typeof sample.trace!=='string'||!sample.trace||typeof sample.segmentId!=='string'||!sample.segmentId){this.reset();return false;}
+  const fresh=this.scope!==sample.trace||this.segment!==sample.segmentId||sample.sampleOffset<this.previousOffset;
+  if(fresh||this.cue!==sample.viseme){
+   for(const target of this.targets.values()){
+    const start=fresh?(settings?target.neutral:target.node[target.property]):target.raw;
+    target.from.copy(start);
+   }
+   this.scope=sample.trace;this.segment=sample.segmentId;this.cue=sample.viseme;this.startedOffset=sample.sampleOffset;
+  }
+  this.previousOffset=sample.sampleOffset;
+  const responseMs=settings?(this.restCues.has(this.cue)?settings.releaseMs:settings.attackMs):0;
+  const duration=Math.max(this.transitionSamples,responseMs*48);
+  const weight=duration?Math.min(1,(sample.sampleOffset-this.startedOffset)/duration):1,pose=this.poses.get(this.cue);
+  for(const [name,{node,property,neutral,saved,from,raw}] of this.targets){
+   const transform=node[property];saved.copy(transform);raw.copy(from);transform.copy(neutral);
+   if(property==='quaternion'){raw.slerp(pose.get(name),weight);transform.slerp(raw,strength);}
+   else{raw.lerp(pose.get(name),weight);transform.lerp(raw,strength);}
+  }
+  this.overlayApplied=true;
   return true;
  }
 }

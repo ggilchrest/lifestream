@@ -1,1 +1,1 @@
-{"appId":"org.lifestream.assistant","appName":"Lifestream","webDir":"dist","ios":{"contentInset":"automatic","allowsLinkPreview":false},"plugins":{"CapacitorHttp":{"enabled":false}}}
+{"appId":"org.lifestream.assistant","appName":"Lifestream","webDir":"dist","ios":{"handleApplicationNotifications":false,"contentInset":"automatic","allowsLinkPreview":false},"plugins":{"CapacitorHttp":{"enabled":false}}}

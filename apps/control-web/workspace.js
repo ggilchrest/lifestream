@@ -25,7 +25,7 @@ export function installWorkspace() {
   ];
   $('.hero').hidden = true;
   const header = document.createElement('header');header.className='workspace-heading';
-  header.innerHTML='<div><p class="eyebrow" id="page-group"></p><h1 id="page-title" tabindex="-1"></h1><p id="page-description"></p></div><a class="guide-link" href="/control/security.html">Permissions ↗</a>';
+  header.innerHTML='<div><p class="eyebrow" id="page-group"></p><h1 id="page-title" tabindex="-1"></h1><p id="page-description"></p></div><a class="guide-link" href="/daily/">Open Daily</a><a class="guide-link" href="/control/security.html">Permissions ↗</a>';
   editor.prepend(header);
   const nav=document.createElement('nav');nav.className='workspace-nav';nav.setAttribute('aria-label','Control room');
   let group='';

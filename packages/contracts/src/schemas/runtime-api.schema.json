@@ -3023,6 +3023,8 @@
         "format"
       ],
       "properties": {
+        "continuationMode": { "const": "ordered-v1" },
+        "localTranscription": { "const": true },
         "schemaVersion": {
           "const": "1.0.0"
         },
@@ -3096,6 +3098,8 @@
             "nextSequence",
             "sampleCount"
           ],
+          "if": { "properties": { "localTranscript": {} }, "required": ["localTranscript"] },
+          "then": { "properties": { "nextSequence": { "const": 0 }, "sampleCount": { "const": 0 } } },
           "properties": {
             "type": {
               "const": "commitTurn"
@@ -3107,10 +3111,21 @@
               "type": "integer",
               "minimum": 0
             },
+            "localTranscript": { "type": "string", "minLength": 1, "maxLength": 16000, "pattern": "\\S" },
             "sampleCount": {
               "type": "integer",
               "minimum": 0
             }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "audioInputId", "afterCommitSequence"],
+          "properties": {
+            "type": { "const": "continueInput" },
+            "audioInputId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "afterCommitSequence": { "type": "integer", "minimum": 0 }
           }
         },
         {
@@ -3190,16 +3205,89 @@
             "identity",
             "audioInputId"
           ],
+          "dependentRequired": { "continuationMode": ["inputCapacity"], "inputCapacity": ["continuationMode"] },
           "properties": {
             "type": {
               "const": "accepted"
             },
+            "continuationMode": { "const": "ordered-v1" },
+            "inputCapacity": { "const": 3 },
+            "localTranscription": { "const": true },
             "identity": {
               "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/InteractionIdentity"
             },
             "audioInputId": {
               "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID"
             }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "audioInputId", "inputSequence", "availableInputs"],
+          "properties": {
+            "type": { "const": "inputQueued" },
+            "audioInputId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "inputSequence": { "type": "integer", "minimum": 1 },
+            "availableInputs": { "type": "integer", "minimum": 0, "maximum": 3 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "audioInputId", "afterCommitSequence"],
+          "properties": {
+            "type": { "const": "inputContinued" },
+            "audioInputId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "afterCommitSequence": { "type": "integer", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "audioInputId", "afterCommitSequence", "availableInputs"],
+          "properties": {
+            "type": { "const": "inputBackpressure" },
+            "audioInputId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "afterCommitSequence": { "type": "integer", "minimum": 0 },
+            "availableInputs": { "type": "integer", "minimum": 0, "maximum": 3 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "interactionTraceId"],
+          "properties": {
+            "type": { "const": "turnStarted" },
+            "interactionTraceId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "inputSequence": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "interactionTraceId", "state", "text"],
+          "dependentRequired": { "inputSequence": ["transcriptRevision"], "transcriptRevision": ["inputSequence"] },
+          "properties": {
+            "type": { "const": "transcript" },
+            "interactionTraceId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "inputSequence": { "type": "integer", "minimum": 1 },
+            "transcriptRevision": { "const": 1 },
+            "state": { "const": "committed" },
+            "text": { "type": "string", "minLength": 1 },
+            "reviewListRequest": { "const": true }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "audioInputId", "inputSequence", "transcriptCommitted", "availableInputs"],
+          "properties": {
+            "type": { "const": "inputSettled" },
+            "audioInputId": { "$ref": "https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/UUID" },
+            "inputSequence": { "type": "integer", "minimum": 1 },
+            "transcriptCommitted": { "type": "boolean" },
+            "availableInputs": { "type": "integer", "minimum": 0, "maximum": 3 }
           }
         },
         {

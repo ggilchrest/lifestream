@@ -17,6 +17,7 @@ public enum DiagnosticEvent:String,Codable,CaseIterable {
     case audienceBegin="audience_begin", audienceReady="audience_ready", audienceFailed="audience_failed", audienceEnded="audience_ended", privacyProtected="privacy_protected"
     case historyCreate="history_create", historyCreateDone="history_create_done", historyCreateFailed="history_create_failed"
     case historySelect="history_select", historySelectDone="history_select_done", historySelectFailed="history_select_failed", historyRefresh="history_refresh", historyHide="history_hide", historyRefreshDone="history_refresh_done", historyRefreshFailed="history_refresh_failed", historyOlder="history_older"
+    case textFirstDelta="text_first_delta", textIdle="text_idle", textTimeout="text_timeout"
     case textStart="text_start", textDone="text_done", textFailed="text_failed", textCancelled="text_cancelled", textContextChanged="text_context_changed"
     case voiceSpeech="voice_speech", voiceCommitted="voice_committed", voiceTranscribed="voice_transcribed", voiceResponseStarted="voice_response_started", voiceGenerationDone="voice_generation_done", voiceTurnCompleted="voice_turn_completed"
     case voiceTurnStarted="voice_turn_started", voiceTranscriptEmpty="voice_transcript_empty", voiceTerminalFailed="voice_terminal_failed", voiceTerminalInterrupted="voice_terminal_interrupted"

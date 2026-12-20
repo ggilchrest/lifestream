@@ -8,13 +8,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createLifestreamServer } from '../apps/server/src/index.ts';
 import { loadProfile } from '../apps/server/src/config/loader.ts';
-import { loadWindowsKey, sshArgs } from '../../orchestration/scripts/start-conversation.mjs';
 
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
-  console.log('node scripts/start-relationship-review.mjs [--directory EXISTING_REVIEW_DIRECTORY] [--port 43181]\nNew runs create an isolated synthetic review directory. Reuse that exact directory to test restart. Ctrl+C stops only this app and its owned SSH tunnel.');
+  console.log('node --experimental-transform-types scripts/start-relationship-review.mjs [--directory EXISTING_REVIEW_DIRECTORY] [--port 43181]\nNew runs create an isolated synthetic review directory. Reuse that exact directory to test restart. Ctrl+C stops only this app and its owned SSH tunnel.');
   process.exit(0);
 }
+const {loadWindowsKey,sshArgs}=await import('../../orchestration/scripts/start-conversation.mjs');
 const values = {};
 for (let n = 0; n < args.length; n += 2) {
   assert.ok(['--directory', '--port'].includes(args[n]) && args[n + 1], 'Unknown or incomplete option; use --help.');

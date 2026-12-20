@@ -28,6 +28,8 @@
 	<string>Connect to your configured private Assistant server.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Allow Lifestream to read the health data you choose so your assistant can provide personal context and insights.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Transcribe your spoken messages locally on this iPhone when supported.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Listen to your voice during a conversation you start. Stop listening at any time.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
@@ -55,6 +57,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>LifestreamReminderAPNSEnvironment</key>
+	<string>$(LIFESTREAM_REMINDER_APNS_ENVIRONMENT)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

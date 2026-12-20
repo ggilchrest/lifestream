@@ -36,6 +36,8 @@ public struct PendingVoiceSegments {
         public let frames:[Data]
         public let samples:Int
         public let diagnosticTurn:Int?
+        public let localTranscript:String?
+        fileprivate let awaitingLocal:Bool
     }
     public static let maximumSamples=1_440_000
     public static let maximumSegments=3
@@ -52,12 +54,25 @@ public struct PendingVoiceSegments {
         guard samples <= Self.maximumSamples-bufferedSamples else{return false}
         current.append(frame);currentSamples += samples;bufferedSamples += samples;return true
     }
-    public mutating func finish(diagnosticTurn:Int? = nil) -> Bool {
-        guard currentSamples>0,completed.count<Self.maximumSegments else{return false}
-        completed.append(Segment(frames:current,samples:currentSamples,diagnosticTurn:diagnosticTurn));current=[];currentSamples=0;return true
+    public mutating func finish(diagnosticTurn:Int? = nil,awaitingLocal:Bool=false) -> Bool {
+        guard currentSamples>0,completed.count<Self.maximumSegments,(!awaitingLocal || !completed.contains(where:{$0.awaitingLocal})) else{return false}
+        completed.append(Segment(frames:current,samples:currentSamples,diagnosticTurn:diagnosticTurn,localTranscript:nil,awaitingLocal:awaitingLocal));current=[];currentSamples=0;return true
+    }
+    /// Resolve the one locally-recognizing segment in place, preserving FIFO order.
+    /// A successful transcript releases PCM before any transport can pop it.
+    public mutating func resolveLocal(_ text:String?) -> Bool {
+        guard let i=completed.firstIndex(where:{$0.awaitingLocal}) else{return false}
+        let old=completed[i]
+        if let text=text?.trimmingCharacters(in:.whitespacesAndNewlines),!text.isEmpty,text.utf16.count<=16000 {
+            bufferedSamples -= old.samples
+            completed[i]=Segment(frames:[],samples:0,diagnosticTurn:old.diagnosticTurn,localTranscript:text,awaitingLocal:false)
+        }else{
+            completed[i]=Segment(frames:old.frames,samples:old.samples,diagnosticTurn:old.diagnosticTurn,localTranscript:nil,awaitingLocal:false)
+        }
+        return true
     }
     public mutating func pop() -> Segment? {
-        guard !completed.isEmpty else{return nil}
+        guard let first=completed.first,!first.awaitingLocal else{return nil}
         let value=completed.removeFirst();bufferedSamples -= value.samples;return value
     }
     public mutating func discardCurrent(){bufferedSamples -= currentSamples;current.removeAll();currentSamples=0}

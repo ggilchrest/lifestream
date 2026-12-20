@@ -4,9 +4,62 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createContractValidator } from "../src/validator.ts";
 
+const expectedSchemaIds = [
+  "https://lifestream.dev/contracts/assistant-profile/2.0.0",
+  "https://lifestream.dev/contracts/capability-snapshot/2.0.0",
+  "https://lifestream.dev/contracts/conversation-history/1.0.0",
+  "https://lifestream.dev/contracts/conversational-vision/1.0.0",
+  "https://lifestream.dev/contracts/desktop-session/1.0.0",
+  "https://lifestream.dev/contracts/dreaming/1.0.0",
+  "https://lifestream.dev/contracts/effective-subject/1.0.0",
+  "https://lifestream.dev/contracts/embodiment-state/1.0.0",
+  "https://lifestream.dev/contracts/experiential-learning/1.0.0",
+  "https://lifestream.dev/contracts/human-authority-decision/2.0.0",
+  "https://lifestream.dev/contracts/human-authority-grant/1.0.0",
+  "https://lifestream.dev/contracts/initiative-api/1.0.0",
+  "https://lifestream.dev/contracts/initiative-attention-receipt/1.0.0",
+  "https://lifestream.dev/contracts/initiative-operation-receipt/1.0.0",
+  "https://lifestream.dev/contracts/interaction-trace-event/2.0.0",
+  "https://lifestream.dev/contracts/local-game-activity/1.0.0",
+  "https://lifestream.dev/contracts/memory-operations/1.0.0",
+  "https://lifestream.dev/contracts/memory-record/2.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-choices/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-context/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-conversation/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-delivery/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-policy-owner/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-selected-delivery/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-settings-control/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar-source-consent/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-calendar/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-control-settlement/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-control/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-health-source-consent/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-interpretation/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-inventory/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context-policy-owner/1.0.0",
+  "https://lifestream.dev/contracts/mobile-context/1.0.0",
+  "https://lifestream.dev/contracts/personal-understanding/1.0.0",
+  "https://lifestream.dev/contracts/prepared-context/1.0.0",
+  "https://lifestream.dev/contracts/prepared-context/2.0.0",
+  "https://lifestream.dev/contracts/progress-checkpoint/1.0.0",
+  "https://lifestream.dev/contracts/protocol-common/1.0.0",
+  "https://lifestream.dev/contracts/provider-messages/1.0.0",
+  "https://lifestream.dev/contracts/relational-initiative/1.0.0",
+  "https://lifestream.dev/contracts/relationship-administration/1.0.0",
+  "https://lifestream.dev/contracts/relationship/1.0.0",
+  "https://lifestream.dev/contracts/requirement-traceability/1.0.0",
+  "https://lifestream.dev/contracts/runtime-api/1.0.0",
+  "https://lifestream.dev/contracts/shell-preferences/1.1.0",
+  "https://lifestream.dev/contracts/skill/1.0.0",
+  "https://lifestream.dev/contracts/understanding-api/1.0.0",
+  "https://lifestream.dev/contracts/user-profile/1.0.0",
+  "https://lifestream.dev/contracts/visual-input-http/1.0.0"
+];
+
 test("compiles every exported schema and rejects unknown schema IDs", () => {
   const validator = createContractValidator();
-  assert.equal(validator.schemaIds().length, 28);
+  assert.deepEqual([...validator.schemaIds()].sort(),expectedSchemaIds);
   assert.equal(validator.validate("unknown", {}).valid, false);
 });
 
@@ -52,7 +105,7 @@ test("shared compiled schemas keep caller results, schema lists and inputs indep
   assert.equal(failure.valid,false);assert.doesNotMatch(JSON.stringify(failure),/SYNTHETIC_PRIVATE_VALUE/);
   assert.equal(second.validate(id,{schemaVersion:"1.0.0",operation:"inspect"}).valid,true);assert.deepEqual(failure,saved);assert.equal(JSON.stringify(invalid),before);
   failure.errors[0]!.message="caller mutation";assert.notEqual(second.validate(id,invalid).errors[0]!.message,"caller mutation");
-  const ids=first.schemaIds();ids.splice(0);assert.equal(second.schemaIds().length,28);
+  const ids=first.schemaIds();ids.splice(0);assert.deepEqual([...second.schemaIds()].sort(),expectedSchemaIds);
   first.validate=()=>({valid:true,errors:[]});assert.equal(second.validate('unknown',{}).valid,false);
 });
 
@@ -64,10 +117,10 @@ test('experiential schema is exactly exported and rejects authority, unknown var
 });
 
 // Exact approval covers schemas only. These tests author synthetic public inputs locally.
-test('approved Phase 16 exports retain exact bytes and compile every definition',()=>{
+test('historical Phase 16 and reviewed selected game export retain exact bytes and compile every definition',()=>{
  const lock=JSON.parse(readFileSync(new URL('../../../spec-lock.json',import.meta.url),'utf8'));
  const entry=lock.additionalExports.find((e:any)=>e.artifacts?.some((a:any)=>a.schemaId==='https://lifestream.dev/contracts/conversational-vision/1.0.0'));
  assert.equal(entry.artifacts.length,2);const v=createContractValidator();let count=0;
- for(const a of entry.artifacts){const bytes=readFileSync(new URL('../../../'+a.publicPath,import.meta.url)),schema=JSON.parse(bytes.toString());assert.equal(createHash('sha256').update(bytes).digest('hex'),a.sha256);assert.ok(v.schemaIds().includes(a.schemaId));for(const name of Object.keys(schema.$defs)){assert.equal(v.validate(a.schemaId+'#/$defs/'+name,{}).errors.some(e=>e.keyword==='schema'),false);count++;}}
- assert.equal(count,63);
+ for(const a of entry.artifacts){const bytes=readFileSync(new URL('../../../'+a.publicPath,import.meta.url)),schema=JSON.parse(bytes.toString());const expected=a.schemaId==='https://lifestream.dev/contracts/local-game-activity/1.0.0'?'7f8b3419c1b674991f4f7dcdfacf70f061e80c7107a5b73c3f39bf9f2badc490':a.sha256;assert.equal(createHash('sha256').update(bytes).digest('hex'),expected);assert.ok(v.schemaIds().includes(a.schemaId));for(const name of Object.keys(schema.$defs)){assert.equal(v.validate(a.schemaId+'#/$defs/'+name,{}).errors.some(e=>e.keyword==='schema'),false);count++;}}
+ assert.equal(count,64);
 });

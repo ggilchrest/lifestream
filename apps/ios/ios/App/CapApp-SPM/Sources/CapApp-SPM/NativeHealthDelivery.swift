@@ -8,9 +8,16 @@ final class NativeHealthDelivery {
     private let transport: NativeTransport
     private let outbox: HealthOutbox
     init(transport: NativeTransport, outbox: HealthOutbox) { self.transport=transport;self.outbox=outbox }
+    private func preferenceAllows(_ ticket: HealthCollectionTicket) -> Bool {
+        #if os(iOS)
+        return transport.healthPreference?.permitsIngest(ticket) == true
+        #else
+        return true
+        #endif
+    }
     func send(ticket: HealthCollectionTicket, batch: Data, completion: @escaping (Result<[HealthDeliveryResult],Error>)->Void) {
         DispatchQueue.main.async { [self] in
-            guard self.transport.effectiveIsSelf, let owner=self.transport.currentEffectiveOwner,
+            guard self.preferenceAllows(ticket), self.transport.effectiveIsSelf, let owner=self.transport.currentEffectiveOwner,
                   UUID(uuidString:owner.principal)==ticket.humanId else { completion(.failure(Failure.ownerChanged));return }
             let epoch=self.transport.epoch
             do {
@@ -18,7 +25,7 @@ final class NativeHealthDelivery {
                 let bytes=try MobileHealthWire.request(batch:batch)
                 guard let body=String(data:bytes,encoding:.utf8) else { throw Failure.invalidResponse }
                 self.transport.request(MobileHealthWire.path,method:"POST",body:body,internalHealth:true,maxBytes:65536) { [self] response in
-                    guard self.transport.epoch==epoch,self.transport.effectiveIsSelf,
+                    guard self.preferenceAllows(ticket), self.transport.epoch==epoch,self.transport.effectiveIsSelf,
                           let current=self.transport.currentEffectiveOwner,current.principal==owner.principal,current.session==owner.session else { completion(.failure(Failure.ownerChanged));return }
                     guard case .success(let (data,http))=response,http.statusCode==200 else { completion(.failure(Failure.unavailable));return }
                     do { completion(.success(try MobileHealthWire.receipt(data))) }
@@ -76,7 +83,7 @@ final class NativeHealthDelivery {
         }
         let epoch = transport.epoch
         func valid() -> Bool {
-            guard !finished, currentness.isCurrent(), transport.epoch == epoch, transport.effectiveIsSelf,
+            guard !finished, preferenceAllows(ticket), currentness.isCurrent(), transport.epoch == epoch, transport.effectiveIsSelf,
                   let now = transport.currentEffectiveOwner, now.principal == owner.principal,
                   now.session == owner.session, (try? outbox.verify(ticket: ticket)) != nil else { return false }
             return true

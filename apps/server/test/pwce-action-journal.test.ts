@@ -142,7 +142,7 @@ test('a killed process retains committed WAL claims without clean shutdown',asyn
  const source=new URL('../src/authority/pwce-action-journal.ts',import.meta.url).href;
  const approval={producerKey:'crash.approval',invocationId:'crash.invocation',expectation:{producerKey:'crash.approval'},request:{payload:{invocationId:'crash.invocation'}},confirmationDigest:'a'.repeat(64)};
  const code=`import {PwceActionJournal} from ${JSON.stringify(source)};const journal=new PwceActionJournal(${JSON.stringify(s.options)});journal.admissions.reserve(${JSON.stringify(intent())});journal.invocations.claim(${JSON.stringify(request())});journal.approvals.reserve(${JSON.stringify(approval)});process.stdout.write('committed\\n');setInterval(()=>{},1000);`;
- const child=spawn(process.execPath,['--experimental-strip-types','--input-type=module','-e',code],{stdio:['ignore','pipe','pipe']});const exited=once(child,'exit');t.after(()=>child.kill('SIGKILL'));let errors='';child.stderr.on('data',chunk=>{errors+=String(chunk);});
+ const child=spawn(process.execPath,['--experimental-transform-types','--input-type=module','-e',code],{stdio:['ignore','pipe','pipe']});const exited=once(child,'exit');t.after(()=>child.kill('SIGKILL'));let errors='';child.stderr.on('data',chunk=>{errors+=String(chunk);});
  let timer;try{
   const signal=await Promise.race([once(child.stdout,'data').then(([chunk])=>String(chunk)),exited.then(()=>{throw new Error(errors);}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('journal child timed out')),10000);})]);
   assert.equal(signal,'committed\n');child.kill('SIGKILL');await exited;

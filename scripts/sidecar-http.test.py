@@ -1,6 +1,7 @@
 """Exercise single-worker HTTP lifecycle without loading models."""
 import http.client
 import importlib.util
+import sys
 from pathlib import Path
 from http.server import HTTPServer
 import threading
@@ -12,6 +13,8 @@ import socket
 from datetime import datetime, timezone, timedelta
 
 ROOT = Path(__file__).resolve().parents[1]
+# Match the installed sidecar module directory for importlib fixture loading.
+sys.path.insert(0, str(ROOT / "packages/providers-voxcpm/sidecar"))
 
 
 class SidecarHttpTest(unittest.TestCase):

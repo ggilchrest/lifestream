@@ -8,7 +8,8 @@ export interface Migration { id: number; name: string; sql: string; digest: stri
 
 const migrationDirectory = dirname(fileURLToPath(import.meta.url));
 
-export function loadMigrations(): Migration[] {
+/** Historical selected core; explicit mobile and research plans build on this exact ledger. */
+export function loadCoreMigrations(): Migration[] {
   return [
     [1, "initial", "0001_initial.sql"],
     [2, "assistant_profiles", "0002_assistant_profiles.sql"],
@@ -76,11 +77,43 @@ export function loadMigrations(): Migration[] {
     [66, "game_advice_custody", "0066_game_advice_custody.sql"],
     [67, "activity_controller_reservations", "0067_activity_controller_reservations.sql"],
     [68, "game_host_dispatch", "0068_game_host_dispatch.sql"],
-    [91, "personal_lists", "0091_personal_lists.sql"]
+    [69, "memory_proposals", "0069_memory_proposals.sql"],
+    [70, "conversation_history", "0070_conversation_history.sql"],
+    [71, "conversation_content_fences", "0071_conversation_content_fences.sql"],
+    [72, "desktop_sessions", "0072_desktop_sessions.sql"],
+    [73, "conversation_until_deletion", "0073_conversation_until_deletion.sql"],
+    [74, "returning_browser_preferences", "0074_returning_browser_preferences.sql"],
+    [75, "autonomy", "0075_autonomy.sql"],
+    [76, "conversation_message_actions", "0076_conversation_message_actions.sql"],
+    [77, "voice_reference_library", "0077_voice_reference_library.sql"]
   ].map(([id, name, file]) => {
     const sql = readFileSync(join(migrationDirectory, file as string), "utf8");
     return { id: id as number, name: name as string, sql, digest: createHash("sha256").update(sql).digest("hex") };
   });
 }
 
+/** Public default retains the exact historical personal-list cohort and its
+ * selected list-only dependencies. No mobile, catalog, Health or research
+ * migration is implicitly selected by this plan. */
+export function loadMigrations(): Migration[] {
+  return [...loadCoreMigrations(), ...([
+    [91, "personal_lists", "0091_personal_lists.sql"],
+    [92, "reminder_delivery", "0092_reminder_delivery.sql"],
+    [94, "conversation_list_surfaces", "0094_conversation_list_surfaces.sql"],
+    [95, "conversation_list_presentation", "0095_conversation_list_presentation.sql"]
+  ] as const).map(([id,name,file]) => {
+    const sql=readFileSync(join(migrationDirectory,file), "utf8");
+    return {id,name,sql,digest:migrationDigest(sql)};
+  })];
+}
+
 export function migrationDigest(sql: string): string { return createHash("sha256").update(sql).digest("hex"); }
+
+/** Explicit additive research plan; historical default and opt-in cohorts remain byte-identical. */
+export function loadResearchMigrations(existing: readonly Migration[] = loadCoreMigrations()): Migration[] {
+  const sql=readFileSync(join(migrationDirectory,"0096_research_library.sql"),"utf8");
+  const next={id:96,name:"research_library",sql,digest:migrationDigest(sql)};
+  const prior=existing.find(m=>m.id===96);
+  if(prior&&(prior.name!==next.name||prior.digest!==next.digest||prior.sql!==next.sql))throw Error("research_migration_conflict");
+  return [...existing.filter(m=>m.id!==96),next].sort((a,b)=>a.id-b.id);
+}

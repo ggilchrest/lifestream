@@ -19,54 +19,71 @@ async function fixture(t,endpointClass='personalCompanion'){
  assert.equal((await request(path,{operation:'begin',leaseId:randomUUID(),expectedAudienceRevision:0})).status,401);
  const setup=await request('/api/auth/v1/setup',{username:'synthetic-owner',password:secret(),installerToken});assert.equal(setup.status,201);headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;
  const {session}=await setup.json() as {session:{csrfToken:string;sessionId:string;principalId:string}};headers['x-lifestream-csrf']=session.csrfToken;
- assert.equal((await request('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',endpointClass})).status,200);
- const snapshot=async()=>await (await request('/api/runtime/v1/audience')).json() as {revision:number;leaseId:string|null;privateAllowed:boolean;classification:string;basis:string;expiresAt:string|null};
- const change=async(operation:string,leaseId:string,expectedAudienceRevision?:number)=>request(path,{operation,leaseId,expectedAudienceRevision:expectedAudienceRevision??(await snapshot()).revision});
- return {app,request,snapshot,change,base,headers,session,advance:(ms:number)=>{now+=ms;},expireAdministration:()=>{authNow+=1_800_000;}};
+ assert.equal((await request('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',endpointClass,bindingKey:randomUUID()})).status,200);
+ const personal='/api/runtime/v1/audience/personal-session';
+ const snapshot=async()=>{const response=await request(personal);assert.equal(response.status,200,await response.clone().text());return response.json();};
+ const binding=async()=>{const response=await request('/api/runtime/v1/session-context');assert.equal(response.status,200);return response.json();};
+ const command=async(operation='unlock',declarationId=randomUUID())=>{const view=await snapshot(),selected=await binding();return {operation,operationId:randomUUID(),declarationId,expectedAudienceRevision:view.revision,expectedPersonalSessionEpoch:view.personalSessionEpoch,expectedSessionRevision:selected.revision,endpointId:selected.endpoint.endpointId,expectedEndpointRevision:selected.endpoint.configurationRevision};};
+ return {app,request,snapshot,command,personal,base,headers,session,advance:(ms:number)=>{now+=ms;},expireAdministration:()=>{authNow+=1_800_000;}};
 }
-test('authenticated personal phone leases enforce CSRF, payload bounds and stable continuing-conversation renewal',async t=>{
- const f=await fixture(t),id=randomUUID(),revision=(await f.snapshot()).revision,body={operation:'begin',leaseId:id,expectedAudienceRevision:revision};
- assert.equal((await f.request(path,body,{'x-lifestream-csrf':'wrong'})).status,403);
- assert.equal((await f.request(path,{...body,leaseId:'not-a-random-uuid'})).status,422);
- assert.equal((await f.request(path,{...body,seconds:300})).status,422);
- const begin=await f.request(path,body);assert.equal(begin.status,200);const active=await begin.json() as {revision:number;leaseId:string;privateAllowed:boolean};assert.equal(active.leaseId,id);assert.equal(active.privateAllowed,true);
- assert.equal((await f.snapshot()).leaseId,id);
+async function denied(response:Response,status:number,code:string){assert.equal(response.status,status,await response.clone().text());assert.equal((await response.json()).code,code);}
+async function accepted(response:Response){assert.equal(response.status,200,await response.clone().text());return response.json();}
+test('personal phone rejects retired automatic leases and uses explicit continuing-conversation intent',async t=>{
+ const f=await fixture(t),initial=await f.snapshot();assert.equal(initial.privateAllowed,false);assert.equal(initial.personalSessionPolicy,'personalDevice');
+ for(const operation of ['begin','renew','end'])await denied(await f.request(path,{operation,leaseId:randomUUID(),expectedAudienceRevision:initial.revision}),409,'personal_session_controls_required');
+ assert.deepEqual(await f.snapshot(),initial);
+ const body=await f.command();
+ await denied(await f.request(f.personal,body,{'x-lifestream-csrf':'wrong'}),403,'csrf_rejected');
+ await denied(await f.request(f.personal,{...body,declarationId:'not-a-random-uuid'}),422,'personal_session_invalid');
+ await denied(await f.request(f.personal,{...body,seconds:300}),422,'personal_session_invalid');
+ assert.deepEqual(await f.snapshot(),initial);
+ const active=await accepted(await f.request(f.personal,body));assert.equal(active.personalSessionId,body.declarationId);assert.equal(active.privateAllowed,true);assert.equal(active.leaseId,null);assert.equal(active.expiresAt,null);
  const activity=()=>f.app.database.connection.prepare('SELECT admin_last_activity FROM local_sessions WHERE session_id=?').get(f.session.sessionId)!.admin_last_activity,original=activity();
- f.expireAdministration();assert.equal((await f.request('/api/auth/v1/session')).status,401);
- f.advance(5000);const renewed=await f.change('renew',id,active.revision);assert.equal(renewed.status,200);assert.equal((await renewed.json() as {revision:number}).revision,active.revision);assert.equal(activity(),original);
- f.advance(20000);assert.equal((await f.snapshot()).privateAllowed,false);assert.equal((await f.change('renew',id)).status,409);
+ f.expireAdministration();await denied(await f.request('/api/auth/v1/session'),403,'administration_freshness_required');
+ const continuing=await accepted(await f.request('/api/auth/v1/user-context'));assert.equal(continuing.context.authenticatedSessionId,f.session.sessionId);
+ f.advance(25000);assert.equal((await f.snapshot()).privateAllowed,true,'Explicit intent has no heartbeat expiry');
+ const lock=await f.command('lock',body.declarationId);assert.equal((await accepted(await f.request(f.personal,lock))).privateAllowed,false);assert.equal(activity(),original);
 });
-test('lease route rejects desktop endpoints and later scope changes retire a phone lease',async t=>{
- const desktop=await fixture(t,'desktopCompanion');assert.equal((await desktop.change('begin',randomUUID())).status,403);
- const phone=await fixture(t),id=randomUUID();assert.equal((await phone.change('begin',id)).status,200);
+test('lease route rejects desktop endpoints and scope changes retire explicit phone intent',async t=>{
+ const desktop=await fixture(t,'desktopCompanion');await denied(await desktop.request(path,{operation:'begin',leaseId:randomUUID(),expectedAudienceRevision:0}),403,'audience_lease_personal_endpoint_required');
+ const phone=await fixture(t),body=await phone.command();assert.equal((await accepted(await phone.request(phone.personal,body))).privateAllowed,true);
  assert.equal((await phone.request('/api/runtime/v1/session-context',{expectedRevision:1,mode:'text',audienceScope:'unknown'})).status,200);
- assert.equal((await phone.snapshot()).leaseId,null);assert.equal((await phone.snapshot()).privateAllowed,false);assert.equal((await phone.change('renew',id)).status,403);
+ await denied(await phone.request(phone.personal),403,'personal_session_scope_required');
+ await denied(await phone.request(phone.personal,{...body,operationId:randomUUID()}),403,'personal_session_scope_required');
  assert.equal((await phone.request('/api/runtime/v1/session-context',{expectedRevision:2,mode:'text',audienceScope:'authenticatedSession'})).status,200);
- assert.equal((await phone.change('renew',id)).status,409,'restoring disclosure does not resurrect the old process lease');
+ assert.equal((await phone.snapshot()).privateAllowed,false);assert.equal((await accepted(await phone.request(phone.personal,await phone.command()))).privateAllowed,true);
 });
-test('HTTP replacement and manual privacy decisions cannot be overwritten by late heartbeat or cleanup',async t=>{
- const f=await fixture(t),one=randomUUID(),two=randomUUID();assert.equal((await f.change('begin',one)).status,200);const first=await f.snapshot();
- assert.equal((await f.change('begin',two,first.revision)).status,200);assert.equal((await f.change('end',one,first.revision)).status,200);assert.equal((await f.snapshot()).leaseId,two);
- assert.equal((await f.request('/api/runtime/v1/audience',{mode:'shared',seconds:300})).status,200);assert.equal((await f.change('renew',two)).status,409);assert.equal((await f.change('end',two)).status,200);assert.equal((await f.snapshot()).classification,'shared');
- assert.equal((await f.change('begin',randomUUID())).status,409,'an automatic phone default cannot override a manual shared choice');
+test('explicit replacement and privacy decisions cannot be overwritten by late commands',async t=>{
+ const f=await fixture(t),one=await f.command(),opened=await accepted(await f.request(f.personal,one));
+ const lock=await f.command('lock',one.declarationId);assert.equal((await accepted(await f.request(f.personal,lock))).privateAllowed,false);
+ const two=await f.command(),second=await accepted(await f.request(f.personal,two));assert.equal(second.privateAllowed,true);
+ assert.equal((await accepted(await f.request(f.personal,lock))).personalSessionId,two.declarationId);
+ assert.equal((await accepted(await f.request(f.personal,one))).personalSessionId,two.declarationId);
+ await denied(await f.request(path,{operation:'end',leaseId:one.declarationId,expectedAudienceRevision:opened.revision}),409,'personal_session_controls_required');
+ await denied(await f.request('/api/runtime/v1/audience',{mode:'shared',seconds:300}),409,'personal_session_controls_required');
+ assert.deepEqual(await f.snapshot(),second);
+ assert.equal((await accepted(await f.request(f.personal,await f.command('lock',two.declarationId)))).privateAllowed,false);
 });
-test('a delayed lease begin rechecks revocation after reading its body',async t=>{
- const f=await fixture(t),body=JSON.stringify({operation:'begin',leaseId:randomUUID(),expectedAudienceRevision:(await f.snapshot()).revision});
- let observed!:()=>void;const received=new Promise<void>(resolve=>{observed=resolve;});f.app.server.once('request',request=>request.once('data',observed));
- let send!:import('node:http').ClientRequest;const result=new Promise<number>((resolve,reject)=>{send=httpRequest(f.base+path,{method:'POST',headers:{...f.headers,'content-length':String(Buffer.byteLength(body))}},response=>{response.resume();response.on('end',()=>resolve(response.statusCode!));});send.on('error',reject);});t.after(()=>send.destroy());
- send.write(body.slice(0,10));await received;assert.equal((await f.request('/api/auth/v1/sign-out',{})).status,200);send.end(body.slice(10));assert.equal(await result,401);
+async function delayed(f:Awaited<ReturnType<typeof fixture>>,t:any,body:unknown){
+ const wire=JSON.stringify(body);let observed!:()=>void;const received=new Promise<void>(resolve=>{observed=resolve;});f.app.server.once('request',request=>request.once('data',observed));
+ let send!:import('node:http').ClientRequest;const result=new Promise<{status:number;value:any}>((resolve,reject)=>{send=httpRequest(f.base+f.personal,{method:'POST',headers:{...f.headers,'content-length':String(Buffer.byteLength(wire))}},response=>{let raw='';response.on('data',chunk=>raw+=chunk);response.on('end',()=>resolve({status:response.statusCode!,value:JSON.parse(raw)}));});send.on('error',reject);});t.after(()=>send.destroy());
+ send.write(wire.slice(0,10));await received;return {finish:()=>{send.end(wire.slice(10));return result;}};
+}
+test('a delayed explicit unlock rechecks revocation after reading its body',async t=>{
+ const f=await fixture(t),pending=await delayed(f,t,await f.command());assert.equal((await f.request('/api/auth/v1/sign-out',{})).status,200);assert.equal((await pending.finish()).status,401);
+ await denied(await f.request(f.personal),401,'authentication_required');
 });
-test('a delayed begin cannot override a later clear that leaves audience unknown',async t=>{
- const f=await fixture(t),body=JSON.stringify({operation:'begin',leaseId:randomUUID(),expectedAudienceRevision:(await f.snapshot()).revision});
- let observed!:()=>void;const received=new Promise<void>(resolve=>{observed=resolve;});f.app.server.once('request',request=>request.once('data',observed));
- let send!:import('node:http').ClientRequest;const result=new Promise<number>((resolve,reject)=>{send=httpRequest(f.base+path,{method:'POST',headers:{...f.headers,'content-length':String(Buffer.byteLength(body))}},response=>{response.resume();response.on('end',()=>resolve(response.statusCode!));});send.on('error',reject);});t.after(()=>send.destroy());
- send.write(body.slice(0,10));await received;assert.equal((await f.request('/api/runtime/v1/audience',{mode:'clear'})).status,200);send.end(body.slice(10));assert.equal(await result,409);assert.equal((await f.snapshot()).privateAllowed,false);
+test('a delayed unlock cannot override a later Lock',async t=>{
+ const f=await fixture(t),body=await f.command(),pending=await delayed(f,t,body);
+ const locked=await accepted(await f.request(f.personal,await f.command('lock',body.declarationId)));assert.equal(locked.privateAllowed,false);
+ const rejected=await pending.finish();assert.equal(rejected.status,409);assert.equal(rejected.value.code,'personal_session_retired');assert.deepEqual(await f.snapshot(),locked);
+ assert.equal((await accepted(await f.request(f.personal,await f.command()))).privateAllowed,true);
 });
-test('sign-out retires an active lease and publishes the loss before its audience stream closes',async t=>{
- const f=await fixture(t),id=randomUUID();assert.equal((await f.change('begin',id)).status,200);
- const stream=await f.request('/api/runtime/v1/audience/events'),reader=stream.body!.getReader();t.after(()=>reader.cancel());
- assert.match(Buffer.from((await reader.read()).value!).toString(),new RegExp(id));
+test('sign-out retires active explicit intent and publishes loss before audience stream closes',async t=>{
+ const f=await fixture(t),body=await f.command();assert.equal((await accepted(await f.request(f.personal,body))).privateAllowed,true);
+ const stream=await f.request('/api/runtime/v1/audience/events?transport=shared-v1'),reader=stream.body!.getReader();t.after(()=>reader.cancel());
+ assert.match(Buffer.from((await reader.read()).value!).toString(),new RegExp(body.declarationId));
  assert.equal((await f.request('/api/auth/v1/sign-out',{})).status,200);
  let received='';for(;;){const item=await reader.read();if(item.done)break;received+=Buffer.from(item.value).toString();}
- assert.match(received,/"leaseId":null/);assert.match(received,/"privateAllowed":false/);
+ assert.match(received,/"personalSessionId":null/);assert.match(received,/"privateAllowed":false/);
 });

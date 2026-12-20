@@ -345,7 +345,7 @@ final class HealthKitSDK: NativeHealthSDK {
         }
         health.execute(query);return HealthKitQuery(health,query)
     }
-    fileprivate static func sampleType(_ category:String) -> HKSampleType? {
+    static func sampleType(_ category:String) -> HKSampleType? {
         switch category {
         case "sleep": return HKObjectType.categoryType(forIdentifier:.sleepAnalysis)
         case "heartRate": return HKObjectType.quantityType(forIdentifier:.heartRate)

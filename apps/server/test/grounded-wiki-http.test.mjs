@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createLifestreamServer} from '../src/index.ts';
+import {loadProfile} from '../src/config/loader.ts';
+import {groundedTopicIdentity,parseResearchHistoricalAt} from '../src/runtime/grounded-research.ts';
+import {extensionSettings} from '../../../tests/fixtures/extension-settings.ts';
+
+test('historical selection is explicit ISO, bounded and jurisdiction identities remain separate',()=>{
+  const now=Date.parse('2026-12-02T00:00:00Z');
+  assert.equal(parseResearchHistoricalAt('2020-02-29',now),Date.parse('2020-02-29T00:00:00Z'));
+  assert.equal(parseResearchHistoricalAt('2020-02-29T01:30:00+01:00',now),Date.parse('2020-02-29T00:30:00Z'));
+  for(const value of ['', '2020-02-30','2020-01-01T25:00:00Z','2020-01-01T00:00:00','2026-12-03','1900-01-01','yesterday'])assert.equal(parseResearchHistoricalAt(value,now),undefined,value);
+  const base={topicRef:'public-civic',edition:'current',publicTerms:'Civic fixture',aliases:[]};
+  assert.notEqual(groundedTopicIdentity({...base,jurisdiction:'North'},'full'),groundedTopicIdentity({...base,jurisdiction:'South'},'full'));
+  assert.equal(groundedTopicIdentity(base,'full'),createHash('sha256').update(JSON.stringify(['public-civic','current','full'])).digest('hex'));
+});
+
+test('ordinary authenticated wiki reads current and explicit historical facts without egress or updated verification dates',{timeout:30000},async t=>{
+  // Directory fsync is part of the real authentication safety owner. Run this
+  // fixture on the supported POSIX host; Windows Node cannot fsync directories.
+  if(process.platform==='win32')return t.skip('Run authenticated safety-directory fixture on the pinned POSIX host.');
+  const root=await mkdtemp(join(tmpdir(),'grounded-wiki-http-'));
+  const config=loadProfile('test');
+  config.authority.authentication='local-password';
+  config.storage={databasePath:':memory:',artifactDirectory:join(root,'artifacts')};
+  const installerToken=randomBytes(32).toString('hex'),password='Synthetic-'+randomUUID();
+  const catalog={topicRef:'fixture-civic',edition:'current',jurisdiction:'Synthetic Republic',publicTerms:'Synthetic Republic politics',pageTitle:'Synthetic Republic politics',aliases:['Synthetic Republic'],sections:[{heading:'Politics',spoilerClass:'premise'}],allowSaved:true,allowSave:true,freshnessMs:86400000,retentionMs:172800000};
+  let reads=0;
+  const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'auth'),installerToken},groundedResearch:{library:true,topics:[catalog],allowedOrigins:['https://en.wikipedia.org'],rights:{policyRef:'fixture-policy',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',use:'passages',retain:'passages'},read:async()=>{reads++;throw Error('Synthetic source offline');}}});
+  await app.start();t.after(async()=>{await app.shutdown();await rm(root,{recursive:true,force:true});});
+  const base='http://127.0.0.1:'+app.address().port,headers={origin:base,'content-type':'application/json'};
+  const call=(path,body,override={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...override},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const setup=await call('/api/auth/v1/setup',{username:'synthetic-owner',password,installerToken});
+  assert.equal(setup.status,201,await setup.clone().text());
+  headers.cookie=setup.headers.get('set-cookie').split(';')[0];const session=(await setup.json()).session;headers['x-lifestream-csrf']=session.csrfToken;
+  const userContext=await call('/api/auth/v1/user-context');
+  assert.equal(userContext.status,200);headers['x-lifestream-user-context']=(await userContext.json()).contextRef;
+  const context=await call('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession'});
+  assert.ok(context.ok,await context.clone().text());
+  const api=async(path,body)=>{const response=await call(path,body);assert.ok(response.ok,await response.clone().text());return response.json();};
+  const assistant=await api('/api/admin/v1/assistants',{displayName:'Wiki fixture'});
+  await api('/api/admin/v1/assistants/'+assistant.assistantId+'/activate',{profileId:assistant.profile.profileId,expectedActiveRevision:null});
+  const relation=(await api('/api/admin/v1/assistants/'+assistant.assistantId+'/relationships',{userId:session.principalId})).relationship;
+  const route='/api/admin/v1/assistants/'+assistant.assistantId+'/relationships/'+relation.relationshipId+'/understanding/v1';
+  const settings={...extensionSettings.understanding,enabled:true,researchMode:'approvedTopics',approvedTopicRefs:[catalog.topicRef],policyRefs:['fixture-policy'],spoilerPolicy:'allow'};
+  const draft=await api(route,{schemaVersion:'1.0.0',operation:'draft',idempotencyKey:randomUUID(),expectedActiveConfigurationId:null,settings});
+  const active=draft.records[0];await api(route,{schemaVersion:'1.0.0',operation:'activate',idempotencyKey:randomUUID(),configurationId:active.configurationId,expectedRevision:active.revision,confirmed:true});
+  const binding={assistantId:assistant.assistantId,relationshipId:relation.relationshipId,principalId:session.principalId,sessionId:session.sessionId};
+  const authority=app.admin.researchAuthority(binding,catalog,app.groundedResearchConfig);assert.ok(authority?.libraryContext?.allowSave);
+  assert.notEqual(authority.policyRevision,authority.libraryContext.policyRevision,'v3 acquisition identity must not invalidate safe v2 retained policy');
+  const library=app.admin.discovery.repository.research,c=authority.libraryContext,id=groundedTopicIdentity(catalog,'full'),token=library.snapshot(c,id),now=Date.now()-1000;
+  const source={sourceId:'b'.repeat(64),revisionId:'c'.repeat(64),family:'fixture',publisher:'fixture',title:'Synthetic source',url:'https://en.wikipedia.org/wiki/Special:PermanentLink/7',canonicalUrl:'https://en.wikipedia.org/wiki/Synthetic_Republic_politics',locator:'fixture:politics',edition:catalog.edition,language:'en',sourceType:'publicReference',publishedAt:null,updatedAt:null,retrievedAt:now,checkedAt:now,digest:'a'.repeat(64),extractor:'mediawiki-section-v2',rightsPolicy:'fixture-policy',rightsUntil:null,rights:'derived'};
+  const historicalFrom=Date.parse('2020-01-01T00:00:00Z'),historicalUntil=Date.parse('2021-01-01T00:00:00Z');
+  const claim={claimId:'fixture-claim',revisionId:'fixture-claim-revision',statement:'The synthetic council adopted the fixture charter.',subject:'synthetic council',predicate:'adopted',value:'fixture charter',edition:catalog.edition,effectiveFrom:historicalFrom,effectiveUntil:historicalUntil,asOf:now,checkedAt:now,uncertainty:'Attributed fixture.',spoilerClass:'premise',epistemicClass:'attributed',verificationMode:'time_bounded',nextCheckAt:now+86400000,usableUntil:now+86400000,purgeAfter:now+172800000};
+  library.commit(c,token,{topic:{topicId:id,title:catalog.publicTerms,aliases:[...catalog.aliases],edition:catalog.edition,language:'en',purpose:'answer',boundary:'full'},sources:[source],claims:[claim],evidence:[{claimRevision:claim.revisionId,sourceRevision:source.revisionId,locator:source.locator,stance:'support',disposition:'paraphrased',entailment:'Synthetic bounded fact.'}],check:{checkId:'fixture-check',from:historicalFrom,through:historicalUntil,checkedThrough:historicalUntil,attempted:[source.revisionId],completeSources:[source.revisionId],status:'complete',completedAt:now,reason:'Complete fixture interval only.'}});
+  const path='/api/runtime/v1/assistants/'+assistant.assistantId+'/research/'+id,params='relationshipId='+relation.relationshipId;
+  const current=await api(path+'?'+params);
+  assert.equal(current.selection.status,'current');assert.equal(current.selection.historicalAt,null);
+  assert.equal(current.topics[0].topic.jurisdiction,catalog.jurisdiction);assert.deepEqual(current.topics[0].claims,[]);
+  const historical=await api(path+'?'+params+'&historicalAt=2020-06-01');
+  assert.equal(historical.selection.status,'historical');assert.equal(historical.selection.historicalAt,Date.parse('2020-06-01'));
+  assert.equal(historical.topics[0].status,'historical');assert.equal(historical.topics[0].claims[0].statement,claim.statement);
+  assert.equal(historical.topics[0].claims[0].checkedAt,now);assert.equal(historical.topics[0].claims[0].status,'historical');
+  assert.equal(historical.topics[0].coverage.checkedThrough,historicalUntil);assert.equal(historical.topics[0].coverage.reason,'Complete fixture interval only.');
+  let coverageCalls=0;
+  app.providers.inference.generate=async function*(request){
+    const policy=request.sections.find(s=>s.kind==='policy').content;
+    assert.ok(policy.includes('Assess whether the saved checked clauses'),'history must use retained evidence coverage, not unrestricted inference');
+    const data=JSON.parse(request.sections.find(s=>s.kind==='userInput').content);
+    assert.equal(data.historicalAt,Date.parse('2020-06-01'));assert.equal(data.clauses.length,1);
+    assert.equal(data.clauses[0].fact.effectiveFrom,historicalFrom);coverageCalls++;
+    yield {kind:'text',text:JSON.stringify({complete:true,ids:[data.clauses[0].id]})};yield {kind:'done'};
+  };
+  const talk=async userInput=>{const response=await call('/api/runtime/v1/messages',{assistantId:assistant.assistantId,relationshipId:relation.relationshipId,userInput,requestId:randomUUID()});assert.equal(response.status,200,await response.clone().text());return response.text();};
+  const offline=await talk('As of 2020-06-01, what did the Synthetic Republic council adopt?');
+  assert.match(offline,/historical selection 2020-06-01/);assert.ok(offline.includes(claim.statement));assert.equal(coverageCalls,1);assert.equal(reads,0,'historical covered question must be cache-only even with a live lookup grant');
+  const currentTalk=await talk('What did the Synthetic Republic council adopt?');
+  assert.ok(!currentTalk.includes(claim.statement));assert.equal(coverageCalls,1);assert.equal(reads,1,'current question may attempt its own approved source but not reuse expired historical fact');
+  const unchanged=await api(path+'?'+params+'&historicalAt=2020-06-01');
+  assert.equal(unchanged.topics[0].claims[0].checkedAt,now);
+
+  assert.deepEqual((await api(path+'?'+params+'&historicalAt=2020-06-01&q=fixture%20charter')).topics[0].claims.map(c=>c.statement),[claim.statement]);
+  assert.deepEqual((await api(path+'?'+params+'&q=fixture%20charter')).topics,[],'expired claim is not a current FTS result');
+  assert.equal((await api(path+'?'+params+'&q=Synthetic%20Republic')).topics[0].topic.topicId,id,'current scoped FTS title hit');
+  for(const query of ['historicalAt=2020-02-30','historicalAt=2999-01-01','historicalAt=2020-01-01&historicalAt=2020-01-02'])assert.equal((await call(path+'?'+params+'&'+query)).status,422);
+  assert.equal((await call(path+'?'+params+'&historicalAt=2020-06-01',undefined,{cookie:''})).status,401);
+  assert.equal((await call(path+'?'+params+'&historicalAt=2020-06-01',{})).status,422);
+  const exclusion=await call('/api/runtime/v1/assistants/'+assistant.assistantId+'/research/exclusions?'+params,{kind:'source',id:source.sourceId,idempotencyKey:randomUUID()});
+  assert.equal(exclusion.status,200,await exclusion.clone().text());
+  const excluded=await api(path+'?'+params+'&historicalAt=2020-06-01');
+  assert.ok(!JSON.stringify(excluded).includes(claim.statement));
+});

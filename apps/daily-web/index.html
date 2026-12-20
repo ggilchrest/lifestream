@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-audience-enforced="true" data-audience-protected="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Lifestream</title>
+  <link rel="stylesheet" href="/daily/styles.css">
+  <script type="importmap">{"imports":{"three":"/control/three.module.js"}}</script>
+</head>
+<body data-native-daily-product>
+  <a class="skip" href="#room-message">Skip to conversation</a>
+  <div id="acting-context" class="context-notice daily-context-banner" role="region" aria-label="Acting account" hidden><span id="acting-label"></span><button id="return-account">Return to my account</button></div>
+  <p id="pane-resize-help" class="sr-only">Use Left or Right arrows to resize. Home selects the smallest width and End the largest width.</p>
+  <div class="daily-shell">
+    <aside class="navigation" id="navigation" aria-label="Workspace navigation">
+      <div class="brand"><strong>Lifestream</strong><button class="icon-button" id="close-nav" aria-label="Close navigation" data-icon="collapse"></button></div>
+      <nav class="primary-nav">
+        <button id="new-chat" data-icon="new">New chat</button>
+        <button id="open-search" data-icon="search">Search</button>
+        <button id="show-chats" class="selected" data-icon="chat" aria-current="page">Chats</button>
+      </nav>
+      <div class="chat-catalog" id="native-daily-history">
+        <section><h2>Pinned</h2><div id="pinned"></div><button id="more-pinned" class="more" hidden>More pinned chats</button></section>
+        <section><h2>Recent</h2><div id="recent"></div><button id="more-recent" class="more" hidden>More recent chats</button></section>
+      </div>
+      <div class="navigation-bottom">
+        <button id="open-settings" data-icon="settings">Settings</button>
+        <button id="open-account" class="account"><span class="avatar" id="account-initial">?</span><span><strong id="account-name">Your account</strong><small id="account-detail">Checking account…</small></span><span aria-hidden="true">›</span></button>
+      </div>
+    </aside>
+    <div id="navigation-resize" aria-controls="navigation" aria-describedby="pane-resize-help" class="pane-resize" role="separator" aria-label="Navigation width" aria-orientation="vertical" tabindex="0"></div>
+    <main class="conversation" id="conversation" aria-label="Conversation">
+      <header class="conversation-header">
+        <button class="icon-button mobile-menu" id="open-nav" aria-label="Open navigation" data-icon="menu"></button>
+        <span class="avatar assistant-initial" id="assistant-initial">A</span>
+        <button class="conversation-identity" id="choose-assistant"><strong id="assistant-name">Assistant</strong><small id="conversation-title">Your conversation</small></button>
+        <button type="button" id="open-session-privacy" aria-label="Open session privacy controls">Privacy</button>
+        <button class="icon-button" id="show-activity" aria-label="Show Assistant and activity panel" title="Show Assistant, Browser, Desktop and BizHawk activities" data-icon="display"></button>
+        <button class="icon-button" id="conversation-menu" aria-label="Conversation options" data-icon="dots"></button>
+      </header>
+      <aside id="candidate-lifetime" class="candidate-lifetime" aria-label="Preview lifetime" role="note" hidden></aside>
+      <section id="context-action" class="context-notice" hidden aria-label="Conversation access"><p id="context-explanation"></p><button id="context-continue">Use approved context</button><button id="context-refresh">Check again</button></section>
+      <section id="native-daily-room" aria-label="Conversation" class="native-daily-room"></section>
+    </main>
+    <div id="activity-resize" aria-controls="activity" aria-describedby="pane-resize-help" class="pane-resize" role="separator" aria-label="Activity width" aria-orientation="vertical" tabindex="0"></div>
+    <section class="activity" id="activity" aria-label="Assistant and activities">
+      <header class="activity-header">
+        <div class="activity-tabs" role="tablist" aria-label="Activity">
+          <button role="tab" id="tab-assistant" data-tab="assistant" data-icon="person" aria-controls="activity-panel" aria-selected="true">Assistant</button>
+          <button role="tab" id="tab-browser" data-tab="browser" data-icon="globe" aria-controls="activity-panel" aria-selected="false" tabindex="-1">Browser</button>
+          <button role="tab" id="tab-desktop" data-tab="desktop" data-icon="display" aria-controls="activity-panel" aria-selected="false" tabindex="-1">Desktop</button>
+          <button role="tab" id="tab-bizhawk" data-tab="bizhawk" data-icon="game" aria-controls="activity-panel" aria-selected="false" tabindex="-1">BizHawk</button>
+        </div>
+        <button id="hide-activity" class="icon-button" aria-label="Hide activity" data-icon="collapse"></button><button id="expand-activity" class="icon-button" aria-label="Expand activity" data-icon="expand"></button>
+        <button id="back-conversation" class="icon-button" aria-label="Back to conversation" data-icon="chat"></button>
+      </header>
+      <div class="activity-stage" id="activity-panel" role="tabpanel" aria-labelledby="tab-assistant">
+        <div id="daily-ct-activity" hidden></div>
+        <details class="session-menu" id="session-menu"><summary class="presence" id="presence" aria-label="Session privacy options">Presence unverified</summary><div class="session-popover"><div data-daily-privacy-host class="daily-privacy"></div><label for="quick-session-audience">Conversation context<select id="quick-session-audience"><option value="unknown">Withhold private context</option><option value="authenticatedSession">Use my approved context</option></select></label><button id="quick-session-apply" type="button">Save session choice</button><p id="quick-session-status" role="status"></p></div></details>
+        <button id="appearance-settings" class="icon-button appearance-gear" data-icon="settings" aria-label="Appearance settings" title="Appearance settings"></button>
+        <div id="native-daily-display" class="native-daily-display"></div>
+        <div class="appearance-fallback" id="appearance-fallback"><span id="appearance-initial">A</span><h2 id="appearance-name">Your Assistant</h2><p id="appearance-description">Checking your existing appearance.</p></div>
+      </div>
+    </section>
+  </div>
+  <button id="nav-backdrop" class="backdrop" aria-label="Close navigation" hidden></button>
+  <dialog id="workspace-dialog"><div class="dialog-header"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" aria-label="Close" data-icon="close"></button></div><div id="dialog-content"></div><p id="dialog-status" role="status" aria-live="polite"></p></dialog>
+  <dialog id="native-account-dialog" aria-labelledby="native-account-title"><div class="dialog-header"><h2 id="native-account-title">Your account</h2><button type="button" data-close-account aria-label="Close account">Close</button></div><div data-daily-auth-host></div></dialog>
+  <dialog id="native-settings-dialog" aria-labelledby="native-settings-title"><div class="dialog-header"><h2 id="native-settings-title">Settings</h2><button type="button" data-close-settings aria-label="Close settings">Close</button></div><div class="workspace-shortcuts"><button id="settings-session-privacy" type="button">Session privacy</button><button id="open-assistants" data-icon="grid">Assistants</button><button id="open-library" data-icon="book">Library</button></div><div data-daily-session-host></div><div data-daily-settings-host></div><button id="reset-layout" type="button">Reset layout</button><a href="/control/">Testing and administration</a></dialog>
+  <script src="/daily/owners/auth.js"></script>
+  <script src="/daily/owners/session-context.js"></script>
+  <script src="/daily/owners/authority-transport.js"></script><script type="module" src="/daily/owners/audience.js"></script>
+  <script type="module" src="/daily/owners/mobile-privacy-access.js"></script>
+  <script type="module" src="/daily/app.js"></script>
+</body>
+</html>

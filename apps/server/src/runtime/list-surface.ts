@@ -137,12 +137,14 @@ export function personalListReply(
   key: string,
   zone: string,
   now: number,
+  requestDigest?:string,
 ) {
   if (command.kind === 'remind' && !command.cue && !command.clock)
     return {
       text: 'Choose a date and time, or tell me when to remind you.',
       messages: reminderForm(command.title),
     };
-  const result = executeList(db, owner, command, key, zone, now);
-  return { text: result.text, messages: listSurface(result.heading, result.items, zone, result.next) };
+  const result = executeList(db, owner, command, key, zone, now,requestDigest);
+  const intro = ({batch: "I've added the items to your list.", add: "I've added the item to your list.", create: 'Your list is ready.', show: "Here's your list.", left: "Here's what is left.", done: 'Marked it done.', reopen: 'Reopened the item.', edit: 'Updated the item.', remind: 'Set the reminder.', snooze: 'Snoozed the reminder.', reschedule: 'Rescheduled the reminder.', cancel: 'Canceled the reminder.'} as const)[command.kind];
+  return { text: result.text, list:result.list, messages: listSurface(result.heading, result.items, zone, result.next), ...(command.kind==='remind'?{}:{listPresentation:{intro,fallbackText:result.text}}) };
 }

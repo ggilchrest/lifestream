@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { isMainThread, workerData } from 'node:worker_threads';
 import type { ErrorObject } from "ajv";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,7 +38,10 @@ const normalizeErrors = (errors: ErrorObject[] | null | undefined) => safeValida
 
 // Exported schemas are immutable for this process revision. Share compiled code,
 // not caller results or mutable public facades, across repositories and sessions.
-let compiled: { ajv: AjvLike; validators: Map<string, ValidateFunction> } | undefined;
+// This is a bounded experiment only for the internal Health Answer code
+// worker. Normal app/module startup still eagerly compiles every root.
+const deferredHealthRoots = !isMainThread && workerData?.healthAnswerValidation === 'registered-roots-on-use/1';
+let compiled: { ajv: AjvLike; validators: Map<string, ValidateFunction>; roots:Set<string> } | undefined;
 const compiledSchemas = () => {
   if (compiled) return compiled;
   const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -45,27 +49,30 @@ const compiledSchemas = () => {
   const schemas = loadSchemas();
   for (const schema of schemas) ajv.addSchema(schema);
   const validators = new Map<string, ValidateFunction>();
+  const roots=new Set<string>();
   for (const schema of schemas) {
     if (typeof schema === "object" && schema !== null && "$id" in schema && typeof schema.$id === "string") {
+      roots.add(schema.$id);
+      if(deferredHealthRoots)continue;
       const validator = ajv.getSchema(schema.$id);
       if (!validator) throw new Error(`schema failed to compile: ${schema.$id}`);
       validators.set(schema.$id, validator);
     }
   }
-  compiled = { ajv, validators };
+  compiled = { ajv, validators, roots };
   return compiled;
 };
 
 export const createContractValidator = (): ContractValidator => {
-  const { ajv, validators } = compiledSchemas();
+  const { ajv, validators, roots } = compiledSchemas();
   return {
     validate(schemaId, value) {
       const rootId = schemaId.split("#")[0]!;
-      const validator = validators.get(schemaId) ?? (validators.has(rootId) ? ajv.getSchema(schemaId) : undefined);
+      const validator = validators.get(schemaId) ?? (roots.has(rootId) ? ajv.getSchema(schemaId) : undefined);
       if (!validator) return { valid: false, errors: [{ instancePath: "", keyword: "schema", message: "unknown schema" }] };
       const valid = validator(value) as boolean;
       return { valid, errors: valid ? [] : normalizeErrors(validator.errors) };
     },
-    schemaIds: () => [...validators.keys()].sort()
+    schemaIds: () => [...roots].sort()
   };
 };

@@ -8,7 +8,7 @@ import {createQualificationReport} from './qualification-report.mjs';
 
 // Scores already collected local measurements. Never launches a game, contacts a
 // provider, or produces synthetic results in place of missing measurements.
-// node --experimental-strip-types scripts/qualify-local-game-performance.mjs --input measurements.json --output /operator-local/new-report.json
+// node --experimental-transform-types scripts/qualify-local-game-performance.mjs --input measurements.json --output /operator-local/new-report.json
 export async function evaluateLocalGamePerformanceFile(inputPath,outputPath){
   if(typeof inputPath!=='string'||!inputPath)throw new Error('A local measurement input is required.');
   const file=await open(resolve(inputPath),constants.O_RDONLY|constants.O_NONBLOCK);let bytes;

@@ -27,7 +27,7 @@ test('4 PM through signed-in chat, published PWCE transport, an offline phone an
   const installerToken = randomUUID(),
     password = randomUUID(),
     localAuth = { stateDirectory: join(directory, 'auth'), installerToken };
-  let app = createLifestreamServer({ config, localAuth });
+  let app = createLifestreamServer({personalLists:true,mobileSchemaPlan:"calendar-consent/1", config, localAuth });
   await app.start();
   t.after(async () => {
     await app.shutdown();
@@ -199,7 +199,7 @@ test('4 PM through signed-in chat, published PWCE transport, an offline phone an
     profile,
     { fetchImpl, token: 'synthetic-test-token' },
   );
-  app = createLifestreamServer({ config, port, localAuth, ...composition });
+  app = createLifestreamServer({personalLists:true,mobileSchemaPlan:"calendar-consent/1", config, port, localAuth, ...composition });
   await app.start();
   const chat = async (client: Record<string, string>, userInput: string, extra: object = {}) =>
     (

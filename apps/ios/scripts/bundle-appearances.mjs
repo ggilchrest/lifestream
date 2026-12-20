@@ -38,6 +38,6 @@ export async function bundleAppearances(output,{directory,ids=[],trustedRuntime,
   const dest=join(output,'appearances','adapters','world-delta.v1',item.id,item.digest+'.js');
   await mkdir(dirname(dest),{recursive:true});await writeFile(dest,runtimes.get(item.id));
  }
- const catalog={schemaVersion:'1.0.0',defaultId:packages[0]?.id??'neutral',neutral:{id:'neutral',label:'Neutral reference',digest:'neutral-v1'},packages};
+ const catalog={schemaVersion:'1.0.0',defaultId:packages[0]?.id??'neutral',neutral:{id:'neutral',label:'Constellation',digest:'neutral-v1'},packages};
  await mkdir(output,{recursive:true});await writeFile(join(output,'bundled-appearances.json'),JSON.stringify(catalog,null,2)+'\n');return catalog;
 }

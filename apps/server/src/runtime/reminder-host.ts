@@ -1,3 +1,4 @@
+import {dispatchPhone,phoneDestinations,type ReminderPush} from './reminder-device.ts';
 import type { Database } from '@lifestream/storage-sqlite';
 import type { PwceContextSession } from '@lifestream/providers-pwce';
 import type { ListItem } from './personal-lists.ts';
@@ -57,6 +58,7 @@ export async function personPlace(
 }
 
 export type ReminderEndpoint = {
+  phone?:boolean;
   id: string;
   place?: string;
   personal: boolean;
@@ -72,6 +74,7 @@ export type ReminderEndpoint = {
 };
 export type ReminderHostPorts = {
   now: () => number;
+  phonePush?: ReminderPush|undefined;
   presence: (owner: string, signal: AbortSignal) => Promise<Presence | undefined>;
   endpoints: (owner: string) => readonly ReminderEndpoint[];
   close?: () => void;
@@ -87,6 +90,7 @@ export class ReminderHost {
   private timer?: ReturnType<typeof setInterval>;
   private controller = new AbortController();
   private afterRow = 0;
+  private pushing:Promise<void>|undefined;
   private running: Promise<void> | undefined;
   private db: Database;
   private ports: ReminderHostPorts;
@@ -104,6 +108,10 @@ export class ReminderHost {
     this.ports.close?.();
   }
   tick() {
+    if(this.ports.phonePush && !this.pushing && !this.controller.signal.aborted){
+      this.pushing=dispatchPhone(this.db,this.ports.phonePush,this.ports.now,this.controller.signal)
+        .catch(()=>{}).finally(()=>{this.pushing=undefined;});
+    }
     this.running ??= this.scan().finally(() => {
       this.running = undefined;
     });
@@ -114,7 +122,7 @@ export class ReminderHost {
     if (signal.aborted) return;
     const rows = this.db.connection
       .prepare(
-        "SELECT rowid,* FROM personal_list_items WHERE rowid>? AND delivery='pending' AND done=0 AND (due_at IS NULL OR due_at<=?) ORDER BY rowid LIMIT 32",
+        "SELECT rowid,* FROM personal_list_items WHERE rowid>? AND delivery IN ('pending','delivered') AND done=0 AND (due_at IS NULL OR due_at<=?) ORDER BY rowid LIMIT 32",
       )
       .all(this.afterRow, this.ports.now()) as unknown as (Pending & { rowid: number })[];
     this.afterRow = rows.length === 32 ? rows[31]!.rowid : 0;
@@ -161,40 +169,35 @@ export class ReminderHost {
       if (!update('eligible=1')) return;
     }
     const endpoints = this.ports.endpoints(item.owner).filter((e) => e.disclosure() !== 'denied');
-    const preferred =
-      item.trigger_kind === 'departure'
-        ? endpoints.find((e) => e.personal)
-        : place
-          ? endpoints.find((e) => e.place === place)
-          : undefined;
-    const endpoint = item.target_endpoint
-      ? endpoints.find((e) => e.id === item.target_endpoint)
-      : (preferred ?? endpoints.find((e) => e.fallback));
-    if (!endpoint) return;
-    const disclosure = endpoint.disclosure();
-    if (disclosure === 'denied') return;
-    const current = () =>
-      !signal.aborted &&
-      endpoint.disclosure() === disclosure &&
-      this.ports
-        .endpoints(item.owner)
-        .some((e) => e.id === endpoint.id && e.disclosure() === disclosure) &&
-      (endpoint.fallback ||
-        (endpoint.personal && item.trigger_kind === 'departure') ||
-        (!!presence?.current() && endpoint.place === presence.place)) &&
-      !!this.db.connection
-        .prepare(
-          "SELECT 1 FROM personal_list_items WHERE id=? AND revision=? AND target_endpoint=? AND delivery='pending'",
-        )
-        .get(item.id, item.revision, endpoint.id);
-    const claimed = this.db.connection
-      .prepare(
-        "UPDATE personal_list_items SET target_endpoint=? WHERE id=? AND revision=? AND delivery='pending' AND (target_endpoint IS NULL OR target_endpoint=?)",
-      )
-      .run(endpoint.id, item.id, item.revision, endpoint.id);
-    if (!claimed.changes || !current()) return;
-    const surface = reminderSurface(item, disclosure);
-    if ((await endpoint.present(item.id + '/' + item.revision, surface, current)) && current())
-      update("delivery='delivered',delivered_to=?,delivered_at=?", endpoint.id, this.ports.now());
+    const displays=endpoints.filter(endpoint=>!endpoint.phone);
+    const preferred=displays.filter(endpoint=>item.trigger_kind==='departure'?endpoint.personal:!!place && endpoint.place===place);
+    const selected=preferred.length===1?preferred:displays.filter(endpoint=>preferred.includes(endpoint)||endpoint.fallback);
+    const destinations=[...selected,...endpoints.filter(endpoint=>endpoint.phone)];
+    const key=item.id+'/'+item.revision;
+    const active=()=>!signal.aborted && !!this.db.connection.prepare(
+      "SELECT 1 FROM personal_list_items WHERE id=? AND owner=? AND revision=? AND delivery IN ('pending','delivered') AND done=0"
+    ).get(item.id,item.owner,item.revision);
+    if(!active())return;
+    const phones=phoneDestinations(this.db,item.owner);
+    this.db.transaction(tx=>{
+      for(const phone of phones)tx.run(`INSERT INTO reminder_targets(item,revision,owner,endpoint,device_revision) VALUES(?,?,?,?,?)
+        ON CONFLICT(item,revision,endpoint) DO UPDATE SET device_revision=excluded.device_revision,
+        push_state='waiting',attempts=0,next_attempt=0 WHERE device_revision IS NOT excluded.device_revision`,
+        item.id,item.revision,item.owner,phone.endpoint,phone.revision);
+      for(const dst of destinations)tx.run('INSERT OR IGNORE INTO reminder_targets(item,revision,owner,endpoint) VALUES(?,?,?,?)',item.id,item.revision,item.owner,dst.id);
+    });
+    for(const endpoint of destinations){
+      const disclosure=endpoint.disclosure();
+      const current=()=>active() && disclosure!=='denied' && endpoint.disclosure()===disclosure &&
+        (endpoint.phone || endpoint.fallback || (item.trigger_kind==='departure'&&endpoint.personal) || (!!presence?.current()&&endpoint.place===presence.place));
+      if(disclosure==='denied'||!current())continue;
+      if(!this.db.connection.prepare('SELECT 1 FROM reminder_targets WHERE item=? AND revision=? AND endpoint=? AND shown_at IS NULL').get(item.id,item.revision,endpoint.id))continue;
+      if(await endpoint.present(key,reminderSurface(item,disclosure),current) && current()){
+        this.db.transaction(tx=>{
+          tx.run('UPDATE reminder_targets SET shown_at=COALESCE(shown_at,?) WHERE item=? AND revision=? AND endpoint=?',this.ports.now(),item.id,item.revision,endpoint.id);
+          tx.run("UPDATE personal_list_items SET delivery='delivered',delivered_at=COALESCE(delivered_at,?),delivered_to=COALESCE(delivered_to,?) WHERE owner=? AND id=? AND revision=? AND delivery='pending' AND done=0",this.ports.now(),endpoint.id,item.owner,item.id,item.revision);
+        });
+      }
+    }
   }
 }

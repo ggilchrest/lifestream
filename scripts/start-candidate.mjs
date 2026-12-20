@@ -10,7 +10,7 @@ import {loadTelegramConfiguration} from '../apps/server/src/channels/telegram-co
 import {PwceConditionClient} from '../packages/providers-pwce/src/conditions.ts';
 import {candidateConfiguration,candidateInstallerToken} from './candidate-configuration.mjs';
 const args=process.argv.slice(2),values={};
-if(args.includes('--help')){console.log('node scripts/start-candidate.mjs --directory OUTSIDE_GIT [--presentations PRIVATE_PACKAGE_DIRECTORY] [--profile ai5090|test | --config PRIVATE_JSON] [--port 43182] [--incident-review PRIVATE_CONFIG_JSON] [--urgent-conditions PRIVATE_CONFIG_JSON] [--telegram PRIVATE_CONFIG_JSON] [--reminders PRIVATE_BINDINGS_JSON]');process.exit(0);}
+if(args.includes('--help')){console.log('node --experimental-transform-types scripts/start-candidate.mjs --directory OUTSIDE_GIT [--presentations PRIVATE_PACKAGE_DIRECTORY] [--profile ai5090|test | --config PRIVATE_JSON] [--port 43182] [--incident-review PRIVATE_CONFIG_JSON] [--urgent-conditions PRIVATE_CONFIG_JSON] [--telegram PRIVATE_CONFIG_JSON] [--reminders PRIVATE_BINDINGS_JSON]');process.exit(0);}
 for(let i=0;i<args.length;i+=2){assert.ok(['--directory','--presentations','--profile','--config','--port','--incident-review','--urgent-conditions','--telegram','--reminders'].includes(args[i])&&args[i+1]&&values[args[i]]===undefined,'Unknown, duplicate or incomplete option');values[args[i]]=args[i+1];}
 assert.ok(values['--directory'],'An operator-local state directory is required');
 const config=await candidateConfiguration({profile:values['--profile'],configurationPath:values['--config']});
@@ -36,6 +36,7 @@ if(values['--reminders']){
  for(let parent=dirname(path);;parent=dirname(parent)){assert.ok(!existsSync(join(parent,'.git')),'Keep deployment bindings outside Git');if(parent===dirname(parent))break;}
  reminders=configureReminders(JSON.parse(await readFile(path,'utf8')),config);
 }
+process.env.LIFESTREAM_ASSISTANT_DOCUMENT_ORIGINS ??= 'https://docs.python.org,https://nodejs.org';
 const app=createLifestreamServer({...reminders,...(telegram?{telegram}:{}),sessionEnvironmentId:candidate.sessionEnvironmentId,...(incidentReview?{incidentReview}:{}),...(urgentConditions?{urgentConditions}:{}),config,audiencePrivacy:{},host:'127.0.0.1',port,localAuth:{stateDirectory:join(canonical,'safety'),installerToken:await candidateInstallerToken(canonical)},...(values['--presentations']?{presentationPackages:{directory:await realpath(values['--presentations'])}}:{})});
 try{await app.start();console.log(JSON.stringify({url:`http://127.0.0.1:${app.address().port}/control/#conversation`,profile,fixture:profile==='test',telegram:{configured:!!telegram,enabled:telegram?.enabled()??false,alertsConfigured:!!telegram?.localAlerts},stateDirectory:canonical,installerTokenFile:tokenFile,startupMode:app.health.acceptingInteractions?'ready':'administrationOnly',...(app.health.acceptingInteractions?{}:{notice:'Required selected providers are unavailable. Authenticated administration remains available; conversation is unavailable and no fallback was selected.'}),health:app.health},null,2));}
 catch(error){await app.shutdown();throw error;}

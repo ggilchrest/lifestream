@@ -8,7 +8,28 @@ import AssistantCore
 @objc(AssistantPlugin)
 public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
     public let identifier="AssistantPlugin",jsName="Assistant"
-    public let pluginMethods=["healthReleaseSharingProfile","healthAssistantSharing","healthPreparePhoneStorage","healthSharingDevice","healthChooseRecords","healthBackgroundChoice","healthSavedRecoveryChoice","healthRememberedChoice","healthObservationChoice","healthBeginConfiguredSettings","healthReviewConfiguredReturn","healthConfirmConfiguredReturn","healthResumeConfiguredReturn","healthRemoteSetupOptions","healthReviewRemoteSetup","healthApplyRemoteSetup","healthRecoverRemoteSetup","healthPrepareExistingSource","healthLoadSourceConsent","healthRequestSourceConsent","healthConfirmSourceConsent","healthRevokeSourceConsent","healthRecoverSourceConsent","calendarLoadSourceConsent","calendarRequestSourceConsent","calendarConfirmSourceConsent","calendarRevokeSourceConsent","calendarRecoverSourceConsent","calendarReviewSourceConnection","calendarConnectSource","calendarBootstrapReadPermission","calendarDiscoverSelections","calendarPrepareSelection","calendarSaveSelection","calendarReconcileSelection","calendarCollectionDetailsChoice","calendarCollectAndDeliverChoice","calendarRequestReadPermissionChoice","calendarLocalSetupChoices","calendarSetupExistingChoice","calendarSavedChoices","calendarReconnectChoice","calendarDeliverPendingChoice","healthSetupChoices","healthSetupChoice","healthRequestReadPermission","healthSyncChoice","calendarReconnect","calendarSetup","calendarCollectAndDeliver","calendarDeliverPending","calendarCancel","healthInventory","healthSetup","healthStatus","healthPauseCollection","healthResumeCollection","healthSync","configure","restoreConnection","forgetSession","saveSettings","request","setBackgroundPolicy","pendingPersonalLock","sendText","cancelText","start","stop","finishUtterance","snapshot","routePicker","startAudioProbe","stopAudioProbe","copyAudioDiagnostics","diagnosticsStatus","setDiagnosticsEnabled","logDiagnostic","clearDiagnostics","shareDiagnostics","shareAuditDiagnostics","startVoicePreview","stopVoicePreview","voicePreviewStatus"].compactMap{CAPPluginMethod(name:$0,returnType:CAPPluginReturnPromise)}
+    public let pluginMethods=["healthSharingIntent","reminderUpdate","healthReleaseSharingProfile","healthAssistantSharing","healthPreparePhoneStorage","healthSharingDevice","healthChooseRecords","healthBackgroundChoice","healthSavedRecoveryChoice","healthRememberedChoice","healthObservationChoice","healthBeginConfiguredSettings","healthReviewConfiguredReturn","healthConfirmConfiguredReturn","healthResumeConfiguredReturn","healthRemoteSetupOptions","healthReviewRemoteSetup","healthApplyRemoteSetup","healthRecoverRemoteSetup","healthPrepareExistingSource","healthLoadSourceConsent","healthRequestSourceConsent","healthConfirmSourceConsent","healthRevokeSourceConsent","healthRecoverSourceConsent","calendarLoadSourceConsent","calendarRequestSourceConsent","calendarConfirmSourceConsent","calendarRevokeSourceConsent","calendarRecoverSourceConsent","calendarReviewSourceConnection","calendarConnectSource","calendarBootstrapReadPermission","calendarDiscoverSelections","calendarPrepareSelection","calendarSaveSelection","calendarReconcileSelection","calendarCollectionDetailsChoice","calendarCollectAndDeliverChoice","calendarRequestReadPermissionChoice","calendarLocalSetupChoices","calendarSetupExistingChoice","calendarSavedChoices","calendarReconnectChoice","calendarDeliverPendingChoice","healthSetupChoices","healthSetupChoice","healthRequestReadPermission","healthSyncChoice","calendarReconnect","calendarSetup","calendarCollectAndDeliver","calendarDeliverPending","calendarCancel","healthInventory","healthSetup","healthStatus","healthPauseCollection","healthResumeCollection","healthSync","configure","restoreConnection","forgetSession","saveSettings","request","setBackgroundPolicy","pendingPersonalLock","sendText","cancelText","start","stop","withdrawAcknowledgmentMapping","finishUtterance","snapshot","routePicker","startAudioProbe","stopAudioProbe","copyAudioDiagnostics","diagnosticsStatus","setDiagnosticsEnabled","logDiagnostic","clearDiagnostics","shareDiagnostics","shareAuditDiagnostics","startVoicePreview","stopVoicePreview","voicePreviewStatus"].compactMap{CAPPluginMethod(name:$0,returnType:CAPPluginReturnPromise)}
+    @MainActor private lazy var reminders: NativeReminderClient = {
+        let client = NativeReminderClient(transport:transport, allowed:{ [weak self] in
+            self?.personalAccess.enabled == true && UIApplication.shared.applicationState == .active
+        })
+        client.wake = { [weak self] in self?.notifyListeners("event",data:["type":"reminderRefresh"]) }
+        return client
+    }()
+    @objc public func reminderUpdate(_ call: CAPPluginCall) {
+        perform(call) { [weak self] in
+            guard let self, let op = call.getString("operation"), ["poll","shown","dismiss","enable","disable","revoke","invalidate"].contains(op) else { call.reject("Invalid reminder operation."); return }
+            Task { @MainActor in
+                if op == "invalidate" { self.reminders.invalidate(); call.resolve(); return }
+                guard let admitted = self.transport.currentEffectiveOwner, self.transport.effectiveIsSelf,
+                      call.getString("principalId") == admitted.principal, call.getString("sessionId") == admitted.session,
+                      let assistant = UUID(uuidString:call.getString("assistantId") ?? ""),
+                      let endpoint = UUID(uuidString:call.getString("endpointId") ?? "") else { call.reject("Personal reminder context is unavailable."); return }
+                do { call.resolve(try await self.reminders.update(assistant:assistant,endpoint:endpoint,operation:op,key:call.getString("key"))) }
+                catch { call.reject("Reminder status is unavailable. Retry in this personal session.") }
+            }
+        }
+    }
     private let transport:NativeTransport
     private var sharedHealthConnection:NativeHealthConnectionOwner?
     private var applicationOwnsHealth=false
@@ -41,6 +62,41 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
     private let diagnosticLog=NativeDiagnostics()
     private var diagnosticSequence=0
     private lazy var text:NativeText={let value=NativeText(transport:transport);value.diagnostic={[weak self] name,status,turn in if let event=DiagnosticEvent(rawValue:name){self?.diagnosticLog.record(event,status:status,turn:turn)}};return value}()
+    // This projection is learned from the same authenticated session-context
+    // response as the renderer. It contains no prompt or history content.
+    private struct TextSelection: Equatable {
+        let owner, session, assistant, conversation, endpoint: String
+        let revision: Int
+        init?(_ bytes:Data, transport:NativeTransport) {
+            guard transport.effectiveIsSelf, let identity=transport.currentEffectiveOwner,
+                  let root=(try? JSONSerialization.jsonObject(with:bytes)) as? [String:Any],
+                  root["ended"] as? Bool == false, let revision=root["revision"] as? Int,
+                  let place=root["endpoint"] as? [String:Any], place["privacyClass"] as? String == "personal",
+                  place["ownership"] as? String == "personal", place["endpointClass"] as? String == "personalCompanion",
+                  let endpoint=place["endpointId"] as? String,
+                  let selected=root["selectedConversation"] as? [String:Any],
+                  selected["effectiveUserId"] as? String == identity.principal,
+                  let assistant=selected["assistantId"] as? String, let conversation=selected["conversationId"] as? String,
+                  [endpoint,assistant,conversation].allSatisfy({UUID(uuidString:$0) != nil}) else {return nil}
+            owner=identity.principal; session=identity.session; self.endpoint=endpoint
+            self.assistant=assistant; self.conversation=conversation; self.revision=revision
+        }
+    }
+    private var textSelection: TextSelection?
+    private struct TextAudience: Equatable {
+        let policy:String
+        let revision:Int
+        let declaration:String?
+        let sessionEpoch:String?
+        init?(_ value:[String:Any]?) {
+            guard let value,let policy=value["personalSessionPolicy"] as? String,
+                  let revision=value["revision"] as? Int,value["privateAllowed"] as? Bool==true else{return nil}
+            self.policy=policy;self.revision=revision
+            declaration=value["personalSessionId"] as? String
+            sessionEpoch=value["personalSessionEpoch"] as? String
+        }
+    }
+    private var textAudience:TextAudience?
     private lazy var audioProbe:NativePlaybackProbe={let value=NativePlaybackProbe();value.emit={[weak self] message in guard UIApplication.shared.applicationState == .active else{return};self?.notifyListeners("event",data:message)};return value}()
     private var lifecycleObservers=[NSObjectProtocol](),continueWhenLocked=false
     private var auditTimer:Timer?,lastAuditActive=false,lastAuditContent=false,lastAuditStopping=false,auditStopping=false,lastAuditObservation:AuditDiscoveryObservation?
@@ -51,7 +107,7 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         return progress
     }
     private func withdrawPersonal(_ reason:String,notify:Bool=true){
-        personalAccess.withdraw();voicePreview.stop();audioProbe.stop();text.stop();voice.stop(reason)
+        textSelection=nil;textAudience=nil;personalAccess.withdraw();Task { @MainActor in self.reminders.invalidate() };voicePreview.stop();audioProbe.stop();text.stop();voice.stop(reason)
         if notify{notifyListeners("event",data:["type":"personalSession","active":false,"reason":reason])}
     }
     public override func load(){
@@ -68,6 +124,10 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         transport.auditStopConfirmed={[weak self] in guard let self else{return};self.auditStopping=false;self.publishAudit()}
         auditTimer=Timer.scheduledTimer(withTimeInterval:1,repeats:true){[weak self] _ in guard let self else{return};self.transport.audit.prune();self.publishAudit()}
         func observe(_ name:Notification.Name,_ action:@escaping()->Void){lifecycleObservers.append(NotificationCenter.default.addObserver(forName:name,object:nil,queue:.main){_ in action()})}
+        observe(NativeHealthPreference.changed) { [weak self] in
+            guard let self, self.personalAccess.enabled, UIApplication.shared.applicationState == .active else { return }
+            self.notifyListeners("event", data:["type":"healthSharingIntentChanged"])
+        }
         observe(NativeHealthRuntime.syncProgressChanged) { [weak self] in
             guard let self else { return }
             self.notifyListeners("event", data: ["type": "healthSyncProgress", "progress": self.visibleHealthProgress])
@@ -216,26 +276,59 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         else { call.resolve(["ready":false]); return }
         source.releaseSharingProfile(enrollment:enrollment) { ready in call.resolve(["ready":ready]) }
     }}
+    @objc public func healthSharingIntent(_ call: CAPPluginCall) { perform(call) { [self] in
+        guard personalAccess.enabled, UIApplication.shared.applicationState == .active, let preference = transport.healthPreference else { call.resolve(NativeHealthPreference.unavailable("private_context_required")); return }
+        guard let action = call.getString("action"),
+              let assistant = UUID(uuidString: call.getString("assistantId") ?? ""),
+              let options = call.options as? [String:Any],
+              (action == "status" && Set(options.keys) == ["action","assistantId"] ||
+               action == "set" && Set(options.keys) == ["action","assistantId","enabled"] &&
+               (NativeCalendarContext.bool(options["enabled"],true) || NativeCalendarContext.bool(options["enabled"],false)))
+        else { call.resolve(NativeHealthPreference.unavailable("invalid_request")); return }
+        call.resolve(preference.bridge(action:action, assistant:assistant, enabled:options["enabled"] as? Bool))
+    }}
     @objc public func healthAssistantSharing(_ call: CAPPluginCall) { perform(call) { [self] in
         guard calendarRegistration?.enabled == true, personalAccess.enabled, transport.effectiveIsSelf,
               UIApplication.shared.applicationState == .active, let owner = transport.currentEffectiveOwner,
               let enrollment = call.getString("enrollmentId"), UUID(uuidString: enrollment) != nil,
               let assistant = call.getString("assistantId"), UUID(uuidString: assistant) != nil,
-              let action = call.getString("action"), ["status","allowCategory","enable","disable"].contains(action)
+              let action = call.getString("action"), ["status","allowCategory","enable","disable","confirmEnable"].contains(action)
         else { call.reject("Open Health settings with your Assistant selected."); return }
-        var request = ["operation":"phoneAssistantSharing","enrollmentId":enrollment,"assistantId":assistant,"action":action]
+        let supported = Set(["SleepSegment","heartRate","restingHeartRate","respiratoryRate","hrvSDNN"])
+        var request: [String:Any] = ["operation":"phoneAssistantSharing","enrollmentId":enrollment,"assistantId":assistant,"action":action]
         if action == "allowCategory" {
-            guard let category = call.getString("category"), ["SleepSegment","heartRate","restingHeartRate","respiratoryRate","hrvSDNN"].contains(category)
+            guard let category = call.getString("category"), supported.contains(category)
             else { call.reject("Unknown Health category."); return }
             request["category"] = category
         }
+        if action == "confirmEnable" {
+            guard let revision = NativeHealthStatusRequest.number(call.options["expectedPolicyRevision"], minimum:1),
+                  let categories = call.options["categories"] as? [String], (1...supported.count).contains(categories.count),
+                  Set(categories).count == categories.count, Set(categories).isSubset(of:supported)
+            else { call.reject("The Health source changed. Check Settings and try again."); return }
+            request["expectedPolicyRevision"] = revision
+            request["categories"] = categories
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: request), let body = String(data:data, encoding:.utf8)
         else { call.reject("Could not prepare Health sharing."); return }
-        transport.request("/api/runtime/v1/mobile-context-policy", method:"POST", body:body, internalHealthConsent:true, maxBytes:4096) { [self] result in
+        // The combined operation can record five category decisions before replying.
+        transport.request("/api/runtime/v1/mobile-context-policy", method:"POST", body:body, timeout:action == "confirmEnable" ? 45 : 15, internalHealthConsent:true, maxBytes:4096) { [self] result in
             guard transport.effectiveIsSelf, let current = transport.currentEffectiveOwner,
-                  current.principal == owner.principal, current.session == owner.session,
-                  case .success(let (data,response)) = result, response.statusCode == 200,
-                  let value = (try? JSONSerialization.jsonObject(with:data)) as? [String:Bool]
+                  current.principal == owner.principal, current.session == owner.session
+            else { call.reject("Your phone session changed. Reopen Health settings."); return }
+            guard case .success(let (data,response)) = result
+            else { call.reject("Lifestream did not reply. Check your connection and try again."); return }
+            if response.statusCode != 200 && action == "confirmEnable" {
+                let reason = (try? JSONSerialization.jsonObject(with:data) as? [String:Any])?["code"] as? String
+                switch reason {
+                case "health_scope_changed": call.reject("This phone’s Health settings changed. Check the current settings and try again.")
+                case "recipient_unavailable": call.reject("Open your private conversation and select the Assistant you want to share with.")
+                case "other_use_requires_separate_scope": call.reject("This Health source has other uses that need separate permission.")
+                default: call.reject("Lifestream could not apply these Health permissions. Check the current settings and try again.")
+                }
+                return
+            }
+            guard response.statusCode == 200, let value = (try? JSONSerialization.jsonObject(with:data)) as? [String:Bool]
             else { call.reject("The server could not confirm Health sharing with this Assistant."); return }
             call.resolve(value)
         }
@@ -362,11 +455,11 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         guard let path=call.getString("path") else{call.reject("Missing request path.");return}
         let method=call.getString("method") ?? "GET"
         if method=="POST",path.contains("/voices"),voicePreview.busy{call.reject("Wait for voice preview playback to finish or stop.");return}
-        let kind:DiagnosticEvent = path.hasPrefix("/api/auth/") ? .httpAuth : path.hasPrefix("/api/runtime/v1/audience") ? .httpAudience : path=="/api/runtime/v1/session-context" ? .httpSession : path.hasPrefix("/api/runtime/v1/conversations") ? .httpHistory : .httpOther
+        let kind:DiagnosticEvent = path.hasPrefix("/api/auth/") ? .httpAuth : path.hasPrefix("/api/runtime/v1/audience") ? .httpAudience : path=="/api/runtime/v1/session-context" ? .httpSession : (path.hasPrefix("/api/runtime/v1/conversations") || path=="/api/runtime/v1/list-surfaces") ? .httpHistory : .httpOther
         let logging=diagnosticLog.enabled,repetitive=method=="GET" && path=="/api/runtime/v1/audience",started=logging ? ProcessInfo.processInfo.systemUptime:0
         if logging && !repetitive{diagnosticSequence=diagnosticSequence%384_000+1;diagnosticLog.record(kind,value:diagnosticSequence)}
         let correlation=diagnosticSequence
-        if method != "GET",!path.hasSuffix("/messages"){audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
+        if method != "GET",!path.hasSuffix("/messages"),path != "/api/runtime/v1/list-surfaces"{audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
         let personalBody=call.getString("body")
         if method=="POST",path=="/api/runtime/v1/audience/personal-session",let raw=personalBody,let body=(try? JSONSerialization.jsonObject(with:Data(raw.utf8))) as? [String:Any],let operation=body["operation"] as? String {
             if operation == "lock" {
@@ -392,11 +485,19 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
                     if canObserve || response.statusCode==401 || response.statusCode==403 {
                         let wasEnabled=self.personalAccess.enabled
                         let enabled=self.personalAccess.observe(status:response.statusCode,data:data,ticket:personalTicket,expectedPrincipal:owner?.principal,expectedSession:owner?.session)
-                        if enabled && appResponse {self.pendingPersonalLock=nil}
+                        if response.statusCode==200 {
+                            let next=enabled ? TextAudience(parsed) : nil
+                            if next != self.textAudience {self.textAudience=next;self.text.stop()}
+                        }
+                        if enabled && appResponse {self.pendingPersonalLock=nil}; if enabled && !wasEnabled {self.transport.healthPreference?.opportunity()}
                         if wasEnabled && !enabled{self.withdrawPersonal("Personal session authorization changed.")}
                     } else if appResponse {self.withdrawPersonal("A current-session withdrawal remains unconfirmed.")}
 
                 } else if response.statusCode==401 && path.hasPrefix("/api/"){self?.withdrawPersonal("Sign-in expired.")}
+                if let self,path=="/api/runtime/v1/session-context",self.personalAccess.generation==personalTicket {
+                    let selection = response.statusCode == 200 ? TextSelection(data,transport:self.transport) : nil
+                    if selection != self.textSelection {self.textSelection=selection;self.text.stop()}
+                }
                 let binary=path.hasPrefix("/api/runtime/v1/presentation/resources/")
                 call.resolve(["status":response.statusCode,"body":binary ? data.base64EncodedString():String(data:data,encoding:.utf8) ?? "","encoding":binary ? "base64":"utf8"])
             }
@@ -411,17 +512,37 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
     @objc public func setBackgroundPolicy(_ call:CAPPluginCall){perform(call){[self] in audioProbe.stop();continueWhenLocked=call.getBool("enabled") ?? false;call.resolve()}}
     @objc public func sendText(_ call:CAPPluginCall){perform(call){[self] in
         guard UIApplication.shared.applicationState == .active,personalAccess.enabled,
-              let assistant=call.getString("assistantId"),let prompt=call.getString("userInput"),let trace=call.getString("trace") else{call.reject("Open the app and enter a message for the selected Assistant.");return}
+              UIApplication.shared.isProtectedDataAvailable, transport.effectiveIsSelf,
+              let selected=textSelection, let audience=textAudience, selected.owner==transport.currentEffectiveOwner?.principal,
+              selected.session==transport.currentEffectiveOwner?.session,
+              let assistant=call.getString("assistantId"), assistant==selected.assistant,
+              call.getString("conversationId")==selected.conversation,
+              let prompt=call.getString("userInput"), let trace=call.getString("trace") else{call.reject("Open the app and enter a message for the selected Assistant.");return}
         let turn=diagnosticLog.nextTurn();diagnosticLog.record(.textStart,turn:turn);audioProbe.stop();voice.stop("Sending text; microphone is off.")
         var input:[String:Any]=["assistantId":assistant,"userInput":prompt,"trace":trace]
         if let revision=call.getInt("itemRevision"){input["itemRevision"]=revision}
-        text.send(input,diagnosticTurn:turn){result in
+        input["sessionId"]=selected.session
+        let authority=personalAccess.generation
+        let current={ [weak self] in
+            guard let self else {return false}
+            return UIApplication.shared.applicationState == .active && UIApplication.shared.isProtectedDataAvailable &&
+                self.personalAccess.enabled && self.personalAccess.generation==authority && self.textSelection==selected && self.textAudience==audience &&
+                self.transport.effectiveIsSelf && selected.owner==self.transport.currentEffectiveOwner?.principal &&
+                selected.session==self.transport.currentEffectiveOwner?.session
+        }
+        text.send(input,diagnosticTurn:turn,current:current,progress:{ [weak self] update in
+            guard current() else {return}
+            self?.notifyListeners("event",data:update.merging(["type":"textProgress"]){_,new in new})
+        }){result in
             guard UIApplication.shared.applicationState == .active else{call.reject("Text response stopped because the display is locked.");return}
             switch result{
             case .success(let reply):self.diagnosticLog.record(.textDone,turn:turn);call.resolve(reply)
             case .failure(let error):
                 self.diagnosticLog.record(.textFailed,turn:turn)
                 if let textError=error as? NativeTextError,case .contextChanged(let preparation)=textError {self.diagnosticLog.record(.textContextChanged,code:preparation ? .contextPreparation:.contextValidation,turn:turn);call.reject(error.localizedDescription,"runtime_context_changed")}
+                else if !current() {call.reject("The conversation changed.","text_scope_changed")}
+                else if case NativeTextError.runtime("runtime_input_stale") = error {call.reject("The conversation changed.","text_scope_changed")}
+                else if case NativeTextError.runtime("list_items_not_saved") = error {call.reject(error.localizedDescription,"list_items_not_saved")}
                 else{call.reject(error.localizedDescription)}
             }
         }
@@ -430,8 +551,9 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
     @objc public func start(_ call:CAPPluginCall){perform(call){[self] in
         guard !voicePreview.busy else{call.reject("Wait for voice preview playback to finish or stop.");return}
         guard personalAccess.enabled,let request=call.getObject("request") else{call.reject("Select a current session first.");return}
-        diagnosticLog.record(.voiceStart);audioProbe.stop();continueWhenLocked=call.getBool("background") ?? false;text.stop();voice.start(request,background:continueWhenLocked){error in if error != nil{self.diagnosticLog.record(.voiceFailed);let detail=self.voice.snapshot()["lastError"] as? String;call.reject(detail?.isEmpty==false ? detail!:"Audio could not start. Check microphone permission, sign-in and audience.")}else{self.diagnosticLog.record(.voiceTransportStarted);call.resolve(self.voice.snapshot())}}
+        diagnosticLog.record(.voiceStart);audioProbe.stop();continueWhenLocked=call.getBool("background") ?? false;text.stop();voice.start(request,background:continueWhenLocked,forceServer:call.getBool("forceServerTranscription") ?? false){error in if error != nil{self.diagnosticLog.record(.voiceFailed);let detail=self.voice.snapshot()["lastError"] as? String;call.reject(detail?.isEmpty==false ? detail!:"Audio could not start. Check microphone permission, sign-in and audience.")}else{self.diagnosticLog.record(.voiceTransportStarted);call.resolve(self.voice.snapshot())}}
     }}
+    @objc public func withdrawAcknowledgmentMapping(_ call:CAPPluginCall){perform(call){[self] in if let id=call.getString("id"),UUID(uuidString:id) != nil{voice.withdrawAcknowledgmentMapping(id)};call.resolve()}}
     @objc public func stop(_ call:CAPPluginCall){perform(call){[self] in diagnosticLog.record(.voiceStop);audioProbe.stop();text.stop();voice.stop();call.resolve(voice.snapshot())}}
     @objc public func finishUtterance(_ call:CAPPluginCall){perform(call){[self] in
         guard voice.finishUtterance() else{call.reject("There is no active speech to finish.");return}

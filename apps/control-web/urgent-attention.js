@@ -59,11 +59,11 @@ export function installUrgentAttention({anchor,api,scope,output,prepareOutput,st
   // prepareOutput invokes AudioContext.resume synchronously in this click stack.
   await prepareOutput(mode);if(!current(ticket,key))return;
   if(!await refresh()||data.settings.modality!==mode||!data.settings.rules.some(r=>r.enabled))throw Error('Settings changed. Review them before starting.');
-  const connection=stream=new EventSource(path().replace('/urgent?','/urgent/events?'));streamScope=key;status('Connecting to urgent conditions…');buttons();
+  const connection=stream=window.lifestreamAuthorityTransport.openUrgent(path().replace('/urgent?','/urgent/events?'));streamScope=key;status('Connecting to urgent conditions…');buttons();
   const valid=()=>stream===connection&&current(ticket,streamScope);
   const fail=error=>{if(stream===connection)stop(`Listening stopped: ${error.message||'connection unavailable'}. Start listening explicitly to retry.`);};
   const read=event=>{if(typeof event.data!=='string'||event.data.length>16384)throw Error('Invalid urgent event');return JSON.parse(event.data);};
-  connection.onerror=()=>fail(Error('connection unavailable'));
+  connection.onerror=event=>fail(Error(event.code==='capacity'?'Another two documents already own urgent listening; stop one before trying again':'connection unavailable'));
   connection.addEventListener('urgent.status',event=>{try{if(!valid())return;const value=read(event);if(value.state==='unavailable'){fail(Error(value.reason||'source unavailable'));return;}status(value.state==='connected'?`${value.replay?'Simulation · ':''}Listening for new qualified conditions. Existing conditions are not replayed.${dirty?' Unsaved changes are not in effect.':''}`:'Synchronizing condition metadata…');}catch(error){fail(error);}});
   connection.addEventListener('urgent.prepare',event=>{void(async()=>{if(!valid())return;const value=read(event);if(typeof value.id!=='string'||!value.id||typeof value.receiptToken!=='string'||!value.receiptToken||value.modality!==mode||!Number.isFinite(Date.parse(value.expiresAt))||Date.parse(value.expiresAt)<=Date.now()||preparing||seen.has(value.id)||seen.size>=256)throw Error('Invalid or duplicate urgent preparation');seen.add(value.id);preparing=value.id;
    for(const id of [...active.keys()])retire(id,{notify:true});await stopCurrent();if(!valid()||preparing!==value.id)return;preparing=null;

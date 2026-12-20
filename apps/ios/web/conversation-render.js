@@ -23,3 +23,40 @@ export function trackConversationViewport(list){
  const observer=new ResizeObserver(()=>{if(following)list.scrollTop=list.scrollHeight;});
  observer.observe(list);return ()=>observer.disconnect();
 }
+
+
+// One ephemeral bubble per native call. A snapshot replaces its prior text,
+// including the final snapshot; it never appends a second assistant reply.
+export function presentTypedReply(list, trace, text, state) {
+ if (!['streaming','completed','interrupted'].includes(state) || typeof text!=='string' || text.length>64000) return null;
+ let row=[...list.children].find(item=>item.dataset.role==='assistant' && item.dataset.trace===trace);
+ if(!row && text){appendConversationMessage(list,{role:'assistant',trace,text});row=list.lastElementChild;}
+ if(!row)return null;
+ const following=list.scrollHeight-list.clientHeight-list.scrollTop<=64;
+ row.querySelector('p').textContent=text;
+ row.dataset.replyState=state;
+ row.querySelector('strong').textContent = state==='streaming'?'Assistant · replying…':state==='interrupted'?'Assistant · incomplete reply':'Assistant';
+ if(following)list.scrollTop=list.scrollHeight;
+ return row;
+}
+
+// Compact only the exact server-authored suffix and only after the card renders.
+export function showListReply(row, fullText, descriptor, render) {
+ const paragraph=row.querySelector('p');
+ const prior=row.querySelector('.list-surface');
+ const card=document.createElement('div');card.className='list-surface';
+ if(!render(card)){
+  prior?.remove();paragraph.textContent=fullText;return false;
+ }
+ let lead=fullText;
+ const intro=descriptor?.intro, fallback=descriptor?.fallbackText;
+ if(typeof intro==='string'&&intro.length<=2048&&typeof fallback==='string'&&fallback.length>0&&fullText.endsWith(fallback)){
+  const prefix=fullText.slice(0,fullText.length-fallback.length);
+  const space=prefix&&!/\s$/.test(prefix)&&!/^\s/.test(intro)?' ':'';
+  if(intro.trim())lead=prefix+space+intro;
+  else if(prefix.trim())lead=prefix.trimEnd();
+ }
+ paragraph.textContent=lead;
+ if(prior)prior.replaceWith(card);else row.append(card);
+ return true;
+}

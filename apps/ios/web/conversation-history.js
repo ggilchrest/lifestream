@@ -17,7 +17,37 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
  async function timeline(conversationId,cursor,t){
   const page=await call(envelope('page',{conversationId,direction:'older',pageSize:50,...(cursor?{cursor}:{})}),t);
   if(page?.conversationId!==conversationId||!Array.isArray(page.entries)||page.entries.length>50||page.entries.some(e=>e.conversationId!==conversationId||e.effectiveUserId!==t.value.principalId||!uuid(e.entryId)||!['human','assistant','system'].includes(e.speaker)||!['text','voice'].includes(e.modality)||!['retained','redacted','unavailable'].includes(e.content?.state)||e.content.state==='retained'&&(typeof e.content.text!=='string'||e.content.text.length>32768)))throw Error('Invalid conversation history.');
-  const next=page.nextCursor??null;if(next!==null&&(typeof next!=='string'||next.length>2048||next===cursor))throw Error('Invalid history cursor.');return {entries:page.entries,cursor:next};
+  const ids=new Set(), turns=new Set();
+  for(const entry of page.entries){
+   if(ids.has(entry.entryId))throw Error('Duplicate history entry.');
+   ids.add(entry.entryId);
+   if(entry.modality==='text'&&entry.speaker==='assistant'&&uuid(entry.turnId)){
+    if(turns.has(entry.turnId))throw Error('Ambiguous saved turn.');
+    turns.add(entry.turnId);
+   }
+  }
+  const next=page.nextCursor??null;if(next!==null&&(typeof next!=='string'||next.length>2048||next===cursor))throw Error('Invalid history cursor.');
+  let entries=page.entries;const turnIds=entries.filter(entry=>entry.speaker==='assistant'&&entry.modality==='text'&&entry.state==='completed'&&entry.content.state==='retained'&&uuid(entry.turnId)).map(entry=>entry.turnId);
+  if(turnIds.length){try{
+   const reply=await api('/api/runtime/v1/list-surfaces',{conversationId,turnIds,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});check(t);
+   if(Array.isArray(reply?.surfaces)&&reply.surfaces.length<=turnIds.length&&new Set(reply.surfaces.map(row=>row.turnId)).size===reply.surfaces.length&&reply.surfaces.every(row=>turnIds.includes(row.turnId)&&Array.isArray(row.messages)&&row.messages.length<=4)&&JSON.stringify(reply).length<=512*1024){const surfaces=new Map(reply.surfaces.map(row=>[row.turnId,row]));entries=entries.map(entry=>entry.speaker==='assistant'&&surfaces.has(entry.turnId)?{...entry,listSurface:surfaces.get(entry.turnId).messages,listPresentation:surfaces.get(entry.turnId).listPresentation}:entry);}
+  }catch{check(t);/* Older server or unavailable surface: retain the admitted text only. */}}
+  return {entries,cursor:next};
+ }
+ // The server owns retention and the selected chat. This operation reads only:
+ // no create/select, inference request or optimistic history append.
+ async function readSelected(expected=null){
+  const t=ticket(),session=await api('/api/runtime/v1/session-context');check(t);
+  const selected=session.selectedConversation;
+  if(session.ended||!Number.isSafeInteger(session.revision))throw stale();
+  if(!selected)return null;
+  if(selected.effectiveUserId!==t.value.principalId)throw stale();
+  if(selected.assistantId!==t.value.assistantId)return null;
+  if(!summary(selected,t)||expected&&selected.conversationId!==expected)throw stale();
+  const page=await timeline(selected.conversationId,null,t);
+  const after=await api('/api/runtime/v1/session-context');check(t);
+  if(after.ended||after.revision!==session.revision||!summary(after.selectedConversation,t)||after.selectedConversation.conversationId!==selected.conversationId)throw stale();
+  return {selected,...page};
  }
  async function older(conversationId,cursor){const t=ticket();if(!uuid(conversationId)||typeof cursor!=='string'||!cursor||cursor.length>2048)throw Error('No older messages are available.');const session=await api('/api/runtime/v1/session-context');check(t);if(session.selectedConversation?.conversationId!==conversationId||!summary(session.selectedConversation,t))throw stale();return timeline(conversationId,cursor,t);}
  async function listAll(){
@@ -59,7 +89,7 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
   const body={producerPin:pin,conversationId,assistantId:t.value.assistantId,expectedSessionRevision:session.revision};let result;
   try{for(let attempt=0;;attempt++){try{result=await api('/api/runtime/v1/conversations/select',body);break;}catch(error){if(error.status===409&&error.code==='history_selection_busy'&&attempt===0){await new Promise(resolve=>setTimeout(resolve,250));check(t);continue;}throw error;}}}catch(error){if(pending?.kind==='selection'&&error.status===409&&error.code==='history_selection_busy'){pending=null;throw Error('The previous conversation is still stopping. Try selecting again.');}if(pending?.kind==='selection'&&Number.isInteger(error.status)&&error.status>=400&&error.status<500&&![408,425].includes(error.status))pending.definitiveResponse=true;throw error;}check(t);
   if(!admitUnifiedDesktopProducer('conversation-history',result?.producerPin)||result.conversationId!==conversationId||!Number.isSafeInteger(result.sessionRevision)||result.sessionRevision<session.revision||(!result.audienceRenewalRequired&&!summary(result.conversation,t)))throw Error('Conversation selection could not be confirmed.');
-  await afterSelect();check(t);const state=await view();if(state.selected?.conversationId!==conversationId){pending={kind:'selection',conversationId};throw Error('The selected conversation could not be confirmed.');}pending=null;return state;
+  await afterSelect();check(t);const state=await readSelected(conversationId);if(state?.selected?.conversationId!==conversationId){pending={kind:'selection',conversationId};throw Error('The selected conversation could not be confirmed.');}pending=null;return state;
  }
  async function create(title){
   if(pending)throw Error('Reopen conversations to confirm the previous change.');const t=ticket();title=title.trim();if(!title||title.length>160)throw Error('Enter a conversation name.');
@@ -67,5 +97,5 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
   let result;try{result=await call(body,t);}catch(error){if(pending?.kind==='creation'&&Number.isInteger(error.status)&&error.status>=400&&error.status<500&&![408,425].includes(error.status))pending.definitiveResponse=true;throw error;}if(result?.status!=='completed'||!uuid(result.conversationId))throw Error('Conversation creation could not be confirmed.');
   pending=null;return select(result.conversationId);
  }
- return {view,listAll,select,create,older,invalidate,isPending:()=>!!pending};
+ return {view,readSelected,listAll,select,create,older,invalidate,isPending:()=>!!pending};
 }

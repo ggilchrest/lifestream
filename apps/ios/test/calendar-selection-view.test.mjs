@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,readFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import {openBundledFixturePage} from './bundled-fixture-page.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
 async function fixture(t,settings=false){const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright'),dir=await mkdtemp(join(tmpdir(),'calendar-picker-')),entry=join(dir,'entry.js');await writeFile(entry,`import {createCalendarSelectionView} from ${JSON.stringify(fileURLToPath(new URL('../web/calendar-selection-view.js',import.meta.url)))};
 import {createCalendarReconnectView} from ${JSON.stringify(fileURLToPath(new URL('../web/calendar-reconnect-view.js',import.meta.url)))};
 import {createSettingsNavigation} from ${JSON.stringify(fileURLToPath(new URL('../web/settings-navigation.js',import.meta.url)))};
@@ -14,7 +14,7 @@ if(document.getElementById('settings-pane')){
  document.getElementById('main-pane').hidden=true;
  window.ui=createCalendarReconnectView({...context,root:document.getElementById('calendar-reconnect')});
  window.navigation=createSettingsNavigation();navigation.home();
-}else window.ui=createCalendarSelectionView({...context,root:document.getElementById('root')});`);const page=await openBundledFixturePage(t,chromium,dir,entry,{viewport:{width:390,height:844}});
+}else window.ui=createCalendarSelectionView({...context,root:document.getElementById('root')});`);await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});const page=await browser.newPage({viewport:{width:390,height:844}});
  if(settings){
   const html=await readFile(new URL('../web/index.html',import.meta.url),'utf8');
   const css=await readFile(new URL('../web/app.css',import.meta.url),'utf8');

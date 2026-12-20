@@ -69,7 +69,7 @@ test('two independent processes can claim only one initial dispatch', async t =>
   const script = `import {Database} from ${JSON.stringify(databaseUrl)}; import {AdmissionRepository} from ${JSON.stringify(admissionUrl)};
     const db=new Database({path:process.argv[1]}); const input=JSON.parse(process.argv[2]); input.assertCurrent=()=>{};
     try { process.stdout.write(JSON.stringify(new AdmissionRepository(db).claimGovernedDispatch(input))); } finally { db.close(); }`;
-  const run = () => promisify(execFile)(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', script, path, JSON.stringify(q)], { timeout: 10000 });
+  const run = () => promisify(execFile)(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', script, path, JSON.stringify(q)], { timeout: 10000 });
   const results = await Promise.all([run(), run()]);
   assert.deepEqual(results.map(result => JSON.parse(result.stdout)).sort(), [false, true]);
   assert.equal((db.connection.prepare('SELECT COUNT(*) AS n FROM governed_dispatch_claims').get() as { n: number }).n, 1);

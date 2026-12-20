@@ -20,10 +20,12 @@ assert.equal(sha(catalogBytes),sha(expected),'Packaged catalog differs from the 
 const catalog=JSON.parse(catalogBytes),manifest=JSON.parse(await read('shared-renderer-manifest.json'));
 assert(Array.isArray(catalog.packages)&&catalog.neutral?.id==='neutral');
 const plan=releaseAppearancePlan(JSON.parse(expected));
-const expectedRendererFiles=['animation-playlist.js','presentation-runtime.js','presentation-core.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js','packages/runtime/src/embodiment/controller.ts'];
+const expectedRendererFiles=['constellation.js','constellation.svg','constellation-license.md','animation-playlist.js','presentation-runtime.js','presentation-transfer.js','presentation-core.js','presentation-mouth-settings.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js','packages/runtime/src/embodiment/controller.ts'];
 assert.deepEqual(manifest.shared.map(x=>x.path).sort(),expectedRendererFiles.sort(),'Renderer inventory is incomplete.');
 for(const pin of manifest.shared){const path=pin.path.startsWith('packages/')?pin.path:'apps/control-web/'+pin.path;assert.equal(sha(await readFile(join(source,path))),pin.sha256,`Renderer source pin mismatch: ${pin.path}`);}
 const declared=new Set(),assetPins={};
+for(const path of ['constellation.svg','constellation-license.md']){const bytes=await read(path);assert.equal(sha(bytes),sha(await readFile(join(source,'apps/control-web',path))),'Bundled Constellation differs from source');assetPins[path]=sha(bytes);}
+
 for(const item of catalog.packages){
  for(const resource of item.manifest.resources){const path=`appearances/${item.id}/${resource.path}`,bytes=await read(path);assert.equal(bytes.length,resource.bytes);assert.equal(sha(bytes),resource.sha256);declared.add(path);assetPins[path]=sha(bytes);}
  if(item.manifest.schemaVersion==='1.5.0'){assert.equal(item.trustedRuntime?.kind,'world-delta.v1');const path=`appearances/adapters/world-delta.v1/${item.id}/${item.digest}.js`,bytes=await read(path);assert.equal(bytes.length,item.trustedRuntime.bytes);assert.equal(sha(bytes),item.trustedRuntime.sha256);declared.add(path);assetPins[path]=sha(bytes);}
@@ -37,11 +39,12 @@ async function collect(directory,prefix='appearances'){
  }
 }
 if(declared.size){await collect(join(root,'appearances'));assert.deepEqual([...packaged].sort(),[...declared].sort());}
+for(const path of ['index.html','app.css']){const bytes=await read(path);assert.equal(sha(bytes),sha(await readFile(join(source,'apps/ios/web',path))),'Packaged first-paint asset differs from source: '+path);assetPins[path]=sha(bytes);}
 const wav=await read('audio-probe.wav');assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.toString('ascii',8,12),'WAVE');assert.equal(wav.readUInt16LE(20),1);assert.equal(wav.readUInt16LE(22),1);assert.equal(wav.readUInt32LE(24),48000);assert.equal(wav.readUInt16LE(34),16);
 assert.equal(sha(wav),sha(await readFile(options['expected-audio'])),'Packaged audio differs from the independently selected test clip.');
 const require=createRequire(join(options.dependencies,'..','release-check.cjs')),{build}=require('esbuild'),{chromium}=require('playwright');
 const entry=fileURLToPath(new URL('./release-asset-probe.js',import.meta.url));
-const plugins=()=>[{name:'same-shared-loaders',setup(b){b.onResolve({filter:/^\.\/behavior-controller\.js$/},()=>({path:join(source,'packages/runtime/src/embodiment/controller.ts')}));b.onResolve({filter:/^\.\/(GLTFLoader|RoomEnvironment)\.js$/},args=>({path:join(options.dependencies,'three/examples/jsm',args.path.includes('GLTF')?'loaders/GLTFLoader.js':'environments/RoomEnvironment.js')}));}}];
+const plugins=()=>[{name:'same-shared-loaders',setup(b){b.onResolve({filter:/^three$/},()=>({path:join(options.dependencies,'three/build/three.module.js')}));b.onResolve({filter:/^\.\/behavior-controller\.js$/},()=>({path:join(source,'packages/runtime/src/embodiment/controller.ts')}));b.onResolve({filter:/^\.\/(GLTFLoader|RoomEnvironment)\.js$/},args=>({path:join(options.dependencies,'three/examples/jsm',args.path.includes('GLTF')?'loaders/GLTFLoader.js':'environments/RoomEnvironment.js')}));}}];
 const product=await build({entryPoints:[join(source,'apps/ios/web/app.js')],outfile:join(source,'apps/ios/dist/app.js'),bundle:true,format:'esm',minify:true,legalComments:'eof',write:false,metafile:true,nodePaths:[options.dependencies],plugins:plugins()});
 assert.equal(product.outputFiles.length,1);assert.equal(sha(product.outputFiles[0].contents),sha(await read('app.js')),'Packaged app.js does not contain the tested renderer source.');
 await writeFile(join(out,'product-inputs.json'),JSON.stringify(product.metafile,null,2)+'\n',{mode:0o600});

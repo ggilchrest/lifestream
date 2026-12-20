@@ -89,10 +89,21 @@ test('a failed file with live handles times out without suppressing the next fil
   assert.ok(results[1].cases.some(row => row.name === 'later' && row.status === 'pass'));
 });
 
-test('explicit transform mode is scoped to the private runner and does not change public strip default', async t => {
+test('public runner defaults to transform mode for selected TypeScript and preserves explicit strip control', async t => {
   const root = mkdtempSync(join(tmpdir(), 'application-ci-types-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, 'parameter.test.ts'), "import {test} from 'node:test'; class Box { constructor(readonly value:number){} } test('actual transform',()=>{if(new Box(2).value!==2)throw Error('bad');});");
-  assert.equal((await runFiles(['parameter.test.ts'], { cwd: root }))[0].status, 'fail');
+  assert.equal((await runFiles(['parameter.test.ts'], { cwd: root }))[0].status, 'pass');
+  assert.equal((await runFiles(['parameter.test.ts'], { cwd: root, typeMode: 'strip' }))[0].status, 'fail');
   assert.equal((await runFiles(['parameter.test.ts'], { cwd: root, typeMode: 'transform' }))[0].status, 'pass');
+});
+
+
+test('only explicitly scheduled long files receive a bounded timeout override; no cases are skipped or retried',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'application-ci-file-timeouts-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const content="import {test} from 'node:test'; test('slow',async()=>{await new Promise(resolve=>setTimeout(resolve,900));});";
+ writeFileSync(join(root,'ordinary.test.mjs'),content);writeFileSync(join(root,'selected.test.mjs'),content);
+ const files=['ordinary.test.mjs','selected.test.mjs'];const results=await runFiles(files,{cwd:root,concurrency:1,timeoutMs:500,fileTimeouts:{'selected.test.mjs':2500}});
+ assert.deepEqual(results.map(({file,status,timedOut})=>({file,status,timedOut})),[{file:files[0],status:'fail',timedOut:true},{file:files[1],status:'pass',timedOut:false}]);assert.equal(results[1].counts.passed,1);
+ await assert.rejects(runFiles(files,{cwd:root,fileTimeouts:{'not-selected.test.mjs':2500}}),/Invalid per-file/);
 });

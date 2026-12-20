@@ -48,10 +48,10 @@ async function fixture(t:any){
  const prepare=async()=>source.read('/api/runtime/v1/handoff',{assistantId,operation:'prepare',destinationReadinessId:(await ready()).readinessId});
  const commit=(review:any)=>source.request(`/api/runtime/v1/sessions/${source.sessionId}/handoff`,review.request);
  const delayedSelection=async()=>{
-  let entered:()=>void=()=>{};const started=new Promise<void>(resolve=>{entered=resolve;});(app as any).server.once('request',entered);
-  let finish:(status:number)=>void=()=>{};const status=new Promise<number>(resolve=>{finish=resolve;});
-  const request=httpRequest(base+'/api/runtime/v1/presentation',{method:'POST',headers:{...source.headers,'transfer-encoding':'chunked'}},response=>{response.resume();response.on('end',()=>finish(response.statusCode!));});request.on('error',()=>finish(0));t.after(()=>request.destroy());request.flushHeaders();await started;
-  return {finish:async(body:unknown)=>{request.end(JSON.stringify(body));return status;}};
+  let entered:()=>void=()=>{};const started=new Promise<void>(resolve=>{entered=resolve;});(app as any).server.once('request',request=>request.once('data',entered));
+  let finish:(status:{status:number;body:any})=>void=()=>{};const status=new Promise<{status:number;body:any}>(resolve=>{finish=resolve;});
+  const request=httpRequest(base+'/api/runtime/v1/presentation',{method:'POST',headers:{...source.headers,'transfer-encoding':'chunked'}},response=>{let raw='';response.on('data',chunk=>raw+=chunk);response.on('end',()=>finish({status:response.statusCode!,body:JSON.parse(raw)}));});request.on('error',()=>finish({status:0,body:null}));t.after(()=>request.destroy());request.write('{');await started;
+  return {finish:async(body:unknown)=>{request.end(JSON.stringify(body).slice(1));return status;}};
  };
  return {get app(){return app;},source,target,client,assistantId,inspect,preview,prepare,commit,pack,provider,delayedSelection,restart:async()=>{await app.shutdown();app=createLifestreamServer({...options,port});await app.start();}};
 }
@@ -122,8 +122,10 @@ for(const changed of ['signedOut','playbackStarted','sessionRevised'] as const)t
  const delayed=await f.delayedSelection();let playing:Awaited<ReturnType<typeof f.preview>>|undefined;
  if(changed==='signedOut')await f.source.read('/api/auth/v1/sign-out',{});
  if(changed==='playbackStarted')playing=await f.preview();
- if(changed==='sessionRevised')await f.source.read('/api/runtime/v1/session-context',{expectedRevision:1,mode:'text',audienceScope:'authenticatedSession'});
- assert.equal(await delayed.finish({scope:'default',id:pack.id,digest:pack.digest,expectedRevision:0}),changed==='signedOut'?401:409);
+ if(changed==='sessionRevised'){(f.app as any).providers.stt={async *transcribe(){assert.fail('A settings CAS does not open audio recognition');}};const before=await f.source.read('/api/runtime/v1/session-context');const revised=await f.source.read('/api/runtime/v1/session-context',{expectedRevision:before.revision,mode:'audio',audienceScope:'authenticatedSession'});assert.equal(revised.revision,before.revision+1);assert.equal(before.runtimeSelfContext.audienceScope,'authenticatedSession');assert.equal(revised.runtimeSelfContext.audienceScope,before.runtimeSelfContext.audienceScope);}
+ const rejected=await delayed.finish({scope:'default',id:pack.id,digest:pack.digest,expectedRevision:0});assert.equal(rejected.status,changed==='signedOut'?401:409,JSON.stringify(rejected.body));assert.equal(rejected.body.code,changed==='signedOut'?'authentication_required':'presentation_busy');
  assert.equal((f.app as any).database.connection.prepare('SELECT count(*) AS n FROM presentation_selections').get().n,0,'rejected request cannot persist appearance');
  if(playing)await playing.settle();
+ if(changed==='sessionRevised'){const state=await f.source.read('/api/runtime/v1/session-context');await f.source.read('/api/runtime/v1/session-context',{expectedRevision:state.revision,mode:'text',audienceScope:'authenticatedSession'});await f.source.read('/api/runtime/v1/audience',{mode:'solo',seconds:300});}
+ if(changed!=='signedOut'){await f.source.read(path,{scope:'default',id:pack.id,digest:pack.digest,expectedRevision:0});assert.equal((await f.inspect()).presentation.selected.digest,pack.digest);}
 });
