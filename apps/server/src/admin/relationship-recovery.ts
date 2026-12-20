@@ -1,14 +1,14 @@
 import {invalidateCanonicalPresenceConfiguration} from '../runtime/canonical-presence-owners.ts';
 import {randomUUID} from 'node:crypto';
 import {TrainingRegistry} from '@lifestream/runtime/training';
-import {UnderstandingRepository,ResearchLibrary} from '@lifestream/storage-sqlite';
+import {UnderstandingRepository,ResearchLibrary,DiscoveryStateRepository} from '@lifestream/storage-sqlite';
 import {relationshipControlDefaults} from '@lifestream/runtime/context';
 import type {Database,MemoryRepository,ProfileBuilderJob,ProfileCandidate} from '@lifestream/storage-sqlite';
 import type {RelationshipRecord} from './relationship-records.ts';
 import type {RelationshipReadiness} from './relationship-readiness.ts';
 import type {RelationshipInsight,RelationshipFeedback,InsightJob} from './relationship-insights.ts';
 import type {RelationshipLab} from './relationship-lab.ts';
-import {RecoveryJournal,recoveryDigest,privacyActions,type PrivacyAction,type RecoveryIntent} from './recovery-journal.ts';
+import {RecoveryJournal,recoveryDigest,privacyActions,discoveryErasureAction,type PrivacyAction,type RecoveryIntent} from './recovery-journal.ts';
 export type RecoveryReceipt={operationId:string;action:PrivacyAction;status:'completed'|'partial';artifacts:{owner:string;id:string;disposition:string}[];retryRequired:boolean;limitations:string[]};
 export type RecoveryRelationship={deploymentId?:string;relationshipId:string;assistantId:string;userId:string;revision:number;status:'active'|'skipped';candidates:RelationshipRecord[];feedback?:RelationshipFeedback[];insights?:RelationshipInsight[];insightJob?:InsightJob;lab?:RelationshipLab;labHistory?:RelationshipLab[];readiness?:RelationshipReadiness;collectionStopped?:boolean;recoveryReceipts?:RecoveryReceipt[]};
 export const recoveryLimitations=['External exports, provider-held data and backups are outside this owner-local erase; delete them separately.','Logical stored payload removal is verified; forensic filesystem erasure, weight unlearning and cross-provider atomic deletion are not claimed.','Tombstones must remain outside database backups. Missing or older safety currency withholds stored personalization until current safety evidence is restored.'];
@@ -18,6 +18,7 @@ export class RelationshipRecovery {
  constructor(db:Database,memories:MemoryRepository,directory?:string){this.db=db;this.memories=memories;this.journal=new RecoveryJournal(db,directory);}
  private rows<T>(table:string,column='payload_json'):T[]{return (this.db.connection.prepare(`SELECT ${column} AS payload FROM ${table}`).all() as {payload:string}[]).map(r=>JSON.parse(r.payload) as T);}
  epoch():string{return `${this.journal.currency}:${this.journal.revision}`;}
+ findingDenied(scopeDigest:string,canonicalDigest:string):boolean{return this.journal.findingDenied(scopeDigest,canonicalDigest);}
  /** Research-affecting journal entries only; unrelated relationships retain their library currency. */
  researchEpoch(relationshipId:string):string{this.index();return this.journal.currency+":"+(this.researchCounts.get(relationshipId)??0);}
  private index():void{if(this.indexedRevision===this.journal.revision)return;this.deniedIds.clear();this.operations.clear();this.profileIntents=[];this.researchCounts.clear();for(const i of this.journal.snapshot().intents){if(!i.candidateSuppression&&!i.hypothesisRejection&&(!!i.researchExclusion||["revoke-processing","stop-personalization","delete-source","forget-derived-information"].includes(i.action)))this.researchCounts.set(i.relationshipId,(this.researchCounts.get(i.relationshipId)??0)+1);if(i.profileIds.length&&!["prohibit-training","stop-collection"].includes(i.action))this.profileIntents.push(i);this.operations.set(i.relationshipId,[...(this.operations.get(i.relationshipId)??[]),i.operationId]);for(const purpose of ['processing','personalization','training'])if(['delete-source','forget-derived-information','revoke-processing'].includes(i.action)||purpose==='personalization'&&i.action==='stop-personalization'||purpose==='training'&&i.action==='prohibit-training'){const key=JSON.stringify([i.actor,purpose]),ids=this.deniedIds.get(key)??new Set<string>();for(const id of [...i.recordIds,...i.memoryIds,...i.profileIds])ids.add(id);this.deniedIds.set(key,ids);}}this.indexedRevision=this.journal.revision;}
@@ -26,7 +27,7 @@ export class RelationshipRecovery {
  referencesDenied(actor:string,value:unknown):boolean{this.index();return this.journal.currency!=='current'||referenceMatches(value,this.deniedIds.get(JSON.stringify([actor,'processing']))??new Set<string>());}
  view(relationship:RecoveryRelationship){return {currency:this.journal.currency,epoch:this.journal.snapshot().epoch,relationshipRevision:relationship.revision,actions:privacyActions,limits:{targets:256,nativeArchiveRecords:4096,journalBytes:8388608,receiptsPerRelationship:256},collectionStopped:!!relationship.collectionStopped,receipts:[...(relationship.recoveryReceipts??[]),...this.journal.snapshot().intents.filter(i=>i.relationshipId===relationship.relationshipId&&!relationship.recoveryReceipts?.some(r=>r.operationId===i.operationId&&r.status==='completed')).map(i=>({operationId:i.operationId,action:i.action,status:'partial',retryRequired:true,affectedUse:'withheld'}))],limitations:recoveryLimitations};}
  prepare(relationship:RecoveryRelationship,raw:Record<string,unknown>,reviewedCorrection?:{memoryId:string;proposalRevision:number}):RecoveryIntent{
-  if(raw.expectedRevision!==relationship.revision||typeof raw.idempotencyKey!=='string'||!raw.idempotencyKey||raw.idempotencyKey.length>200||!privacyActions.includes(raw.action as PrivacyAction))throw new Error('Current relationship revision, bounded idempotency identity and distinct privacy action required');
+  if(raw.expectedRevision!==relationship.revision||typeof raw.idempotencyKey!=='string'||!raw.idempotencyKey||raw.idempotencyKey.length>200||!(privacyActions as readonly unknown[]).includes(raw.action))throw new Error('Current relationship revision, bounded idempotency identity and distinct privacy action required');
   if((relationship.recoveryReceipts?.length??0)>=256)throw new Error('Relationship recovery receipt capacity reached');
   if(Number((this.db.connection.prepare('SELECT COUNT(*) AS n FROM memories WHERE assistant_id=?').get(relationship.assistantId) as {n:number}).n)>4096)throw new Error('Dependency inventory exceeds the bounded 4096-record native archive limit; request was not admitted');
   const action=raw.action as PrivacyAction,targets=raw.targets;if(!Array.isArray(targets)||targets.length>256||action!=='stop-collection'&&!targets.length||action==='stop-collection'&&targets.length>0)throw new Error('Select bounded current records, memories or User Profiles');
@@ -50,9 +51,22 @@ export class RelationshipRecovery {
   for(const p of this.rows<{profileId:string;userId:string;sourceRefs:string[];declarations:{value:unknown}[]}>('user_profile_revisions'))if(p.userId===relationship.userId&&referenceMatches(p.sourceRefs,refs)){profileIds.add(p.profileId);for(const d of p.declarations)contentDigests.add(recoveryDigest(String(d.value)));}
   return {operationId:randomUUID(),idempotencyKey:raw.idempotencyKey,requestDigest:recoveryDigest(JSON.stringify({action,expectedRevision:raw.expectedRevision,targets:raw.targets,...(reviewedCorrection?{reviewedCorrection:{memoryId:reviewedCorrection.memoryId,proposalRevision:reviewedCorrection.proposalRevision}}:{})})),rootRecordIds,rootMemoryIds,rootProfileIds,actor:relationship.userId,assistantId:relationship.assistantId,relationshipId:relationship.relationshipId,action,recordIds:[...recordIds],memoryIds:[...memoryIds],profileIds:[...profileIds],sourceDigests:[...sourceDigests],contentDigests:[...contentDigests],createdAt:new Date().toISOString()};
  }
- recover():void{if(this.journal.currency!=='current')return;let complete=true;for(const intent of this.journal.snapshot().intents)try{this.apply(intent);}catch{complete=false;}if(complete)this.db.connection.prepare('UPDATE relationship_recovery_currency SET epoch=? WHERE singleton=1').run(this.journal.snapshot().epoch);}
+ recover():void{if(!this.journal.current())return;let complete=true;for(const intent of this.journal.snapshot().intents)try{this.apply(intent);}catch{complete=false;}if(complete)this.db.connection.prepare('UPDATE relationship_recovery_currency SET epoch=? WHERE singleton=1').run(this.journal.snapshot().epoch);}
  apply(intent:RecoveryIntent,propagateProfiles=true):RecoveryReceipt{
+  if(intent.discoveryErasure!==undefined&&intent.action!==discoveryErasureAction)throw Error("Discovery erasure cannot enter generic recovery.");
   const relationship=this.rows<RecoveryRelationship>('assistant_relationships').find(r=>r.relationshipId===intent.relationshipId&&r.userId===intent.actor&&r.assistantId===intent.assistantId)??{relationshipId:intent.relationshipId,userId:intent.actor,assistantId:intent.assistantId,revision:0,status:'active' as const,candidates:[]};
+  if(intent.action===discoveryErasureAction){
+   const e=intent.discoveryErasure,known=this.journal.known(intent.idempotencyKey,intent.actor,intent.relationshipId);
+   if(!e||!known||JSON.stringify(known)!==JSON.stringify(intent)||!this.journal.discoveryErasureAvailable()||relationship.deploymentId!==e.deploymentId)throw Error('Current exact discovery erasure intent required');
+   const prior=relationship.recoveryReceipts?.find(r=>r.operationId===intent.operationId&&r.status==='completed');
+   const receipt:RecoveryReceipt={operationId:intent.operationId,action:discoveryErasureAction,status:'completed',artifacts:[{owner:'assistant_discovery',id:e.canonicalDigest,disposition:'payloadRemovedAndReplayFenced'}],retryRequired:false,limitations:['Exact saved finding removed; source, unrelated findings and work state retained. External journal required on restore.']};
+   if(prior&&JSON.stringify(prior)!==JSON.stringify(receipt))throw Error('Stored discovery erasure receipt conflicts with independent intent');
+   this.db.transaction(tx=>{
+    DiscoveryStateRepository.applyExactFindingErasureFence(tx,{assistantId:intent.assistantId,userId:intent.actor,relationshipId:intent.relationshipId,deploymentId:e.deploymentId},e.scopeDigest,e.canonicalDigest,Date.parse(intent.createdAt));
+    if(!prior){if((relationship.recoveryReceipts?.length??0)>=256)throw Error('Recovery receipt capacity reached');relationship.revision++;relationship.recoveryReceipts=[...(relationship.recoveryReceipts??[]),receipt];tx.run('UPDATE assistant_relationships SET payload_json=? WHERE relationship_id=?',JSON.stringify(relationship),relationship.relationshipId);}
+   });
+   return receipt;
+  }
   if(intent.researchExclusion){
    const target=intent.researchExclusion,scope={assistantId:intent.assistantId,userId:intent.actor,relationshipId:intent.relationshipId,deploymentId:target.deploymentId};
    const prior=relationship.recoveryReceipts?.find(r=>r.operationId===intent.operationId&&r.status==='completed');

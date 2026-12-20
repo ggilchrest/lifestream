@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {loadCalendarBasicMigrations} from "../mobile-calendar-migrations.ts";
 
 export interface MigrationRecord { id: number; name: string; digest: string; appliedAt: string; }
 export interface Migration { id: number; name: string; sql: string; digest: string; }
@@ -116,4 +117,26 @@ export function loadResearchMigrations(existing: readonly Migration[] = loadCore
   const prior=existing.find(m=>m.id===96);
   if(prior&&(prior.name!==next.name||prior.digest!==next.digest||prior.sql!==next.sql))throw Error("research_migration_conflict");
   return [...existing.filter(m=>m.id!==96),next].sort((a,b)=>a.id-b.id);
+}
+/** Deliberately selected; the historical default and mobile cohorts are unchanged. */
+export function loadMessageReactionMigrations(existing: readonly Migration[], combined=false): Migration[] {
+  const sql=readFileSync(join(migrationDirectory,'0097_conversation_message_reactions.sql'),'utf8');
+  const next={id:97,name:'conversation_message_reactions',sql,digest:migrationDigest(sql)};
+  const prior=existing.filter(m=>m.id===97);
+  if(prior.length>1||prior.some(m=>m.name!==next.name||m.digest!==next.digest||m.sql!==next.sql))throw Error('reaction_migration_conflict');
+  const base=existing.filter(m=>m.id!==97),core=loadCoreMigrations(),ordinary=loadMigrations();
+  const same=(plan:readonly Migration[])=>plan.length===base.length&&plan.every((m,i)=>{const row=base[i];return row?.id===m.id&&row.name===m.name&&row.digest===m.digest&&row.sql===m.sql;});
+  if(!(combined?[loadResearchMigrations(loadCalendarBasicMigrations(true,true,true))]:[core,ordinary,loadResearchMigrations(core),loadResearchMigrations(ordinary)]).some(same))throw Error('reaction_migration_cohort_not_selected');
+  return [...base,next];
+}
+
+/** Discovery is explicitly selected only on the exact combined 97 cohort. */
+export function loadDiscoveryMigrations(existing: readonly Migration[]): Migration[] {
+  const base=loadMessageReactionMigrations(loadResearchMigrations(loadCalendarBasicMigrations(true,true,true)),true);
+  const sql=readFileSync(join(migrationDirectory,'0098_discovery_state.sql'),'utf8');
+  const next={id:98,name:'discovery_state',sql,digest:migrationDigest(sql)};
+  const selected=[...base,next];
+  const same=(plan:readonly Migration[])=>plan.length===existing.length&&plan.every((m,i)=>{const r=existing[i];return r?.id===m.id&&r.name===m.name&&r.digest===m.digest&&r.sql===m.sql;});
+  if(!same(base)&&!same(selected))throw Error('discovery_migration_cohort_not_selected');
+  return selected;
 }

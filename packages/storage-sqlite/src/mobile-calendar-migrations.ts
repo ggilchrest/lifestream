@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import type {Database} from './database.ts';
-import {loadCoreMigrations, loadResearchMigrations, type Migration} from './migrations/index.ts';
+import {loadCoreMigrations, loadResearchMigrations, loadMessageReactionMigrations, loadDiscoveryMigrations, type Migration} from './migrations/index.ts';
 
 const additions = [
   [84, 'mobile_context', '0084_mobile_context.sql'],
@@ -20,7 +20,9 @@ export function loadCalendarBasicMigrations(policy=false,consent=false,lists=fal
 
 /** Refuse unknown/partial inventories before constructor or candidate migration.
  * Full DDL/cohort admission remains the prepared package's exact schema check. */
-export function assertCalendarMigrationInventory(database: Database,policy=false,consent=false,lists=false,research=false): void {
+export function assertCalendarMigrationInventory(database: Database,policy=false,consent=false,lists=false,research=false,reactions=false,discovery=false): void {
+  if(discovery&&!reactions)throw Error('calendar_discovery_migration_inventory');
+  if(reactions&&!(policy&&consent&&lists&&research))throw Error('calendar_reaction_migration_inventory');
   const connection = database.connection;
   const objects = connection.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all();
   if (!objects.length) return;
@@ -29,5 +31,5 @@ export function assertCalendarMigrationInventory(database: Database,policy=false
   if (!actual.length && objects.every(row => row.name === 'schema_migrations')) return;
   const identity = (rows: readonly {id:number;name:string;digest:string}[]) => JSON.stringify(rows.map(({id,name,digest}) => ({id,name,digest})));
   const plan = loadCalendarBasicMigrations(policy,consent,lists), base = loadCoreMigrations();
-  if (![identity(base), identity(plan),...(research?[identity(loadResearchMigrations(plan))]:[]),...(lists&&consent?[identity(plan.filter(m=>m.id<=91)),identity(plan.filter(m=>m.id<=92)),identity(plan.filter(m=>m.id<=93)),identity(plan.filter(m=>m.id<=94)),identity(loadCalendarBasicMigrations(true,true))]:[]),...(policy?[identity(loadCalendarBasicMigrations())]:[]),...(consent?[identity(loadCalendarBasicMigrations(true))]:[])].includes(JSON.stringify(actual))) throw Error('calendar_migration_inventory');
+  if (![identity(base), identity(plan),...(discovery?[identity(loadDiscoveryMigrations(loadMessageReactionMigrations(loadResearchMigrations(plan),true)))]:[]),...(reactions?[identity(loadMessageReactionMigrations(loadResearchMigrations(plan),true))]:[]),...(research?[identity(loadResearchMigrations(plan))]:[]),...(lists&&consent?[identity(plan.filter(m=>m.id<=91)),identity(plan.filter(m=>m.id<=92)),identity(plan.filter(m=>m.id<=93)),identity(plan.filter(m=>m.id<=94)),identity(loadCalendarBasicMigrations(true,true))]:[]),...(policy?[identity(loadCalendarBasicMigrations())]:[]),...(consent?[identity(loadCalendarBasicMigrations(true))]:[])].includes(JSON.stringify(actual))) throw Error('calendar_migration_inventory');
 }

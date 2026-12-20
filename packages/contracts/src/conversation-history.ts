@@ -1,6 +1,7 @@
 import { contractFailure, contractSuccess, validateUnifiedDesktopRecord, type ContractPin } from './unified-desktop-contracts.ts';
 import type { ValidationResult } from './validator.ts';
 import type { TimelinePage } from './conversation-history.types.ts';
+export {isMessageReaction} from "./message-reaction.ts";
 export type * from './conversation-history.types.ts';
 export const CONVERSATION_HISTORY_SCHEMA_ID = 'https://lifestream.dev/contracts/conversation-history/1.0.0';
 export function validateConversationHistoryRecord(kind: string, value: unknown, pin?: ContractPin): ValidationResult {

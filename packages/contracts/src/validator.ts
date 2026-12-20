@@ -76,3 +76,33 @@ export const createContractValidator = (): ContractValidator => {
     schemaIds: () => [...roots].sort()
   };
 };
+
+/** Explicit selected synthetic cohort contract. The frozen public 1.0 exports
+ * and their ordinary validator inventory remain byte-identical. The selected
+ * host validates the additional inert preference on the same parent envelope. */
+const selectedDiscoveryApi='https://lifestream.dev/contracts/selected-assistant-discovery-api/1.0.0';
+const selectedDiscoveryRecord='https://lifestream.dev/contracts/selected-assistant-discovery-record/1.0.0';
+let selectedDiscoveryValidator:AjvLike|undefined;
+export function validateSelectedDiscoveryPreferenceEnvelope(definition:'Request'|'Response',value:unknown):ValidationResult {
+  if(!selectedDiscoveryValidator){
+    const ajv=new Ajv2020({allErrors:true,strict:true});addFormats(ajv);
+    const schemas=loadSchemas();for(const schema of schemas)ajv.addSchema(schema);
+    const oldApi='https://lifestream.dev/contracts/understanding-api/1.0.0';
+    const oldRecord='https://lifestream.dev/contracts/personal-understanding/1.0.0';
+    type Schema={ $id:string;$defs:Record<string,{properties:Record<string,unknown>}> };
+    const selected=(id:string,newId:string,definition:string)=>{
+      const base=schemas.find(s=>!!s&&typeof s==='object'&&'$id' in s&&s.$id===id);
+      if(!base)throw Error('selected_discovery_contract_missing');
+      const copy=JSON.parse(JSON.stringify(base).replaceAll(oldRecord,selectedDiscoveryRecord).replaceAll(oldApi,selectedDiscoveryApi)) as Schema;
+      copy.$id=newId;
+      copy.$defs[definition]!.properties.assistantDiscoveryPreference={type:'object',additionalProperties:false,required:['openEndedPublic','readOnlyMailbox','coarseArea','contact','execution'],properties:{openEndedPublic:{type:'boolean'},readOnlyMailbox:{type:'boolean'},coarseArea:{type:'boolean'},contact:{type:'boolean'},execution:{const:'disabled'}}};
+      return copy;
+    };
+    ajv.addSchema(selected(oldRecord,selectedDiscoveryRecord,'UnderstandingConfiguration'));
+    ajv.addSchema(selected(oldApi,selectedDiscoveryApi,'Settings'));
+    selectedDiscoveryValidator=ajv;
+  }
+  const validator=selectedDiscoveryValidator.getSchema(selectedDiscoveryApi+'#/$defs/'+definition);
+  if(!validator)throw Error('selected_discovery_contract_missing');
+  const valid=validator(value);return {valid,errors:valid?[]:normalizeErrors(validator.errors)};
+}

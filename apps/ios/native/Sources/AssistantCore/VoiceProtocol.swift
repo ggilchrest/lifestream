@@ -49,7 +49,7 @@ public enum EndpointPolicy {
     /// History calls require the current private audience at the server.
     /// All other mutating requests retain their existing retirement behavior.
     public static func preservesAudience(_ path:String, method:String) -> Bool {
-        method == "POST" && (["/api/runtime/v1/conversations", "/api/runtime/v1/conversations/select", "/api/runtime/v1/list-surfaces"].contains(path) || voicePath(path) || voicePath(path,activation:true))
+        method == "POST" && (["/api/runtime/v1/conversations", "/api/runtime/v1/conversations/select", "/api/runtime/v1/conversations/reactions", "/api/runtime/v1/list-surfaces"].contains(path) || voicePath(path) || voicePath(path,activation:true))
     }
     public static func permits(_ path: String, method: String) -> Bool {
         guard !path.contains(".."), !path.contains("%"), !path.contains("?"), !path.contains("#"), !path.contains("\\"), !path.contains("//") else { return false }
@@ -59,7 +59,7 @@ public enum EndpointPolicy {
             if path.range(of: "^/api/admin/v1/assistants/[a-fA-F0-9-]{36}/relationships$", options: .regularExpression) != nil { return true }
             return false
         }
-        return method == "POST" && (["/api/auth/v1/sign-in", "/api/auth/v1/sign-out", "/api/runtime/v1/session-context", "/api/runtime/v1/audience", "/api/runtime/v1/audience/lease", "/api/runtime/v1/audience/personal-session", "/api/runtime/v1/messages", "/api/runtime/v1/conversations", "/api/runtime/v1/conversations/select", "/api/runtime/v1/list-surfaces"].contains(path) || voicePath(path) || voicePath(path,activation:true))
+        return method == "POST" && (["/api/auth/v1/sign-in", "/api/auth/v1/sign-out", "/api/runtime/v1/session-context", "/api/runtime/v1/audience", "/api/runtime/v1/audience/lease", "/api/runtime/v1/audience/personal-session", "/api/runtime/v1/messages", "/api/runtime/v1/conversations", "/api/runtime/v1/conversations/select", "/api/runtime/v1/conversations/reactions", "/api/runtime/v1/list-surfaces"].contains(path) || voicePath(path) || voicePath(path,activation:true))
     }
 }
 

@@ -459,7 +459,7 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         let logging=diagnosticLog.enabled,repetitive=method=="GET" && path=="/api/runtime/v1/audience",started=logging ? ProcessInfo.processInfo.systemUptime:0
         if logging && !repetitive{diagnosticSequence=diagnosticSequence%384_000+1;diagnosticLog.record(kind,value:diagnosticSequence)}
         let correlation=diagnosticSequence
-        if method != "GET",!path.hasSuffix("/messages"),path != "/api/runtime/v1/list-surfaces"{audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
+        if method != "GET",!path.hasSuffix("/messages"),path != "/api/runtime/v1/list-surfaces",path != "/api/runtime/v1/conversations/reactions"{audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
         let personalBody=call.getString("body")
         if method=="POST",path=="/api/runtime/v1/audience/personal-session",let raw=personalBody,let body=(try? JSONSerialization.jsonObject(with:Data(raw.utf8))) as? [String:Any],let operation=body["operation"] as? String {
             if operation == "lock" {
