@@ -200,7 +200,9 @@ test('registered combined97 candidate snapshot restores current reaction compone
 
 test('registered selected restore explicitly refuses predecessor96 and does not adopt reaction97 implicitly',{timeout:30000},async t=>{
  const mask=process.umask(0o077);t.after(()=>process.umask(mask));const f=await fixture(t,'combined96');await f.stop();const destination=join(f.root,'must-not-create');await assert.rejects(snapshotCandidate({candidate:f.candidate,packages:f.packages,destination,restorePlan:'message-reactions-combined/1'}),/missing or unknown|combined97/);await assert.rejects(stat(destination),/ENOENT/);const db=new DatabaseSync(join(f.candidate,'data.sqlite'),{readOnly:true});try{assert.equal(db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get()!.n,86);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM schema_migrations WHERE id=97').get()!.n,0);}finally{db.close();}
-});\n\ntest('the built owner entry preserves external imports and reads quarantine without creating custody', async t => {
+});
+
+test('the built owner entry preserves external imports and reads quarantine without creating custody', async t => {
   const root = await mkdtemp(join(tmpdir(), 'ls-owner-preflight-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const custody = join(root, 'custody');
