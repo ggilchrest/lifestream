@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {createLifestreamServer,serverAcknowledgmentPolicy} from '../src/index.ts';
 import {loadProfile} from '../src/config/loader.ts';
 import {FixtureInferenceProvider} from '@lifestream/runtime/inference/fixture';
+import {VoxCpmProvider} from '@lifestream/providers-voxcpm';
 import {savedVoiceFixture} from './saved-voice-fixture.ts';
 
 test('startup acknowledgment policy defaults to legacy generic and validates explicit lookup-only env/options',()=>{
@@ -26,6 +27,9 @@ test('ordinary authorized playback manifest adds bounded same-process calibratio
   const installerToken=randomBytes(32).toString('hex');
   const phrases=['I am listening.','Let me think.','One moment.','I hear you.','Let me consider that.'];
   t.mock.method(FixtureInferenceProvider.prototype,'generate',async function*(){yield {kind:'text',text:JSON.stringify(phrases)};yield {kind:'done'};});
+ const qualifiedPriority={preemptionBoundMs:0,slotReleaseBoundMs:0,qualification:{signal:new AbortController().signal,expiresAt:Date.now()+60_000}};
+ t.mock.method(VoxCpmProvider.prototype,'sharedBackgroundPriority',()=>qualifiedPriority);
+ t.mock.method(FixtureInferenceProvider.prototype,'sharedBackgroundPriority',()=>qualifiedPriority);
   const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'auth'),installerToken},audiencePrivacy:{},acknowledgmentPolicy:{mode:'lookup-only',lookupThresholdMs:160}});
   t.after(async()=>{try{await app.shutdown();}finally{await voice.close();await rm(root,{recursive:true,force:true});}});
   await app.start();
@@ -64,10 +68,13 @@ test('ordinary authorized playback manifest adds bounded same-process calibratio
 for(const mode of ['generic','lookup-only'])test('disabled research real cached acknowledgment '+mode,{timeout:30000},async t=>{
  const {WebSocket}=await import('ws'),{readSessionEndpoint}=await import('../src/runtime/session-context.ts');
  const root=await mkdtemp(join(tmpdir(),'disabled-ack-host-')),voice=await savedVoiceFixture(),config=loadProfile('test');
- config.providers.tts='voxcpm';config.ttsProfile=voice.profile;
+ config.providers.tts='voxcpm';config.ttsProfile=voice.profile;voice.state.distinctPcm=true;
  config.authority.authentication='local-password';config.storage={databasePath:':memory:',artifactDirectory:join(root,'artifacts')};
  const installerToken=randomBytes(32).toString('hex'),phrases=['I am listening.','Let me think.','One moment.','I hear you.','Let me consider that.'];
  t.mock.method(FixtureInferenceProvider.prototype,'generate',async function*(){yield {kind:'text',text:JSON.stringify(phrases)};yield {kind:'done'};});
+ const qualifiedPriority={preemptionBoundMs:0,slotReleaseBoundMs:0,qualification:{signal:new AbortController().signal,expiresAt:Date.now()+60_000}};
+ t.mock.method(VoxCpmProvider.prototype,'sharedBackgroundPriority',()=>qualifiedPriority);
+ t.mock.method(FixtureInferenceProvider.prototype,'sharedBackgroundPriority',()=>qualifiedPriority);
  const app=createLifestreamServer({config,personalLists:true,mobileSchemaPlan:'calendar-consent/1',assistantUiMode:'disabled',localAuth:{stateDirectory:join(root,'auth'),installerToken},audiencePrivacy:{},acknowledgmentPolicy:{mode,lookupThresholdMs:150}});
  let socket;try{
   assert.equal(process.env.LIFESTREAM_GROUNDED_RESEARCH_CONFIG,undefined);assert.equal(app.groundedResearchConfig,undefined);assert.equal(app.assistantUiRuntime,undefined);
@@ -86,8 +93,15 @@ for(const mode of ['generic','lookup-only'])test('disabled research real cached 
   const adminPath='/api/admin/v1/assistants/'+assistantId+'/acknowledgments',initial=await api(adminPath);
   await api(adminPath,{operation:'configure',expectedRevision:initial.revision,enabled:true,defaultTtlDays:5});
   let catalog;for(let i=0;i<150;i++){const res=await call(adminPath);catalog=await res.json();if(res.ok&&catalog.readyCount===5)break;await new Promise(r=>setTimeout(r,20));}assert.equal(catalog.readyCount,5);
+  const playbackPath='/api/runtime/v1/assistants/'+assistantId+'/acknowledgments';
+  const preload=await api(playbackPath);assert.equal(preload.readyCount,5);
+  for(const clip of preload.clips){
+   const artifact=await call(playbackPath+'/audio/'+clip.audio.sha256);assert.equal(artifact.status,200);
+   assert.equal((await artifact.arrayBuffer()).byteLength,clip.audio.bytes);
+  }
+  const preloadedTts=voice.requests.length;assert.equal(preloadedTts,5);
   let models=0;
-  app.providers.inference={async *generate(){models++;yield {kind:'text',text:JSON.stringify({version:'voice-response/1'})+'\n'+JSON.stringify({channel:'speech',text:'Here is the ordinary recap.'})+'\n'};yield {kind:'done'};}};
+  app.providers.inference={async *generate(){models++;await new Promise(resolve=>setTimeout(resolve,300));yield {kind:'text',text:JSON.stringify({version:'voice-response/1'})+'\n'+JSON.stringify({channel:'speech',text:'Here is the ordinary recap.'})+'\n'};yield {kind:'done'};}};
   const endpoint=readSessionEndpoint(app.database,session.sessionId),events=[];
   socket=new WebSocket(base.replace('http:','ws:')+'/api/runtime/v1/audio?userContextRef='+encodeURIComponent(headers['x-lifestream-user-context']),{headers:{origin:base,cookie:headers.cookie}});
   socket.on('message',raw=>events.push(JSON.parse(raw)));await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
@@ -100,6 +114,13 @@ for(const mode of ['generic','lookup-only'])test('disabled research real cached 
   await wait(()=>events.some(e=>e.event?.payload.type==='terminal'));
   assert.equal(events.find(e=>e.event?.payload.type==='terminal').event.payload.state,'completed',JSON.stringify(events));
   assert.equal(models,1);assert.equal(events.filter(e=>e.type==='acknowledgment').length,mode==='generic'?1:0);assert.equal(events.filter(e=>e.type==='acknowledgmentRetired').length,mode==='generic'?1:0);
+  assert.equal(voice.requests.length,preloadedTts+1,'the slow turn only synthesizes the answer');
+  if(mode==='generic'){
+   const offer=events.findIndex(e=>e.type==='acknowledgment');
+   assert.ok(offer<events.findIndex(e=>e.type==='acknowledgmentRetired'));
+   assert.equal(events[offer].catalog.revision,preload.revision);
+   assert.equal(events[offer].catalog.binding,preload.binding);
+  }
   assert.equal(events.filter(e=>e.type==='groundedCitation').length,0);
  }finally{socket?.terminate();await app.shutdown();await voice.close();await rm(root,{recursive:true,force:true});}
 });

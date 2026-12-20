@@ -1,11 +1,13 @@
-import { request as httpRequest } from 'node:http';
+import { Agent, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import type { Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import {performance} from 'node:perf_hooks';
 import {lifecycleObservation} from './lifecycle-observation.ts';
 import {transportObservation,httpActivitySnapshot,httpActivitySince} from './transport-observation.ts';
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { ACKNOWLEDGMENT_PROTOCOL, PROTOCOL_VERSION, type ProtocolEvent, type ProtocolRequest } from "./protocol.ts";
 function extractLines(text: string, scanned: number, done: boolean): { lines: string[]; tail: string } {
   // The carried prefix has already been scanned and has no newline.
   const lines: string[] = [];
@@ -21,10 +23,6 @@ function extractLines(text: string, scanned: number, done: boolean): { lines: st
 function validatePcm(encoded: string, samples: number): void {
   if (Buffer.from(encoded, "base64").byteLength !== samples * 2) throw new Error("protocol PCM length invalid");
 }
-const PROTOCOL_VERSION = "voxcpm.loopback.v1" as const;
-type ProtocolRequest = { protocolVersion: typeof PROTOCOL_VERSION; requestId: string; correlationId: string; interactionId: string; deadlineAt: string; voiceBundleKey: string; voiceBundleRevision: number; text: string; delivery: Record<string, unknown>; format: { encoding: "pcm_s16le"; sampleRateHz: 48000; channels: 1 } };
-type ProtocolEvent = { kind: "preAudio"; sequence: 0; requestId: string; correlationId: string; voiceBundleRevision: number; requestedDelivery: Record<string, unknown>; appliedDelivery: Record<string, unknown>; degradedDimensions: string[]; mappingRevision: string; effectiveSynthesis: Record<string, unknown>; format: ProtocolRequest["format"]; runtimeRevision: string; modelRevision: string } | { kind: "data"; sequence: number; sampleOffset: number; sampleCount: number; dataBase64: string; format: ProtocolRequest["format"] } | { kind: "terminal"; sequence: number; outcome: "completed" | "cancelled" | "deadlineExceeded" | "retryableProviderFailure" | "nonRetryableProviderFailure" | "malformedRequest" | "unsupportedRequest" | "providerUnavailable"; outputSamples: number; frameCount: number; errorCode?: string };
-
 type Delivery = { interactionId: string; segmentId: string; decisionId: string; decisionRevision: number; deliveryMode: string; urgency: string; pace: number; energy: number };
 type TtsRequest = { contractVersion: "2.0.0"; text: string; segmentId: string; format: { encoding: "pcm_s16le"; sampleRateHz: 16000 | 24000 | 48000; channels: 1 | 2 }; voiceProfile: { voiceRef: string; revision: number }; decision: { decisionId: string; revision: number }; delivery: Delivery; deadlineAt: string };
 type TtsEvent = { kind: "preAudio"; sequence: number; segmentId: string; decisionId: string; decisionRevision: number; delivery: Record<string, unknown>; disposition: "fullyApplied" | "partiallyApplied"; degradedDimensions: string[]; mappingRevision: string } | { kind: "data"; sequence: number; segmentId: string; frame: { frameId: string; sequence: number; format: TtsRequest["format"]; sampleOffset: number; sampleCount: number; dataBase64: string }; mappingRevision: string } | { kind: "terminal"; sequence: number; segmentId: string; outcome: "succeeded" | "cancelled" | "timedOut" | "failed"; outputSamples: number; frameCount: number; disposition: "fullyApplied" | "partiallyApplied" | "providerFailure" | "cancelled" | "timedOut"; degradedDimensions: string[]; mappingRevision: string };
@@ -34,16 +32,18 @@ interface TextToSpeechProvider { capabilities(): TtsCapabilities; synthesize(req
 type VoiceReference = { dataBase64: string; sampleRateHz: 16000; transcript: string };
 type VoiceDesign = { description: string; seed: number; reference?: VoiceReference | null };
 type FailureBoundary = { phase: "request" | "read" | "parse" | "validate"; preAudioSeen: boolean; frames: number; samples: number; failureKind: "invalid_json" | "type_error" | "other"; transportCode: string | null };
-export type VoxCpmOptions = { busyAdmissionRetries?:0|2; baseUrl: string; voiceBundleKey: string; voiceBundleRevision: number; runtimeRevision: string; modelRevision: string; mappingRevision: string; voiceDesign?: VoiceDesign; fetch?: typeof globalThis.fetch; onDiagnostic?: (event: { requestId: string; code: string; boundary?: FailureBoundary }) => void };
+export type VoxCpmOptions = { busyAdmissionRetries?:0|2; connectPrivateSpeech?: () => Socket; baseUrl: string; voiceBundleKey: string; voiceBundleRevision: number; runtimeRevision: string; modelRevision: string; mappingRevision: string; voiceDesign?: VoiceDesign; fetch?: typeof globalThis.fetch; onDiagnostic?: (event: { requestId: string; code: string; boundary?: FailureBoundary }) => void };
 
 // The sidecar closes every response and expires idle request headers. Open
 // one fresh socket when the segment and reference are ready. Never resubmit
 // a POST that may already have reached the synthesizer.
-function sendSegment(url: URL, body: string, signal: AbortSignal): Promise<Response> {
+function sendSegment(url: URL, body: string, signal: AbortSignal, connect?: () => Socket): Promise<Response> {
+  const agent = connect ? new Agent({ keepAlive: false, maxSockets: 1 }) : false;
+  if (agent && connect) agent.createConnection = connect;
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   const headers = { 'content-type':'application/json', accept:'application/x-ndjson', 'content-length':Buffer.byteLength(body), connection:'close' };
   return new Promise((resolve,reject)=>{
-    const outgoing=request(url,{method:'POST',agent:false,headers,signal},incoming=>{
+    const outgoing=request(url,{method:'POST',agent,headers,signal},incoming=>{
       if(incoming.statusCode!==200){
         incoming.destroy();
         reject(new Error('provider HTTP '+incoming.statusCode));
@@ -63,6 +63,11 @@ export class VoxCpmProvider implements TextToSpeechProvider {
   constructor(options: VoxCpmOptions) { this.options = options; this.requestFetch = options.fetch ?? globalThis.fetch; }
   withVoiceDesign(voiceDesign: VoiceDesign): VoxCpmProvider { const provider = new VoxCpmProvider({ ...this.options, voiceDesign }); provider.controls = this.controls; return provider; }
   withoutAdmissionRetries(): VoxCpmProvider { const provider=new VoxCpmProvider({...this.options,busyAdmissionRetries:0});provider.controls=this.controls;return provider; }
+  sharedBackgroundPriority(): import('@lifestream/runtime/understanding/coordinator').SharedProviderPriorityBounds | undefined {
+    // A worker CUDA stream receipt covers only that stream, without proving
+    // dependency-wide cancellation or an independently qualified time bound.
+    return undefined;
+  }
   async voiceControls(): Promise<{ description: boolean; reference: boolean; deliveryHints?: boolean }> {
     if (this.controls) return { ...this.controls };
     try { const response = await this.requestFetch(`${this.options.baseUrl}/v1/capabilities`, { signal: AbortSignal.timeout(2000) }); const body = await response.json() as { voiceDesignControl?: string; voiceReferenceControl?: string; deliveryHintsControl?: {version?:string;referenceStyle?:boolean} }; if (response.ok) this.controls = { description: body.voiceDesignControl === "voxcpm.voice-design.v1", reference: body.voiceReferenceControl === "voxcpm.voice-reference.v1", deliveryHints: body.deliveryHintsControl?.version === "voxcpm.delivery-hints.v1" && body.deliveryHintsControl.referenceStyle === true }; return this.controls ? { ...this.controls } : { description: false, reference: false }; } catch { return { description: false, reference: false }; }
@@ -73,8 +78,11 @@ export class VoxCpmProvider implements TextToSpeechProvider {
   async *synthesize(request: TtsRequest, signal?: AbortSignal): AsyncIterable<TtsEvent> {
     yield* this.synthesizeAttempt(request,signal,0);
   }
-  private async *synthesizeAttempt(request: TtsRequest, signal: AbortSignal | undefined, attempt: number): AsyncIterable<TtsEvent> {
-    const body: ProtocolRequest = { protocolVersion: PROTOCOL_VERSION, requestId: `${request.delivery.interactionId}:${request.segmentId}`, correlationId: request.decision.decisionId, interactionId: request.delivery.interactionId, deadlineAt: request.deadlineAt, voiceBundleKey: this.options.voiceBundleKey, voiceBundleRevision: this.options.voiceBundleRevision, text: request.text, delivery: request.delivery, format: { encoding: "pcm_s16le", sampleRateHz: 48000, channels: 1 } };
+  async *synthesizeAcknowledgment(request: TtsRequest, signal: AbortSignal): AsyncIterable<TtsEvent> {
+    yield* this.synthesizeAttempt(request,signal,0,true);
+  }
+  private async *synthesizeAttempt(request: TtsRequest, signal: AbortSignal | undefined, attempt: number, background=false): AsyncIterable<TtsEvent> {
+    const body: ProtocolRequest = { protocolVersion: background ? ACKNOWLEDGMENT_PROTOCOL : PROTOCOL_VERSION, requestId: `${request.delivery.interactionId}:${request.segmentId}`, correlationId: request.decision.decisionId, interactionId: request.delivery.interactionId, deadlineAt: request.deadlineAt, voiceBundleKey: this.options.voiceBundleKey, voiceBundleRevision: this.options.voiceBundleRevision, text: request.text, delivery: request.delivery, format: { encoding: "pcm_s16le", sampleRateHz: 48000, channels: 1 } };
     let nextSequence = 0, nextOffset = 0, frames = 0;
     const lifecycle=(()=>{try{return lifecycleObservation()?.begin(body.requestId);}catch{return undefined;}})();
     let lifecycleStart:number|undefined, lifecycleEnd:number|undefined, lifecycleHeaders:number|null=null, lifecycleBytes=0;
@@ -93,7 +101,8 @@ export class VoxCpmProvider implements TextToSpeechProvider {
     let httpStartedAt:number|undefined;
     let httpActivity:ReturnType<typeof httpActivitySnapshot>|undefined;
     const observation=transportObservation();
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, remainingMs));
+    const transportBudgetMs = background ? Math.min(45_000, remainingMs) : remainingMs;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, transportBudgetMs));
     try {
       if (remainingMs <= 0) { timedOut = true; throw new Error("speech deadline expired"); }
       const design = this.options.voiceDesign, reference = design?.reference;
@@ -103,14 +112,17 @@ export class VoxCpmProvider implements TextToSpeechProvider {
       const serializedBody=JSON.stringify({ ...body, ...(design ? { voiceDesign: { version: "voxcpm.voice-design.v1", description: design.description, seed: design.seed } } : {}), ...(reference ? { voiceReference: { version: "voxcpm.voice-reference.v1", sampleRateHz: reference.sampleRateHz, dataBase64: reference.dataBase64, transcript: reference.transcript } } : {}) });
       if(lifecycle){lifecycleBytes=Buffer.byteLength(serializedBody);lifecycleStart=performance.now();}
       const url = new URL(this.options.baseUrl + "/v1/tts/synthesize");
-      const response = this.options.fetch
+      const connect = background ? this.options.connectPrivateSpeech : undefined;
+      const response = connect
+        ? await sendSegment(new URL('http://localhost/v1/tts/synthesize'),serializedBody,controller.signal,connect)
+        : this.options.fetch
         ? await this.requestFetch(url.href,{method:"POST",headers:{"content-type":"application/json",accept:"application/x-ndjson"},body:serializedBody,signal:controller.signal})
         : await sendSegment(url,serializedBody,controller.signal);
       if(lifecycleStart!==undefined)lifecycleHeaders=performance.now()-lifecycleStart;
       reader = response.body?.getReader();
       if (!response.ok || !response.body) throw new Error(`provider HTTP ${response.status}`);
       const decoder = new TextDecoder();
-      let buffer = "", terminalSeen = false;
+      let buffer = "", terminalSeen = false, backgroundBackend:unknown;
       while (!terminalSeen) {
         phase = "read";
         const { value, done } = await reader!.read();
@@ -133,6 +145,7 @@ export class VoxCpmProvider implements TextToSpeechProvider {
             if (this.options.voiceDesign && event.effectiveSynthesis.voiceDesignApplied !== false && event.effectiveSynthesis.voiceDescription !== this.options.voiceDesign.description) throw new Error("provider did not apply voice design settings");
             if (referenceDigest && event.effectiveSynthesis.referenceDigest !== referenceDigest) throw new Error("provider did not apply the reference audio");
             if (reference && event.effectiveSynthesis.conditioningMode !== (reference.transcript ? "continuation" : "reference")) throw new Error("provider did not apply the reference conditioning mode");
+            if (background) backgroundBackend=event.effectiveSynthesis.backend;
             preAudioSeen = true;
             degraded = [...event.degradedDimensions];
             disposition = degraded.length ? "partiallyApplied" : "fullyApplied";
@@ -141,12 +154,24 @@ export class VoxCpmProvider implements TextToSpeechProvider {
             validatePcm(event.dataBase64, event.sampleCount);
             nextOffset += event.sampleCount; frames += 1;
           } else {
+            if (event.kind !== "terminal") throw new Error("protocol lifecycle invalid");
             const terminalOnly = event.sequence === 0 && event.outcome !== "completed" && event.outputSamples === 0 && event.frameCount === 0;
             if ((!preAudioSeen && !terminalOnly) || event.outputSamples !== nextOffset || event.frameCount !== frames) throw new Error("protocol terminal counts invalid");
+            if (background && (event.workerRelease !== undefined || event.outcome === "completed")) {
+              const release = event.workerRelease;
+              if (!release || release.requestId !== body.requestId || release.correlationId !== body.correlationId ||
+                  release.runtimeRevision !== this.options.runtimeRevision || release.modelRevision !== this.options.modelRevision ||
+                  release.mappingRevision !== this.options.mappingRevision || !["mlx","pytorch-cuda"].includes(release.backend) ||
+                  (preAudioSeen && release.backend !== backgroundBackend) ||
+                  !["released","withdrawn","cleanupFailed"].includes(release.disposition) ||
+                  (release.completion !== undefined && (release.completion !== (connect ? "requestScope" : "workerCudaStream") || release.backend !== "pytorch-cuda")) ||
+                  (event.outcome === "completed" && (release.disposition !== "released" || release.completion !== (connect ? "requestScope" : "workerCudaStream")))) throw new Error("protocol worker release invalid");
+              this.options.onDiagnostic?.({requestId:body.requestId,code:`worker:${release.disposition}`});
+            }
             // A rejected admission has produced no audio/effect to duplicate.
             // Retry at most twice within the original absolute deadline, so
             // non-preemptible sentence cleanup need not lose the next turn.
-            if(terminalOnly&&event.outcome==="providerUnavailable"&&attempt<(this.options.busyAdmissionRetries??2)&&Date.parse(request.deadlineAt)-Date.now()>100){
+            if(!background&&terminalOnly&&event.outcome==="providerUnavailable"&&attempt<(this.options.busyAdmissionRetries??2)&&Date.parse(request.deadlineAt)-Date.now()>100){
               this.options.onDiagnostic?.({requestId:body.requestId,code:"busy_admission_retry"});
               await reader!.cancel();reader!.releaseLock();reader=undefined;
               lifecycleOutcome="providerRejected";finishLifecycle();
@@ -170,7 +195,7 @@ export class VoxCpmProvider implements TextToSpeechProvider {
       // Only adapter-authored diagnostics; never log request text, audio, keys,
       // remote exception strings, or arbitrary fetch error messages.
       const message = error instanceof Error ? error.message : "";
-      const code = /^(protocol (sequence|identity|revision|audio ordering|PCM length|terminal counts|lifecycle) invalid|provider HTTP \d{3}|provider did not apply (voice design settings|the reference audio|the reference conditioning mode)|speech deadline expired|speech request aborted)$/u.test(message) ? message : "transport_or_parse_failure";
+      const code = /^(protocol (sequence|identity|revision|audio ordering|PCM length|terminal counts|worker release|lifecycle) invalid|provider HTTP \d{3}|provider did not apply (voice design settings|the reference audio|the reference conditioning mode)|speech deadline expired|speech request aborted)$/u.test(message) ? message : "transport_or_parse_failure";
       // Closed metadata only: never retain exception messages, arbitrary names,
       // response bodies, request text, voice references, or socket addresses.
       const causeCode = error instanceof Error && error.cause && typeof error.cause === "object" && "code" in error.cause ? error.cause.code : undefined;

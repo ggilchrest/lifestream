@@ -94,7 +94,7 @@ import {experienceRetentionSuspended} from './admin/experience-recovery.ts';
 import {retainedExperienceSources} from './runtime/experience-inputs.ts';
 import {ExperientialLearning} from './runtime/experience.ts';
 import {isGameExperienceSource,isVisualExperienceSource,dimensions as experienceDimensions,type ExperienceScope,type ExperiencePolicy,type Source as ExperienceSource} from '@lifestream/contracts/experience';
-import {AcknowledgmentCatalogService,pcmAmplitudeAcknowledgmentAlignment,type AcknowledgmentAlignment} from './runtime/acknowledgments.ts';
+import {AcknowledgmentCatalogService,AcknowledgmentPlaybackConflict,pcmAmplitudeAcknowledgmentAlignment,type AcknowledgmentAlignment} from './runtime/acknowledgments.ts';
 import {acknowledgmentVoice,proposeAcknowledgments,synthesizeAcknowledgment} from './admin/acknowledgments.ts';
 import {UrgentAttentionHost,type UrgentAttentionOptions} from './runtime/urgent-attention-host.ts';
 import type {UrgentAttentionFacts} from './runtime/urgent-attention.ts';
@@ -844,6 +844,9 @@ class AssistantAdminApi {
     return { status: 404, body: { code: "not_found", message: "admin operation not found" } };
   }
 }
+const historyEndpointRegistrySql = 'SELECT configuration_revision,endpoint_class,ownership,health,profile_json FROM interaction_endpoints WHERE endpoint_id=?';
+const historyEndpointBindingSql = 'SELECT 1 FROM endpoint_bindings WHERE principal_id=? AND endpoint_id=?';
+
 export class LifestreamServer {
   private readonly assistantUiRuntime:AssistantUiRuntime|undefined;
   private readonly expectedMigrationIds:number[];
@@ -1011,7 +1014,11 @@ export class LifestreamServer {
   private get durableConversations(): ConversationHistoryRepository {
     if (['draining', 'stopped'].includes(this.state)) throw new HistoryRetentionError('unavailable');
     if (!this.durableConversationRepository) {
-      const repository = new ConversationHistoryRepository(this.database, this.conversationRetentionOwner ? {retention: this.conversationRetentionOwner} : {});
+      const repository = new ConversationHistoryRepository(this.database, {
+        ...(this.conversationRetentionOwner ? {retention: this.conversationRetentionOwner} : {}),
+        // Bounded audit wraps statements at prepare time; use its full path in the live context.
+        canReusePrivacyInventoryPlans: () => !audit.context()
+      });
       if (this.conversationSafetyDirectory) {
         const requireExisting = this.historyRetentionConfiguration.mode === 'localUserConsent' && this.historyRetentionConfiguration.journalInitialization === 'requireExisting';
         this.conversationRecoveryJournal = new ConversationRecoveryJournal(repository, this.conversationSafetyDirectory, requireExisting);
@@ -2628,7 +2635,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
   private get acknowledgments(){
     return this.acknowledgmentService??=new AcknowledgmentCatalogService(this.database,this.config.storage.artifactDirectory,{
       voice:id=>acknowledgmentVoice(this.savedVoices,id,savedVoiceConfiguration(this.config)),
-      priority:()=>providerPriorityBounds(this.config,this.providers.providers.inference),
+      priority:()=>this.state==="ready"&&!this.restoreQuarantine&&!this.profileSwitching?this.providers.acknowledgmentPriorityBounds():undefined,
       alignment:()=>this.acknowledgmentAlignment?.(),requiresSync:()=>this.acknowledgmentRequiresSync?.()??false,
       run:work=>this.runBoundedWork(this.admin.discovery.runBackground(work)),
       propose:(voice,signal)=>{if(!this.providers.inference)throw new Error('Inference unavailable.');return proposeAcknowledgments(this.providers.inference,voice,signal);},
@@ -2678,7 +2685,26 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       if(auth.effectiveUser(context)!==context.principalId||!this.runtimeAuthorized(request,assistantId)||!this.audiencePermits(context)||live.revision!==selected.revision||live.endpoint?.endpointId!==endpoint.endpointId||live.endpoint.configurationRevision!==endpoint.configurationRevision||this.audienceFor(context)?.snapshot(this.audienceIdentity(context)).revision!==audienceRevision)throw new AuthenticationError(403,'acknowledgment_playback_scope_unavailable');
     };
     current();
-    if(parts.length===6){const manifest=await service.playbackManifest(assistantId,current);if(!manifest)return json(response,404,{code:'acknowledgment_playback_unavailable'});current();const timing={clock:'server-performance-now/1',timeOriginMs:performance.timeOrigin,monotonicMs:performance.now()};return json(response,200,{...manifest,timing});}
+    if(parts.length===6){
+      const configuration=this.config,providers=this.providers;
+      const currentManifest=()=>{
+        current();
+        if(this.config!==configuration||this.providers!==providers||this.profileSwitching||response.destroyed)
+          throw new AuthenticationError(403,'acknowledgment_playback_scope_unavailable');
+      };
+      try{
+        const manifest=await service.playbackManifest(assistantId,currentManifest);
+        currentManifest();
+        const eligible=service.eligible(assistantId);
+        if(!manifest||eligible?.revision!==manifest.revision||eligible.binding!==manifest.binding)
+          return json(response,404,{code:'acknowledgment_playback_unavailable'});
+        const timing={clock:'server-performance-now/1',timeOriginMs:performance.timeOrigin,monotonicMs:performance.now()};
+        return json(response,200,{...manifest,timing});
+      }catch(error){
+        if(error instanceof AcknowledgmentPlaybackConflict)return json(response,409,{code:'acknowledgment_catalog_changed'});
+        throw error;
+      }
+    }
     const kind=parts[6]==='audio'?'audio':'visemes',bytes=await service.playbackArtifact(assistantId,kind,parts[7]!,current);
     if(!bytes)return json(response,404,{code:'acknowledgment_artifact_unavailable'});
     current();response.writeHead(200,{'content-type':kind==='audio'?'application/octet-stream':'application/json','cache-control':'no-store','content-length':bytes.length});response.end(bytes);
@@ -2688,8 +2714,9 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     const parts=requestPath(request).split('/').filter(Boolean),assistantId=parts[4]!,method=request.method??'GET';
     const current=()=>{this.localAuth!.assertCurrent(context);if(!this.localAuth!.canAdminister(context,assistantId)||!this.audiencePermits(context))throw new AuthenticationError(403,'acknowledgment_scope_unavailable');};current();
     if(request.url?.includes('?'))throw new AuthenticationError(422,'invalid_acknowledgment_query');
+    const service=this.acknowledgments;
+    let committed=false;
     try{
-      const service=this.acknowledgments;
       if(parts.length===8&&method==='GET'){
         const {catalog}=service.current(assistantId),kind=parts[6],sha=parts[7]!;
         if(!['audio','visemes'].includes(kind!)||!catalog.clips.some(c=>(kind==='audio'?c.audio.sha256:c.visemes?.sha256)===sha))throw new AuthenticationError(404,'acknowledgment_artifact_unavailable');
@@ -2703,10 +2730,12 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         if(body.operation==='configure'&&Object.keys(body).every(k=>['operation','enabled','defaultTtlDays','expectedRevision'].includes(k)))service.repository.configure(assistantId,body.expectedRevision as number,body.enabled as boolean,body.defaultTtlDays as number);
         else if(body.operation==='edit'&&Object.keys(body).every(k=>['operation','id','clipRevision','expiresAt','expectedRevision'].includes(k))&&typeof body.id==='string'&&Number.isInteger(body.clipRevision)&&(typeof body.expiresAt==='string'||body.expiresAt===null))service.repository.edit(assistantId,body.expectedRevision as number,body.id,body.clipRevision as number,body.expiresAt);
         else throw new AuthenticationError(422,'invalid_acknowledgment_edit');
+        committed=true;
         this.invalidateRuntimeInputs();
       }
-      const manifest=await service.manifest(assistantId);current();json(response,200,manifest);if(method==='POST')void service.maintain(assistantId);
+      const manifest=await service.manifest(assistantId);current();json(response,200,manifest);
     }catch(error){if(error instanceof AuthenticationError)throw error;json(response,422,{code:'acknowledgment_rejected',message:error instanceof Error?error.message:'Acknowledgment request failed.'});}
+    finally{if(committed)void service.maintain(assistantId);}
   }
   private get savedVoices(){return new SavedVoiceAdministration(this.database);}
   private get voiceReferences(){return new VoiceReferenceLibrary(this.database);}
@@ -3372,7 +3401,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     if (match?.[1]) { if (method === "GET" && !match[2]) return json(response, 200, auth.review(context, match[1])); if (method === "POST" && match[2]) { const result = auth.approve(context, match[1], string("reviewedDigest"), body.humanConfirmed === true, operation => { this.assertProposedOperation(operation,context);const expected = operation.body.expectedRevision ?? operation.body.expectedActiveRevision ?? null; if (expected !== operation.expectedRevision) throw new AuthenticationError(409, "proposal_revision_binding_mismatch"); const result = this.applyProtected(operation.method, operation.path, context, operation.body); this.invalidateRuntimeInputs('securityChanged'); return result; }); return json(response, result.status, result.body); } }
     throw new AuthenticationError(404, "authentication_operation_not_found");
   }
-  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> { const path = requestPath(request); if (path === "/api/runtime/v1/voice-options") { const controls = await this.providers.tts?.voiceControls(); return json(response, 200, { profile: this.config.profile, defaults: defaultVoiceSettings, deliveryModes, descriptionSupported: controls?.description ?? false, referenceSupported: controls?.reference ?? false, deliveryHintsSupported: controls?.deliveryHints ?? false, scope: "ephemeral-conversation-test", speakerIdentityLocked: false }); } if (path === "/health/live") return json(response, 200, { status: "live", profile: this.config.profile }); if (["/health", "/health/ready", "/health/degraded"].includes(path)) { const registry = this.providers, previousState=this.state; try { await registry.probe(); } catch(error) { this.invalidateRuntimeInputs("readinessProbe"); throw error; } if (registry === this.providers && (this.state === "ready" || this.state === "degraded")) { this.state = registry.ready ? "ready" : "degraded"; if(this.state==="ready"){this.acknowledgments.start();this.experience.start();} } this.invalidateRuntimeInputs("readinessProbe",registry===this.providers&&previousState==="ready"&&this.state==="ready"); } if (path === "/health/ready") return json(response, this.health.status === "ready" ? 200 : 503, this.health); if (path === "/health/degraded") return json(response, this.health.status === "degraded" ? 503 : 200, this.health); if (path === "/health") return json(response, this.health.status === "ready" ? 200 : 503, this.health); if (path === "/api/runtime/v1/profile") return this.handleProfile(request, response); if (path === "/api/interactions" && request.method === "POST") { if (this.health.status !== "ready") return json(response, 503, { code: "server_draining", message: "server is not accepting new interactions" }); return json(response, 202, { code: "accepted", message: "interaction admitted to bounded runtime" }); } if (path.startsWith("/api/admin/v1/")) { if (this.config.profile !== "test" || this.config.authority.authentication !== "fixture") return json(response, 503, { code: "admin_unavailable", message: "fixture administration is unavailable" }); const origin = originFor(request); const context = fixtureContext(request, origin); if (!context) return json(response, 401, { code: "authentication_required", message: "authentication required" }); const body = request.method === "GET" ? {} : await readBody(request); const result = this.admin.handle(request.method ?? "GET", path, context.principalId, body, false, this.runtimeSelfContext("inactive","none",context)); if (request.method !== "GET" && !initiativeReceiptPath(path) && !attentionReceiptPath(path) && !extensionReadOnly(path, body)) this.invalidateRuntimeInputs(); return json(response, result.status, result.body); } if (path.startsWith("/api/authority/v1/")) { if (this.config.profile !== "test" || this.config.authority.authentication !== "fixture") return json(response, 503, { code: "authority_unavailable", message: "authenticated authority is unavailable" }); const origin = originFor(request); const body = request.method === "GET" ? {} : await readBody(request); const result = authorityApi(request.method ?? "GET", path, fixtureContext(request, origin), origin, body); const { status, ...bodyResult } = result; return json(response, status, bodyResult); } if (path === "/control/contracts/initiative-api.schema.json" || path === "/control/contracts/understanding-api.schema.json") { const filename = path.split("/").at(-1)!; return text(response, 200, "application/schema+json", await readFile(new URL(`../../../packages/contracts/src/schemas/${filename}`, import.meta.url), "utf8")); } if (path === "/control" || path === "/control/") return this.serveUi(response, "index.html", "text/html; charset=utf-8"); if (path.startsWith("/control/")) return this.serveUi(response, path.slice("/control/".length), undefined); return json(response, 404, { code: "not_found", message: "not found" }); }
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> { const path = requestPath(request); if (path === "/api/runtime/v1/voice-options") { const controls = await this.providers.tts?.voiceControls(); return json(response, 200, { profile: this.config.profile, defaults: defaultVoiceSettings, deliveryModes, descriptionSupported: controls?.description ?? false, referenceSupported: controls?.reference ?? false, deliveryHintsSupported: controls?.deliveryHints ?? false, scope: "ephemeral-conversation-test", speakerIdentityLocked: false }); } if (path === "/health/live") return json(response, 200, { status: "live", profile: this.config.profile }); if (["/health", "/health/ready", "/health/degraded"].includes(path)) { const registry = this.providers, previousState=this.state; try { await registry.probe(); } catch(error) { this.acknowledgmentService?.recheckQualification(); this.invalidateRuntimeInputs("readinessProbe"); throw error; } if (registry === this.providers && (this.state === "ready" || this.state === "degraded")) { this.state = registry.ready ? "ready" : "degraded"; if(this.state==="ready"){this.acknowledgments.start();this.experience.start();} } this.acknowledgmentService?.recheckQualification(); this.invalidateRuntimeInputs("readinessProbe",registry===this.providers&&previousState==="ready"&&this.state==="ready"); } if (path === "/health/ready") return json(response, this.health.status === "ready" ? 200 : 503, this.health); if (path === "/health/degraded") return json(response, this.health.status === "degraded" ? 503 : 200, this.health); if (path === "/health") return json(response, this.health.status === "ready" ? 200 : 503, this.health); if (path === "/api/runtime/v1/profile") return this.handleProfile(request, response); if (path === "/api/interactions" && request.method === "POST") { if (this.health.status !== "ready") return json(response, 503, { code: "server_draining", message: "server is not accepting new interactions" }); return json(response, 202, { code: "accepted", message: "interaction admitted to bounded runtime" }); } if (path.startsWith("/api/admin/v1/")) { if (this.config.profile !== "test" || this.config.authority.authentication !== "fixture") return json(response, 503, { code: "admin_unavailable", message: "fixture administration is unavailable" }); const origin = originFor(request); const context = fixtureContext(request, origin); if (!context) return json(response, 401, { code: "authentication_required", message: "authentication required" }); const body = request.method === "GET" ? {} : await readBody(request); const result = this.admin.handle(request.method ?? "GET", path, context.principalId, body, false, this.runtimeSelfContext("inactive","none",context)); if (request.method !== "GET" && !initiativeReceiptPath(path) && !attentionReceiptPath(path) && !extensionReadOnly(path, body)) this.invalidateRuntimeInputs(); return json(response, result.status, result.body); } if (path.startsWith("/api/authority/v1/")) { if (this.config.profile !== "test" || this.config.authority.authentication !== "fixture") return json(response, 503, { code: "authority_unavailable", message: "authenticated authority is unavailable" }); const origin = originFor(request); const body = request.method === "GET" ? {} : await readBody(request); const result = authorityApi(request.method ?? "GET", path, fixtureContext(request, origin), origin, body); const { status, ...bodyResult } = result; return json(response, status, bodyResult); } if (path === "/control/contracts/initiative-api.schema.json" || path === "/control/contracts/understanding-api.schema.json") { const filename = path.split("/").at(-1)!; return text(response, 200, "application/schema+json", await readFile(new URL(`../../../packages/contracts/src/schemas/${filename}`, import.meta.url), "utf8")); } if (path === "/control" || path === "/control/") return this.serveUi(response, "index.html", "text/html; charset=utf-8"); if (path.startsWith("/control/")) return this.serveUi(response, path.slice("/control/".length), undefined); return json(response, 404, { code: "not_found", message: "not found" }); }
   private async handleProfile(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.method === "GET") return json(response, 200, { activeProfile: this.config.profile, selectableProfiles: ["mac-local", "ai5090"] });
     if (request.method !== "POST") return json(response, 405, { code: "method_not_allowed", message: "profile selection requires GET or POST" });
@@ -3563,6 +3592,10 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     if(this.admin!==admin||admin.conversationRelationshipId(assistantId,requestedRelationship,subject)!==relationshipId||!finalOwned||finalOwned.relationshipId!==relationshipId||finalOwned.assistantId!==assistantId||finalOwned.userId!==subject||finalOwned.revision!==owned.revision||finalOwned.status!==owned.status||finalPrivacy.body.epoch!==privacy.body.epoch||finalPrivacy.body.relationshipRevision!==privacy.body.relationshipRevision)return {status:409,body:{code:'daily_library_scope_changed'}};
     return {status:200,body:{assistantId,relationshipId,memories,recovery:{currency:'current',epoch:finalPrivacy.body.epoch,relationshipRevision:finalPrivacy.body.relationshipRevision,cleanupPending:false},page:{totalCount:records.length,returnedCount:memories.length,truncated:memories.length<records.length,maxRecords,maxBytes}}};
   }
+  private readHistoryEndpointRow(database: Database, sql: typeof historyEndpointRegistrySql | typeof historyEndpointBindingSql, ...parameters: string[]) {
+    // Bounded audit observes real preparation as well as execution.
+    return audit.context() ? database.connection.prepare(sql).get(...parameters) : database.readGet(sql, ...parameters);
+  }
   /** A request-local original History scope, never a client authority port.
    * Every repository callback rechecks the captured Auth/DB/Session/endpoint and
    * independent journal. Only a committed selection may advance its Session CAS. */
@@ -3582,14 +3615,14 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         if (!custodyCurrent() || !repository.privacyCurrent()) return false;
         const endpoint = selected.endpoint;
         if (!endpoint || endpoint.privacyClass !== 'personal' || endpoint.ownership !== 'personal' || endpoint.health !== 'healthy') return false;
-        const registered = database.connection.prepare('SELECT configuration_revision,endpoint_class,ownership,health,profile_json FROM interaction_endpoints WHERE endpoint_id=?').get(endpoint.endpointId);
+        const registered = this.readHistoryEndpointRow(database, historyEndpointRegistrySql, endpoint.endpointId);
         if (!registered || registered.configuration_revision !== endpoint.configurationRevision || registered.endpoint_class !== endpoint.endpointClass || registered.ownership !== 'personal' || registered.health !== 'healthy') return false;
         const profile = JSON.parse(String(registered.profile_json));
         if (profile.endpointId !== endpoint.endpointId || profile.endpointClass !== endpoint.endpointClass || profile.privacyClass !== 'personal' || profile.ownership !== 'personal' || profile.health !== 'healthy') return false;
         // Audience callbacks run before the last pure tuple/registry comparisons.
         const permitted = this.audiencePermits(context), journalCurrent = repository.privacyCurrent();
         auth.assertCurrent(context, false);
-        return permitted && journalCurrent && this.localAuth === auth && this.database === database && !!canonicalAuthSessionCustody(auth, database) && this.config === configuration && redactedDigest(this.config) === configurationDigest && this.state === 'ready' && !this.profileSwitching && !this.restoreQuarantine && !this.sessionEnded(context.sessionId) && JSON.stringify(readSessionEndpoint(database, context.sessionId)) === JSON.stringify(selected) && JSON.stringify(database.connection.prepare('SELECT configuration_revision,endpoint_class,ownership,health,profile_json FROM interaction_endpoints WHERE endpoint_id=?').get(endpoint.endpointId)) === JSON.stringify(registered) && !!database.connection.prepare('SELECT 1 FROM endpoint_bindings WHERE principal_id=? AND endpoint_id=?').get(context.principalId, endpoint.endpointId);
+        return permitted && journalCurrent && this.localAuth === auth && this.database === database && !!canonicalAuthSessionCustody(auth, database) && this.config === configuration && redactedDigest(this.config) === configurationDigest && this.state === 'ready' && !this.profileSwitching && !this.restoreQuarantine && !this.sessionEnded(context.sessionId) && JSON.stringify(readSessionEndpoint(database, context.sessionId)) === JSON.stringify(selected) && JSON.stringify(this.readHistoryEndpointRow(database, historyEndpointRegistrySql, endpoint.endpointId)) === JSON.stringify(registered) && !!this.readHistoryEndpointRow(database, historyEndpointBindingSql, context.principalId, endpoint.endpointId);
       } catch {return false;}
     };
     const assertCurrent = () => {

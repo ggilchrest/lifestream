@@ -1,5 +1,6 @@
 import type { InferenceChunk,CtPrivateResponseCapture, InferenceProvider, InferenceRequest, ProviderCallContext } from "@lifestream/runtime/inference";
 import { createHash } from "node:crypto";
+import type {Socket} from "node:net";
 import {types} from 'node:util';
 
 /** Optional metadata cannot add a prerequisite to the existing provider API. */
@@ -81,6 +82,45 @@ const batchGameText=(request:InferenceRequest)=>request.sections.some(s=>s.kind=
 
 export type SglangConfig = { endpoint: string; model: string; protocol?: "sglang" | "llama.cpp"; apiKey?: string; maxResponseBytes?: number };
 
+async function readPrivateCatalog(socket: Socket, body: string, signal: AbortSignal): Promise<Response> {
+  const bytes = Buffer.from(body);
+  if (!bytes.length || bytes.length > 8192 || bytes.includes(10)) {
+    socket.destroy();
+    throw Error("Private catalog request exceeds its frame bound");
+  }
+  try {
+    signal.throwIfAborted();
+    if (socket.destroyed || !socket.readable || !socket.writable) throw Error("Private catalog channel is closed");
+    const response = await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      const abort = () => {
+        reject(Error("Private catalog request cancelled"));
+        socket.destroy();
+      };
+      signal.addEventListener("abort", abort, {once:true});
+      socket.on("data", (chunk: Buffer) => {
+        total += chunk.length;
+        if (total > 65540) socket.destroy(new Error("Private catalog response exceeds its frame bound"));
+        else chunks.push(chunk);
+      });
+      socket.once("end", () => resolve(Buffer.concat(chunks)));
+      socket.once("error", reject);
+      socket.once("close", () => {
+        signal.removeEventListener("abort", abort);
+        reject(Error("Private catalog connection closed"));
+      });
+      if (signal.aborted) abort();
+      else socket.write(Buffer.concat([bytes, Buffer.from([10])]));
+    });
+    const header = response.subarray(0, 3).toString("ascii");
+    if (response[3] !== 10 || !["200", "400", "503"].includes(header)) throw Error("Invalid private catalog response");
+    return new Response(new Uint8Array(response.subarray(4)), {status: Number(header.slice(0, 3))});
+  } finally {
+    socket.destroy();
+  }
+}
+
 export class SglangInferenceProvider implements InferenceProvider {
   readonly ctPrivateRequestCaptureSupported=true as const;
   private readonly config: SglangConfig;
@@ -101,7 +141,7 @@ export class SglangInferenceProvider implements InferenceProvider {
     this.transportCleanups.add(pending);
     pending.then(() => { this.transportCleanups.delete(pending); });
   }
-  constructor(config: SglangConfig) { this.config = config; }
+  constructor(config: SglangConfig, private readonly openCatalogChannel?: () => Socket) { this.config = config; }
   async tokenize(input:InferenceRequest|string,context:ProviderCallContext):Promise<{count:number;identity:string}>{
     if(typeof input!=='string'&&(!validCanonicalRequest(input)||input.executionMode==='replay'))throw Error('Invalid tokenization request.');
     this.tokenizationReservations++;try{
@@ -132,7 +172,21 @@ export class SglangInferenceProvider implements InferenceProvider {
     }finally{this.tokenizationReservations--;}
   }
   private chatBody(request:InferenceRequest){const listBound=request.personalListTool==='required'?Math.min(request.maximumOutputTokens??4096,Math.max(256,Math.min(4096,128+Math.ceil(Buffer.byteLength(request.sections.find(section=>section.kind==='userInput')?.content??'')/2)))):request.maximumOutputTokens;return {model:this.config.model,stream:true,...(request.personalListTool?{tools:[personalListTool],tool_choice:request.personalListTool==='required'?{type:'function',function:{name:'manage_personal_list'}}:'auto',parallel_tool_calls:false,...(request.personalListTool==='required'?{temperature:0}: {})}:{}),...(request.assistantUiTools?.length?{tools:[...(request.personalListTool?[personalListTool]:[]),...request.assistantUiTools.map(name=>assistantUiSchemas[name])],tool_choice:'auto',parallel_tool_calls:false}:{}),...(request.responseFormat===undefined?{}:{response_format:request.responseFormat}),...(listBound===undefined?{}:{max_tokens:listBound}),...(directRequest(request)?{chat_template_kwargs:{enable_thinking:false}}:{}),messages:messagesFor(request)};}
-  async *generate(request: InferenceRequest, context: ProviderCallContext): AsyncIterable<InferenceChunk> {
+  generate(request: InferenceRequest, context: ProviderCallContext): AsyncIterable<InferenceChunk> {
+    return this.generateWithTransport(request, context);
+  }
+
+  async *generateAcknowledgmentProposal(request: InferenceRequest, context: ProviderCallContext): AsyncIterable<InferenceChunk> {
+    const open = this.openCatalogChannel;
+    if (!open) {
+      yield {kind:"error", error:{code:"inference_unavailable",message:"Private catalog channel is unavailable"}};
+      return;
+    }
+    yield* this.generateWithTransport(request, context, open);
+  }
+
+  private async *generateWithTransport(request: InferenceRequest, context: ProviderCallContext,
+      catalogChannel?: () => Socket): AsyncIterable<InferenceChunk> {
     if (request.executionMode === "replay") { yield { kind: "error", error: { code: "replay_live_provider_forbidden", message: "live inference is unavailable during replay" } }; return; }
     if (!validCanonicalRequest(request)) { yield { kind: "error", error: { code: "invalid_canonical_request", message: "inference requires the ordered canonical sections and matching trusted-source manifest" } }; return; }
     const remainingMs = Date.parse(request.deadlineAt) - Date.now();
@@ -179,7 +233,9 @@ export class SglangInferenceProvider implements InferenceProvider {
         }finally{if(abortCapture)controller.signal.removeEventListener('abort',abortCapture);}
       }
       if(traceEnabled)trace('request-shape',undefined,{responseFormatKind:body.response_format===undefined?'absent':body.response_format.json_schema.schema.type==='object'?'object':'nullable-object',...(body.response_format===undefined?{}:{responseFormatSha256:createHash('sha256').update(JSON.stringify(body.response_format)).digest('hex')}),...(body.max_tokens===undefined?{}:{maximumOutputTokens:body.max_tokens}),...(request.personalListTool?{listToolMode:request.personalListTool==='required'?'required':'auto'}:{})});
-      const response = await fetch(`${this.config.endpoint.replace(/\/$/u, "")}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(this.config.apiKey ? { authorization: `Bearer ${this.config.apiKey}` } : {}) }, body: serializedBody, signal: controller.signal });
+      const response = catalogChannel
+        ? await readPrivateCatalog(catalogChannel(), serializedBody, controller.signal)
+        : await fetch(`${this.config.endpoint.replace(/\/$/u, "")}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(this.config.apiKey ? { authorization: `Bearer ${this.config.apiKey}` } : {}) }, body: serializedBody, signal: controller.signal });
       httpStatus=response.status;reader = response.body?.getReader();
       controller.signal.throwIfAborted();
       if (!response.ok || !response.body || !reader) { parserTerminal='http_error';yield { kind: "error", error: { code: "inference_unavailable", message: `inference service returned HTTP ${response.status}` } }; return; }

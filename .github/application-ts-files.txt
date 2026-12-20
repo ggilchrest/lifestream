@@ -327,3 +327,4 @@ packages/storage-sqlite/test/mobile-calendar-settings.test.ts
 packages/storage-sqlite/test/mobile-health-migrations.test.ts
 packages/storage-sqlite/test/research-library.test.ts
 packages/providers-voxcpm/test/transport-observation.test.ts
+apps/server/test/voxcpm-priority.test.ts

@@ -52,13 +52,20 @@ export const conversationSourceBodyDigest=(value:string)=>createHash('sha256').u
 export const conversationSourceIdentity=(row:ConversationSourceRow,assistantId:string):ConversationSourceIdentity=>({actorId:row.actor_id,effectiveUserId:row.effective_user_id,assistantId,conversationId:row.conversation_id,entryId:row.entry_id,turnId:row.turn_id,speaker:row.speaker as 'human'|'assistant',modality:row.modality});
 export const conversationSourceLegacyMember=(row:ConversationSourceRow,assistantId:string)=>({identityDigest:conversationSourceDigest(conversationSourceIdentity(row,assistantId)),versionDigest:conversationSourceDigest({identity:conversationSourceIdentity(row,assistantId),revision:row.revision,policyRef:row.policy_ref,retentionMode:row.retention_mode,expiresAt:row.expires_at,bodyUTF8SHA256:conversationSourceBodyDigest(row.retained_text??'')})});
 
+type ConversationHistoryOptions = {
+ retention?: ConversationRetentionPolicy;
+ now?: () => number;
+ /** The host may reuse privacy inventory SELECT plans outside its current SQL audit. */
+ canReusePrivacyInventoryPlans?: () => boolean;
+};
+
 export class ConversationHistoryRepository {
  private readonly cursorSecret:string;
  private privacySafety:ConversationPrivacySafety|undefined;
  private sourceHooks:ConversationSourceHooks|undefined;
  private readonly database:Database;
- private readonly options:{retention?:ConversationRetentionPolicy;now?:()=>number};
- constructor(database:Database,options:{retention?:ConversationRetentionPolicy;now?:()=>number}={}){
+ private readonly options:ConversationHistoryOptions;
+ constructor(database:Database,options:ConversationHistoryOptions={}){
   this.database=database;this.options=options;
   database.connection.prepare('INSERT OR IGNORE INTO conversation_cursor_key VALUES(1,?)').run(randomBytes(32).toString('hex'));
   this.cursorSecret=this.one<{secret:string}>('SELECT secret FROM conversation_cursor_key WHERE singleton=1')!.secret;
@@ -118,7 +125,18 @@ export class ConversationHistoryRepository {
  bindPrivacySafety(safety:ConversationPrivacySafety){this.privacySafety=safety;}
  bindSourceHooks(hooks:ConversationSourceHooks){this.sourceHooks=hooks;}
  privacyCurrent(){return this.privacySafety?.current()??true;}
- privacyInventory(){return {identity:createHash('sha256').update(this.cursorSecret).digest('hex'),fresh:Number(this.one<{n:number}>('SELECT ((SELECT COUNT(*) FROM conversation_catalog)+(SELECT COUNT(*) FROM conversation_timeline)+(SELECT COUNT(*) FROM conversation_content_fences)+(SELECT COUNT(*) FROM conversation_operations)+(SELECT COUNT(*) FROM conversation_catalog_clock)) AS n')!.n)===0,fences:this.all<{entryId:string;conversationId:string;revision:number;reason:string}>('SELECT entry_id AS entryId,conversation_id AS conversationId,revision,reason FROM conversation_content_fences ORDER BY entry_id')};}
+ privacyInventory(){
+  const identity=createHash('sha256').update(this.cursorSecret).digest('hex');
+  const countSql='SELECT ((SELECT COUNT(*) FROM conversation_catalog)+(SELECT COUNT(*) FROM conversation_timeline)+(SELECT COUNT(*) FROM conversation_content_fences)+(SELECT COUNT(*) FROM conversation_operations)+(SELECT COUNT(*) FROM conversation_catalog_clock)) AS n';
+  const count=this.options.canReusePrivacyInventoryPlans?.()
+   ?this.database.readGet<{n:number}>(countSql):this.one<{n:number}>(countSql);
+  const fresh=Number(count!.n)===0;
+  const fencesSql='SELECT entry_id AS entryId,conversation_id AS conversationId,revision,reason FROM conversation_content_fences ORDER BY entry_id';
+  type Fence={entryId:string;conversationId:string;revision:number;reason:string};
+  const fences=this.options.canReusePrivacyInventoryPlans?.()
+   ?this.database.readAll<Fence>(fencesSql):this.all<Fence>(fencesSql);
+  return {identity,fresh,fences};
+ }
  /** Denial-only replay: absent targets stay in the independent journal; no
   * fabricated catalog/turn is inserted to satisfy foreign keys. */
  validPrivacyIntent(value:unknown):value is ConversationPrivacyIntent{

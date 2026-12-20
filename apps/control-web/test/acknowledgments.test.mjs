@@ -5,19 +5,21 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {createLifestreamServer} from '../../server/src/index.ts';
+import {AcknowledgmentCatalogService} from '../../server/src/runtime/acknowledgments.ts';
 import {loadProfile} from '../../server/src/config/loader.ts';
 import {savedVoiceFixture} from '../../server/test/saved-voice-fixture.ts';
 import {presentationVendor} from '../../server/src/runtime/presentation-vendor.ts';
 import {FixtureInferenceProvider} from '../../../packages/runtime/dist/inference/fixture.js';
+import {VoxCpmProvider} from '../../../packages/providers-voxcpm/dist/provider.js';
 
 test('expired acknowledgment polling skips optional cues without expiring the conversation or renewing administration',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:45000},async t=>{
- const root=await mkdtemp(join(tmpdir(),'ack-idle-'));t.after(()=>rm(root,{recursive:true,force:true}));let now=Date.now();
+ const root=await mkdtemp(join(tmpdir(),'ack-idle-'));let now=Date.now();
  const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
  const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex');
- const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken,now:()=>now},audiencePrivacy:{sourceIds:[]}});await app.start();t.after(()=>app.shutdown());
+ const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken,now:()=>now},audiencePrivacy:{sourceIds:[]}});t.after(async()=>{try{await app.shutdown();}finally{await rm(root,{recursive:true,force:true});}});await app.start();
  // Silence is injected at the device seam; no physical capture or provider call.
  app.providers.stt={async *transcribe(){throw Error('Silent capture must not invoke recognition');}};app.providers.tts={};
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true});t.after(()=>browser.close());const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
+ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true,args:['--disable-webgl','--disable-webgl2']});t.after(()=>browser.close());const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
  await page.addInitScript(()=>{window.audienceMessages=0;const NativeSharedWorker=SharedWorker;window.SharedWorker=class extends NativeSharedWorker{constructor(...args){super(...args);this.port.addEventListener('message',event=>{const v=event.data;if(v?.op==='event'&&v.type==='message'){try{const d=JSON.parse(v.data);if(typeof d.privateAllowed==='boolean'&&typeof d.classification==='string')window.audienceMessages++;}catch{}}});}};navigator.mediaDevices.getUserMedia=async()=>{const audio=new AudioContext();await audio.resume();const source=audio.createMediaStreamDestination();window.syntheticCapture=source.stream;return source.stream;};});
  const base=`http://127.0.0.1:${app.address().port}`;await page.goto(base+'/control/');await page.waitForFunction(()=>window.lifestreamUI);await page.locator('#auth-username').fill('synthetic-owner');await page.locator('#auth-password').fill(password);await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>window.lifestreamAuth.session);
  const assistantId=await page.evaluate(async()=>{const r=(p,b)=>window.lifestreamAuth.request(p,b,b!==undefined),a=await r('/api/admin/v1/assistants',{displayName:'Synthetic idle conversation'});await r(`/api/admin/v1/assistants/${a.assistantId}/activate`,{profileId:a.profile.profileId,expectedActiveRevision:null});await r('/api/runtime/v1/session-context',{expectedRevision:0,bindingKey:(localStorage.getItem('lifestream.endpoint-key.v1')||(localStorage.setItem('lifestream.endpoint-key.v1',crypto.randomUUID()),localStorage.getItem('lifestream.endpoint-key.v1'))),mode:'audio',audienceScope:'authenticatedSession'});return a.assistantId;});
@@ -36,6 +38,158 @@ test('expired acknowledgment polling skips optional cues without expiring the co
  await page.locator('[data-destination=account]').click();await page.locator('#auth-sign-out').click();await page.waitForFunction(()=>!window.lifestreamAuth.session);assert.equal(await page.evaluate(()=>window.syntheticCapture.getAudioTracks()[0].readyState),'ended');assert.deepEqual(errors,[]);
 });
 
+async function interruptedMicrophone(t, {captureLifecycle=false}={}){
+ const root=await mkdtemp(join(tmpdir(),'ack-mic-interrupted-'));
+ const config=loadProfile('test');config.authority.authentication='local-password';
+ config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
+ const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex');
+ const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken},audiencePrivacy:{sourceIds:[]}});
+ t.after(async()=>{try{await app.shutdown();}finally{await rm(root,{recursive:true,force:true});}});
+ await app.start();
+ let recognition=0,synthesis=0;
+ app.providers.stt={async *transcribe(_context,audio){
+  recognition++;
+  let capturedFrames=0;
+  for await(const message of audio)if(message.type==='frame')capturedFrames++;
+  assert.ok(capturedFrames>0,'Recognition received synthetic frames');
+  yield {kind:'data',payload:{type:'committed',text:'Synthetic microphone positive control.'}};
+  yield {kind:'terminal',outcome:'succeeded'};
+ }};
+ app.providers.tts={withoutAdmissionRetries(){return this;},async *synthesize(request){
+  synthesis++;
+  const sampleCount=4800;
+  yield {kind:'data',segmentId:request.segmentId,frame:{frameId:randomBytes(16).toString('hex'),sequence:0,format:request.format,sampleOffset:0,sampleCount,dataBase64:Buffer.alloc(sampleCount*2).toString('base64')},mappingRevision:'synthetic-playback:1'};
+  yield {kind:'terminal',outcome:'succeeded',outputSamples:sampleCount,frameCount:1,mappingRevision:'synthetic-playback:1',degradedDimensions:[]};
+ }};
+ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
+ const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true,...(captureLifecycle?{args:['--disable-webgl','--disable-webgl2']}: {})});
+ t.after(()=>browser.close());
+ const page=await browser.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
+ // Feed deterministic detector output through the real capture, voice gate and transport.
+ await page.route('**/vad-stream.js',route=>route.fulfill({contentType:'text/javascript',body:`
+  export class VadStream {
+   static async create(onFrame){
+    const vad=new VadStream();
+    window.feedSyntheticVoice=(count,probability)=>{
+     if(!vad.closed)for(let i=0;i<count;i++)onFrame(new Float32Array(512).fill(.02),probability);
+    };
+    return vad;
+   }
+   push(){}
+   close(){this.closed=true;}
+  }
+ `}));
+ await page.addInitScript(()=>{
+  window.ort={};
+  const state=window.interruptedMic={attempts:0,heartbeat:0,streams:[],messages:[],audioStarts:0,release:null};
+  const NativeSharedWorker=SharedWorker;
+  window.SharedWorker=class extends NativeSharedWorker {
+   constructor(...args){
+    super(...args);
+    this.port.addEventListener('message',event=>{
+     const value=event.data;
+     if(value?.op==='event'&&value.type==='message'){
+      try{const data=JSON.parse(value.data);if(typeof data.privateAllowed==='boolean'&&typeof data.classification==='string')state.heartbeat++;}catch{}
+     }
+    });
+   }
+  };
+  const send=WebSocket.prototype.send;
+  WebSocket.prototype.send=function(value){
+   if(typeof value==='string'){try{state.messages.push(JSON.parse(value).type);}catch{}}
+   return send.call(this,value);
+  };
+  const start=AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start=function(...args){state.audioStarts++;return start.apply(this,args);};
+  navigator.mediaDevices.getUserMedia=async()=>{
+   const attempt=++state.attempts;
+   const audio=new AudioContext();await audio.resume();
+   const stream=audio.createMediaStreamDestination().stream;
+   state.streams.push(stream);
+   if(attempt===1)await new Promise(resolve=>{state.release=resolve;});
+   return stream;
+  };
+ });
+ const base='http://127.0.0.1:'+app.address().port;
+ await page.goto(base+'/control/');await page.waitForFunction(()=>window.lifestreamUI);
+ await page.locator('#auth-username').fill('synthetic-owner');await page.locator('#auth-password').fill(password);
+ await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();
+ await page.waitForFunction(()=>window.lifestreamAuth.session);
+ await page.evaluate(async()=>{
+  const request=(path,body)=>window.lifestreamAuth.request(path,body,true);
+  const assistant=await request('/api/admin/v1/assistants',{displayName:'Synthetic interrupted conversation'});
+  await request('/api/admin/v1/assistants/'+assistant.assistantId+'/activate',{profileId:assistant.profile.profileId,expectedActiveRevision:null});
+  const key=localStorage.getItem('lifestream.endpoint-key.v1')||crypto.randomUUID();
+  localStorage.setItem('lifestream.endpoint-key.v1',key);
+  await request('/api/runtime/v1/session-context',{expectedRevision:0,bindingKey:key,mode:'audio',audienceScope:'authenticatedSession'});
+ });
+ await page.reload();await page.waitForFunction(()=>window.lifestreamUI);
+ await page.locator('[data-audience-solo]').click();
+ await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');
+ await page.locator('[data-destination=conversation]').click();
+ const waitForAudience=async()=>{
+  const before=await page.evaluate(()=>interruptedMic.heartbeat);
+  await page.waitForFunction(before=>interruptedMic.heartbeat>=before+2&&document.documentElement.dataset.audienceProtected==='false',before);
+ };
+ await waitForAudience();
+ await page.locator('#room-message').fill('Unsaved draft from the old audience');
+ const mic=page.locator('#room-mic-start');
+ await mic.click();
+ await page.waitForFunction(()=>typeof interruptedMic.release==='function');
+ await page.locator('[data-audience-shared]').click();
+ await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='true');
+ await page.evaluate(()=>{const release=interruptedMic.release;interruptedMic.release=null;release();});
+ await page.waitForFunction(()=>interruptedMic.streams[0].getAudioTracks()[0].readyState==='ended');
+ assert.equal(await page.locator('#room-mic-status').textContent(),'Microphone off');
+ assert.equal(await page.locator('#room-message').inputValue(),'');
+ assert.equal(await page.locator('.room-turn').count(),0);
+ assert.equal(await page.evaluate(()=>interruptedMic.attempts),1);
+ assert.deepEqual(await page.evaluate(()=>interruptedMic.messages.filter(v=>['start','frame','commitTurn'].includes(v))),[]);
+ assert.equal(await page.evaluate(()=>interruptedMic.audioStarts),0);
+ assert.equal(recognition,0);assert.equal(synthesis,0);assert.deepEqual(errors,[]);
+ const restore=async()=>{
+ await page.locator('[data-audience-solo]').click();
+ await waitForAudience();
+ assert.equal(await page.evaluate(()=>interruptedMic.attempts),1);
+ assert.equal(await page.locator('#room-mic-status').textContent(),'Microphone off');
+ assert.equal(await mic.isEnabled(),true);
+ await mic.click();
+ await page.waitForFunction(()=>document.querySelector('#room-mic-status').textContent.startsWith('Microphone on'));
+ assert.equal(await page.evaluate(()=>interruptedMic.attempts),2);
+ assert.deepEqual(await page.evaluate(()=>interruptedMic.messages.filter(v=>['start','frame','commitTurn'].includes(v))),['start']);
+ assert.equal(await page.evaluate(()=>interruptedMic.streams[1].getAudioTracks()[0].readyState),'live');
+ assert.equal(recognition,0);assert.equal(synthesis,0);assert.deepEqual(errors,[]);
+ };
+ return {page,errors,restore,counts:()=>({recognition,synthesis})};
+}
+
+test('normal rendering discards interrupted microphone startup before audience restoration',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:45000},async t=>{
+ await interruptedMicrophone(t);
+});
+
+test('capture lifecycle restores the audience without restarting the interrupted microphone',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:45000},async t=>{
+ const {page,errors,restore,counts}=await interruptedMicrophone(t,{captureLifecycle:true});
+ await restore();
+ // The explicit new capture is the positive control for every previously silent boundary.
+ await page.evaluate(()=>{window.feedSyntheticVoice(7,.95);window.feedSyntheticVoice(26,.05);});
+ await page.locator('.room-turn-state').filter({hasText:'Voice playback finished locally'}).waitFor();
+ const sent=await page.evaluate(()=>({
+  voice:interruptedMic.messages.filter(v=>['start','frame','commitTurn'].includes(v)),
+  audioStarts:interruptedMic.audioStarts,
+ }));
+ assert.equal(sent.voice[0],'start');
+ assert.ok(sent.voice.includes('frame'));
+ assert.ok(sent.voice.includes('commitTurn'));
+ assert.ok(sent.audioStarts>0);
+ assert.equal(counts().recognition,1);
+ assert.ok(counts().synthesis>0);
+ await page.locator('#room-mic-stop').click();
+ assert.equal(await page.evaluate(()=>interruptedMic.streams[1].getAudioTracks()[0].readyState),'ended');
+ assert.deepEqual(errors,[]);
+});
+
+
 test('rendered acknowledgment cache uses paired audio clock, skips cold/stale work and yields to answer audio',{skip:!process.env.PLAYWRIGHT_MODULE},async t=>{
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true});t.after(()=>browser.close());const page=await browser.newPage();
  await page.route('http://127.0.0.1:9/**',async route=>{const name=new URL(route.request().url()).pathname.slice(1);if(!name)return route.fulfill({contentType:'text/html',body:'<main><h1>Synthetic acknowledgment playback</h1><div id="mouth">Ready</div></main>'});if(!['acknowledgments.js','acknowledgment-presentation.js','conversation-output.js'].includes(name))return route.abort();return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../'+name,import.meta.url))});});await page.goto('http://127.0.0.1:9/');
@@ -47,30 +201,244 @@ test('rendered acknowledgment cache uses paired audio clock, skips cold/stale wo
   const cache=new AcknowledgmentCache({audio:()=>audio,current:()=>current,manifest:async()=>manifest,artifact:async kind=>{downloads++;return (kind==='audio'?bytes:trackBytes).buffer.slice(0);},mode:()=>({requiresSync,accepts:t=>t.cueSet===track.cueSet}),onMeasure:e=>measurements.push(e)});output.acknowledgments=cache;
   const token=()=>({revision:manifest.revision,binding:manifest.binding,clipIds:manifest.clips.map(c=>c.id)});
   const cold=cache.play('cold',token());await cache.refresh();const before=downloads;output.beginReply('spoken-one');output.receive({type:'acknowledgment',interactionTraceId:'spoken-one',catalog:token()});const first=cache.playing.entry.clip.id;const once=cache.play('spoken-one',token());cache.stop();
-  output.beginReply('spoken-two');cache.play('spoken-two',token(),{bufferOffset:.2});const second=cache.playing.entry.clip.id,beforeStart=cache.sample();const playbackDeadline=performance.now()+3000;let during=cache.sample();while((!during.playing||during.sampleOffset===0)&&performance.now()<playbackDeadline){await new Promise(r=>setTimeout(r,10));during=cache.sample();}document.querySelector('#mouth').textContent=during.viseme;const savedEnded=cache.playing.source.onended,segment=cache.playing.segmentId;
+  output.beginReply('spoken-two');cache.play('spoken-two',token(),{bufferOffset:.2});const second=cache.playing.entry.clip.id,beforeStart=cache.sample();const playbackDeadline=performance.now()+3000;let during=cache.sample();while((!during.playing||during.sampleOffset===0||!measurements.some(e=>e.kind==='acknowledgment-rendered'&&e.trace==='spoken-two'))&&performance.now()<playbackDeadline){await new Promise(r=>setTimeout(r,10));during=cache.sample();}document.querySelector('#mouth').textContent=during.viseme;const savedEnded=cache.playing.source.onended,segment=cache.playing.segmentId;
   const pcm=new Uint8Array(9600);output.receive({type:'audio',interactionTraceId:'spoken-two',chunk:{segmentId:'answer-segment',frame:{format:{encoding:'pcm_s16le',sampleRateHz:48000,channels:1},sequence:0,sampleOffset:0,sampleCount:4800,dataBase64:btoa(String.fromCharCode(...pcm))}}});const preempted=cache.playing?.handoffAt===output.playbackFrames[0]?.start,replySources=output.sources.size;savedEnded();const lateCannotRevive=cache.playing===null;
   output.stop();const silent=!cache.sample().playing,noDownloadsOnTurn=downloads===before;
-  output.beginReply('ready-race');const readySkipped=cache.play('ready-race',token(),{responseReady:true});const old=token();manifest={...manifest,revision:2,clips:[]};await cache.refresh();const retiredSkipped=cache.play('retired',old);
+  const offer=(trace,catalog=token())=>output.receive({type:'acknowledgment',interactionTraceId:trace,outputGeneration:trace,catalog});
+  output.beginReply('ready-race');
+  output.receive({type:'audio',interactionTraceId:'ready-race',chunk:{segmentId:'ready-answer',frame:{format:{encoding:'pcm_s16le',sampleRateHz:48000,channels:1},sequence:0,sampleOffset:0,sampleCount:4800,dataBase64:btoa(String.fromCharCode(...pcm))}}});
+  offer('ready-race');const readySkipped=!!cache.playing;
+  output.beginReply('cancelled-race');
+  output.receive({type:'acknowledgmentRetired',interactionTraceId:'cancelled-race',outputGeneration:'cancelled-race',reason:'cancelled'});
+  offer('cancelled-race');const cancelledSkipped=!!cache.playing;
+  const old=token();manifest={...manifest,revision:2,binding:'rotated-voice-revision'};await cache.refresh();
+  output.beginReply('retired');offer('retired',old);const retiredSkipped=!!cache.playing;
   manifest={...manifest,revision:3,clips:clips.map(c=>({...c,synchronized:false,visemes:null}))};await cache.refresh();const degradedSkipped=cache.play('degraded',token());requiresSync=false;const explicitFallback=cache.play('fallback',token());cache.clear();current=false;const afterLogout=cache.play('logout',token());output.close();
-  return {cold,once,first,second,beforeStart,during,preempted,replySources,lateCannotRevive,silent,noDownloadsOnTurn,readySkipped,retiredSkipped,degradedSkipped,explicitFallback,afterLogout,measurements,segment};
+  return {cold,once,first,second,beforeStart,during,preempted,replySources,lateCannotRevive,silent,noDownloadsOnTurn,readySkipped,cancelledSkipped,retiredSkipped,degradedSkipped,explicitFallback,afterLogout,measurements,segment};
  });
- assert.equal(result.cold,false);assert.equal(result.once,false);assert.notEqual(result.first,result.second);assert.equal(result.beforeStart.playing,false);assert.equal(result.during.clock,'AudioContext.currentTime');assert.equal(result.during.viseme,result.during.sampleOffset/48<300?'open':'rest');assert.ok(result.during.sampleOffset>0);assert.equal(result.preempted,true);assert.equal(result.replySources,1);assert.equal(result.lateCannotRevive,true);assert.equal(result.silent,true);assert.equal(result.noDownloadsOnTurn,true);for(const key of ['readySkipped','retiredSkipped','degradedSkipped','afterLogout'])assert.equal(result[key],false);assert.equal(result.explicitFallback,true);assert.equal(result.measurements.filter(e=>e.kind==='acknowledgment-scheduled').length,3);assert.equal(result.measurements.filter(e=>e.kind==='response-audio-scheduled').length,1);
+ assert.equal(result.cold,false);assert.equal(result.once,false);assert.notEqual(result.first,result.second);assert.equal(result.beforeStart.playing,false);assert.equal(result.during.clock,'AudioContext.currentTime');assert.equal(result.during.viseme,result.during.sampleOffset/48<300?'open':'rest');assert.ok(result.during.sampleOffset>0);assert.equal(result.preempted,true);assert.equal(result.replySources,1);assert.equal(result.lateCannotRevive,true);assert.equal(result.silent,true);assert.equal(result.noDownloadsOnTurn,true);for(const key of ['readySkipped','cancelledSkipped','retiredSkipped','degradedSkipped','afterLogout'])assert.equal(result[key],false);assert.equal(result.explicitFallback,true);assert.equal(result.measurements.filter(e=>e.kind==='acknowledgment-scheduled').length,3);assert.ok(result.measurements.some(e=>e.kind==='acknowledgment-rendered'&&e.trace==='spoken-two'));assert.equal(result.measurements.some(e=>['ready-race','cancelled-race','retired'].includes(e.trace)&&e.kind.startsWith('acknowledgment-')),false);assert.equal(result.measurements.filter(e=>e.kind==='response-audio-scheduled').length,2);
 });
 
 test('acknowledgment administration covers enablement, preview, stop, pin, finite expiry, removal and restart',{skip:!process.env.PLAYWRIGHT_MODULE},async t=>{
- const root=await mkdtemp(join(tmpdir(),'ack-ui-'));t.after(()=>rm(root,{recursive:true,force:true}));const fixture=await savedVoiceFixture();t.after(fixture.close);const original=FixtureInferenceProvider.prototype.generate;FixtureInferenceProvider.prototype.generate=async function*(){yield {kind:'text',text:JSON.stringify(['I am listening.','Let me think.','One moment.','I hear you.','Let me consider that.','Hmm.','I see.','All right.','Let me take a look.','Okay.'])};yield {kind:'done'};};t.after(()=>{FixtureInferenceProvider.prototype.generate=original;});
- const config=loadProfile('test');config.providers.tts='voxcpm';config.ttsProfile=fixture.profile;config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};const installerToken=randomBytes(32).toString('hex'),localAuth={stateDirectory:join(root,'safety'),installerToken};let app=createLifestreamServer({config,localAuth});await app.start();t.after(()=>app.shutdown());
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>{if(errors.length)console.log('Browser errors:',errors);});page.setDefaultTimeout(12000);await page.goto(`http://127.0.0.1:${app.address().port}/control/#voice`);await page.waitForFunction(()=>window.lifestreamUI);await page.evaluate(()=>window.lifestreamAuth.ready);await page.locator('#auth-username').fill('synthetic-owner');await page.locator('#auth-password').fill('Synthetic-acknowledgment-password-1');await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>window.lifestreamAuth.session);
- await page.evaluate(async()=>{const r=(p,b)=>window.lifestreamAuth.request(p,b,b!==undefined),a=await r('/api/admin/v1/assistants',{displayName:'Synthetic catalog review'});await r(`/api/admin/v1/assistants/${a.assistantId}/activate`,{profileId:a.profile.profileId,expectedActiveRevision:null});});await page.reload();await page.waitForFunction(()=>window.lifestreamUI);await page.locator('[data-destination=voice]').click();const panel=page.locator('.acknowledgment-admin');await panel.getByRole('button',{name:'Refresh acknowledgments',exact:true}).click();await panel.locator('[role=status]').filter({hasText:'0/5'}).waitFor();await panel.getByRole('checkbox').check();await panel.locator('[name=days]').fill('7');await panel.getByRole('button',{name:'Save acknowledgment settings'}).click();
- for(let i=0;i<50;i++){await panel.getByRole('button',{name:'Refresh acknowledgments',exact:true}).click();if(await panel.locator('[data-clips] article').count()===5)break;await page.waitForTimeout(60);}assert.equal(await panel.locator('[data-clips] article').count(),5);const first=panel.locator('[data-clips] article').first();await first.getByRole('button',{name:'Preview audio only',exact:true}).click();await panel.locator('[role=status]').filter({hasText:'Playing audio-only'}).waitFor();await panel.getByRole('button',{name:'Stop acknowledgment preview'}).click();await first.getByRole('button',{name:'Keep indefinitely'}).click();await first.locator('p').filter({hasText:'Kept indefinitely'}).waitFor();await first.getByRole('button',{name:'Restore finite expiry'}).click();await page.waitForFunction(()=>!document.querySelector('.acknowledgment-admin [data-clips] article p').textContent.includes('Kept indefinitely'));await first.getByRole('button',{name:'Extend by default lifetime'}).click();await page.waitForTimeout(100);await first.getByRole('button',{name:'Keep indefinitely'}).click();await first.locator('p').filter({hasText:'Kept indefinitely'}).waitFor();
- if(process.env.ACK_SCREENSHOT){await panel.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.ACK_SCREENSHOT,fullPage:true});await page.setViewportSize({width:390,height:844});await panel.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.ACK_SCREENSHOT.replace('.png','-mobile.png'),fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.setViewportSize({width:1440,height:1000});}
- await page.reload();await page.waitForFunction(()=>window.lifestreamUI);await panel.getByRole('button',{name:'Refresh acknowledgments',exact:true}).click();await first.locator('p').filter({hasText:'Kept indefinitely'}).waitFor();assert.equal(await panel.locator('[name=days]').inputValue(),'7');const catalogRequest=req=>/\/api\/admin\/v1\/assistants\/[^/]+\/acknowledgments$/u.test(new URL(req.url()).pathname);
- const committed=async(action,allowConflict=false)=>{let posts=0;const observe=req=>{if(catalogRequest(req)&&req.method()==='POST')posts++;};page.on('request',observe);try{await page.evaluate(()=>{window.ackMutationComplete=false;window.addEventListener('lifestream-acknowledgments',()=>{window.ackMutationComplete=true;},{once:true});});const [response]=await Promise.all([page.waitForResponse(r=>catalogRequest(r.request())&&r.request().method()==='POST'),action()]);if(response.status()===422&&allowConflict){const error=await response.json();assert.equal(error.code,'acknowledgment_rejected');await panel.locator('[role=status]').filter({hasText:'Acknowledgment catalog changed; refresh before editing.'}).waitFor();await page.waitForTimeout(150);assert.equal(posts,1,'a conflicting mutation must not replay automatically');assert.equal(await page.evaluate(()=>window.ackMutationComplete),false);return false;}assert.equal(response.status(),200);await page.waitForFunction(()=>window.ackMutationComplete);assert.equal(posts,1);return true;}finally{page.off('request',observe);}};
- assert.equal(await committed(()=>first.getByRole('button',{name:'Remove acknowledgment'}).click()),true);await panel.getByRole('checkbox').uncheck();let disabled=await committed(()=>panel.getByRole('button',{name:'Save acknowledgment settings'}).click(),true);
- // A bounded refill may legitimately advance the revision after the remove.
- // A human explicitly refreshes and makes a new decision; never replay a POST.
- if(!disabled){const [fresh]=await Promise.all([page.waitForResponse(r=>catalogRequest(r.request())&&r.request().method()==='GET'&&r.status()===200),panel.getByRole('button',{name:'Refresh acknowledgments',exact:true}).click()]);assert.equal(fresh.status(),200);await page.waitForFunction(()=>document.querySelector('.acknowledgment-admin [role=status]').textContent.includes('/5'));await panel.getByRole('checkbox').uncheck();disabled=await committed(()=>panel.getByRole('button',{name:'Save acknowledgment settings'}).click());}assert.equal(disabled,true);await page.reload();await page.waitForFunction(()=>window.lifestreamUI);await panel.getByRole('button',{name:'Refresh acknowledgments',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.acknowledgment-admin [name=days]').value==='7'&&!document.querySelector('.acknowledgment-admin [name=enabled]').checked);assert.equal(await panel.getByRole('checkbox').isChecked(),false);assert.deepEqual(errors,[]);
+ const root=await mkdtemp(join(tmpdir(),'ack-ui-'));
+ const fixture=await savedVoiceFixture();
+ fixture.state.frames=30; // 3 seconds at 48 kHz, the supported catalog limit.
+ fixture.state.distinctPcm=true;
+ let proposals=0;
+ t.mock.method(FixtureInferenceProvider.prototype,'generate',async function*(){
+  proposals++;
+  yield {kind:'text',text:JSON.stringify(['I am listening.','Let me think.','One moment.','I hear you.','Let me consider that.','Hmm.','I see.','All right.','Let me take a look.','Okay.'])};
+  yield {kind:'done'};
+ });
+ const qualifications=new WeakMap();
+ for(const Provider of [VoxCpmProvider,FixtureInferenceProvider]){
+  const original=Provider.prototype.sharedBackgroundPriority;
+  t.mock.method(Provider.prototype,'sharedBackgroundPriority',function(){
+   return qualifications.get(this)??original.call(this);
+  });
+ }
+ function qualify(provider,controller){
+  const evidence={preemptionBoundMs:0,slotReleaseBoundMs:0,qualification:{signal:controller.signal,expiresAt:Date.now()+120_000}};
+  qualifications.set(provider,evidence);
+  return evidence;
+ }
+ const speechEvidence=new AbortController(),inferenceEvidence=new AbortController();
+ const counts=()=>({proposals,synthesis:fixture.requests.length});
+ const assertCounts=(proposals,synthesis)=>assert.deepEqual(counts(),{proposals,synthesis});
+ const latest=new WeakMap(),maintain=AcknowledgmentCatalogService.prototype.maintain;
+ t.mock.method(AcknowledgmentCatalogService.prototype,'maintain',function(...args){
+  const upkeep=maintain.apply(this,args);
+  latest.set(this,upkeep);
+  return upkeep;
+ });
+ const settled=async()=>{
+  let previous;
+  let upkeep=latest.get(app.acknowledgments);
+  assert(upkeep,'application must have scheduled upkeep');
+  while(upkeep!==previous){
+   previous=upkeep;
+   await upkeep;
+   upkeep=latest.get(app.acknowledgments);
+  }
+ };
+ const config=loadProfile('test');
+ config.providers.tts='voxcpm';
+ config.ttsProfile=fixture.profile;
+ config.authority.authentication='local-password';
+ config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
+ const installerToken=randomBytes(32).toString('hex'),password='Synthetic-acknowledgment-password-1';
+ const localAuth={stateDirectory:join(root,'safety'),installerToken};
+ let app=createLifestreamServer({config,localAuth});
+ t.after(async()=>{try{await app.shutdown();}finally{
+  speechEvidence.abort();inferenceEvidence.abort();
+  await fixture.close();await rm(root,{recursive:true,force:true});
+ }});
+ await app.start();
+ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
+ const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),
+  headless:true,args:['--disable-webgl','--disable-webgl2']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],posts=[];
+ const catalogRequest=req=>/\/api\/admin\/v1\/assistants\/[^/]+\/acknowledgments$/u.test(new URL(req.url()).pathname);
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('request',req=>{if(catalogRequest(req)&&req.method()==='POST')posts.push(req.postDataJSON());});
+ page.setDefaultTimeout(12000);
+ await page.addInitScript(()=>{
+  const sources=new WeakSet(),start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
+  window.catalogPreviewAudio={started:0,stopped:0};
+  AudioBufferSourceNode.prototype.start=function(...args){
+   const result=start.apply(this,args);
+   sources.add(this);window.catalogPreviewAudio.started++;
+   return result;
+  };
+  AudioBufferSourceNode.prototype.stop=function(...args){
+   const result=stop.apply(this,args);
+   if(sources.delete(this))window.catalogPreviewAudio.stopped++;
+   return result;
+  };
+ });
+ const enter=async(setup=false)=>{
+  await page.goto(`http://127.0.0.1:${app.address().port}/control/#voice`);
+  await page.waitForFunction(()=>window.lifestreamUI);
+  await page.evaluate(()=>window.lifestreamAuth.ready);
+  await page.locator('#auth-username').fill('synthetic-owner');
+  await page.locator('#auth-password').fill(password);
+  if(setup)await page.locator('#auth-installer-token').fill(installerToken);
+  await page.locator(setup?'#auth-setup':'#auth-sign-in').click();
+  await page.waitForFunction(()=>window.lifestreamAuth.session);
+ };
+ const panel=page.locator('.acknowledgment-admin'),status=panel.locator('[role=status]');
+ const enabled=panel.getByRole('checkbox');
+ const save=panel.getByRole('button',{name:'Save acknowledgment settings'});
+ const rows=panel.locator('[data-clips] article'),first=rows.first();
+ const refresh=async()=>{
+  const [response]=await Promise.all([page.waitForResponse(r=>catalogRequest(r.request())&&r.request().method()==='GET'),
+   panel.getByRole('button',{name:'Refresh acknowledgments',exact:true}).click()]);
+  assert.equal(response.status(),200);
+  const manifest=await response.json();
+  await status.filter({hasText:`${manifest.readyCount}/5 audio clips`}).waitFor();
+  return manifest;
+ };
+ const committed=async(action,operation)=>{
+  const prior=posts.length;
+  await page.evaluate(()=>{window.ackMutationComplete=false;window.addEventListener('lifestream-acknowledgments',()=>{window.ackMutationComplete=true;},{once:true});});
+  const [response]=await Promise.all([page.waitForResponse(r=>catalogRequest(r.request())&&r.request().method()==='POST'),action()]);
+  assert.equal(response.status(),200);
+  const manifest=await response.json();
+  await page.waitForFunction(()=>window.ackMutationComplete);
+  assert.equal(posts.length,prior+1);
+  assert.equal(posts[prior].operation,operation);
+  return manifest;
+ };
+ const unqualified=async(label)=>{
+  const manifest=await committed(()=>save.click(),'configure');
+  await settled();
+  assert.equal(manifest.enabled,true);
+  assert.equal(manifest.maintenance,'providerPriorityUnverified',label);
+  assert.equal(manifest.readyCount,0);
+  await status.filter({hasText:'Provider priority is not verified'}).waitFor();
+  assertCounts(0,0);
+  t.diagnostic(label+' '+JSON.stringify(counts()));
+ };
+ const restart=async()=>{
+  await app.shutdown();
+  app=createLifestreamServer({config,localAuth});
+  await app.start();
+  await settled();
+  await page.context().clearCookies();
+  await enter();
+  await page.locator('[data-destination=voice]').click();
+  return refresh();
+ };
+
+ await enter(true);
+ await page.evaluate(async()=>{
+  const r=(p,b)=>window.lifestreamAuth.request(p,b,b!==undefined);
+  const a=await r('/api/admin/v1/assistants',{displayName:'Synthetic catalog review'});
+  await r(`/api/admin/v1/assistants/${a.assistantId}/activate`,{profileId:a.profile.profileId,expectedActiveRevision:null});
+ });
+ await page.reload();
+ await page.waitForFunction(()=>window.lifestreamUI);
+ await page.locator('[data-destination=voice]').click();
+ const initial=await refresh();
+ assert.equal(initial.enabled,false);assert.equal(initial.readyCount,0);assertCounts(0,0);
+ await enabled.check();await panel.locator('[name=days]').fill('7');
+ await unqualified('neither qualified');
+ const {tts,inference}=app.providers;
+ assert(tts instanceof VoxCpmProvider);
+ assert(inference instanceof FixtureInferenceProvider);
+ assert.deepEqual(inference.sharedBackgroundPriority(),{preemptionBoundMs:0,slotReleaseBoundMs:0});
+ const speech=qualify(tts,speechEvidence);
+ await unqualified('speech only, inference retains bare numeric bounds');
+ qualifications.delete(tts);
+ const model=qualify(inference,inferenceEvidence);
+ await unqualified('inference only');
+ qualifications.set(tts,speech);
+ assert.notEqual(speech.qualification.signal,model.qualification.signal);
+ assert.equal(tts.sharedBackgroundPriority(),speech);
+ assert.equal(inference.sharedBackgroundPriority(),model);
+ await committed(()=>save.click(),'configure');
+ await settled();
+ const prepared=await refresh();
+ assert.equal(prepared.readyCount,5);
+ assert.equal(new Set(prepared.clips.map(clip=>clip.audio.sha256)).size,5);
+ assertCounts(1,5);
+ t.diagnostic('both qualified, five distinct clips '+JSON.stringify(counts()));
+
+ const beforePreview=await page.evaluate(()=>({...window.catalogPreviewAudio}));
+ await first.getByRole('button',{name:'Preview audio only',exact:true}).click();
+ await status.filter({hasText:'Playing audio-only'}).waitFor();
+ await panel.getByRole('button',{name:'Stop acknowledgment preview'}).click();
+ await status.filter({hasText:'Acknowledgment preview stopped.'}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.catalogPreviewAudio),{started:beforePreview.started+1,stopped:beforePreview.stopped+1});
+ await committed(()=>first.getByRole('button',{name:'Keep indefinitely'}).click(),'edit');
+ await first.locator('p').filter({hasText:'Kept indefinitely'}).waitFor();
+ await committed(()=>first.getByRole('button',{name:'Restore finite expiry'}).click(),'edit');
+ assert.doesNotMatch(await first.locator('p').textContent(),/Kept indefinitely/);
+ await committed(()=>first.getByRole('button',{name:'Extend by default lifetime'}).click(),'edit');
+ await committed(()=>first.getByRole('button',{name:'Keep indefinitely'}).click(),'edit');
+ await first.locator('p').filter({hasText:'Kept indefinitely'}).waitFor();
+ if(process.env.ACK_SCREENSHOT){
+  await panel.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.ACK_SCREENSHOT,fullPage:true});
+  await page.setViewportSize({width:390,height:844});await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({path:process.env.ACK_SCREENSHOT.replace('.png','-mobile.png'),fullPage:true});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.setViewportSize({width:1440,height:1000});
+ }
+ await page.reload();
+ await page.waitForFunction(()=>window.lifestreamUI);
+ assert.equal((await refresh()).defaultTtlDays,7);
+ await first.locator('p').filter({hasText:'Kept indefinitely'}).waitFor();
+ const removed=await committed(()=>first.getByRole('button',{name:'Remove acknowledgment'}).click(),'edit');
+ assert.equal(removed.readyCount,4);
+ await settled();
+ assert.equal((await refresh()).readyCount,5);
+ assertCounts(2,6);
+ t.diagnostic('removal and qualified refill '+JSON.stringify(counts()));
+
+ await enabled.uncheck();await committed(()=>save.click(),'configure');
+ speechEvidence.abort();inferenceEvidence.abort();
+ const disabled=await restart();
+ assert.equal(disabled.enabled,false);assert.equal(disabled.readyCount,5);assert.equal(disabled.defaultTtlDays,7);
+ assertCounts(2,6);
+ t.diagnostic('disabled catalog survived restart '+JSON.stringify(counts()));
+ await enabled.check();await committed(()=>save.click(),'configure');
+ const underfilled=await committed(()=>first.getByRole('button',{name:'Remove acknowledgment'}).click(),'edit');
+ assert.equal(underfilled.enabled,true);assert.equal(underfilled.readyCount,4);
+ await settled();
+ assertCounts(2,6);
+ const restarted=await restart();
+ assert.equal(restarted.enabled,true);assert.equal(restarted.readyCount,4);assert.equal(restarted.defaultTtlDays,7);
+ assert.deepEqual(restarted.clips,underfilled.clips);
+ assert.equal(restarted.maintenance,'providerPriorityUnverified');
+ await status.filter({hasText:'Provider priority is not verified'}).waitFor();
+ assertCounts(2,6);
+ assert.deepEqual(posts.map(post=>post.operation),
+  ['configure','configure','configure','configure','edit','edit','edit','edit','edit','configure','configure','edit']);
+ assert.deepEqual(errors,[]);
+ t.diagnostic('enabled underfilled catalog survived fresh unqualified restart; 12 real POSTs '+JSON.stringify(counts()));
 });
+
 
 test('Saved Voice preview uses the selected renderer and fences stop, fallback, navigation and late preparation',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:45000},async t=>{
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true,args:['--mute-audio','--autoplay-policy=no-user-gesture-required']});t.after(()=>browser.close());const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));

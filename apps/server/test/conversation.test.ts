@@ -64,3 +64,24 @@ test('durable handoff failure restores volatile history without retiring the rol
 test('history cleanup also invalidates prepared empty handoffs',()=>{
  const history=new ConversationHistory(()=>1000),boundary=history.prepareTransfer(scope);assert.equal(history.transferCurrent(boundary),true);history.clear();assert.equal(history.transferCurrent(boundary),false);
 });
+
+test('same-stack authority revocation between stored dialogue checks cannot return or revive a retired entry',()=>{
+ const history=new ConversationHistory(()=>1000);
+ let revoking=false,secondCurrent=true;
+ const checks:string[]=[];
+ const first=history.bind(scope,()=>{checks.push('first');if(revoking)secondCurrent=false;return true;},5000);
+ const second=history.bind(scope,()=>{checks.push('second');return secondCurrent;},5000);
+ const reader=history.bind(scope,()=>true,5000);
+ try{
+  first.remember({interactionId:'first',role:'user',text:'Authorized dialogue'});
+  second.remember({interactionId:'second',role:'assistant',text:'Revoked dialogue'});
+  assert.deepEqual(JSON.parse(reader.read()).map((entry:{text:string})=>entry.text),['Authorized dialogue','Revoked dialogue']);
+  checks.length=0;revoking=true;
+  const snapshot=reader.read();
+  assert.deepEqual(checks,['first','second']);
+  assert.deepEqual(JSON.parse(snapshot).map((entry:{text:string})=>entry.text),['Authorized dialogue']);
+  revoking=false;secondCurrent=true;
+  second.remember({interactionId:'revival',role:'assistant',text:'Retired dialogue cannot return'});
+  assert.equal(reader.read(),snapshot);
+ }finally{history.clear();}
+});

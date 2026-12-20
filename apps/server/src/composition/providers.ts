@@ -1,3 +1,5 @@
+import type { AcknowledgmentPriority, AcknowledgmentQualification } from '../runtime/acknowledgments.ts';
+import { privateCatalogConnector } from './private-catalog-channel.ts';
 import type { RuntimeConfig } from "../config/schema.js";
 import type { InferenceProvider } from "@lifestream/runtime/inference";
 import {buildCanonicalPrompt} from "@lifestream/runtime/inference/prompt";
@@ -8,11 +10,12 @@ import { NemoSpeechProvider } from "@lifestream/providers-nemo-speech";
 import { OllamaInferenceProvider } from "@lifestream/providers-ollama";
 import { SglangInferenceProvider } from "@lifestream/providers-sglang";
 import { VoxCpmProvider } from "@lifestream/providers-voxcpm";
+import { privateSpeechConnector } from './private-speech-channel.ts';
 import { WebSocket } from "ws";
 import { PwceCapabilityDiscovery } from './pwce-capabilities.ts';
 import { PwceWorldContext } from "./pwce-world.ts";
 import { validatePwceProfile } from "../config/pwce.ts";
-import { SHARED_PROVIDER_PREEMPTION_BOUND_MS, SHARED_PROVIDER_SLOT_RELEASE_BOUND_MS } from "@lifestream/runtime/understanding/coordinator";
+import { SHARED_PROVIDER_PREEMPTION_BOUND_MS, SHARED_PROVIDER_SLOT_RELEASE_BOUND_MS, type SharedProviderPriorityBounds } from "@lifestream/runtime/understanding/coordinator";
 import { expectedGpuReady } from "./gpu-readiness.ts";
 import { sameHostInferenceEndpoint } from "../config/local-inference-endpoint.ts";
 
@@ -27,7 +30,15 @@ export type ProviderInstanceHealth = {
   reason?: string;
 };
 
-export type ProviderPriorityBounds = { preemptionBoundMs: number; slotReleaseBoundMs: number };
+export type ProviderPriorityBounds = SharedProviderPriorityBounds;
+
+function acknowledgmentQualification(owner: object | undefined, bounds: SharedProviderPriorityBounds | undefined): AcknowledgmentQualification | undefined {
+  const evidence = bounds && 'qualification' in bounds ? bounds.qualification : undefined;
+  if (!owner || !evidence || typeof evidence !== 'object' || !('signal' in evidence) ||
+      !(evidence.signal instanceof AbortSignal) || evidence.signal.aborted || !('expiresAt' in evidence) ||
+      typeof evidence.expiresAt !== 'number' || !Number.isFinite(evidence.expiresAt) || evidence.expiresAt <= Date.now()) return undefined;
+  return { owner, signal: evidence.signal, expiresAt: evidence.expiresAt };
+}
 
 /**
  * Advertise shared-provider bounds only for a provider whose current health
@@ -99,11 +110,31 @@ export class ProviderRegistry {
     }
     if (config.providers.inference === "fixture") this.inference = new FixtureInferenceProvider();
     if (config.providers.inference === "ai5090-development" && config.inferenceProfile) this.inference = new SglangInferenceProvider({ endpoint: config.inferenceProfile.endpoint, model: config.inferenceProfile.servedModelName, ...(process.env.LIFESTREAM_INFERENCE_API_KEY ? { apiKey: process.env.LIFESTREAM_INFERENCE_API_KEY } : {}) });
-    if (config.providers.inference === "llama-cpp-local" && config.inferenceProfile) this.inference = new SglangInferenceProvider({ endpoint: config.inferenceProfile.endpoint, model: config.inferenceProfile.servedModelName, protocol: "llama.cpp", ...(process.env.LIFESTREAM_INFERENCE_API_KEY ? { apiKey: process.env.LIFESTREAM_INFERENCE_API_KEY } : {}) });
+    if (config.providers.inference === "llama-cpp-local" && config.inferenceProfile) this.inference = new SglangInferenceProvider({ endpoint: config.inferenceProfile.endpoint, model: config.inferenceProfile.servedModelName, protocol: "llama.cpp", ...(process.env.LIFESTREAM_INFERENCE_API_KEY ? { apiKey: process.env.LIFESTREAM_INFERENCE_API_KEY } : {}) }, privateCatalogConnector(process.env.LIFESTREAM_PRIVATE_CATALOG_SOCKET));
     if (config.providers.inference === "ollama-mac-local" && config.inferenceProfile) this.inference = new OllamaInferenceProvider({ endpoint: config.inferenceProfile.endpoint, model: config.inferenceProfile.servedModelName, contextLength: config.inferenceProfile.contextLength });
     if (config.providers.stt === "moonshine-mlx" && config.sttProfile) this.stt = new MoonshineSpeechProvider({ baseUrl: config.sttProfile.endpoint, runtimeRevision: config.sttProfile.runtimeVersion, modelRevision: config.sttProfile.modelRevision, modelArtifactDigest: config.sttProfile.modelArtifactDigest, mappingRevision: config.sttProfile.mappingRevision });
     if (config.providers.stt === "nemo-speech" && config.sttProfile) this.stt = new NemoSpeechProvider({ baseUrl: config.sttProfile.endpoint, model: config.sttProfile.model, language: config.sttProfile.language, webSocketFactory: createNemoSocket });
-if (config.providers.tts === "voxcpm" && config.ttsProfile) this.tts = new VoxCpmProvider({ baseUrl: config.ttsProfile.endpoint, voiceBundleKey: config.ttsProfile.voiceBundleKey, voiceBundleRevision: config.ttsProfile.voiceBundleRevision, runtimeRevision: config.ttsProfile.runtimeVersion, modelRevision: config.ttsProfile.modelRevision, mappingRevision: config.ttsProfile.mappingRevision, onDiagnostic: event => console.warn(JSON.stringify({ component: "speech-provider", ...event })) });
+    if (config.providers.tts === "voxcpm" && config.ttsProfile) {
+      const connectPrivateSpeech = privateSpeechConnector(process.env.LIFESTREAM_PRIVATE_SPEECH_SOCKET);
+      this.tts = new VoxCpmProvider({ baseUrl: config.ttsProfile.endpoint, voiceBundleKey: config.ttsProfile.voiceBundleKey, voiceBundleRevision: config.ttsProfile.voiceBundleRevision, runtimeRevision: config.ttsProfile.runtimeVersion, modelRevision: config.ttsProfile.modelRevision, mappingRevision: config.ttsProfile.mappingRevision, ...(connectPrivateSpeech ? { connectPrivateSpeech } : {}), onDiagnostic: event => console.warn(JSON.stringify({ component: "speech-provider", ...event })) });
+    }
+  }
+  acknowledgmentPriorityBounds(): AcknowledgmentPriority | undefined {
+    // Catalog work shares both providers with speech. Runtime readiness does
+    // not verify foreground admission or native slot release.
+    if (this.providers.inference?.status !== "healthy" || this.providers.tts?.status !== "healthy") return undefined;
+    const inferenceProvider = this.inference, speechProvider = this.tts;
+    const model = inferenceProvider?.sharedBackgroundPriority?.(), speech = speechProvider?.sharedBackgroundPriority();
+    const inference = acknowledgmentQualification(inferenceProvider, model), speechQualification = acknowledgmentQualification(speechProvider, speech);
+    if (!model || !speech || !inference || !speechQualification || this.inference !== inferenceProvider ||
+        this.tts !== speechProvider || [model, speech].some(bounds =>
+      !Number.isFinite(bounds.preemptionBoundMs) || bounds.preemptionBoundMs < 0 || bounds.preemptionBoundMs > SHARED_PROVIDER_PREEMPTION_BOUND_MS ||
+      !Number.isFinite(bounds.slotReleaseBoundMs) || bounds.slotReleaseBoundMs < 0 || bounds.slotReleaseBoundMs > SHARED_PROVIDER_SLOT_RELEASE_BOUND_MS)) return undefined;
+    return {
+      inference, speech: speechQualification,
+      preemptionBoundMs: Math.max(model.preemptionBoundMs, speech.preemptionBoundMs),
+      slotReleaseBoundMs: Math.max(model.slotReleaseBoundMs, speech.slotReleaseBoundMs)
+    };
   }
   async probe(timeoutMs = 2_000): Promise<void> {
     // Coalesce concurrent readiness callers; do not retain a startup snapshot
