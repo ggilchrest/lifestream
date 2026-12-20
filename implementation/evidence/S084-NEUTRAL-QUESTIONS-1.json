@@ -68,62 +68,65 @@
     "result": "blockedEnvironment",
     "sourceRevision": "380cc020773e7934f19a3a2dab7a01f4d77d0a1b",
     "executedChecks": 0,
-    "diagnosis": "Read-only ssh -o BatchMode=yes -o ConnectTimeout=8 ai5090 hostname failed: connect to host 192.168.2.164 port 22: Operation timed out. No selected local tunnel listeners were present.",
+    "diagnosis": "A read-only SSH hostname probe used batch mode and an eight-second connection timeout. The SSH connection to the selected host on port 22 timed out. No selected local tunnel listeners were present. The host label and network address are redacted.",
     "scope": "S073 refresh could not start; same selected environment needed for S076/S078/S080. No qualification selector updated, no fallback provider, no configuration or service changes."
   },
   "rawArtifacts": [
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-focused.log",
+      "path": "[redacted historical artifact 01]",
       "sha256": "6fa80493cc569c4443d84cb60a08b3a3c05c91a1f36c7bf2aae59cf705b8f4aa"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-build.log",
+      "path": "[redacted historical artifact 02]",
       "sha256": "d8328370eb8905c7ebba3ab32330cd6a95d793c5e13c7f563cfc1c142656908c"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-before.log",
+      "path": "[redacted historical artifact 03]",
       "sha256": "99f7d1006fc61e3fbb19b3f3a7e1d85b3e44e874ad1732d2c0e1d2e50f42995a"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-typecheck.log",
+      "path": "[redacted historical artifact 04]",
       "sha256": "cc72263553c2ab84b0b1cd8afbcfe13939c2f3db008097bbc0da6b8758dbaaed"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-private.log",
+      "path": "[redacted historical artifact 05]",
       "sha256": "c7d2a6350927f765c4e82b6525548c524b53f8d79f38b8fb9206aefedf33c2bd"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-workspace.log",
+      "path": "[redacted historical artifact 06]",
       "sha256": "41e4fd085e8f0e98f6e1ffa759aae21b07c463312b3a592ff3d010317e4883c5"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-full.log",
+      "path": "[redacted historical artifact 07]",
       "sha256": "4e8f307977eff77a33ef555d4b35f4190749d5cce376db330fdc3b5948f882d4"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-lint.log",
+      "path": "[redacted historical artifact 08]",
       "sha256": "9e0cef318985b2c28967e4759f36cc7b04a786f142b80d1dcc28a021e6a1870f"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-preflight.log",
+      "path": "[redacted historical artifact 09]",
       "sha256": "db2575ff4b2275ecd80542d0585871adfa2937ffabafcce2a1c9e809fba47ced"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-discovery-question-browser.log",
+      "path": "[redacted historical artifact 10]",
       "sha256": "3ac606a5a02fd11b44e8d89a010881873a38d00f513709201c8573859c35a578"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-s073-refresh-20260916.json",
+      "path": "[redacted historical artifact 11]",
       "sha256": "52af700bcf70215bfc9710d5983ea2c22453c4f9d50723d2a7b2ee5134c107bd"
     },
     {
-      "path": "/Users/gg/Development/Agentic/Tifa/lifestream/.lifestream/benchmarks/discovery-neutral-questions/2026-09-16/ls-s073-refresh-20260916.stderr",
+      "path": "[redacted historical artifact 12]",
       "sha256": "d7fbbecc9620284cc0beaee6dd0d932278b824517f385bd5f44fbd95a6e48b92"
     }
   ],
   "limitations": [
     "S084 connections, ranking/exploration and full performance/Human requirements remain outstanding.",
     "Original intermittent contextual omission and earlier failed performance samples remain preserved.",
-    "No deployment, live configuration, model selection, personal data or new Human acceptance."
+    "No deployment, live configuration, model selection, personal data or new Human acceptance.",
+    "Artifact locations are redacted. Ordinals and recorded SHA-256 digests correspond to the original artifact entries in the same order.",
+    "This display redacts identifying references from historical receipt SHA-256 0409e8a887614e786a75234d53818427509bbc2d923ad9c4800f2c1e4db54797. It retains the blocked qualification and its zero executed checks.",
+    "The recorded source-file hashes match the files at receipt-adding commit 98591d00b24573dcc4c6d15bdf921aa055aa30d5. The recorded source revision has different file bytes. The original component results remain historical and the blocked qualification provides no source-revision certification."
   ]
 }
