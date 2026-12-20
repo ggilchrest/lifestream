@@ -3,7 +3,7 @@ import {createHash, randomUUID} from 'node:crypto';
 /** Public terms are selected against an operator-owned catalog, never copied from a prompt. */
 export type ResearchInterval = {from:string; through:string; jurisdiction:string};
 export type ResearchLookupRequest = {scopeKey:string; topicRef:string; edition:string; publicTerms:string; purpose:'answer'; policyRevision:string; spoilerBoundary:'premise'|'full'; interval?:ResearchInterval; deadlineAt?:string};
-export type ResearchRights = {policyRef:string; licenseUrl:string; use:'passages'|'referencesOnly'; retain:'none'|'references'|'passages'};
+export type ResearchRights = {policyRef:string; licenseUrl:string; use:'passages'|'referencesOnly'; retain:'none'|'references'|'passages';render?:'exactFixture'};
 export type ResearchGrant = {policyRevision:string; scopeKey:string; mode:'off'|'providedOnly'|'approvedTopics'; approvedTopics:readonly string[]; allowedOrigins:readonly string[]; rights:ResearchRights; bounds?:{reads?:number; bytes?:number; readMs?:number; totalMs?:number; passageBytes?:number}};
 export type ResearchPassage = {sourceId:string; sourceRevisionId:string; sourceFamily:string; title:string; canonicalUrl:string; revisionUrl:string; locator:string; edition:string; language:'en'; retrievedAt:string; updatedAt:string; rights:ResearchRights; text:string; digest:string; attribution:string; spoilerClass:'premise'|'full'};
 /** The extracted representation, rather than the upstream revision URL,
@@ -107,7 +107,7 @@ export class ResearchAcquisition {
     url.search=new URLSearchParams({action:'query',prop:'revisions',titles:topic.pageTitle,rvprop:'ids|timestamp|content',rvslots:'main',rvlimit:'1',format:'json',formatversion:'2'}).toString();
     // Bind conditional reads to the identical representation, scope, policy and approved extraction.
     // Extraction authority is part of representation identity. Never revalidate a cached passage produced under the older permissive premise nesting rule.
-    const representationKey=hash(JSON.stringify([MEDIAWIKI_EXTRACTOR_REVISION,url.href,request.scopeKey,grant.policyRevision,grant.rights,request.edition,request.interval??null,request.spoilerBoundary,topic.sections]));
+    const representationKey=hash(JSON.stringify([MEDIAWIKI_EXTRACTOR_REVISION,url.href,request.scopeKey,grant.policyRevision,grant.rights,request.edition,request.interval??null,request.spoilerBoundary,topic.sections,...(interval?['temporal-headings-v1']:[])]));
     const previous=context.previous?structuredClone(context.previous):undefined;
     const headers:Record<string,string>={'accept':'application/json','user-agent':this.userAgent!};
     let conditional=false;
@@ -143,7 +143,7 @@ export class ResearchAcquisition {
       const retrievedAt=new Date().toISOString(),sourceId=`mediawiki:en:${page.pageId}`,sourceRevisionId=`${sourceId}:${page.revisionId}`;
       const canonicalUrl=`${origin}/wiki/${encodeURIComponent(topic.pageTitle.replaceAll(' ','_'))}`,revisionUrl=`${origin}/w/index.php?oldid=${page.revisionId}`;
       const passages:ResearchPassage[]=[],sectionCoverage:ResearchSectionCoverage[]=[],gaps:string[]=[];let remaining=bounds.passageBytes;
-      for(const section of sections){const extracted=extractSection(page.content,section,topic.sections,remaining);const {text,coverage}=extracted;sectionCoverage.push(coverage);if(coverage.status!=='included'||coverage.omittedMarkup||coverage.excludedHeadings)gaps.push(sectionGap(coverage));if(!text)continue;remaining-=Buffer.byteLength(text);
+      for(const section of sections){const extracted=extractSection(page.content,section,topic.sections,remaining,!!interval);const {text,coverage}=extracted;sectionCoverage.push(coverage);if(coverage.status!=='included'||coverage.omittedMarkup||coverage.excludedHeadings)gaps.push(sectionGap(coverage));if(!text)continue;remaining-=Buffer.byteLength(text);
         passages.push({sourceId,sourceRevisionId,sourceFamily:'wikipedia-en',title:topic.pageTitle,canonicalUrl,revisionUrl,locator:section.heading,edition:topic.edition,language:'en',retrievedAt,updatedAt:page.updatedAt,rights:grant.rights,text,digest:hash(text),attribution:`Wikipedia contributors, ${topic.pageTitle} (CC BY-SA 4.0; excerpt cleaned of wiki markup)`,spoilerClass:section.spoilerClass});}
       if(!current()||signal.aborted)return finish('cancelled','The lookup is no longer current.');
       const answer=finish(passages.length?'partial':'unavailable',interval?'This encyclopedia revision does not establish dated interval coverage.':passages.length?'Attributed passages only; answer facets and completeness require checking.':'No approved bounded passages were available.',passages,sectionCoverage,gaps);
@@ -171,7 +171,7 @@ function revisionPage(value:unknown,title:string){
 function sectionGap(c:ResearchSectionCoverage):string {
   return `Section ${c.heading}: ${c.status} (${c.matchingHeadings} matching headings); kept ${c.keptParagraphs} paragraphs, omitted ${c.omittedParagraphs} paragraphs (${c.overBudgetParagraphs} over byte budget), cleaned or rejected ${c.omittedMarkup} markup units, processed ${c.nestedHeadings} nested headings, excluded ${c.excludedHeadings} headings (${c.excludedBySpoiler} withheld by premise-only classification; others separately classified).${c.status==='blocked'?' Section moved within a subtree not approved for premise disclosure.':''}`;
 }
-function extractSection(content:string,section:ResearchTopic['sections'][number],classified:ResearchTopic['sections'],budget:number):{text:string;coverage:ResearchSectionCoverage} {
+function extractSection(content:string,section:ResearchTopic['sections'][number],classified:ResearchTopic['sections'],budget:number,preserveTemporalHeadings=false):{text:string;coverage:ResearchSectionCoverage} {
   const heading=section.heading,premise=section.spoilerClass==='premise',classes=new Map(classified.map(s=>[s.heading,s.spoilerClass]));
   const coverage:ResearchSectionCoverage={heading,status:'missing',matchingHeadings:0,nestedHeadings:0,excludedHeadings:0,excludedBySpoiler:0,keptParagraphs:0,omittedParagraphs:0,omittedMarkup:0,overBudgetParagraphs:0};
   const headingPattern=/^[ \t]*(=+)[ \t]*(.*?)[ \t]*\1[ \t]*$/u;
@@ -182,7 +182,7 @@ function extractSection(content:string,section:ResearchTopic['sections'][number]
   if(premise){const ancestors:typeof headings=[];for(const h of headings){while(ancestors.length&&ancestors.at(-1)!.level>=h.level)ancestors.pop();if(h===match)break;ancestors.push(h);}const parent=ancestors.findIndex(h=>classes.get(h.title)==='premise');if(parent>=0&&ancestors.slice(parent+1).some(h=>classes.get(h.title)!=='premise')){coverage.status='blocked';return {text:'',coverage};}}
   for(let i=match.index+1;i<lines.length;i++){
     const line=lines[i]!;const m=headingPattern.exec(line);
-    if(m){const level=m[1]!.length;if(level<=match.level)break;coverage.nestedHeadings++;if(excludedLevel&&level<=excludedLevel){excludedLevel=0;spoilerExcluded=false;}const nestedClass=classes.get(m[2]!);if(!excludedLevel&&(premise||nestedClass)){excludedLevel=level;spoilerExcluded=premise&&nestedClass!=='premise';}if(excludedLevel){coverage.excludedHeadings++;if(spoilerExcluded)coverage.excludedBySpoiler++;}selected.push('');continue;}
+    if(m){const level=m[1]!.length;if(level<=match.level)break;coverage.nestedHeadings++;if(excludedLevel&&level<=excludedLevel){excludedLevel=0;spoilerExcluded=false;}const nestedClass=classes.get(m[2]!);if(!excludedLevel&&(premise||nestedClass)){excludedLevel=level;spoilerExcluded=premise&&nestedClass!=='premise';}if(excludedLevel){coverage.excludedHeadings++;if(spoilerExcluded)coverage.excludedBySpoiler++;}selected.push('');if(preserveTemporalHeadings&&!excludedLevel){if(/^[\p{L}\p{N} ,.:()&/\u2013\u2014-]{1,100}$/u.test(m[2]!))selected.push(line,'');else{excludedLevel=level;coverage.excludedHeadings++;coverage.omittedMarkup++;coverage.omittedParagraphs++;}}continue;}
     if(!excludedLevel)selected.push(line);
   }
   // Only discard editorial nonprose constructs known to this extractor. An unfamiliar template or markup makes the whole paragraph ineligible, and is reported.

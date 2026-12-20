@@ -1,3 +1,4 @@
+import {bindSemanticVerifier,semanticProfileIdentity} from './runtime/grounded-semantic-verifier.ts';
 import {resolveAcknowledgmentPolicy,type AcknowledgmentPolicy,type AcknowledgmentPolicyOptions} from './runtime/turn-acknowledgment.ts';
 import {groundedLibraryPorts} from './runtime/grounded-library.ts';
 import {MEDIAWIKI_EXTRACTOR_REVISION,MEDIAWIKI_RETAINED_POLICY_REVISION} from './runtime/research-acquisition.ts';
@@ -436,10 +437,13 @@ class AssistantAdminApi {
     const catalog=config.topics.find(t=>t.topicRef===topic.topicRef&&t.edition===topic.edition&&t.jurisdiction===topic.jurisdiction);
     const policyBasis=[active.configurationId,active.revision,settings,config.allowedOrigins,config.rights,catalog??null];
     const policyRevision=understandingDigest([...policyBasis,MEDIAWIKI_EXTRACTOR_REVISION]);
-    // Retention policy is unchanged by more restrictive cleanup. Safe v2
-    // claims retain their exact policy binding; v3 HTTP validators do not.
-    const retainedPolicyRevision=understandingDigest([...policyBasis,MEDIAWIKI_RETAINED_POLICY_REVISION]);
+    // Separate derived-lineage records from older readers by binding the
+    // retained policy revision. Existing explicit exact fixture rights keep their prior semantics.
+    const retainedPolicyRevision=understandingDigest([...policyBasis,MEDIAWIKI_RETAINED_POLICY_REVISION,...(config.rights.render==='exactFixture'?[]:['independent-semantic-lineage-v1',semanticProfileIdentity(config.semanticVerifier?.profile)??'unavailable'])]);
     const denials=this.recovery.journal.snapshot().intents.filter(i=>i.actor===scope.userId&&i.assistantId===scope.assistantId&&i.relationshipId===scope.relationshipId&&i.researchExclusion?.deploymentId===scope.deploymentId).map(i=>i.researchExclusion!);
+    // The tagged receipt is checked from the immutable recovery journal,
+    // not inferred from surviving rows after rollback or replay.
+    if(denials.some(d=>!ResearchLibrary.exclusionReceiptValid(scope,d))||config.library&&!this.discovery.repository.research.scopeLineageCurrent(scope))return null;
     const denied=(kind:'topic'|'source'|'claim',id:string)=>denials.some(d=>d.kind===kind&&d.id===id);
     const digestDenials=new Set(denials.flatMap(d=>d.identityDigests??[]));
     const rejected=(digests:readonly string[])=>digests.some(id=>digestDenials.has(id));
@@ -449,9 +453,10 @@ class AssistantAdminApi {
     const current=()=>!this.closed&&this.recovery.journal.currency==='current'&&this.recovery.researchEpoch(relationship.relationshipId)===epoch&&this.contextBoundary(binding.assistantId,relationship.relationshipId,binding.principalId)===boundary;
     const mode=settings.researchMode;
     if(mode!=='off'&&mode!=='providedOnly'&&mode!=='approvedTopics')return null;
-    const libraryContext=config.library&&catalog?{scope,policyRevision:retainedPolicyRevision,recoveryEpoch:epoch,allowRead:catalog.allowSaved===true,allowSave:catalog.allowSaved===true&&catalog.allowSave===true,fixedEdition:catalog.fixedEdition===true,allowSpoiler:(value:string)=>value==='none'||value==='premise'||value==='full'&&settings.spoilerPolicy==='allow',current}:undefined;
+    const libraryContext=config.library&&catalog?{scope,policyRevision:retainedPolicyRevision,recoveryEpoch:epoch,allowRead:catalog.allowSaved===true&&(config.rights.render==='exactFixture'||config.semanticVerifier?.current()===true),allowSave:catalog.allowSaved===true&&catalog.allowSave===true&&(config.rights.render==='exactFixture'||config.semanticVerifier?.current()===true),fixedEdition:catalog.fixedEdition===true,requireSourceLineage:config.rights.render!=='exactFixture',allowSpoiler:(value:string)=>value==='none'||value==='premise'||value==='full'&&settings.spoilerPolicy==='allow',current:()=>current()&&(config.rights.render==='exactFixture'||config.semanticVerifier?.current()===true)}:undefined;
     return {scopeKey,policyRevision,mode:mode==='approvedTopics'&&unresolvedDenial?'providedOnly':mode,approvedTopics,spoilerBoundary:settings.spoilerPolicy==='allow'?'full':'premise',current,...(libraryContext?{libraryContext}:{}),
-      claimAdmits:clause=>current()&&!denied('claim',clause.id)&&!rejected([...ResearchLibrary.statementIdentityDigests(scope,topic.edition,clause.text),...(clause.fact?ResearchLibrary.claimIdentityDigests(scope,{subject:clause.fact.subject,predicate:clause.fact.predicate,value:clause.fact.value,...(clause.fact.unit===undefined?{}:{unit:clause.fact.unit}),edition:topic.edition,effectiveFrom:clause.fact.effectiveFrom??null,effectiveUntil:clause.fact.effectiveUntil??null,statement:clause.text}):[])])&&(!!clause.fact||!denials.some(d=>d.kind==='claim')),
+      sourceLineage:(edition,quote)=>{const digests=ResearchLibrary.statementIdentityDigests(scope,edition,quote);return digests.length<=64?{version:1,digests}:undefined;},
+      claimAdmits:clause=>current()&&(config.rights.render==='exactFixture'||clause.sourceLineage?.version===1&&clause.sourceLineage.digests.length>0)&&!denied('claim',clause.id)&&!rejected([...(clause.sourceLineage?.digests??[]),...ResearchLibrary.statementIdentityDigests(scope,topic.edition,clause.text),...(clause.fact?ResearchLibrary.claimIdentityDigests(scope,{subject:clause.fact.subject,predicate:clause.fact.predicate,value:clause.fact.value,...(clause.fact.unit===undefined?{}:{unit:clause.fact.unit}),edition:topic.edition,effectiveFrom:clause.fact.effectiveFrom??null,effectiveUntil:clause.fact.effectiveUntil??null,statement:clause.text}):[])])&&(!!clause.fact||!denials.some(d=>d.kind==='claim')),
       savedAdmits:source=>current()&&!rejected(ResearchLibrary.sourceIdentityDigests(scope,source))&&source.rightsPolicy===config.rights.policyRef&&!denied('source',source.sourceId)&&!denied('source',source.revisionId)&&![source.sourceId,source.revisionId,source.url,source.canonicalUrl,source.locator].some(ref=>ref!==undefined&&(excludedSources?.includes(ref)||this.recovery.journal.forbidden(binding.principalId,relationship.relationshipId,ref))),
       admits:passage=>current()&&!rejected(ResearchLibrary.sourceIdentityDigests(scope,{url:passage.revisionUrl??passage.canonicalUrl,canonicalUrl:passage.canonicalUrl,edition:passage.edition,language:'en',family:passage.sourceFamily,digest:passage.digest}))&&passage.rights.policyRef===config.rights.policyRef&&!denied('source',understandingDigest(passage.sourceId))&&!denied('source',understandingDigest([passage.sourceRevisionId,passage.locator,passage.digest]))&&![passage.sourceId,passage.sourceRevisionId,passage.canonicalUrl].some(ref=>excludedSources?.includes(ref)||this.recovery.journal.forbidden(binding.principalId,relationship.relationshipId,ref))};
   }
@@ -470,7 +475,7 @@ class AssistantAdminApi {
           if(topicId&&id!==topicId||hits&&!hits.has(id))continue;
           const view=library.read(context,id,historicalAt===undefined?{}:{historicalAt});
           if(!view||!authority.current()||!library.isCurrent(context,view.token))continue;
-          const claims=view.claims.filter(claim=>claim.sources.every(source=>authority.savedAdmits?.(source))&&(!authority.claimAdmits||authority.claimAdmits({id:claim.revisionId,text:claim.statement,sourceId:claim.sources[0]?.sourceId??'',sourceRevision:claim.sources[0]?.revisionId??'',locator:claim.evidence[0]?.locator??'',fact:{subject:claim.subject,predicate:claim.predicate,value:claim.value,...(claim.unit===undefined?{}:{unit:claim.unit}),...(claim.effectiveFrom===null?{}:{effectiveFrom:claim.effectiveFrom}),...(claim.effectiveUntil===null?{}:{effectiveUntil:claim.effectiveUntil})}})));
+          const claims=view.claims.filter(claim=>claim.sources.every(source=>authority.savedAdmits?.(source))&&(!authority.claimAdmits||authority.claimAdmits({id:claim.revisionId,text:claim.statement,...(claim.sourceLineage?{sourceLineage:claim.sourceLineage}:{}),sourceId:claim.sources[0]?.sourceId??'',sourceRevision:claim.sources[0]?.revisionId??'',locator:claim.evidence[0]?.locator??'',fact:{subject:claim.subject,predicate:claim.predicate,value:claim.value,...(claim.unit===undefined?{}:{unit:claim.unit}),...(claim.effectiveFrom===null?{}:{effectiveFrom:claim.effectiveFrom}),...(claim.effectiveUntil===null?{}:{effectiveUntil:claim.effectiveUntil})}})));
           if(query){
             const terms=[...new Set(query.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]{1,40}/gu)??[])].slice(0,12);
             if(!terms.length||![view.topic.title,...view.topic.aliases,...claims.map(c=>c.statement)].some(v=>terms.every(term=>v.toLowerCase().includes(term))))continue;
@@ -482,7 +487,7 @@ class AssistantAdminApi {
           const coverage=qualified?{status:'complete',checkedThrough:qualified.checkedThrough,from:qualified.from,through:qualified.through,reason:qualified.reason}:latest?{status:'partial',checkedThrough:null,from:latest.from,through:latest.through,reason:latest.reason}:{status:'unknown',checkedThrough:null,from:null,through:null,reason:'No currently authorized check establishes interval coverage.'};
           const gaps=[...view.gaps,...(coverage.status==='complete'?[]:['No complete coverage is established for this selection.'])];
           if(!authority.current()||!library.isCurrent(context,view.token))continue;
-          views.push({topic:{...view.topic,...(topic.jurisdiction?{jurisdiction:topic.jurisdiction}:{})},revision:view.token.revision,claims,checks,hasMore:view.hasMore,status,historicalAt:historicalAt??null,coverage,gaps});
+          views.push({topic:{...view.topic,...(topic.jurisdiction?{jurisdiction:topic.jurisdiction}:{})},revision:view.token.revision,claims:claims.map(({sourceLineage:_,...claim})=>claim),checks,hasMore:view.hasMore,status,historicalAt:historicalAt??null,coverage,gaps});
           if(views.length>=16)return views;
         }
       }catch{/* Missing, stale or quarantined views are not disclosed. */}
@@ -1072,7 +1077,7 @@ export class LifestreamServer {
     if(uiMode==='disabled'&&('assistantUiRuntime' in options||Object.hasOwn(process.env,'LIFESTREAM_ASSISTANT_DOCUMENT_ORIGINS')))throw Error('assistant_ui_disabled_configuration_conflict');
     this.groundedTurn=options.groundedTurn;
     const researchConfig=options.groundedResearch??groundedResearchFromEnvironment(process.env.LIFESTREAM_GROUNDED_RESEARCH_CONFIG);
-    if(researchConfig){const {read,onLookupReceipt,...settings}=researchConfig;this.groundedResearchConfig={...structuredClone(settings),...(read?{read}:{}),...(onLookupReceipt?{onLookupReceipt}:{})};}else this.groundedResearchConfig=undefined;
+    if(researchConfig){const {read,onLookupReceipt,semanticVerifier,...settings}=researchConfig;this.groundedResearchConfig={...structuredClone(settings),...(read?{read}:{}),semanticVerifier:bindSemanticVerifier(semanticVerifier),...(onLookupReceipt?{onLookupReceipt}:{})};}else this.groundedResearchConfig=undefined;
     this.researchSchemaPlan=this.groundedResearchConfig?.library===true;
     this.groundedResearch=this.groundedResearchConfig?composeGroundedResearch(this.groundedResearchConfig):undefined;
     this.assistantUiRuntime=uiMode==='disabled'?undefined:options.assistantUiRuntime??(async (name,args,scope)=>{
@@ -2651,7 +2656,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       if(!auth.canAdminister(context,assistantId))throw new AuthenticationError(403,'research_scope_unavailable');
       auth.csrf(context,String(request.headers['x-lifestream-csrf']??''));
       const body=asObject(await readBody(request));
-      if(!body||Object.keys(body).some(k=>!['kind','id','idempotencyKey'].includes(k))||!['topic','source','claim'].includes(String(body.kind))||typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id)||!validUuid(body.idempotencyKey))throw new AuthenticationError(422,'research_invalid_exclusion');
+      if(!body||Object.keys(body).some(k=>!['kind','id','idempotencyKey'].includes(k))||!['topic','source','claim'].includes(String(body.kind))||typeof body.id!=='string'||(!(body.id.length===64&&/^[a-f0-9]{64}$/.test(body.id))&&!(body.kind==='claim'&&body.id.length===75&&/^derived-v1-[a-f0-9]{64}$/.test(body.id)))||!validUuid(body.idempotencyKey))throw new AuthenticationError(422,'research_invalid_exclusion');
       auth.assertCurrent(context,false);if(!this.runtimeAuthorized(request,assistantId)||!this.audiencePermits(context))throw new AuthenticationError(403,'research_scope_unavailable');
       const result=this.admin.excludeResearch(binding,{kind:body.kind as 'topic'|'source'|'claim',id:body.id,idempotencyKey:body.idempotencyKey as string});
       this.invalidateRuntimeInputs();return json(response,result==='applied'?200:result==='pending'?202:409,{outcome:result});

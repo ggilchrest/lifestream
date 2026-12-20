@@ -6,6 +6,8 @@ import {createContractValidator} from '@lifestream/contracts';
 export type ResearchContext = {
  scope: UnderstandingScope; policyRevision: string; recoveryEpoch: string;
  allowRead: boolean; allowSave: boolean; fixedEdition: boolean;
+ /** Host-internal policy version for independently checked derived renderings. */
+ requireSourceLineage?: boolean;
  /** Explicit trusted spoiler admission; absent callback allows only none. */
  allowSpoiler?: (spoilerClass:string)=>boolean;
  /** Host obtains this from current authenticated relationship/control and recovery authority. */
@@ -15,7 +17,8 @@ export type ResearchExclusion={kind:'topic'|'source'|'claim';id:string;identityD
 export type ResearchToken = {scopeKey:string; topicId:string; revision:number; epoch:number; relationshipEpoch:number; policyRevision:string; recoveryEpoch:string; issuedAt:number; serveUntil?:number};
 export type ResearchTopic = {topicId:string; title:string; aliases:string[]; edition:string; language:string; purpose:string; boundary:string};
 export type ResearchSource = {sourceId:string; revisionId:string; family:string; publisher:string; title:string; url:string; canonicalUrl?:string; locator:string; edition:string; language:string; sourceType:string; publishedAt:number|null; updatedAt:number|null; retrievedAt:number; checkedAt:number; digest:string; extractor:string; rightsPolicy:string; rightsUntil:number|null; rights:'derived'|'metadata'; etag?:string; lastModified?:string};
-export type ResearchClaim = {claimId:string; revisionId:string; statement:string; subject:string; predicate:string; value:string; unit?:string; edition:string; effectiveFrom:number|null; effectiveUntil:number|null; asOf:number; checkedAt:number; uncertainty:string; spoilerClass:string; epistemicClass:string; verificationMode:'on_change'|'time_bounded'; nextCheckAt:number|null; usableUntil:number|null; purgeAfter:number|null; supersedes?:string};
+export type ResearchSourceLineage = Readonly<{version:1;digests:readonly string[]}>;
+export type ResearchClaim = {sourceLineage?:ResearchSourceLineage;claimId:string; revisionId:string; statement:string; subject:string; predicate:string; value:string; unit?:string; edition:string; effectiveFrom:number|null; effectiveUntil:number|null; asOf:number; checkedAt:number; uncertainty:string; spoilerClass:string; epistemicClass:string; verificationMode:'on_change'|'time_bounded'; nextCheckAt:number|null; usableUntil:number|null; purgeAfter:number|null; supersedes?:string};
 export type ResearchEvidence = {claimRevision:string; sourceRevision:string; locator:string; stance:'support'|'challenge'; disposition:'paraphrased'|'quoted'; entailment:string};
 export type ResearchCheck = {checkId:string; from:number; through:number; checkedThrough:number|null; attempted:string[]; completeSources:string[]; status:'complete'|'partial'|'denied'; completedAt:number; reason:string};
 export type ResearchBatch = {topic:ResearchTopic; sources:ResearchSource[]; claims:ResearchClaim[]; evidence:ResearchEvidence[]; check:ResearchCheck};
@@ -35,7 +38,8 @@ const statementKeys=(k:string,edition:string,statement:string):[string,...string
  for(const part of sentenceSegmenter.segment(statement)){const text=part.segment.trim();if(/[.!?]["'’”)\]]*$/u.test(text))keys.add(keyed(k,'claim-statement',[norm(edition),norm(text)]));}
  return [whole,...[...keys].filter(d=>d!==whole)];
 };
-const claimKeys=(k:string,c:Pick<ResearchClaim,'subject'|'predicate'|'value'|'unit'|'edition'|'effectiveFrom'|'effectiveUntil'|'statement'>)=>[keyed(k,'claim-identity',[norm(c.subject),norm(c.predicate),norm(c.value),norm(c.unit??''),norm(c.edition),c.effectiveFrom,c.effectiveUntil]),...statementKeys(k,c.edition,c.statement)] as const;
+const validLineage=(v:unknown):v is ResearchSourceLineage=>!!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='digests,version'&&(v as ResearchSourceLineage).version===1&&Array.isArray((v as ResearchSourceLineage).digests)&&(v as ResearchSourceLineage).digests.length>0&&(v as ResearchSourceLineage).digests.length<=64&&new Set((v as ResearchSourceLineage).digests).size===(v as ResearchSourceLineage).digests.length&&(v as ResearchSourceLineage).digests.every(d=>typeof d==='string'&&/^[a-f0-9]{64}$/u.test(d));
+const claimKeys=(k:string,c:Pick<ResearchClaim,'subject'|'predicate'|'value'|'unit'|'edition'|'effectiveFrom'|'effectiveUntil'|'statement'|'sourceLineage'>)=>[keyed(k,'claim-identity',[norm(c.subject),norm(c.predicate),norm(c.value),norm(c.unit??''),norm(c.edition),c.effectiveFrom,c.effectiveUntil]),...statementKeys(k,c.edition,c.statement),...(c.sourceLineage===undefined?[]:validLineage(c.sourceLineage)?c.sourceLineage.digests:fail())] as const;
 const sourceKeys=(k:string,s:Pick<ResearchSource,'url'|'canonicalUrl'|'edition'|'language'|'family'|'digest'>)=>[keyed(k,'source-representation',[new URL(s.canonicalUrl??s.url).href,norm(s.edition),norm(s.language)]),keyed(k,'source-bytes',s.digest),keyed(k,'source-family-digest',[norm(s.family),s.digest])] as const;
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const nullable=(v:unknown)=>v===null||finite(v);
@@ -44,6 +48,22 @@ const fields=(value:object,allowed:string)=>!!value&&Object.keys(value).every(k=
 const opaque=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
 const validUrl=(v:string)=>{try{const url=new URL(v);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&!url.search&&!url.hash;}catch{return false;}};
 const fail=()=>{throw Error('research_unavailable_or_changed')};
+const taggedIdentity=(id:string)=>/^derived-v1-[a-f0-9]{64}$/u.test(id);
+const tagged=(id:string)=>typeof id==='string'&&id.startsWith('derived-v1-');
+function validClaimLineage(cl:ResearchClaim,required=false):boolean {
+ if(!required&&!tagged(cl.claimId)&&!tagged(cl.revisionId)&&cl.sourceLineage===undefined)return true;
+ return taggedIdentity(cl.claimId)&&taggedIdentity(cl.revisionId)&&validLineage(cl.sourceLineage)&&cl.value===cl.statement;
+}
+const taggedExclusion=(target:ResearchExclusion)=>target.kind==='claim'&&tagged(target.id);
+const unresolvedLineageKey=(k:string)=>keyed(k,'research-lineage-unresolved',1);
+const lineageReceipt=(k:string,target:ResearchExclusion,keys:readonly string[])=>keyed(k,'research-source-lineage-exclusion-receipt/v1',[target.kind,target.id,keys]);
+function validTaggedReceipt(k:string,target:ResearchExclusion):boolean {
+ if(!taggedExclusion(target))return true;
+ const keys=target.identityDigests;
+ if(!taggedIdentity(target.id)||!keys||keys.length<4||keys.length>8192||keys.some(d=>typeof d!=='string'||!/^[a-f0-9]{64}$/u.test(d))||new Set(keys).size!==keys.length)return false;
+ const nonreceipt=keys.slice(0,-1);
+ return nonreceipt.every((d,i)=>i===0||nonreceipt[i-1]!<d)&&keys.at(-1)===lineageReceipt(k,target,nonreceipt);
+}
 const limits={topics:128,sources:1024,claims:2048,checks:1024,bytes:8*1024*1024};
 const min=(...times:(number|null|undefined)[])=>Math.min(...times.filter((v):v is number=>typeof v==='number'),Number.MAX_SAFE_INTEGER);
 type ScopeRow={epoch:number;clock_ms:number;recovery_epoch:string};
@@ -61,6 +81,7 @@ export class ResearchLibrary {
  private topic(c:ResearchContext,id:string):TopicRow|undefined{return this.db.readGet<TopicRow>('SELECT revision,policy_revision,payload FROM research_topics WHERE scope_key=? AND topic_id=?',keyOf(c.scope),id);}
  snapshot(c:ResearchContext,topicId:string):ResearchToken {
   this.allowed(c);if(!opaque(topicId))fail();const row=this.state(c),topic=this.topic(c,topicId),relationship=this.relationship(c),now=this.clock();
+  const k=keyOf(c.scope);if(row&&this.db.readGet('SELECT 1 FROM research_identity_denials WHERE scope_key=? AND identity_digest=?',k,unresolvedLineageKey(k)))fail();
   if(relationship?.recovery_epoch!=null&&relationship.recovery_epoch!==c.recoveryEpoch)fail();
   if(row&&(row.recovery_epoch!==c.recoveryEpoch||row.clock_ms>now)||topic&&topic.policy_revision!==c.policyRevision)fail();
   return {scopeKey:keyOf(c.scope),topicId,revision:topic?.revision??0,epoch:row?.epoch??0,relationshipEpoch:relationship?.epoch??0,policyRevision:c.policyRevision,recoveryEpoch:c.recoveryEpoch,issuedAt:now};
@@ -93,9 +114,9 @@ export class ResearchLibrary {
     this.insertImmutable(tx,'research_sources','scope_key=? AND topic_id=? AND revision_id=?',[k,id,s.revisionId],s,'INSERT INTO research_sources VALUES (?,?,?,?,?,?,?,?,?)',[k,id,s.revisionId,s.sourceId,s.rightsUntil,...keys]);
    }
    for(const cl of claims){
-    if(!fields(cl,'claimId revisionId statement subject predicate value unit edition effectiveFrom effectiveUntil asOf checkedAt uncertainty spoilerClass epistemicClass verificationMode nextCheckAt usableUntil purgeAfter supersedes')||cl.unit!==undefined&&!bounded(cl.unit,128)||cl.supersedes!==undefined&&!opaque(cl.supersedes)||!opaque(cl.claimId)||!opaque(cl.revisionId)||cl.edition!==topic.edition||cl.spoilerClass!=='none'&&!c.allowSpoiler?.(cl.spoilerClass)||![cl.statement,cl.subject,cl.predicate,cl.value,cl.uncertainty,cl.spoilerClass,cl.epistemicClass].every(v=>bounded(v))||!nullable(cl.effectiveFrom)||!nullable(cl.effectiveUntil)||cl.effectiveFrom!==null&&cl.effectiveUntil!==null&&cl.effectiveFrom>=cl.effectiveUntil||!finite(cl.asOf)||!finite(cl.checkedAt)||cl.asOf>now||cl.checkedAt>now||![cl.nextCheckAt,cl.usableUntil,cl.purgeAfter].every(nullable)||cl.verificationMode==='on_change'&&!c.fixedEdition||cl.verificationMode==='time_bounded'&&[cl.nextCheckAt,cl.usableUntil,cl.purgeAfter].some(v=>v===null)||!['on_change','time_bounded'].includes(cl.verificationMode)||min(cl.usableUntil,cl.purgeAfter)<=now)fail();
+    if(!fields(cl,'claimId revisionId statement subject predicate value unit edition effectiveFrom effectiveUntil asOf checkedAt uncertainty spoilerClass epistemicClass verificationMode nextCheckAt usableUntil purgeAfter supersedes sourceLineage')||!validClaimLineage(cl,c.requireSourceLineage)||cl.unit!==undefined&&!bounded(cl.unit,128)||cl.supersedes!==undefined&&!opaque(cl.supersedes)||!opaque(cl.claimId)||!opaque(cl.revisionId)||cl.edition!==topic.edition||cl.spoilerClass!=='none'&&!c.allowSpoiler?.(cl.spoilerClass)||![cl.statement,cl.subject,cl.predicate,cl.value,cl.uncertainty,cl.spoilerClass,cl.epistemicClass].every(v=>bounded(v))||!nullable(cl.effectiveFrom)||!nullable(cl.effectiveUntil)||cl.effectiveFrom!==null&&cl.effectiveUntil!==null&&cl.effectiveFrom>=cl.effectiveUntil||!finite(cl.asOf)||!finite(cl.checkedAt)||cl.asOf>now||cl.checkedAt>now||![cl.nextCheckAt,cl.usableUntil,cl.purgeAfter].every(nullable)||cl.verificationMode==='on_change'&&!c.fixedEdition||cl.verificationMode==='time_bounded'&&[cl.nextCheckAt,cl.usableUntil,cl.purgeAfter].some(v=>v===null)||!['on_change','time_bounded'].includes(cl.verificationMode)||min(cl.usableUntil,cl.purgeAfter)<=now)fail();
     const keys=claimKeys(k,cl);if(keys.some(key=>tx.get('SELECT 1 FROM research_identity_denials WHERE scope_key=? AND identity_digest=?',k,key)))fail();
-    const edges=evidence.filter(e=>e.claimRevision===cl.revisionId);if(!edges.some(e=>e.stance==='support'))fail();
+    const edges=evidence.filter(e=>e.claimRevision===cl.revisionId);if(!edges.some(e=>e.stance==='support')||cl.sourceLineage!==undefined&&edges.some(e=>e.stance==='support'&&e.disposition!=='paraphrased'))fail();
     for(const e of edges){const r=tx.get<{payload:string}>('SELECT payload FROM research_sources WHERE scope_key=? AND topic_id=? AND revision_id=?',k,id,e.sourceRevision);const source=r&&JSON.parse(r.payload) as ResearchSource;if(!fields(e,'claimRevision sourceRevision locator stance disposition entailment')||!source||source.rights!=='derived'||source.checkedAt<cl.checkedAt||min(source.rightsUntil)<=now||!bounded(e.locator)||!bounded(e.entailment)||!['paraphrased','quoted'].includes(e.disposition)||!['support','challenge'].includes(e.stance))fail();}
     const prior=tx.get<{payload:string;revision_id:string}>('SELECT payload,revision_id FROM research_claims WHERE scope_key=? AND topic_id=? AND claim_id=? AND active=1',k,id,cl.claimId);
     if(prior&&prior.revision_id!==cl.revisionId){if(cl.supersedes!==prior.revision_id)fail();tx.run('UPDATE research_claims SET active=0 WHERE scope_key=? AND topic_id=? AND revision_id=?',k,id,prior.revision_id);}
@@ -121,9 +142,10 @@ export class ResearchLibrary {
   const hasDenials=!!this.db.readGet('SELECT 1 FROM research_identity_denials WHERE scope_key=? LIMIT 1',k);
   for(const r of rows){const cl=JSON.parse(r.payload) as ResearchClaim;if(cl.verificationMode==='on_change'&&!c.fixedEdition||!historical&&(!r.active||min(cl.nextCheckAt,cl.usableUntil)<=now)||cl.effectiveFrom!==null&&at<cl.effectiveFrom||cl.effectiveUntil!==null&&at>=cl.effectiveUntil)continue;
    if(cl.spoilerClass!=='none'&&!c.allowSpoiler?.(cl.spoilerClass)){spoilerWithheld=true;continue;}
+   if(!validClaimLineage(cl,c.requireSourceLineage))continue;
    if(hasDenials&&claimKeys(k,cl).some(d=>this.db.readGet('SELECT 1 FROM research_identity_denials WHERE scope_key=? AND identity_digest=?',k,d)))continue;
    const edges=this.db.readAll<{edge:string;source:string}>('SELECT e.payload AS edge,s.payload AS source FROM research_edges e JOIN research_sources s ON s.scope_key=e.scope_key AND s.topic_id=e.topic_id AND s.revision_id=e.source_revision WHERE e.scope_key=? AND e.topic_id=? AND e.claim_revision=? AND (s.rights_until IS NULL OR s.rights_until>?)',k,topicId,cl.revisionId,now);
-   const sources=edges.map(e=>JSON.parse(e.source) as ResearchSource), evidence=edges.map(e=>JSON.parse(e.edge) as ResearchEvidence);if(!evidence.some(e=>e.stance==='support')||edges.length!==this.db.readGet<{n:number}>('SELECT count(*) AS n FROM research_edges WHERE scope_key=? AND topic_id=? AND claim_revision=?',k,topicId,cl.revisionId)?.n)continue;
+   const sources=edges.map(e=>JSON.parse(e.source) as ResearchSource), evidence=edges.map(e=>JSON.parse(e.edge) as ResearchEvidence);if(!evidence.some(e=>e.stance==='support')||cl.sourceLineage!==undefined&&evidence.some(e=>e.stance==='support'&&e.disposition!=='paraphrased')||edges.length!==this.db.readGet<{n:number}>('SELECT count(*) AS n FROM research_edges WHERE scope_key=? AND topic_id=? AND claim_revision=?',k,topicId,cl.revisionId)?.n)continue;
    const seenBytes=new Set<string>(),families:string[]=[];for(const s of sources)if(evidence.some(e=>e.sourceRevision===s.revisionId&&e.stance==='support')&&!seenBytes.has(s.digest)&&!families.includes(s.family)){seenBytes.add(s.digest);families.push(s.family);}
    const serveUntil=min(cl.purgeAfter,...sources.map(s=>s.rightsUntil),historical?null:cl.effectiveUntil,historical?null:cl.usableUntil,historical?null:cl.nextCheckAt);
    result.push({...cl,sources,evidence,families,status:historical?'historical':'current',serveUntil});
@@ -181,10 +203,21 @@ export class ResearchLibrary {
  static statementIdentityDigest(scope:UnderstandingScope,edition:string,statement:string):string{return statementKeys(keyOf(scope),edition,statement)[0];}
  static statementIdentityDigests(scope:UnderstandingScope,edition:string,statement:string):readonly string[]{return statementKeys(keyOf(scope),edition,statement);}
  /** Capture payload-free scoped identity digests before journal publication. */
- static exclusionDigests(tx:Pick<Transaction,'all'>,scope:UnderstandingScope,target:ResearchExclusion):string[]{
+ static exclusionReceiptValid(scope:UnderstandingScope,target:ResearchExclusion):boolean{return validTaggedReceipt(keyOf(scope),target);}
+ scopeLineageCurrent(scope:UnderstandingScope):boolean{const k=keyOf(scope);try{return !this.db.readGet('SELECT 1 FROM research_identity_denials WHERE scope_key=? AND identity_digest=?',k,unresolvedLineageKey(k));}catch{return false;}}
+ static exclusionDigests(tx:Pick<Transaction,'all'>,scope:UnderstandingScope,target:ResearchExclusion,captureReceipt=false):string[]{
   const k=keyOf(scope);
-  const rows=target.kind==='claim'?tx.all<{identity_key:string;statement_key:string;payload:string}>('SELECT identity_key,statement_key,payload FROM research_claims WHERE scope_key=? AND (claim_id=? OR revision_id=?) LIMIT 2049',k,target.id,target.id).flatMap(r=>[r.identity_key,r.statement_key,...claimKeys(k,JSON.parse(r.payload) as ResearchClaim)]):target.kind==='source'?tx.all<{representation_key:string;bytes_key:string;family_digest_key:string}>('SELECT representation_key,bytes_key,family_digest_key FROM research_sources WHERE scope_key=? AND (source_id=? OR revision_id=?)',k,target.id,target.id).flatMap(r=>[r.representation_key,r.bytes_key,r.family_digest_key]):[];
-  return [...new Set(rows)].sort();
+  const claims=target.kind==='claim'?tx.all<{claim_id:string;revision_id:string;identity_key:string;statement_key:string;payload:string}>('SELECT claim_id,revision_id,identity_key,statement_key,payload FROM research_claims WHERE scope_key=? AND (claim_id=? OR revision_id=?) LIMIT 2049',k,target.id,target.id):[];
+  if(claims.length>limits.claims)fail();
+  const rows=target.kind==='claim'?claims.flatMap(r=>[r.identity_key,r.statement_key,...claimKeys(k,JSON.parse(r.payload) as ResearchClaim)]):target.kind==='source'?tx.all<{representation_key:string;bytes_key:string;family_digest_key:string}>('SELECT representation_key,bytes_key,family_digest_key FROM research_sources WHERE scope_key=? AND (source_id=? OR revision_id=?)',k,target.id,target.id).flatMap(r=>[r.representation_key,r.bytes_key,r.family_digest_key]):[];
+  const keys=[...new Set(rows)].sort();
+  // Journal admission alone may attest completeness, before any deletion.
+  // Replay never creates or replaces the original receipt.
+  if(captureReceipt&&taggedExclusion(target)){
+   if(!taggedIdentity(target.id)||!claims.length||claims.some(r=>{const cl=JSON.parse(r.payload) as ResearchClaim,derived=claimKeys(k,cl);return cl.claimId!==r.claim_id||cl.revisionId!==r.revision_id||!validClaimLineage(cl,true)||r.identity_key!==derived[0]||r.statement_key!==derived[1];}))fail();
+   if(keys.length>=8192)fail();return [...keys,lineageReceipt(k,target,keys)];
+  }
+  return keys;
  }
  /** Owner-local status; logical denial is transactional, physical sanitization is not asserted. */
  pendingPhysicalPurge(c:ResearchContext){this.allowed(c);const k=keyOf(c.scope);return {logical:'fenced',physical:'notVerified',pending:this.db.readGet('SELECT 1 FROM research_denials WHERE scope_key=? LIMIT 1',k)!==undefined||this.relationship(c)!==undefined};}
@@ -192,7 +225,7 @@ export class ResearchLibrary {
  static applyExclusion(tx:Transaction,scope:UnderstandingScope,target:ResearchExclusion,recoveryEpoch:string,now:number){
   if(!opaque(target.id)||!['topic','source','claim'].includes(target.kind))fail();
   const k=keyOf(scope);tx.run('UPDATE research_relationship_fences SET recovery_epoch=? WHERE relationship_id=?',recoveryEpoch,scope.relationshipId);tx.run('INSERT OR IGNORE INTO research_scopes VALUES (?,?,0,?,?)',k,scope.relationshipId,now,recoveryEpoch);
-  const prior=tx.get('SELECT 1 FROM research_denials WHERE scope_key=? AND kind=? AND target_id=?',k,target.kind,target.id);const digests=[...new Set([...(target.identityDigests??[]),...ResearchLibrary.exclusionDigests(tx,scope,target)])];if(digests.length>8192||digests.some(d=>!/^[a-f0-9]{64}$/.test(d)))fail();
+  const prior=tx.get('SELECT 1 FROM research_denials WHERE scope_key=? AND kind=? AND target_id=?',k,target.kind,target.id);const digests=[...new Set([...(target.identityDigests??[]),...ResearchLibrary.exclusionDigests(tx,scope,target),...(validTaggedReceipt(k,target)?[]:[unresolvedLineageKey(k)])])];if(digests.length>8192||digests.some(d=>!/^[a-f0-9]{64}$/.test(d)))fail();
   const deniedKeys=new Set(digests);
   // Existing claims are immutable and scoped to a hard 2048-row cap. Scan that owner only
   // at exclusion/replay (never on the speech hot path), including historical revisions.

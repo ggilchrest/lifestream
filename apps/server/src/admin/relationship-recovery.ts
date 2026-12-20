@@ -54,10 +54,17 @@ export class RelationshipRecovery {
  apply(intent:RecoveryIntent,propagateProfiles=true):RecoveryReceipt{
   const relationship=this.rows<RecoveryRelationship>('assistant_relationships').find(r=>r.relationshipId===intent.relationshipId&&r.userId===intent.actor&&r.assistantId===intent.assistantId)??{relationshipId:intent.relationshipId,userId:intent.actor,assistantId:intent.assistantId,revision:0,status:'active' as const,candidates:[]};
   if(intent.researchExclusion){
-   const target=intent.researchExclusion;
-   const prior=relationship.recoveryReceipts?.find(r=>r.operationId===intent.operationId&&r.status==='completed');if(prior)return prior;
-   const receipt:RecoveryReceipt={operationId:intent.operationId,action:intent.action,status:'completed',artifacts:[{owner:'research-library',id:target.id,disposition:'payloadRemovedAndReplayFenced'}],retryRequired:false,limitations:recoveryLimitations};
-   this.db.transaction(tx=>{ResearchLibrary.applyExclusion(tx,{assistantId:intent.assistantId,userId:intent.actor,relationshipId:intent.relationshipId,deploymentId:target.deploymentId},target,this.researchEpoch(intent.relationshipId),Date.parse(intent.createdAt));relationship.revision++;relationship.recoveryReceipts=[...(relationship.recoveryReceipts??[]),receipt];invalidateCanonicalPresenceConfiguration(this.db);tx.run('UPDATE assistant_relationships SET payload_json=? WHERE relationship_id=?',JSON.stringify(relationship),relationship.relationshipId);tx.run('DELETE FROM prepared_context WHERE assistant_id=?',intent.assistantId);});return receipt;
+   const target=intent.researchExclusion,scope={assistantId:intent.assistantId,userId:intent.actor,relationshipId:intent.relationshipId,deploymentId:target.deploymentId};
+   const prior=relationship.recoveryReceipts?.find(r=>r.operationId===intent.operationId&&r.status==='completed');
+   if(prior){
+    // Older binaries could have completed the target deletion without
+    // understanding source-lineage overlap or receipt completeness. Reapply
+    // tagged denials idempotently, never replace their original journal.
+    if(target.kind==='claim'&&target.id.startsWith('derived-v1-'))this.db.transaction(tx=>{ResearchLibrary.applyExclusion(tx,scope,target,this.researchEpoch(intent.relationshipId),Date.parse(intent.createdAt));tx.run('DELETE FROM prepared_context WHERE assistant_id=?',intent.assistantId);});
+    return prior;
+   }
+   const receipt:RecoveryReceipt={operationId:intent.operationId,action:intent.action,status:'completed',artifacts:[{owner:'research-library',id:target.id,disposition:'payloadRemovedAndReplayFenced'}],retryRequired:false,limitations:ResearchLibrary.exclusionReceiptValid(scope,target)?recoveryLimitations:[...recoveryLimitations,'Grounded research remains unavailable for this scope because complete source lineage cannot be established from this exclusion.']};
+   this.db.transaction(tx=>{ResearchLibrary.applyExclusion(tx,scope,target,this.researchEpoch(intent.relationshipId),Date.parse(intent.createdAt));relationship.revision++;relationship.recoveryReceipts=[...(relationship.recoveryReceipts??[]),receipt];invalidateCanonicalPresenceConfiguration(this.db);tx.run('UPDATE assistant_relationships SET payload_json=? WHERE relationship_id=?',JSON.stringify(relationship),relationship.relationshipId);tx.run('DELETE FROM prepared_context WHERE assistant_id=?',intent.assistantId);});return receipt;
   }
   if(intent.candidateSuppression){
    const previous=relationship.recoveryReceipts?.find(r=>r.operationId===intent.operationId&&r.status==='completed');if(previous)return previous;

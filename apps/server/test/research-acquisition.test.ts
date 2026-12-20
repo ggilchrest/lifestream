@@ -153,3 +153,10 @@ test('v3 projection never revalidates a v2 representation but retains immutable 
   const reused=await adapter.lookup(input,policy,{...context(),previous:{validator:result.validator!,passages:result.passages}});
   assert.equal(reads,2);assert.deepEqual(reused.passages,result.passages);
 });
+
+test('requested temporal extraction preserves exact nested calendar headings with revision evidence',async()=>{
+ const civic={...topic,topicRef:'fixture-river',edition:'current',publicTerms:'River Council',pageTitle:'2026 River Council chronology',jurisdiction:'River Council',sections:[{heading:'Events',spoilerClass:'full' as const}]};
+ const text='== Events ==\n=== January 1 ===\nThe council opened the hall.\n=== 2025 ===\n==== January 2 ====\nThe council closed the old hall.\n=== January 3 ===\nThe council approved the timetable.';
+ const result=await new ResearchAcquisition([civic],async()=>response(civic.pageTitle,text)).lookup({...request,topicRef:civic.topicRef,edition:civic.edition,publicTerms:civic.publicTerms,interval:{from:'2026-01-01',through:'2026-12-01',jurisdiction:civic.jurisdiction}},{...grant,approvedTopics:[civic.topicRef]},context());
+ assert.equal(result.passages.length,1);const admitted=result.passages[0]!;assert.ok(admitted.text.includes('=== January 1 ==='));assert.ok(admitted.text.includes('=== 2025 ==='));assert.ok(admitted.text.includes('==== January 2 ===='));assert.ok(admitted.text.includes('=== January 3 ==='));assert.equal(admitted.digest,createHash('sha256').update(admitted.text).digest('hex'));assert.equal(result.coverage.checkedThrough,null);
+});
