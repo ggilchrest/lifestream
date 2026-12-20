@@ -31,6 +31,34 @@ test("busy admission retries have no duplicate audio and preserve the original d
   assert.deepEqual(events.map(e=>e.kind),['preAudio','data','terminal']);assert.deepEqual(deadlines,[request.deadlineAt,request.deadlineAt,request.deadlineAt]);
 });
 
+test('acknowledgment never falls back to foreground or accepts a foreign or missing release',async()=>{
+  for(const variant of ['unsupported','busy','missing','leaseOnly','foreign','differentBackend','valid']){
+    const protocols:string[]=[],diagnostics:string[]=[];
+    const provider=new VoxCpmProvider({
+      baseUrl:'http://fixture.invalid',voiceBundleKey:'fixture',voiceBundleRevision:1,
+      runtimeRevision:'19b6bf7590025418821a86dcb817504e0ad7e5df',modelRevision:'hf-snapshot',mappingRevision:'voxcpm2-map-1',
+      onDiagnostic:event=>diagnostics.push(event.code),
+      fetch:async(_url,init)=>{
+        const sent=JSON.parse(String(init?.body));protocols.push(sent.protocolVersion);
+        if(variant==='unsupported'||variant==='busy')return response(JSON.stringify({kind:'terminal',sequence:0,outcome:variant==='busy'?'providerUnavailable':'unsupportedRequest',outputSamples:0,frameCount:0})+'\n');
+        const events=parseNdjson(stream()),first=events[0]!,last=events.at(-1)!;
+        assert.equal(first.kind,'preAudio');assert.equal(last.kind,'terminal');
+        first.effectiveSynthesis.backend='pytorch-cuda';
+        if(variant!=='missing')last.workerRelease={requestId:variant==='foreign'?'other':sent.requestId,correlationId:sent.correlationId,runtimeRevision:first.runtimeRevision,modelRevision:first.modelRevision,mappingRevision:first.mappingRevision,backend:variant==='differentBackend'?'mlx':'pytorch-cuda',disposition:'released',...(variant==='leaseOnly'?{}:{completion:'workerCudaStream'})};
+        return response(events.map(event=>JSON.stringify(event)).join('\n')+'\n');
+      }
+    });
+    const events=[];
+    for await(const event of provider.synthesizeAcknowledgment(request,new AbortController().signal))events.push(event);
+    const terminal=events.at(-1);
+    assert.ok(terminal?.kind==='terminal');
+    assert.equal(terminal.outcome,variant==='valid'?'succeeded':'failed');
+    assert.equal(diagnostics.includes('worker:released'),variant==='valid');
+    assert.deepEqual(protocols,['voxcpm.acknowledgment.v1']);
+    assert.equal(provider.sharedBackgroundPriority(),undefined);
+  }
+});
+
 test("negotiated voice controls remain available while the single worker is busy", async () => {
   let calls=0;
   const provider=new VoxCpmProvider({baseUrl:"http://tts.invalid",voiceBundleKey:"fixture",voiceBundleRevision:1,runtimeRevision:"r",modelRevision:"m",mappingRevision:"map",fetch:async()=>{calls++;if(calls>1)throw new Error("worker busy");return Response.json({voiceDesignControl:"voxcpm.voice-design.v1",voiceReferenceControl:"voxcpm.voice-reference.v1"});}});

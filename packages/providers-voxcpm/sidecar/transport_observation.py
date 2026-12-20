@@ -5,6 +5,9 @@ TTL=86400000
 MAX=131072
 COUNT=256
 EVENTS={'connection_accepted','request_header_complete','request_header_rejected','request_header_timeout','capacity_refusal','body_read_begin','body_read_complete','headers_attempt','job_enqueue','request_read_timeout','peer_eof','stream_io_closed','handler_closed'}
+EVENTS.update({'background_worker_released','background_cleanup_failed','background_withdrawn'})
+EVENTS.update({'foreground_arrived','foreground_admitted','background_cancel_requested','background_cuda_stream_drained'})
+REQUEST_ID=re.compile(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}:[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}')
 class Observation:
  def __init__(self,directory,until_ms,clock=lambda:int(time.time()*1000),timers=True):
   self.directory=Path(directory);self.path=self.directory/'sidecar.jsonl';self.until_ms=until_ms;self.clock=clock;self.lock=threading.Lock();self.stopped=threading.Event()
@@ -34,10 +37,12 @@ class Observation:
    temp.replace(self.path)
   except Exception:pass
   finally:self.lock.release()
- def emit(self,event,peer_port,request_id=None):
+ def emit(self,event,peer_port,request_id=None,monotonic_ns=None,related_request_id=None):
   if self.clock()>self.until_ms or event not in EVENTS or type(peer_port) is not int or not 0<=peer_port<=65535:return
   row={'atMs':self.clock(),'event':event,'peerPort':peer_port}
-  if isinstance(request_id,str) and re.fullmatch(r'[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}:[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}',request_id):row['requestId']=request_id
+  if isinstance(request_id,str) and REQUEST_ID.fullmatch(request_id):row['requestId']=request_id
+  if type(monotonic_ns) is int and monotonic_ns>=0:row['monotonicNs']=monotonic_ns
+  if isinstance(related_request_id,str) and REQUEST_ID.fullmatch(related_request_id):row['relatedRequestId']=related_request_id
   self._write(row)
  def close(self):self.stopped.set()
 try:
@@ -46,5 +51,5 @@ try:
  OBSERVATION=Observation(directory,until) if until>0 and os.path.isabs(directory) else None
 except (ValueError,OSError):OBSERVATION=None
 
-def observe(event,peer_port,request_id=None):
- if OBSERVATION:OBSERVATION.emit(event,peer_port,request_id)
+def observe(event,peer_port,request_id=None,monotonic_ns=None,related_request_id=None):
+ if OBSERVATION:OBSERVATION.emit(event,peer_port,request_id,monotonic_ns,related_request_id)

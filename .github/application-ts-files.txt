@@ -336,3 +336,4 @@ packages/runtime/test/wake-review.test.ts
 packages/storage-sqlite/test/discovery-migration.test.ts
 packages/storage-sqlite/test/discovery-state.test.ts
 packages/storage-sqlite/test/message-reaction-migration.test.ts
+apps/server/test/voxcpm-priority.test.ts

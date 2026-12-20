@@ -6,10 +6,17 @@ import {AcknowledgmentRepository,type Database,type AcknowledgmentArtifact,type 
 import type {BackgroundWork,BackgroundResult} from '@lifestream/runtime/understanding/coordinator';
 import type {VoiceBinding} from '../admin/saved-voices.ts';
 
+// Allow at most one extra bounded artifact pass, within the existing client request.
+const playbackRefreshBudgetMs=3000;
+export class AcknowledgmentPlaybackConflict extends Error {}
+
 const digest=(bytes:Uint8Array|string)=>createHash('sha256').update(bytes).digest('hex');
 export type AcknowledgmentVoice=VoiceBinding&{binding:string};
 export type AcknowledgmentAlignment={cueSet:string;analysisRevision:string;cues:readonly string[];align:(audio:Uint8Array,metadata:AcknowledgmentArtifact,signal:AbortSignal)=>Promise<AcknowledgmentTrack>};
-export type AcknowledgmentHost={voice:(assistantId:string)=>AcknowledgmentVoice;propose:(voice:AcknowledgmentVoice,signal:AbortSignal)=>Promise<string[]>;synthesize:(text:string,voice:AcknowledgmentVoice,signal:AbortSignal)=>Promise<Uint8Array>;run:<T>(work:BackgroundWork<T>)=>Promise<BackgroundResult>;priority:()=>{preemptionBoundMs:number;slotReleaseBoundMs:number}|undefined;alignment?:()=>AcknowledgmentAlignment|undefined;requiresSync?:()=>boolean;now?:()=>number};
+export type AcknowledgmentQualification={owner:object;signal:AbortSignal;expiresAt:number};
+export type AcknowledgmentPriority={preemptionBoundMs:number;slotReleaseBoundMs:number;inference:AcknowledgmentQualification;speech:AcknowledgmentQualification};
+const sameQualification=(a:AcknowledgmentQualification,b:AcknowledgmentQualification)=>a.owner===b.owner&&a.signal===b.signal&&a.expiresAt===b.expiresAt;
+export type AcknowledgmentHost={voice:(assistantId:string)=>AcknowledgmentVoice;propose:(voice:AcknowledgmentVoice,signal:AbortSignal)=>Promise<string[]>;synthesize:(text:string,voice:AcknowledgmentVoice,signal:AbortSignal)=>Promise<Uint8Array>;run:<T>(work:BackgroundWork<T>)=>Promise<BackgroundResult>;priority:()=>AcknowledgmentPriority|undefined;alignment?:()=>AcknowledgmentAlignment|undefined;requiresSync?:()=>boolean;now?:()=>number};
 
 /** Explicit opt-in for amplitude-capable renderers. These cues describe the
  * actual final PCM's energy, not a phoneme mapping or a speech transcript. */
@@ -79,6 +86,7 @@ export class AcknowledgmentCatalogService {
   private readonly pending=new Set<string>();
   private timer:ReturnType<typeof setInterval>|undefined;
   private controller:AbortController|undefined;
+  private checkQualification:(()=>boolean)|undefined;
   readonly outcomes=new Map<string,string>();
   private readonly published=new Map<string,{revision:number;binding:string;clipIds:string[]}>();
   constructor(database:Database,directory:string,host:AcknowledgmentHost){this.repository=new AcknowledgmentRepository(database);this.directory=join(directory,'acknowledgments');this.host=host;}
@@ -90,21 +98,74 @@ export class AcknowledgmentCatalogService {
   private async valid(clip:AcknowledgmentClip){try{const bytes=await this.bytes(clip.audio.sha256);return bytes.length===clip.audio.bytes&&bytes.length%2===0&&bytes.length/96===clip.audio.durationMs&&clip.audio.durationMs>0&&clip.audio.durationMs<=3000;}catch{return false;}}
   private async paired(clip:AcknowledgmentClip,alignment=this.host.alignment?.()){if(!alignment||!clip.visemes)return false;try{const bytes=await this.bytes(clip.visemes.sha256);if(bytes.length!==clip.visemes.bytes)return false;validateAcknowledgmentTrack(JSON.parse(bytes.toString()),clip.audio,alignment);return true;}catch{return false;}}
   private playbackBinding(catalog:AcknowledgmentCatalog,alignment=this.host.alignment?.()){return digest(JSON.stringify([catalog.binding,alignment?.cueSet??null,alignment?.analysisRevision??null]));}
+  private async manifestClips(catalog:AcknowledgmentCatalog,alignment:AcknowledgmentAlignment|undefined,withinBudget=()=>true){
+    const clips=[];
+    for(const clip of catalog.clips){
+      if(!withinBudget())return null;
+      if(!await this.valid(clip))continue;
+      if(!withinBudget())return null;
+      const synchronized=!!alignment&&await this.paired(clip,alignment);
+      clips.push({...clip,synchronized,visemes:synchronized?clip.visemes:null});
+    }
+    return withinBudget()?clips:null;
+  }
   async manifest(assistantId:string){
-    const {catalog,voice}=this.current(assistantId),clips=[],alignment=this.host.alignment?.(),binding=this.playbackBinding(catalog,alignment);
-    for(const clip of catalog.clips){if(!await this.valid(clip))continue;const synchronized=!!alignment&&await this.paired(clip,alignment);clips.push({...clip,synchronized,visemes:synchronized?clip.visemes:null});}
+    const {catalog,voice}=this.current(assistantId),alignment=this.host.alignment?.(),binding=this.playbackBinding(catalog,alignment);
+    const clips=(await this.manifestClips(catalog,alignment))!;
     if(this.repository.get(assistantId)?.revision!==catalog.revision||!voice.current()||this.host.voice(assistantId).binding!==catalog.binding||this.playbackBinding(catalog)!==binding)throw new Error('Catalog changed during manifest preparation.');
     this.published.set(assistantId,{revision:catalog.revision,binding,clipIds:clips.map(c=>c.id)});
-    return {schemaVersion:'1.0.0',assistantId,revision:catalog.revision,binding,enabled:catalog.enabled,defaultTtlDays:catalog.defaultTtlDays,readyCount:clips.length,synchronizedReadyCount:clips.filter(c=>c.synchronized).length,alignment:this.host.alignment?.()?'configured':'unavailable',maintenance:this.outcomes.get(assistantId)??'not-run',clips};
+    let maintenance='not-run';
+    if(catalog.enabled)maintenance=clips.length<5&&!this.host.priority()?'providerPriorityUnverified':this.outcomes.get(assistantId)??'not-run';
+    return {schemaVersion:'1.0.0',assistantId,revision:catalog.revision,binding,enabled:catalog.enabled,defaultTtlDays:catalog.defaultTtlDays,readyCount:clips.length,synchronizedReadyCount:clips.filter(c=>c.synchronized).length,alignment:this.host.alignment?.()?'configured':'unavailable',maintenance,clips};
+  }
+  private compatibleAppend(previous:AcknowledgmentCatalog,latest:AcknowledgmentCatalog){
+    return latest.revision===previous.revision+1&&latest.enabled&&latest.binding===previous.binding&&
+      latest.defaultTtlDays===previous.defaultTtlDays&&latest.lastSweepDay===previous.lastSweepDay&&
+      latest.clips.length===previous.clips.length+1&&
+      previous.clips.every((clip,index)=>JSON.stringify(clip)===JSON.stringify(latest.clips[index]));
+  }
+  private unexpired(catalog:AcknowledgmentCatalog,now:number){
+    return catalog.clips.every(clip=>clip.expiresAt===null||Date.parse(clip.expiresAt)>now);
   }
   /** Playback callers supply their ordinary authenticated endpoint scope check.
-   * No ordinary reader changes configuration or requests preparation. */
+   * A compatible append can replace the snapshot once within this same GET. */
   async playbackManifest(assistantId:string,assertScope:()=>void){
-    assertScope();const catalog=this.repository.get(assistantId),voice=this.host.voice(assistantId);
-    if(!catalog||catalog.binding!==voice.binding||!catalog.enabled)return null;
-    const binding=this.playbackBinding(catalog),manifest=await this.manifest(assistantId);
-    assertScope();if(!voice.current()||!this.eligible(assistantId)||manifest.binding!==binding||manifest.revision!==catalog.revision)return null;
-    return {schemaVersion:manifest.schemaVersion,assistantId,revision:manifest.revision,binding,enabled:true,readyCount:manifest.readyCount,synchronizedReadyCount:manifest.synchronizedReadyCount,clips:manifest.clips.map(({id,revision,audio,visemes,synchronized,expiresAt})=>({id,revision,audio,visemes,synchronized,expiresAt}))};
+    const deadline=performance.now()+playbackRefreshBudgetMs;
+    const withinBudget=()=>performance.now()<deadline;
+    assertScope();
+    const voice=this.host.voice(assistantId),alignment=this.host.alignment?.();
+    const initial=this.repository.get(assistantId);
+    if(this.closed||!initial?.enabled||initial.binding!==voice.binding||!voice.current())return null;
+    let catalog=initial;
+    const binding=this.playbackBinding(catalog,alignment);
+    let retained:Awaited<ReturnType<AcknowledgmentCatalogService['manifestClips']>>=null;
+    for(let pass=0;pass<2;pass++){
+      const clips=await this.manifestClips(catalog,alignment,pass===0?undefined:withinBudget);
+      assertScope();
+      const latest=this.repository.get(assistantId),currentAlignment=this.host.alignment?.();
+      if(this.closed||!clips||!latest?.enabled||latest.binding!==voice.binding||!voice.current()||
+        this.host.voice(assistantId).binding!==voice.binding||
+        this.playbackBinding(latest,currentAlignment)!==binding)return null;
+      if(pass===1&&(currentAlignment!==alignment||!this.unexpired(catalog,this.now())||clips.length!==catalog.clips.length||
+        !retained?.every((clip,index)=>JSON.stringify(clip)===JSON.stringify(clips[index]))||
+        clips.some((clip,index)=>alignment&&catalog.clips[index]?.visemes&&!clip.synchronized)))return null;
+      if(latest.revision===catalog.revision){
+        this.published.set(assistantId,{revision:latest.revision,binding,clipIds:clips.map(clip=>clip.id)});
+        return {schemaVersion:'1.0.0',assistantId,revision:latest.revision,binding,enabled:true,
+          readyCount:clips.length,synchronizedReadyCount:clips.filter(clip=>clip.synchronized).length,
+          clips:clips.map(({id,revision,audio,visemes,synchronized,expiresAt})=>({id,revision,audio,visemes,synchronized,expiresAt}))};
+      }
+      // Compare the actual revisions and full stored membership. A jump can
+      // conceal a disable, scope reset or intervening edit, even if the end
+      // state happens to look compatible.
+      if(currentAlignment!==alignment||!this.compatibleAppend(catalog,latest)||!this.unexpired(latest,this.now())||
+        clips.length!==catalog.clips.length||
+        clips.some((clip,index)=>alignment&&catalog.clips[index]?.visemes&&!clip.synchronized))return null;
+      if(pass===1||!withinBudget())throw new AcknowledgmentPlaybackConflict();
+      retained=clips;
+      catalog=latest;
+    }
+    return null;
   }
   async playbackArtifact(assistantId:string,kind:'audio'|'visemes',sha:string,assertScope:()=>void){
     assertScope();const catalog=this.repository.get(assistantId),known=this.eligible(assistantId);
@@ -118,6 +179,7 @@ export class AcknowledgmentCatalogService {
   }
   eligible(assistantId:string){const catalog=this.repository.get(assistantId),voice=this.host.voice(assistantId),known=this.published.get(assistantId);return catalog?.enabled&&catalog.binding===voice.binding&&voice.current()&&known?.revision===catalog.revision&&known.binding===this.playbackBinding(catalog)?known:null;}
   start(){if(this.timer)return;this.timer=setInterval(()=>{void this.maintain();},3600000);this.timer.unref();void this.maintain();}
+  recheckQualification(){this.checkQualification?.();}
   close(){this.closed=true;if(this.timer)clearInterval(this.timer);this.controller?.abort();}
   maintain(assistantId?:string):Promise<void>{
     if(this.closed)return Promise.resolve();if(this.active){if(assistantId)this.pending.add(assistantId);return this.active;}
@@ -136,14 +198,41 @@ export class AcknowledgmentCatalogService {
   }
   private async upkeep(id:string){
     let {voice,catalog}=this.current(id);if(!catalog.enabled)return;
-    const binding=voice.binding,current=()=>!this.closed&&voice.current()&&this.host.voice(id).binding===binding&&this.repository.get(id)?.enabled===true;
+    const binding=voice.binding,current=()=>{
+      const selected=this.repository.get(id);
+      return !this.closed&&selected?.enabled===true&&selected.binding===binding&&voice.current()&&this.host.voice(id).binding===binding;
+    };
     const valid: AcknowledgmentClip[]=[];for(const clip of catalog.clips)if(await this.valid(clip))valid.push(clip);
     if(valid.length!==catalog.clips.length)catalog=this.repository.update(id,catalog.revision,c=>{c.clips=valid;});
+    const bounds=this.host.priority();
+    let qualificationLost=false;
+    const pairCurrent=()=>{
+      if(!bounds||qualificationLost)return false;
+      const latest=this.host.priority();
+      qualificationLost=!latest||latest.preemptionBoundMs!==bounds.preemptionBoundMs||latest.slotReleaseBoundMs!==bounds.slotReleaseBoundMs||
+        !sameQualification(latest.inference,bounds.inference)||!sameQualification(latest.speech,bounds.speech)||
+        bounds.inference.signal.aborted||bounds.speech.signal.aborted||Date.now()>=Math.min(bounds.inference.expiresAt,bounds.speech.expiresAt);
+      if(qualificationLost)this.controller?.abort('scopeInvalidated');
+      return !qualificationLost;
+    };
     let proposed:string[]|undefined;
-    const run=async<T>(job:(signal:AbortSignal)=>Promise<T>,publish:(value:T)=>boolean)=>{
-      const controller=this.controller=new AbortController(),bounds=this.host.priority();
-      const result=await this.host.run({key:'acknowledgment:'+id,deadlineAt:this.now()+45000,current,admitOnce:()=>current(),sharedInference:true,...(bounds?{providerPreemptionBoundMs:bounds.preemptionBoundMs,providerSlotReleaseBoundMs:bounds.slotReleaseBoundMs}:{}),priority:'P2',steps:[signal=>job(AbortSignal.any([signal,controller.signal]))],publish});
-      if(this.controller===controller)this.controller=undefined;this.outcomes.set(id,result.reason);return result.state==='published';
+    const run=async<T>(job:(signal:AbortSignal)=>Promise<T>,publish:(value:T)=>boolean,before?:(signal:AbortSignal)=>Promise<void>)=>{
+      if(!bounds){this.outcomes.set(id,'providerPriorityUnverified');return false;}
+      const controller=this.controller=new AbortController(),revision=this.repository.get(id)?.revision;
+      const eligible=()=>pairCurrent()&&current()&&this.repository.get(id)?.revision===revision;
+      this.checkQualification=pairCurrent;
+      try{
+        const expires=AbortSignal.timeout(Math.max(0,Math.min(45_000,Math.ceil(Math.min(bounds.inference.expiresAt,bounds.speech.expiresAt)-Date.now()))));
+        const signalFor=(signal:AbortSignal)=>{
+          if(!eligible())throw Error('Acknowledgment admission changed');
+          const combined=AbortSignal.any([signal,controller.signal,bounds.inference.signal,bounds.speech.signal,expires]);
+          combined.throwIfAborted();
+          return combined;
+        };
+        const steps:BackgroundWork<T|undefined>['steps']=before?[async signal=>{await before(signalFor(signal));return undefined;},signal=>job(signalFor(signal))]:[signal=>job(signalFor(signal))];
+        const result=await this.host.run({key:'acknowledgment:'+id,deadlineAt:this.now()+45000,current:eligible,admitOnce:eligible,sharedInference:true,...(bounds?{providerPreemptionBoundMs:bounds.preemptionBoundMs,providerSlotReleaseBoundMs:bounds.slotReleaseBoundMs}:{}),priority:'P2',steps,publish:value=>!expires.aborted&&eligible()&&value!==undefined&&publish(value)});
+        this.outcomes.set(id,result.reason);return result.state==='published';
+      }finally{this.checkQualification=undefined;if(this.controller===controller)this.controller=undefined;}
     };
     const align=async(clip:AcknowledgmentClip,signal:AbortSignal)=>{const alignment=this.host.alignment?.();if(!alignment)return clip;const track=validateAcknowledgmentTrack(await alignment.align(await this.bytes(clip.audio.sha256),clip.audio,signal),clip.audio,alignment),bytes=Buffer.from(JSON.stringify(track));return {...clip,visemes:{sha256:await this.put(bytes),bytes:bytes.length,cueSet:track.cueSet,analysisRevision:track.analysisRevision}};};
     // Repair only the paired track. Creation/expiry and final audio stay intact.
@@ -177,23 +266,30 @@ export class AcknowledgmentCatalogService {
         this.outcomes.set(id,result.reason);if(result.state!=='published')return;
       }finally{if(this.controller===controller)this.controller=undefined;}
     }
-    const prepare=async(signal:AbortSignal)=>{
+    const propose=async(signal:AbortSignal)=>{
+      signal.throwIfAborted();
       const existing=this.repository.get(id)?.clips.map(c=>c.text)??[];
       proposed??=acknowledgmentPhrases(await this.host.propose(voice,signal),existing);
-      const text=proposed.shift();if(!text)throw new Error('No distinct context-independent phrases available.');
-      const bytes=await this.host.synthesize(text,voice,signal);if(!bytes.length||bytes.length%2||bytes.length>288000)throw new Error('Acknowledgment must contain complete audio no longer than three seconds.');
+    };
+    const prepare=async(signal:AbortSignal)=>{
+      signal.throwIfAborted();
+      const text=proposed?.shift();if(!text)throw new Error('No distinct context-independent phrases available.');
+      const bytes=await this.host.synthesize(text,voice,signal);
+      if(!pairCurrent())throw Error('Acknowledgment qualification changed');
+      if(!bytes.length||bytes.length%2||bytes.length>288000)throw new Error('Acknowledgment must contain complete audio no longer than three seconds.');
+      signal.throwIfAborted();
       const now=this.now(),ttl=this.repository.get(id)!.defaultTtlDays,clip:AcknowledgmentClip={id:randomUUID(),revision:1,text,createdAt:new Date(now).toISOString(),expiresAt:new Date(now+ttl*86400000).toISOString(),audio:{sha256:await this.put(bytes),bytes:bytes.length,format:'pcm_s16le',sampleRateHz:48000,channels:1,durationMs:bytes.length/96}};
       try{return await align(clip,signal);}catch(error){if(this.host.requiresSync?.())throw error;return clip;}
     };
     for(let attempt=0;attempt<5;attempt++){
       catalog=this.repository.get(id)!;if(catalog.clips.length>=5)break;
-      const success=await run(prepare,clip=>{const next=this.repository.get(id);if(!current()||!next||next.binding!==binding||next.clips.length>=5)return false;this.repository.update(id,next.revision,c=>{c.clips.push(clip);});return true;});if(!success)return;
+      const success=await run(prepare,clip=>{const next=this.repository.get(id);if(!current()||!next||next.binding!==binding||next.clips.length>=5)return false;this.repository.update(id,next.revision,c=>{c.clips.push(clip);});return true;},proposed?undefined:propose);if(!success)return;
     }
     catalog=this.repository.get(id)!;const day=new Date(this.now()).toISOString().slice(0,10);
     if(catalog.clips.length<5||catalog.lastSweepDay===day)return;
     const oldest=catalog.clips.filter(c=>c.expiresAt!==null&&Date.parse(c.expiresAt)<=this.now()).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))[0];if(!oldest)return;
     await run(prepare,clip=>{const next=this.repository.get(id);if(!current()||!next||next.binding!==binding||next.lastSweepDay===day||next.clips.length<5)return false;const target=next.clips.find(c=>c.id===oldest.id);if(!target||target.revision!==oldest.revision||target.expiresAt===null||Date.parse(target.expiresAt)>this.now())return false;
       if(this.host.requiresSync?.()&&!clip.visemes)return false;
-      this.repository.update(id,next.revision,c=>{c.clips=c.clips.map(c=>c.id===oldest.id?clip:c);c.lastSweepDay=day;});return true;});
+      this.repository.update(id,next.revision,c=>{c.clips=c.clips.map(c=>c.id===oldest.id?clip:c);c.lastSweepDay=day;});return true;},proposed?undefined:propose);
   }
 }

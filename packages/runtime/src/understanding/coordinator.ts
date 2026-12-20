@@ -20,6 +20,9 @@ export type SupervisedForegroundWork<T> = Pick<BackgroundWork<T>, 'key' | 'deadl
 
 export const SHARED_PROVIDER_PREEMPTION_BOUND_MS = 10;
 export const SHARED_PROVIDER_SLOT_RELEASE_BOUND_MS = 250;
+/** Bounds supplied by the selected adapter only while its exact provider
+ * contract supports foreground admission and request-linked resource release. */
+export type SharedProviderPriorityBounds = { preemptionBoundMs: number; slotReleaseBoundMs: number };
 
 export class UnderstandingWorkCoordinator {
   private active: { key: string; controller: AbortController } | undefined;

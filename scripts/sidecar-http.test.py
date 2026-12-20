@@ -92,6 +92,7 @@ class SidecarHttpTest(unittest.TestCase):
         worker=threading.Thread(target=work,daemon=True);worker.start()
         request={'protocolVersion':'voxcpm.loopback.v1','requestId':'test','correlationId':'test','interactionId':'test','deadlineAt':(datetime.now(timezone.utc)+timedelta(seconds=5)).isoformat(),'voiceBundleKey':'fixture-voice-design','voiceBundleRevision':1,'text':'Keep the original text.','delivery':{},'format':module.FORMAT}
         client=http.client.HTTPConnection(*server.server_address,timeout=2)
+        waiter=None
         try:
             client.request('POST','/v1/tts/synthesize',json.dumps(request),{'content-type':'application/json'})
             response=client.getresponse();self.assertTrue(entered.wait(1))
@@ -99,10 +100,21 @@ class SidecarHttpTest(unittest.TestCase):
             health=http.client.HTTPConnection(*server.server_address,timeout=1)
             health.request('GET','/healthz');state=json.loads(health.getresponse().read());health.close()
             self.assertTrue(state['busy']);self.assertLess(time.monotonic()-start,.5)
-            module.WAITING.acquire()
+            waiter=socket.create_connection(server.server_address,timeout=1)
+            body=json.dumps(request).encode()
+            waiter.sendall(f'POST /v1/tts/synthesize HTTP/1.1\r\nHost: localhost\r\nContent-Length: {len(body)}\r\n\r\n'.encode()+body)
+            def wait_slot(expected):
+                deadline=time.monotonic()+1
+                while time.monotonic()<deadline:
+                    with module.ADMISSION:
+                        if module.FOREGROUND_WAITING is expected:return
+                    time.sleep(.005)
+                self.fail(f'foreground wait slot did not become {expected}')
+            wait_slot(True)
             other=http.client.HTTPConnection(*server.server_address,timeout=1)
             other.request('POST','/v1/tts/synthesize',json.dumps(request),{'content-type':'application/json'})
-            self.assertEqual(json.loads(other.getresponse().read())['outcome'],'providerUnavailable');other.close();module.WAITING.release()
+            self.assertEqual(json.loads(other.getresponse().read())['outcome'],'providerUnavailable');other.close()
+            waiter.shutdown(socket.SHUT_RDWR);wait_slot(False)
             response.fp.raw._sock.shutdown(socket.SHUT_RDWR);response.close()
             self.assertTrue(module.ACTIVE_JOB.cancelled.wait(1))
             self.assertTrue(module.LOCK.locked(),'in-flight compute remains exclusive until its safe yield')
@@ -114,6 +126,7 @@ class SidecarHttpTest(unittest.TestCase):
             events=[json.loads(line) for line in fresh.getresponse().read().splitlines()];fresh.close();worker2.join(2)
             self.assertEqual(events[-1]['outcome'],'completed');self.assertEqual(events[-1]['outputSamples'],4800)
         finally:
+            if waiter: waiter.close()
             release.set();client.close();server.shutdown();server.server_close();worker.join(2)
 
     def test_style_is_only_used_for_unplayed_anchor_and_temp_files_are_removed(self):

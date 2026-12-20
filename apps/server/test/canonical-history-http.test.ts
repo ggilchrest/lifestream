@@ -164,3 +164,110 @@ test('actual effective-account switch cannot disclose the actor catalog and expi
     const retired = f.internal.localAuth.hostSessionContext(f.owner.sessionId);assert.equal(retired.effectiveContext!.effectiveUserId, f.owner.principalId);assert.ok(retired.effectiveContext!.generation > context.effectiveContext!.generation);
   } finally {await f.close();}
 });
+
+test('history endpoint reads keep their order and observe changes made during audience evaluation', {timeout:15000}, async () => {
+  const f=await fixture();
+  try{
+    const host=f.app as unknown as {
+      historyReadAccess(context:ReturnType<LocalAuthentication['hostSessionContext']>):{current():boolean};
+      readHistoryEndpointRow(database:Database,sql:string,...parameters:string[]):Record<string,unknown>|undefined;
+      audiencePermits(...args:unknown[]):boolean;
+    };
+    const context=f.internal.localAuth.hostSessionContext(f.owner.sessionId);
+    const access=host.historyReadAccess(context);
+    const read=host.readHistoryEndpointRow, audience=host.audiencePermits;
+    const database=f.internal.database;
+    const endpoint=readSessionEndpoint(database,f.owner.sessionId).endpoint!;
+    const calls:string[]=[];
+    host.readHistoryEndpointRow=function(db,sql,...parameters){
+      calls.push(sql.includes('FROM interaction_endpoints')?'registry':'binding');
+      return read.call(this,db,sql,...parameters);
+    };
+    assert.equal(access.current(),true);
+    assert.deepEqual(calls,['registry','registry','binding']);
+    calls.length=0;
+    const replacement=Error('rollback endpoint changes');
+    host.audiencePermits=function(...args){
+      const allowed=audience.apply(this,args);
+      database.connection.prepare('UPDATE interaction_endpoints SET configuration_revision=configuration_revision+1 WHERE endpoint_id=?').run(endpoint.endpointId);
+      return allowed;
+    };
+    assert.throws(()=>database.transaction(()=>{
+      assert.equal(access.current(),false);
+      assert.deepEqual(calls,['registry','registry']);
+      throw replacement;
+    }),error=>error===replacement);
+    calls.length=0;
+    host.audiencePermits=function(...args){
+      const allowed=audience.apply(this,args);
+      database.connection.prepare('DELETE FROM endpoint_bindings WHERE principal_id=? AND endpoint_id=?').run(f.owner.principalId,endpoint.endpointId);
+      return allowed;
+    };
+    assert.throws(()=>database.transaction(()=>{
+      assert.equal(access.current(),false);
+      assert.deepEqual(calls,['registry','registry','binding']);
+      throw replacement;
+    }),error=>error===replacement);
+    host.audiencePermits=audience;
+    calls.length=0;
+    assert.equal(access.current(),true);
+    assert.deepEqual(calls,['registry','registry','binding']);
+    host.readHistoryEndpointRow=read;
+  }finally{await f.close();}
+});
+
+test('history endpoint plans preserve nested audit execution and connection-local failure semantics', {timeout:15000}, async () => {
+ const f=await fixture();
+ const {audit}=await import('../dist/runtime/bounded-audit.mjs');
+ const {DatabaseSync}=await import('node:sqlite');
+ const originalPrepare=DatabaseSync.prototype.prepare, originalEvent=audit.event;
+ try{
+  const host=f.app as unknown as {readHistoryEndpointRow(database:Database,sql:string,...parameters:string[]):Record<string,unknown>|undefined};
+  const database=f.internal.database;
+  const endpoint=readSessionEndpoint(database,f.owner.sessionId).endpoint!;
+  const registrySql='SELECT configuration_revision,endpoint_class,ownership,health,profile_json FROM interaction_endpoints WHERE endpoint_id=?';
+  const bindingSql='SELECT 1 FROM endpoint_bindings WHERE principal_id=? AND endpoint_id=?';
+  const reads=()=>[host.readHistoryEndpointRow(database,registrySql,endpoint.endpointId),
+    host.readHistoryEndpointRow(database,bindingSql,f.owner.principalId,endpoint.endpointId)];
+  const warm=reads();
+  assert.ok(warm.every(Boolean));
+  assert.deepEqual(reads(),warm);
+  const events:Array<[string,string]>=[];
+  let nested=false;
+  audit.event=(name,data)=>{
+   if(name!=='database')return;
+   events.push([audit.context()?.fixture,data.operation]);
+   if(!nested&&data.operation==='get'){
+    nested=true;
+    audit.runContext({fixture:'inner'},()=>assert.deepEqual(reads(),warm));
+   }
+  };
+  audit.runContext({fixture:'outer'},()=>assert.deepEqual(reads(),warm));
+  assert.deepEqual(events,[['outer','prepare'],['outer','get'],['inner','prepare'],['inner','get'],
+   ['inner','prepare'],['inner','get'],['outer','prepare'],['outer','get']]);
+  events.length=0;
+  assert.deepEqual(reads(),warm);
+  assert.deepEqual(events,[]);
+  assert.equal(host.readHistoryEndpointRow(database,bindingSql,randomUUID(),endpoint.endpointId),undefined);
+
+  const reopened=new Database({path:database.path});
+  const different=new Database({path:':memory:'});
+  try{
+   different.migrate();
+   assert.deepEqual(host.readHistoryEndpointRow(reopened,registrySql,endpoint.endpointId),warm[0]);
+   assert.equal(host.readHistoryEndpointRow(different,registrySql,endpoint.endpointId),undefined);
+  }finally{reopened.close();different.close();}
+  const failure=Error('native preparation refused');
+  let attempts=0;
+  DatabaseSync.prototype.prepare=function(sql){
+   if(sql===registrySql){attempts++;throw failure;}
+   return originalPrepare.call(this,sql);
+  };
+  audit.runContext({fixture:'failure'},()=>assert.throws(()=>reads(),error=>error===failure));
+  assert.equal(attempts,1);
+ }finally{
+  DatabaseSync.prototype.prepare=originalPrepare;
+  audit.event=originalEvent;
+  await f.close();
+ }
+});

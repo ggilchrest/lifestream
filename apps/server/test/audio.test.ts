@@ -31,7 +31,12 @@ class AudioSession extends RuntimeAudioSession {
 
 const frame = (value: number) => { const bytes = Buffer.alloc(4800 * 2); for (let offset = 0; offset < bytes.length; offset += 2) bytes.writeInt16LE(value, offset); return { frameId: randomUUID(), sequence: 0, format: { encoding: "pcm_s16le" as const, sampleRateHz: 16000 as const, channels: 1 as const }, sampleOffset: 0, sampleCount: 4800, dataBase64: bytes.toString("base64") }; };
 
-function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{},options:Pick<HostRuntimeInput,'onInferenceRequest'|'prepareWorld'|'visualTurnEvidence'>={}) {
+function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{},options:Pick<HostRuntimeInput,'onInferenceRequest'|'prepareWorld'|'visualTurnEvidence'>={}, dispatch: {
+  refusePrompt?: boolean;
+  leaseCurrent?: () => boolean;
+  onRemember?: () => void;
+  acknowledgment?: ConstructorParameters<typeof RuntimeAudioSession>[1]['acknowledgment'];
+}={}) {
   let now=Date.now(),authority=true,releases=0;
   const events:any[]=[],prompts:any[]=[],completed:string[]=[];
   const sessionId=randomUUID(),endpointId=randomUUID(),assistantId=randomUUID(),audioInputId=randomUUID(),leaseId=randomUUID();
@@ -42,12 +47,12 @@ function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{
   const view=store.prepare({scope,leaseId,viewId:preparedTurnBinding.viewId,revision:preparedTurnBinding.revision,invalidationKey:preparedTurnBinding.invalidationKey,conversation:preparedTurnBinding.conversation,explicitQuestion:false,allowAside:true,topic:'chair'});
   assert.ok(view);
   const journal=new VisualTurnEvidence();
-  const prepare=():HostRuntimeInput=>({visualTurnEvidence:journal.observer(scope,{view,reason:'selected',considered:1,omissions:[]},preparedTurnBinding,null),assistantId,endpointId,preparedTurnBinding,preparedVisualContext:view,conversation:{read:()=>preparedTurnBinding.conversation,remember(){}},runtimeSelfContext:{sourceRevision:'synthetic-visual-audio',runtimeStatus:'ready',inputModalities:{text:'active',microphone:'activeForSession',visual:'activeForSession'},outputModalities:{text:'active',speechGeneration:'healthy',speechDelivery:'notObserved',presentation:'notConfigured'},endpointScope:'sessionEndpoint',audienceScope:'authenticatedSession',permissionState:'authenticatedSession',limitations:['Synthetic route verification; no physical audibility proof.']},isCurrent:()=>store.isCurrent(view),onCompleted:trace=>{completed.push(trace);store.markUsed(view);},...options});
+  const prepare=():HostRuntimeInput=>({visualTurnEvidence:journal.observer(scope,{view,reason:'selected',considered:1,omissions:[]},preparedTurnBinding,null),assistantId,endpointId,preparedTurnBinding,preparedVisualContext:view,conversation:{read:()=>preparedTurnBinding.conversation,remember(){dispatch.onRemember?.();}},runtimeSelfContext:{sourceRevision:dispatch.refusePrompt?'revoked-source':'synthetic-visual-audio',runtimeStatus:'ready',inputModalities:{text:'active',microphone:'activeForSession',visual:'activeForSession'},outputModalities:{text:'active',speechGeneration:'healthy',speechDelivery:'notObserved',presentation:'notConfigured'},endpointScope:'sessionEndpoint',audienceScope:'authenticatedSession',permissionState:'authenticatedSession',limitations:['Synthetic route verification; no physical audibility proof.']},isCurrent:()=>store.isCurrent(view),onCompleted:trace=>{completed.push(trace);store.markUsed(view);},...options});
   const stt={async *transcribe(){yield {kind:'data',payload:{type:'committed',text:'Explain the next task.'}};yield {kind:'terminal',outcome:'succeeded'};}};
   const inference={async *generate(request:unknown){prompts.push(request);yield {kind:'text',text:'Continue with the next task.'};}};
   const tts={async *synthesize(request:any){yield {kind:'data',segmentId:request.segmentId,frame:{...frame(100),format:request.format}};await beforeSynthesisTerminal();yield {kind:'terminal',outcome:'succeeded'};}};
   const socket={readyState:1,send:(raw:string)=>events.push(JSON.parse(raw)),close(){}};
-  const session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never,prepare,outputLease:()=>({current:()=>true,release(){releases++;}})},sessionId);
+  const session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never,prepare,acknowledgment:dispatch.acknowledgment,outputLease:()=>({current:dispatch.leaseCurrent??(()=>true),release(){releases++;}})},sessionId);
   const receipt=()=>{const trace=events.findLast(event=>event.type==='turnStarted')?.interactionTraceId;return {trace,samples:events.filter(event=>event.type==='audio'&&event.interactionTraceId===trace).reduce((sum,event)=>sum+event.chunk.frame.sampleCount,0)};};
   const acknowledge=async(outcome='completed',receivedSamples=receipt().samples,interactionTraceId=receipt().trace)=>session.message(JSON.stringify({type:'playbackSettled',interactionTraceId,outcome,receivedSamples}));
   return {session,socket,inference,store,view,events,prompts,completed,receipts:()=>journal.receipts(scope),receipt,acknowledge,releases:()=>releases,
@@ -384,10 +389,46 @@ test('audio inference callback cannot mutate the sealed provider request even wh
   finally{await f.close();}
 });
 
-test('audio authority revocation inside onInferenceRequest blocks inference and synthesized output',async()=>{
-  const f=visualAudioHarness(undefined,{onInferenceRequest:()=>f.withdraw()});
-  try{await f.start();await f.turn();assert.equal(f.prompts.length,0);assert.equal(f.receipt().samples,0);assert.equal(f.events.some(event=>event.type==='audio'||event.event?.payload.type==='textDelta'),false);assert.deepEqual(f.completed,[]);}
+test('audio authority revocation after the generic offer blocks inference and synthesized output',async()=>{
+  const f=visualAudioHarness(undefined,{onInferenceRequest:()=>f.withdraw()},{
+    acknowledgment:()=>({binding:'synthetic-voice',revision:4,clipIds:['retained-clip']}),
+  });
+  try{await f.start();await f.turn();assert.equal(f.events.filter(event=>event.type==='acknowledgment').length,1);assert.equal(f.prompts.length,0);assert.equal(f.receipt().samples,0);assert.equal(f.events.some(event=>event.type==='audio'||event.event?.payload.type==='textDelta'),false);assert.deepEqual(f.completed,[]);}
   finally{await f.close();}
+});
+
+test('generic acknowledgment respects the first prepared prompt and current output lease',async t=>{
+  for(const boundary of ['prepared prompt','output lease','control'] as const)await t.test(boundary,async()=>{
+    let leaseCurrent=true,leaseRevocations=0;
+    const pair={binding:'synthetic-voice',revision:4,clipIds:['retained-clip']};
+    const f=visualAudioHarness(undefined,{},{
+      refusePrompt:boundary==='prepared prompt',
+      leaseCurrent:()=>leaseCurrent,
+      onRemember:()=>{
+        if(boundary==='output lease'&&leaseCurrent){leaseRevocations++;leaseCurrent=false;}
+      },
+      acknowledgment:()=>pair,
+    });
+    try{
+      await f.start();await f.turn();
+      assert.ok(f.events.some(event=>event.type==='turnStarted'));
+      const offers=f.events.filter(event=>event.type==='acknowledgment');
+      assert.equal(offers.length,boundary==='control'?1:0,'generic offers at the current dispatch boundary');
+      assert.equal(leaseRevocations,boundary==='output lease'?1:0);
+      if(boundary==='control'){
+        assert.deepEqual(offers[0].catalog,pair);
+        assert.equal(f.prompts.length,1);
+        assert.equal(f.prompts[0].sections.find((section:any)=>section.kind==='conversation').content,f.view.conversationContent);
+        assert.ok(f.receipt().samples>0);
+        await f.acknowledge();
+      }else{
+        assert.equal(f.prompts.length,0);
+        assert.equal(f.receipt().samples,0);
+        assert.equal(f.events.some(event=>event.event?.payload.type==='textDelta'),false);
+        assert.equal(f.receipts().some(item=>item.stage==='finalized'),boundary==='output lease');
+      }
+    }finally{await f.close();}
+  });
 });
 
 test('audio delayed world preparation rejects revoked or expired selected context before provider admission',async()=>{

@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
 import base64, hashlib, json, os, threading, tempfile, wave, queue, time, select, socket
+from contextvars import ContextVar
+import struct
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from collections import OrderedDict
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 
 BACKEND = os.environ.get("VOXCPM_BACKEND", "pytorch-cuda")
 RUNTIME_REVISION = os.environ.get("VOXCPM_RUNTIME_REVISION", "19b6bf7590025418821a86dcb817504e0ad7e5df")
@@ -20,9 +22,11 @@ FORMAT = {"encoding": "pcm_s16le", "sampleRateHz": 48000, "channels": 1}
 READY = False
 MODEL = None
 LOCK = threading.Lock()
-WAITING = threading.BoundedSemaphore(1)
-JOBS = queue.Queue(maxsize=1)
+ADMISSION = threading.Condition()
+PENDING_JOB = None
+FOREGROUND_WAITING = False
 ACTIVE_JOB = None
+BACKGROUND_PROTOCOL = "voxcpm.acknowledgment.v1"
 # Only synthetic anchors, never uploaded user audio. Bounded process-local cache.
 ANCHORS = OrderedDict()
 
@@ -51,14 +55,28 @@ def guard_mlx_generation(model):
     finally: decoder.sample=original
 
 class SynthesisJob:
-    def __init__(self, request):
+    def __init__(self, request, peer_port):
         self.request=request
+        self.peer_port=peer_port
+        self.background=request.get("protocolVersion")==BACKGROUND_PROTOCOL
         self.events=queue.Queue(maxsize=8)
         self.cancelled=threading.Event()
         self.done=threading.Event()
+        self.cancel_reason=None
+        self.worker_started=False
+        self.generation_entered=False
+        self.cleanup_failed=False
+        self.cancel_requested_ns=None
+        self.cancel_observed=False
+        self.scoped_completion=False
+        self.scope_factory=None
+        self.released_ns=None
+        self.foreground_arrived_ns=None
+        self.foreground_admitted_ns=None
+        self.preempted_request_id=None
         self.started=time.monotonic()
         remaining=(datetime.fromisoformat(request['deadlineAt'].replace('Z','+00:00'))-now()).total_seconds()
-        self.deadline=self.started+min(600,max(0,remaining))
+        self.deadline=self.started+min(45 if self.background else 600,max(0,remaining))
     def event(self, payload):
         while not self.cancelled.is_set():
             if time.monotonic() >= self.deadline and payload['kind']!='terminal': raise GenerationStopped('deadlineExceeded')
@@ -67,17 +85,217 @@ class SynthesisJob:
                 if time.monotonic() >= self.deadline: raise GenerationStopped('deadlineExceeded')
         raise GenerationStopped('cancelled')
 
+    def release_receipt(self):
+        receipt={"requestId":self.request["requestId"],"correlationId":self.request["correlationId"],
+                "runtimeRevision":RUNTIME_REVISION,"modelRevision":MODEL_REVISION,"mappingRevision":MAPPING_REVISION,
+                "backend":BACKEND,"disposition":"cleanupFailed" if self.cleanup_failed else "released" if self.worker_started else "withdrawn"}
+        if self.scoped_completion and not self.cleanup_failed: receipt["completion"]="requestScope"
+        return receipt
+
+    def milestone(self, event, stamp, related=None):
+        if stamp is None: return
+        try: observe(event,self.peer_port,self.request.get("requestId"),stamp,related)
+        except Exception: pass
+
+    def observe_cancel(self):
+        with ADMISSION:
+            if self.cancel_requested_ns is None or self.cancel_observed: return
+            self.cancel_observed=True
+        self.milestone("background_cancel_requested",self.cancel_requested_ns)
+
+def release_job(job):
+    # ADMISSION is held. A worker calls this after cleanup and its CUDA fence,
+    # or after failing the backend closed when the fence cannot be observed.
+    LOCK.release()
+    job.released_ns=time.monotonic_ns()
+    job.done.set()
+    ADMISSION.notify_all()
+
+def cancel_job(job, reason):
+    # ADMISSION is held. A client may withdraw only its own exact job object.
+    global PENDING_JOB
+    if job.done.is_set() or job.cancelled.is_set(): return
+    job.cancel_reason=reason
+    job.cancel_requested_ns=time.monotonic_ns()
+    job.cancelled.set()
+    if job is PENDING_JOB:
+        PENDING_JOB=None
+        release_job(job)
+
+def observe_release(job):
+    if job.background:
+        job.observe_cancel()
+        event="background_cleanup_failed" if job.cleanup_failed else "background_worker_released" if job.worker_started else "background_withdrawn"
+        job.milestone(event,job.released_ns)
+
+def admit_job(job, peer_closed):
+    global PENDING_JOB, FOREGROUND_WAITING
+    with ADMISSION:
+        if not READY or peer_closed() or time.monotonic()>=job.deadline: return False
+        if not FOREGROUND_WAITING and LOCK.acquire(False):
+            PENDING_JOB=job
+            ADMISSION.notify_all()
+            return True
+        # A background request never occupies the bounded foreground wait slot.
+        if job.background or FOREGROUND_WAITING: return False
+        FOREGROUND_WAITING=True
+        try:
+            prior=PENDING_JOB or ACTIVE_JOB
+            if prior and prior.background:
+                job.foreground_arrived_ns=time.monotonic_ns()
+                job.preempted_request_id=prior.request["requestId"]
+                cancel_job(prior,"cancelled")
+            confirmation_until=time.monotonic()+5
+            until=min(job.deadline,confirmation_until)
+            while READY and time.monotonic()<until:
+                if peer_closed(): return False
+                if LOCK.acquire(False):
+                    PENDING_JOB=job
+                    if job.foreground_arrived_ns is not None: job.foreground_admitted_ns=time.monotonic_ns()
+                    ADMISSION.notify_all()
+                    return True
+                ADMISSION.wait(max(0,min(.05,until-time.monotonic())))
+            if (READY and prior is not None and prior.background and ACTIVE_JOB is prior
+                    and prior.cancelled.is_set() and not prior.scoped_completion
+                    and time.monotonic() >= confirmation_until):
+                quarantine_background(prior)
+        finally:
+            FOREGROUND_WAITING=False
+    return False
+
+UNVERIFIED_SCOPED_JOB = None
+_SCOPED_EXECUTION = ContextVar("scoped_voxcpm_execution", default=None)
+
+
+class _ScopedExecution:
+    def __init__(self, job):
+        self.job = job
+        self.owner = threading.current_thread()
+        self.model = getattr(MODEL, "tts_model", None)
+        self.scope = None
+        self.phase = "run"
+
+    def permits(self, phase):
+        if (_SCOPED_EXECUTION.get() is not self or self.phase != phase
+                or threading.current_thread() is not self.owner):
+            return False
+        if phase == "run":
+            return ACTIVE_JOB is self.job and not self.job.done.is_set() and not self.job.cleanup_failed
+        return UNVERIFIED_SCOPED_JOB is self.job and not READY and self.job.done.is_set()
+
+
+def bind_scoped_request(job, scope):
+    execution = _SCOPED_EXECUTION.get()
+    if execution is None or execution.job is not job or execution.scope is not None:
+        raise RuntimeError("request binding outside its owner execution")
+    scope.bind_execution(execution)
+    execution.scope = scope
+
+
+def quarantine_background(job):
+    # ADMISSION is held. Keep the worker lease until the owner returns.
+    global READY, UNVERIFIED_SCOPED_JOB
+    job.cleanup_failed = True
+    READY = False
+    UNVERIFIED_SCOPED_JOB = job
+    ADMISSION.notify_all()
+
+
+def check_background(job, scope, phase):
+    if ACTIVE_JOB is not job or getattr(MODEL, "tts_model", None) is not job._scoped_execution.model:
+        raise RuntimeError("acknowledgment ownership changed")
+    check_generation()
+    scope.checkpoint(phase)
+
+
+def generate_background(job):
+    from voxcpm._ack_selector import select_for_ack
+    from voxcpm._request_checkpoint import bind_request
+
+    if ACTIVE_JOB is not job or job.done.is_set() or hasattr(job, "_scoped_execution"):
+        raise RuntimeError("unexpected acknowledgment worker execution")
+    execution = job._scoped_execution = _ScopedExecution(job)
+    token = _SCOPED_EXECUTION.set(execution)
+    try:
+        if execution.model is None or job.scope_factory is None:
+            raise RuntimeError("dependency completion unverified")
+        scope = job.scope_factory(job, execution.model)
+        bind_scoped_request(job, scope)
+
+        def run():
+            with select_for_ack(execution.model, scope), bind_request(lambda phase: check_background(job, scope, phase)):
+                Handler.generate(job, job.request)
+
+        scope.run_owned(run)
+        with ADMISSION:
+            if UNVERIFIED_SCOPED_JOB is job or getattr(MODEL, "tts_model", None) is not execution.model:
+                raise RuntimeError("late or mismatched acknowledgment completion")
+            scope.consume_completion(execution)
+            job.scoped_completion = True
+    except BaseException:
+        with ADMISSION:
+            quarantine_background(job)
+        raise
+    finally:
+        execution.phase = "closed"
+        _SCOPED_EXECUTION.reset(token)
+
+
+def recover_scoped_worker(job, receipt):
+    global READY, UNVERIFIED_SCOPED_JOB
+    with ADMISSION:
+        if READY or job is not UNVERIFIED_SCOPED_JOB or ACTIVE_JOB or PENDING_JOB:
+            return False
+    with MODEL_LOCK:
+        with ADMISSION:
+            if READY or job is not UNVERIFIED_SCOPED_JOB or ACTIVE_JOB or PENDING_JOB:
+                return False
+        execution = getattr(job, "_scoped_execution", None)
+        if (execution is None or execution.job is not job or execution.scope is None
+                or getattr(MODEL, "tts_model", None) is not execution.model
+                or not job.done.is_set() or threading.current_thread() is not execution.owner
+                or _SCOPED_EXECUTION.get() is not None):
+            return False
+        token = _SCOPED_EXECUTION.set(execution)
+        execution.phase = "recover"
+        try:
+            execution.scope.recover(receipt, execution=execution)
+            with ADMISSION:
+                UNVERIFIED_SCOPED_JOB = None
+                READY = True
+                ADMISSION.notify_all()
+            return True
+        finally:
+            execution.phase = "closed"
+            _SCOPED_EXECUTION.reset(token)
+
+
 def work_once(timeout=.1):
     # Called only by the process main thread in production. HTTP threads never
     # touch the model or MLX streams. One admitted job, eight queued PCM frames.
-    global ACTIVE_JOB
-    try: job=JOBS.get(timeout=timeout)
-    except queue.Empty: return False
-    ACTIVE_JOB=job
+    global ACTIVE_JOB, PENDING_JOB
+    with ADMISSION:
+        if not ADMISSION.wait_for(lambda: PENDING_JOB is not None,timeout): return False
+        job=PENDING_JOB
+        PENDING_JOB=None
+        ACTIVE_JOB=job
+        job.worker_started=True
     try:
-        with MODEL_LOCK: Handler.generate(job,job.request)
+        if not job.cancelled.is_set():
+            with MODEL_LOCK:
+                if job.background: generate_background(job)
+                else: Handler.generate(job,job.request)
+    except Exception:
+        # Cleanup errors also fence completion. Subsequent foreground callers
+        # still use the existing model lock and ordinary error handling.
+        with ADMISSION:
+            if job.background: quarantine_background(job)
+            else: job.cleanup_failed=True
     finally:
-        ACTIVE_JOB=None;LOCK.release();job.done.set();JOBS.task_done()
+        with ADMISSION:
+            ACTIVE_JOB=None
+            release_job(job)
+        observe_release(job)
     return True
 
 class ControlServer(ThreadingHTTPServer):
@@ -760,8 +978,9 @@ def generate_conditioned(text, style, seed, reference_path=None, transcript=""):
             anchor=cached[1];ANCHORS.move_to_end(key)
         else:
             chunks=[]
-            for chunk in raw_generate("The voice is ready. This is a short sample.", style, seed, None, "", max_tokens=80):
-                check_generation(); chunks.append(chunk)
+            with closing(raw_generate("The voice is ready. This is a short sample.", style, seed, None, "", max_tokens=80)) as generator:
+                for chunk in generator:
+                    check_generation(); chunks.append(chunk)
             anchor = np.concatenate(chunks)[:48000*12]
             ANCHORS[key]=(time.monotonic(),anchor)
             while len(ANCHORS)>4: ANCHORS.popitem(last=False)
@@ -789,8 +1008,8 @@ def raw_generate(text, style, seed, reference_path=None, transcript="", max_toke
         conditioning = {"ref_audio":reference_path} if reference_path else {}
         if reference_path and transcript:
             conditioning.update(prompt_audio=prompt_path or reference_path,prompt_text=transcript.rstrip()+" ")
-        with guard_mlx_generation(MODEL):
-            for result in MODEL.generate(text=text, instruct=style or None, max_tokens=max_tokens, cfg_value=synthesis_settings()["cfgValue"], inference_timesteps=synthesis_settings()["inferenceTimesteps"], **conditioning):
+        with guard_mlx_generation(MODEL), closing(MODEL.generate(text=text, instruct=style or None, max_tokens=max_tokens, cfg_value=synthesis_settings()["cfgValue"], inference_timesteps=synthesis_settings()["inferenceTimesteps"], **conditioning)) as generator:
+            for result in generator:
                 check_generation()
                 yield np.asarray(result.audio, dtype=np.float32)
         return
@@ -826,8 +1045,11 @@ def map_delivery(delivery):
     applied.update(deliveryMode=mode, pace=pace, energy=energy, urgency="normal")
     return applied, sorted(set(degraded)), style
 
-def validate(request):
+def validate(request, *, allow_background=False):
     if not isinstance(request,dict): return "malformedRequest"
+    # Loopback supplies no qualified dependency completion contract.
+    # Only isolated model-free handlers opt in to this protocol for tests.
+    if request.get("protocolVersion")==BACKGROUND_PROTOCOL and not allow_background: return "unsupportedRequest"
     if "checkpointKey" in request and (not isinstance(request["checkpointKey"],str) or not CHECKPOINT_KEY.fullmatch(request["checkpointKey"])): return "malformedRequest"
     if "referenceVoiceId" in request and request["referenceVoiceId"] is not None and not valid_reference_key(request["referenceVoiceId"]): return "malformedRequest"
     if "voiceReference" in request and "referenceVoiceId" in request: return "malformedRequest"
@@ -855,9 +1077,18 @@ def validate(request):
         if type(design["seed"]) is not int or not 0 <= design["seed"] <= 2147483647: return "malformedRequest"
     required = ("requestId","correlationId","interactionId","deadlineAt","voiceBundleKey",
                 "voiceBundleRevision","text","delivery","format")
-    if request.get("protocolVersion") != "voxcpm.loopback.v1": return "unsupportedRequest"
+    if request.get("protocolVersion") not in ("voxcpm.loopback.v1",BACKGROUND_PROTOCOL): return "unsupportedRequest"
     if any(k not in request for k in required): return "malformedRequest"
+    if request["protocolVersion"]==BACKGROUND_PROTOCOL:
+        if BACKEND!="pytorch-cuda" or EVALUATION or "checkpointKey" in request or "referenceVoiceId" in request: return "unsupportedRequest"
+        try:
+            interaction, segment=request["requestId"].split(":")
+            if interaction!=request["interactionId"] or any(str(uuid.UUID(value))!=value for value in (interaction,segment,request["correlationId"])):
+                return "malformedRequest"
+        except (AttributeError,TypeError,ValueError): return "malformedRequest"
     if not isinstance(request["text"], str) or not request["text"].strip() or len(request["text"])>4000: return "malformedRequest"
+    if request["protocolVersion"]==BACKGROUND_PROTOCOL and (len(request["text"])>100 or len(request["text"].split())>8):
+        return "malformedRequest"
     if request["voiceBundleKey"] != "fixture-voice-design" or request["voiceBundleRevision"] != 1:
         return "unsupportedRequest"
     if request["format"] != FORMAT: return "unsupportedRequest"
@@ -870,6 +1101,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     # Network/control work is separate from the single main-thread model worker.
     timeout = 5
+    ack_scope_factory = None
     def setup(self):
         super().setup()
         try: self._lifecycle=lifecycle_begin()
@@ -917,10 +1149,13 @@ class Handler(BaseHTTPRequestHandler):
         self.event({"kind":"terminal","sequence":0,"outcome":outcome,"outputSamples":0,"frameCount":0})
     def do_GET(self):
         if evaluation_http(self,"GET"): return
-        if self.path=="/healthz": return self.json(200,{"status":"alive","busy":LOCK.locked(),"queuedJobs":JOBS.qsize()})
+        if self.path=="/healthz": return self.json(200,{"status":"alive","busy":LOCK.locked(),"queuedJobs":int(PENDING_JOB is not None)})
         if self.path=="/readyz": return self.json(200 if READY else 503,{"status":"ready" if READY else "unavailable","runtimeRevision":RUNTIME_REVISION,"modelRevision":MODEL_REVISION,"mappingRevision":MAPPING_REVISION,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None})
         if self.path=="/v1/capabilities": return self.json(200,{"protocolVersion":"voxcpm.loopback.v1","contractVersion":"2.0.0","streaming":True,"workers":1,"ready":READY,"format":FORMAT,"backend":BACKEND,"activeCheckpoint":EVALUATION.active.identity() if EVALUATION else None,"serviceDefaults":EVALUATION.default_identity() if EVALUATION else None,"evaluation":{"hotSwap":bool(EVALUATION)},"spokenTextIsolation":"reference-anchor-v1","voiceDesignControl":"voxcpm.voice-design.v1","voiceReferenceControl":"voxcpm.voice-reference.v1","deliveryHintsControl":{"version":"voxcpm.delivery-hints.v1","referenceStyle":True,"continuationStyle":False,"paceBands":[0.35,0.65],"energyBands":[0.35,0.65],"acousticVerification":"notVerified"},"synthesisSettingsControl":{"version":"voxcpm.synthesis-settings.v1","inferenceTimesteps":{"min":10,"max":50,"default":10},"cfgValue":{"min":2.0,"max":4.0,"default":2.0}}})
         self.json(404,{"error":"not_found"})
+    def validate_synthesis(self, request):
+        return validate(request, allow_background=self.ack_scope_factory is not None)
+
     def do_POST(self):
         if evaluation_http(self,"POST"): return
         if self.path!="/v1/tts/synthesize" or not READY: return self.json(503,{"error":"provider_unavailable"})
@@ -937,53 +1172,80 @@ class Handler(BaseHTTPRequestHandler):
             self.lifecycle('identify',self.observation_request_id)
             self.observation('body_read_complete')
         except (ValueError,json.JSONDecodeError): return self.terminal("malformedRequest")
-        failure=validate(request)
+        failure=self.validate_synthesis(request)
         if failure: return self.terminal(failure)
-        if not LOCK.acquire(False):
-            # One bounded successor may wait for cancelled compute to reach a
-            # safe yield. Health stays independent; no parallel model calls.
-            if not WAITING.acquire(False): return self.terminal('providerUnavailable')
-            acquired=False
-            try:
-                remaining=(datetime.fromisoformat(request['deadlineAt'].replace('Z','+00:00'))-now()).total_seconds()
-                until=time.monotonic()+min(5,max(0,remaining))
-                while time.monotonic()<until:
-                    readable,_,_=select.select([self.connection],[],[],0)
-                    if readable and self.connection.recv(1,socket.MSG_PEEK)==b'': self.observation('peer_eof'); return
-                    if LOCK.acquire(timeout=min(.05,max(0,until-time.monotonic()))): acquired=True;break
-            finally: WAITING.release()
-            if not acquired: return self.terminal('providerUnavailable')
-        job=SynthesisJob(request)
+        job=SynthesisJob(request,self.client_address[1])
+        if job.background:
+            job.scope_factory = self.ack_scope_factory
+            if job.scope_factory is None: return self.terminal('unsupportedRequest')
+        admitted=False
         try:
-            JOBS.put_nowait(job); self.observation('job_enqueue')
+            admitted=admit_job(job,self.peer_closed)
+            job.milestone("foreground_arrived",job.foreground_arrived_ns,job.preempted_request_id)
+            job.milestone("foreground_admitted",job.foreground_admitted_ns,job.preempted_request_id)
+            if not admitted: return self.terminal('providerUnavailable')
+            self.observation('job_enqueue')
             self.lifecycle('mark','jobEnqueuedMs')
-        except queue.Full: LOCK.release(); return self.terminal('providerUnavailable')
-        try:
             self.send_response(200); self.send_header('content-type','application/x-ndjson')
             self.send_header('cache-control','no-store'); self.end_headers()
             next_sequence=samples=frames=0
             while True:
-                # Detect peer close even when the model has not yielded. This
-                # fences output now; compute stops at its next safe yield.
-                readable,_,_=select.select([self.connection],[],[],0)
-                if readable and self.connection.recv(1,socket.MSG_PEEK)==b'': self.observation('peer_eof'); break
+                if self.peer_closed(): break
+                if job.cancelled.is_set() or job.cleanup_failed or time.monotonic()>=job.deadline:
+                    if job.background: job.observe_cancel()
+                    if not job.done.is_set() and not job.cleanup_failed and time.monotonic()<job.deadline:
+                        job.done.wait(min(.05,max(0,job.deadline-time.monotonic())))
+                        continue
+                    if not job.done.is_set():
+                        with ADMISSION:
+                            cancel_job(job,'deadlineExceeded')
+                            if job.background and ACTIVE_JOB is job: quarantine_background(job)
+                    outcome='retryableProviderFailure' if job.cleanup_failed else job.cancel_reason or 'deadlineExceeded'
+                    self.job_terminal(job,{'kind':'terminal','sequence':next_sequence,'outcome':outcome,'outputSamples':samples,'frameCount':frames})
+                    break
                 try: event=job.events.get(timeout=.05)
                 except queue.Empty:
-                    if job.done.is_set(): break
-                    if time.monotonic()>=job.deadline:
-                        self.event({'kind':'terminal','sequence':next_sequence,'outcome':'deadlineExceeded','outputSamples':samples,'frameCount':frames})
+                    if job.done.is_set() and job.events.empty() and not job.cancelled.is_set() and not job.cleanup_failed:
+                        self.event({'kind':'terminal','sequence':next_sequence,'outcome':'retryableProviderFailure','outputSamples':samples,'frameCount':frames})
                         break
                     continue
+                if job.cancelled.is_set() or job.cleanup_failed: continue
                 if event['kind']=='terminal':
-                    # Completion is observable only after generator cleanup and
-                    # worker release, so the next segment cannot race cleanup.
-                    if not job.done.wait(max(.1,job.deadline-time.monotonic())): break
+                    while not job.done.is_set() and time.monotonic()<job.deadline and not self.peer_closed():
+                        job.done.wait(min(.05,max(0,job.deadline-time.monotonic())))
+                    if self.peer_closed(): break
+                    if not job.done.is_set() or job.cancelled.is_set() or job.cleanup_failed or time.monotonic()>=job.deadline: continue
+                    self.job_terminal(job,event)
+                    break
                 self.event(event)
                 next_sequence=event['sequence']+1
                 if event['kind']=='data': samples+=event['sampleCount'];frames+=1
-                if event['kind']=='terminal': break
         except (BrokenPipeError,ConnectionResetError,TimeoutError,OSError): self.observation('stream_io_closed')
-        finally: job.cancelled.set()
+        finally:
+            if admitted:
+                with ADMISSION:
+                    cancel_job(job,'deadlineExceeded' if time.monotonic()>=job.deadline else 'cancelled')
+                    withdrawn=job.background and job.done.is_set() and not job.worker_started
+                if withdrawn: observe_release(job)
+                elif job.background:
+                    job.observe_cancel()
+                    # A withdrawn transport still has a bounded confirmation watcher.
+                    until = min(job.deadline, time.monotonic() + 5)
+                    with ADMISSION:
+                        ADMISSION.wait_for(job.done.is_set, max(0, until - time.monotonic()))
+                        if ACTIVE_JOB is job and not job.done.is_set() and not job.scoped_completion:
+                            quarantine_background(job)
+
+    def peer_closed(self):
+        readable,_,_=select.select([self.connection],[],[],0)
+        closed=bool(readable and self.connection.recv(1,socket.MSG_PEEK)==b'')
+        if closed: self.observation('peer_eof')
+        return closed
+
+    def job_terminal(self,job,event):
+        if job.background and job.done.is_set():
+            event={**event,"workerRelease":job.release_receipt()}
+        self.event(event)
 
     def generate(self,request):
         sequence=samples=frames=0; generator=None
@@ -1007,6 +1269,7 @@ class Handler(BaseHTTPRequestHandler):
             sequence+=1; deadline=datetime.fromisoformat(request["deadlineAt"].replace("Z","+00:00"))
             generator=generate_audio(request["text"],style,design["seed"],reference)
             import numpy as np
+            if ACTIVE_JOB is self and self.background: self.generation_entered=True
             for wave in generator:
                 check_generation()
                 if now()>=deadline:
@@ -1022,19 +1285,202 @@ class Handler(BaseHTTPRequestHandler):
         except GenerationStopped as error:
             try: self.event({"kind":"terminal","sequence":sequence,"outcome":str(error),"outputSamples":samples,"frameCount":frames})
             except GenerationStopped: pass
-        except (BrokenPipeError,ConnectionResetError,TimeoutError):
-            if generator: generator.close()
         except Exception as error:
+            if ACTIVE_JOB is self and self.background and self.generation_entered: raise
+            if ACTIVE_JOB is self and self.cancelled.is_set(): self.cleanup_failed=True
             try: self.event({"kind":"terminal","sequence":sequence,"outcome":"retryableProviderFailure","outputSamples":samples,"frameCount":frames,"errorCode":type(error).__name__})
             except (BrokenPipeError,ConnectionResetError,GenerationStopped): pass
         finally:
             if generator: generator.close()
     def log_message(self,*_): pass
 
+def serve_private_connection(connection, scope_factory=None, port=0):
+    """Serve one existing HTTP exchange on a host-owned connected Unix stream."""
+    with connection:
+        if (connection.family != socket.AF_UNIX or connection.type != socket.SOCK_STREAM
+                or not hasattr(socket, "SO_PEERCRED")):
+            return
+        try:
+            connection.getpeername()
+            credential = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            _, uid, _ = struct.unpack("3i", credential)
+        except OSError:
+            return
+        if uid != os.geteuid():
+            return
+
+        class PrivateHandler(Handler):
+            def setup(self):
+                self.ack_scope_factory = scope_factory
+                super().setup()
+
+            def do_GET(self):
+                if self.path != "/readyz":
+                    return self.json(404, {"error": "not_found"})
+                return super().do_GET()
+
+            def do_POST(self):
+                if self.path != "/v1/tts/synthesize":
+                    return self.json(404, {"error": "not_found"})
+                return super().do_POST()
+
+        PrivateHandler(connection, ("127.0.0.1", port), None)
+
+
+class PrivateSpeechListener:
+    """Bounded transport for the existing worker. Startup supplies qualification separately."""
+
+    def __init__(self, path, scope_source=None):
+        import fcntl
+        import stat
+
+        self.path = Path(path)
+        self.scope_source = scope_source
+        self.stopping = threading.Event()
+        self.lock = threading.Lock()
+        self.clients = {}
+        self.thread = None
+        self.listener = None
+        self.directory = None
+        self.bound = None
+        parent = self.path.parent
+        if (not hasattr(socket, "SO_PEERCRED") or not self.path.is_absolute()
+                or str(self.path) != path or len(os.fsencode(path)) >= 108
+                or parent.resolve(strict=True) != parent or "\0" in path):
+            raise ValueError("invalid private speech socket location")
+        try:
+            self.directory = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            custody = os.fstat(self.directory)
+            if custody.st_uid != os.geteuid() or custody.st_mode & 0o077:
+                raise PermissionError("private speech directory custody unavailable")
+            fcntl.flock(self.directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            previous = self._node()
+            if previous is not None:
+                if previous.st_uid != os.geteuid() or not stat.S_ISSOCK(previous.st_mode):
+                    raise FileExistsError("private speech socket location occupied")
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                    probe.settimeout(.1)
+                    try:
+                        probe.connect(path)
+                    except ConnectionRefusedError:
+                        if not self._same_node(previous, self._node()):
+                            raise FileExistsError("private speech socket custody changed")
+                        os.unlink(self.path.name, dir_fd=self.directory)
+                    else:
+                        raise FileExistsError("private speech socket already live")
+            self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.listener.bind(path)
+            self.bound = self._node()
+            os.chmod(self.path.name, 0o600, dir_fd=self.directory)
+            self.listener.listen(2)
+            self.listener.settimeout(.1)
+            self.thread = threading.Thread(target=self._accept, name="private-speech-accept")
+            self.thread.start()
+        except BaseException:
+            self.close()
+            raise
+
+    def _node(self):
+        try:
+            return os.stat(self.path.name, dir_fd=self.directory, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+
+    @staticmethod
+    def _same_node(left, right):
+        return left is not None and right is not None and (
+            left.st_dev, left.st_ino) == (right.st_dev, right.st_ino)
+
+    @staticmethod
+    def _interrupt(connection):
+        try:
+            connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def _handle(self, connection, port):
+        try:
+            with connection:
+                # Source is host-owned, local, and nonblocking. Any missing or
+                # withdrawn evidence leaves this exchange unqualified.
+                try:
+                    factory = self.scope_source() if self.scope_source is not None else None
+                except Exception:
+                    factory = None
+                serve_private_connection(connection, factory, port)
+        finally:
+            with self.lock:
+                self.clients.pop(connection, None)
+
+    def _accept(self):
+        while not self.stopping.is_set():
+            now = time.monotonic()
+            with self.lock:
+                for connection, (_, deadline) in self.clients.items():
+                    if now >= deadline:
+                        self._interrupt(connection)
+            try:
+                connection, _ = self.listener.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+            with self.lock:
+                if self.stopping.is_set() or len(self.clients) >= 4:
+                    connection.close()
+                    continue
+                port = connection.fileno()
+                worker = threading.Thread(target=self._handle, args=(connection, port), name="private-speech-request")
+                self.clients[connection] = (worker, time.monotonic() + 45)
+                try:
+                    worker.start()
+                except RuntimeError:
+                    self.clients.pop(connection)
+                    connection.close()
+
+    def close(self):
+        self.stopping.set()
+        if self.thread is not None and self.thread.ident is not None:
+            self.thread.join(.5)
+            if self.thread.is_alive():
+                raise RuntimeError("private speech acceptor did not stop")
+        if self.listener is not None:
+            self.listener.close()
+        with self.lock:
+            clients = tuple(self.clients.items())
+        for connection, _ in clients:
+            self._interrupt(connection)
+        until = time.monotonic() + 6
+        for _, (worker, _) in clients:
+            worker.join(max(0, until - time.monotonic()))
+        if self.directory is not None:
+            try:
+                if self.bound is not None and self._same_node(self.bound, self._node()):
+                    os.unlink(self.path.name, dir_fd=self.directory)
+            finally:
+                os.close(self.directory)
+                self.directory = None
+        if any(worker.is_alive() for _, (worker, _) in clients):
+            raise RuntimeError("private speech request shutdown unconfirmed")
+
+
 if __name__=="__main__":
     server=ControlServer((os.environ.get("VOXCPM_BIND","127.0.0.1"),int(os.environ.get("VOXCPM_PORT","8787"))),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
+    private_listener = None
     try:
         load_once()
+        if path := os.environ.get("VOXCPM_PRIVATE_SPEECH_SOCKET"):
+            try:
+                private_listener = PrivateSpeechListener(path)
+            except (OSError, ValueError):
+                # Socket provisioning never grants acknowledgment admission.
+                print("Private VoxCPM speech socket unavailable", flush=True)
         while True: work_once()
-    finally: server.shutdown();server.server_close()
+    finally:
+        try:
+            if private_listener is not None:
+                private_listener.close()
+        finally:
+            server.shutdown()
+            server.server_close()
