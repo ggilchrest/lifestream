@@ -1,3 +1,4 @@
+import { restoreQuarantineMarkerPath } from './restore-quarantine.ts';
 import {quarantineRestoredChannels} from '../channels/telegram-recovery.ts';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {backup,DatabaseSync} from 'node:sqlite';
@@ -68,6 +69,6 @@ export async function restoreCandidate(input:{snapshot:string;currentSafety:stri
   }finally{db.close();}
   if(catalog(join(target,'packages')).length!==manifest.packageCount)throw Error('Restored presentation package count differs');
   const receipt={schemaVersion:'1.0.0',status:'verified',snapshotId:manifest.snapshotId,restoredAt:new Date().toISOString(),safetyEpoch:journal.epoch,packageCount:manifest.packageCount,unavailableDefaultPresentations,authority:'quarantined',sessions:'revoked',audience:'unknown',automaticMemory:'requiresFreshScopeApproval',experientialLearning:{...experientialLearning,status:'disabledAndFrozen',approval:'freshMemoryAndLearningApprovalRequired'},urgentAttention:{...urgentAttention,status:'disabledAndCancelled',approval:'freshSourceClassDestinationApprovalRequired'},urgentAway:{...urgentAway,automaticResend:false,approval:'freshDestinationAuthorityRequired'},channels:{...channels,status:'disabledAndUnpaired',automaticResend:false,approval:'freshOwnerIntentSubscriberPairingAndConsentRequired'},humanAcceptance:false};
-  await writeFile(join(target,'restore-quarantine.json'),JSON.stringify(receipt,null,2)+'\n',{mode:0o600,flag:'wx'});await writeFile(join(target,'installer-token.txt'),randomBytes(32).toString('hex')+'\n',{mode:0o600,flag:'wx'});return receipt;
+  await writeFile(restoreQuarantineMarkerPath(join(target,'data.sqlite')),JSON.stringify(receipt,null,2)+'\n',{mode:0o600,flag:'wx'});await writeFile(join(target,'installer-token.txt'),randomBytes(32).toString('hex')+'\n',{mode:0o600,flag:'wx'});return receipt;
  }catch(error){await rm(target,{recursive:true,force:true});throw error;}
 }

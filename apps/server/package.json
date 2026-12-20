@@ -2,6 +2,8 @@
   "name": "@lifestream/server",
   "private": true,
   "type": "module",
+  "main": "./dist/composition/owner.js",
+  "types": "./dist/composition/owner.d.ts",
   "dependencies": {
     "@ricky0123/vad-web": "0.0.30",
     "onnxruntime-web": "1.22.0",
