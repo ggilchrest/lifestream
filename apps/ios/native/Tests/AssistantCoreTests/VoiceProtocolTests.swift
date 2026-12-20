@@ -16,6 +16,8 @@ final class VoiceProtocolTests: XCTestCase {
     func testHistoryRequestsKeepTheAudienceNeededForServerAdmission() {
         XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations",method:"POST"))
         XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations/select",method:"POST"))
+        XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations/reactions",method:"POST"))
+        XCTAssertFalse(EndpointPolicy.preservesAudience("/api/runtime/v1/conversations/message",method:"POST"))
         XCTAssertTrue(EndpointPolicy.preservesAudience("/api/runtime/v1/list-surfaces",method:"POST"))
         XCTAssertFalse(EndpointPolicy.preservesAudience("/api/runtime/v1/session-context",method:"POST"))
         XCTAssertFalse(EndpointPolicy.preservesAudience("/api/auth/v1/sign-out",method:"POST"))
@@ -25,6 +27,9 @@ final class VoiceProtocolTests: XCTestCase {
     func testHistoryRoutesAreNarrowlyAllowedForPostOnly() {
         XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/conversations", method: "POST"))
         XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/conversations/select", method: "POST"))
+        XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/conversations/reactions", method: "POST"))
+        XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/conversations/reactions", method: "GET"))
+        XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/conversations/message", method: "POST"))
         XCTAssertTrue(EndpointPolicy.permits("/api/runtime/v1/list-surfaces",method:"POST"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/list-surfaces",method:"GET"))
         XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/list-surfaces/other",method:"POST"))

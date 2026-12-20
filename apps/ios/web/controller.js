@@ -4,6 +4,7 @@ import {renderChatSurface} from '../../control-web/chat-surface.js';
 import {createConnectionIndicator} from './connection-indicator.js';
 import {persistMobileAppearanceSelection,commitMobileAppearance} from './mobile-appearance-transition.js';
 import {shareOptionalCapture} from './optional-capture-share.js';
+import {appendReactionControls} from '../../daily-web/owners/message-reactions.js';
 import {createMobileHistory} from './conversation-history.js';
 import {presentTypedReply,appendConversationMessage,trackConversationViewport} from './conversation-render.js';
 import {bundledAppearances,bundledResource} from './bundled-appearances.js';
@@ -396,6 +397,9 @@ const settingsNavigation=createSettingsNavigation();
     ['submitted','accepted','generating'].includes(lifecycle)?'Assistant · reply pending':'Assistant · saved reply (completion unconfirmed)';
    if(retained&&lifecycle==='completed'&&entry.listSurface&&entry.conversationId===historyConversation)
     showListReply(row,entry.content.text,entry.listPresentation,target=>showChatSurface(target,entry.listSurface,session,$('assistant').value,entry.conversationId));
+  }
+  if(assistant&&retained&&row?.dataset.trace===entry.entryId){const generation=epoch,identity=session,conversation=historyConversation;const current=()=>privateAllowed&&!document.hidden&&session===identity&&epoch===generation&&historyConversation===conversation&&row.isConnected;
+   appendReactionControls(row,entry,{document,current,disabled:historyBusy||!!nativeState.active||!!textState.busy,change:async(operation,value)=>{if(!current()||historyBusy||nativeState.active||textState.busy)throw Error('Conversation changed.');historyBusy=true;controls();try{await history.changeReaction(entry,operation,value);}finally{historyBusy=false;controls();if(current())await recoverSelected(conversation);}},onError:error=>{if(current())$('history-status').textContent=error.message;}});
   }
  };
  const showHistory=result=>{

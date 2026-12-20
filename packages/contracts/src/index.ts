@@ -1,4 +1,4 @@
-export { createContractValidator } from "./validator.js";
+export { createContractValidator, validateSelectedDiscoveryPreferenceEnvelope } from "./validator.js";
 export type { ContractValidator, ValidationResult } from "./validator.js";
 export * from "./primitives/index.js";
 export * from "./conversation-history.js";

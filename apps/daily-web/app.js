@@ -12,6 +12,7 @@ import {installDailyCurrentVoicePreview} from '/daily/owners/current-voice-previ
 import {installDailyVoiceCandidates} from '/daily/owners/voice-candidates.js';
 import {installDailyReplyPreferences} from '/daily/owners/reply-preferences.js';
 import {installDailyDiscoveryPolicy} from '/daily/owners/discovery-policy.js';
+import {mountDiscoveryReview} from '/daily/owners/discovery-review.js';
 import {getSettingsDraftCoordinator} from '/daily/owners/settings-draft.js';
 import {installDailyPaneLayout} from '/daily/owners/pane-layout.js';
 import {installCtGameControlOwner} from '/control/ct-game-control-owner.js';
@@ -38,7 +39,7 @@ const $=id=>document.getElementById(id),auth=window.lifestreamAuth;
 const memoryProjectionReady=window.lifestreamShellScopeReady,learningProjectionReady=memoryProjectionReady;
 if(!auth||!document.body.hasAttribute('data-native-daily-product'))throw Error('The native Daily document is unavailable.');
 let current=null,assistants=[],relationship=null,epoch=0,closed=false,activeTab='assistant',room,shell,contextOwner,navigationDrawer,settingsNavigation,paneLayout,ctActivity,setupChecklist,firstUse,presenceBridge,relationshipSetup,memoryPolicy,learningPolicy,initiativeControls,memoryJobRetry;
-let researchView=null;
+let researchView=null,discoveryReviewView=null;
 let libraryIntent=null,autonomyReview=null,learningOutcomes=null,memoryControls=null,libraryNavigationGeneration=0,assistantAccessOwners=[],voiceCandidateOwners=new Map();
 const report=text=>{$('conversation-status')?.replaceChildren(document.createTextNode(text));const native=$('room-status');if(native)native.textContent=text;};
 const context=()=>{const profiles=current?.profiles,active=profiles?.filter(p=>p.status==='active');if(!current||active?.length!==1)return null;const profile=active[0];return {assistantId:current.assistantId,displayName:profile.displayName,profileId:profile.profileId,profileRevision:profile.revision,userContextOwner:contextOwner,relationship};};
@@ -81,8 +82,8 @@ function captureSelectedProfileActivation(targetAssistantId,binding){
  };
 }
 function mountAssistantAccess(panel,item,binding){const anchor=document.createElement('section');panel.append(anchor);assistantAccessOwners.push(installDailyAssistantAccess({anchor,targetAssistantId:item.assistantId,targetLabel:item.profiles.find(p=>p.status==='active')?.displayName,api,capture:privateDisplayBinding,isCurrentOwner:owner=>$('workspace-dialog').open&&$('dialog-title').textContent==='Your Assistants'&&privateDisplaySame(binding)&&privateDisplaySame(owner),authentication:auth,controller:contextOwner,dialog:$('workspace-dialog')}));assistantAccessOwners.push(installDailyAssistantProfileEditor({anchor,targetAssistantId:item.assistantId,api,capture:privateDisplayBinding,isCurrentOwner:owner=>$('workspace-dialog').open&&$('dialog-title').textContent==='Your Assistants'&&privateDisplaySame(binding)&&privateDisplaySame(owner),authentication:auth,controller:contextOwner,dialog:$('workspace-dialog'),draftCoordinator:getSettingsDraftCoordinator(),captureActivation:()=>captureSelectedProfileActivation(item.assistantId,binding)}));assistantAccessOwners.push(installDailyCurrentVoicePreview({anchor,targetAssistantId:item.assistantId,targetProfileRevision:item.profiles.find(p=>p.status==='active')?.revision,api,capture:privateDisplayBinding,isCurrentOwner:owner=>$('workspace-dialog').open&&$('dialog-title').textContent==='Your Assistants'&&privateDisplaySame(binding)&&privateDisplaySame(owner),authentication:auth,controller:contextOwner,dialog:$('workspace-dialog')}));const candidates=installDailyVoiceCandidates({anchor,targetAssistantId:item.assistantId,captureActivation:()=>captureSelectedProfileActivation(item.assistantId,binding),api,capture:privateDisplayBinding,isCurrentOwner:owner=>$('workspace-dialog').open&&$('dialog-title').textContent==='Your Assistants'&&privateDisplaySame(binding)&&privateDisplaySame(owner),authentication:auth,controller:contextOwner,dialog:$('workspace-dialog'),draftCoordinator:getSettingsDraftCoordinator()});assistantAccessOwners.push(candidates);voiceCandidateOwners.set(item.assistantId,candidates);}
-function openDialog(title){retireResearch();retireAssistantAccess();closeNavigation();retireLibraryOwners();if(title!=='Library')retireLibraryIntent();const dialog=$('workspace-dialog');$('dialog-title').textContent=title;$('dialog-content').replaceChildren();$('dialog-status').textContent='';if(!dialog.open)dialog.showModal();return $('dialog-content');}
-function closeDialog(preserveLibraryIntent=false){retireResearch();retireAssistantAccess();retireLibraryOwners();if(!preserveLibraryIntent)retireLibraryIntent();if($('workspace-dialog').open)$('workspace-dialog').close();$('dialog-content').replaceChildren();$('dialog-title').textContent='';$('dialog-status').textContent='';}
+function openDialog(title){retireDiscoveryReview();retireResearch();retireAssistantAccess();closeNavigation();retireLibraryOwners();if(title!=='Library')retireLibraryIntent();const dialog=$('workspace-dialog');$('dialog-title').textContent=title;$('dialog-content').replaceChildren();$('dialog-status').textContent='';if(!dialog.open)dialog.showModal();return $('dialog-content');}
+function closeDialog(preserveLibraryIntent=false){retireDiscoveryReview();retireResearch();retireAssistantAccess();retireLibraryOwners();if(!preserveLibraryIntent)retireLibraryIntent();if($('workspace-dialog').open)$('workspace-dialog').close();$('dialog-content').replaceChildren();$('dialog-title').textContent='';$('dialog-status').textContent='';}
 function privateDisplayBinding(){
  const controller=contextOwner,session=auth.session,state=controller?.readScopeState(),envelope=controller?.read();
  if(closed||document.hidden||!session||!envelope||state?.phase!=='ready'||state.busy!==false||document.documentElement.dataset.audienceProtected==='true'||envelope.context.actorId!==session.principalId||envelope.context.authenticatedSessionId!==session.sessionId)return null;
@@ -308,6 +309,24 @@ const openResearch=()=>{
  form.onsubmit=event=>{event.preventDefault();if(new TextEncoder().encode(input.value.trim()).length>128){view.request?.abort();view.request=null;clearTimeout(view.expiry);results.replaceChildren();researchText(results,'p','Search must be at most 128 UTF-8 bytes.');return;}if(dateInput.value&&(!/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)||!Number.isFinite(Date.parse(dateInput.value+'T00:00:00Z'))||dateInput.value<dateInput.min||dateInput.value>dateInput.max))return;view.historicalDate=dateInput.value;void loadResearch(view,input.value.trim());};void loadResearch(view);
 };
 const savedResearchButton=button('Saved research',()=>getSettingsDraftCoordinator().requestNavigation({from:'settings',to:'research',proceed:openResearch}));$('open-library').parentNode.append(savedResearchButton);savedResearchButton.hidden=!researchOwner();
+function discoveryReviewOwner(){const owner=researchOwner(),captured=captureDailySetupOwner();return owner&&captured?.relationship?.status==='active'&&captured.principalId===captured.effectiveUserId&&captured.relationship.userId===captured.principalId?captured:null;}
+function retireDiscoveryReview(){const view=discoveryReviewView;discoveryReviewView=null;view?.review.retire();}
+function discoveryReviewCurrent(owner){return !!discoveryReviewOwner()&&dailySetupOwnerCurrent(owner)&&$('workspace-dialog').open&&$('dialog-title').textContent==='Discovery review';}
+function openDiscoveryReview(){
+ const owner=discoveryReviewOwner();if(!owner||!settingsDialog.open)return;
+ settingsDialog.close();const panel=openDialog('Discovery review');
+ discoveryReviewView={owner,review:mountDiscoveryReview({panel,api,owner,isCurrent:()=>discoveryReviewCurrent(owner)})};
+}
+const discoveryReviewButton=button('Discovery review',()=>getSettingsDraftCoordinator().requestNavigation({from:'settings',to:'discovery-review',proceed:openDiscoveryReview}));
+$('open-library').parentNode.append(discoveryReviewButton);
+function checkDiscoveryReviewScope(){discoveryReviewButton.hidden=!discoveryReviewOwner();if(discoveryReviewView&&!discoveryReviewCurrent(discoveryReviewView.owner))closeDialog();}
+contextOwner.subscribeScope(checkDiscoveryReviewScope);
+for(const event of ['lifestream-auth','lifestream-user-context','lifestream-assistant','lifestream-relationship','lifestream-effective-subject','lifestream-audience','lifestream-shell-scope','lifestream-session-context','lifestream-session-projection-invalidated'])window.addEventListener(event,checkDiscoveryReviewScope);
+window.addEventListener('lifestream-setup-facts',()=>{if(discoveryReviewView)closeDialog();checkDiscoveryReviewScope();});
+document.addEventListener('visibilitychange',checkDiscoveryReviewScope);
+window.addEventListener('pagehide',retireDiscoveryReview);
+$('workspace-dialog').addEventListener('close',()=>{if(!$('workspace-dialog').open)retireDiscoveryReview();});
+checkDiscoveryReviewScope();
 contextOwner.subscribeScope(()=>{if(researchView&&!researchCurrent(researchView))closeDialog();savedResearchButton.hidden=!researchOwner();});
 for(const event of ['lifestream-auth','lifestream-user-context','lifestream-assistant','lifestream-relationship','lifestream-effective-subject','lifestream-audience','lifestream-shell-scope'])window.addEventListener(event,()=>{if(researchView&&!researchCurrent(researchView))closeDialog();savedResearchButton.hidden=!researchOwner();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&researchView)closeDialog();savedResearchButton.hidden=!researchOwner();});window.addEventListener('pagehide',retireResearch);$('workspace-dialog').addEventListener('close',()=>{if(!$('workspace-dialog').open)retireResearch();});

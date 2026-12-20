@@ -1,3 +1,4 @@
+import {readReactionViews,validReactionView} from '../../daily-web/owners/message-reactions.js';
 import {admitUnifiedDesktopProducer,unifiedDesktopConsumerPins} from '../../daily-web/owners/unified-desktop-contracts.js';
 const pin=unifiedDesktopConsumerPins['conversation-history'];
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x);
@@ -32,6 +33,7 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
    const reply=await api('/api/runtime/v1/list-surfaces',{conversationId,turnIds,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});check(t);
    if(Array.isArray(reply?.surfaces)&&reply.surfaces.length<=turnIds.length&&new Set(reply.surfaces.map(row=>row.turnId)).size===reply.surfaces.length&&reply.surfaces.every(row=>turnIds.includes(row.turnId)&&Array.isArray(row.messages)&&row.messages.length<=4)&&JSON.stringify(reply).length<=512*1024){const surfaces=new Map(reply.surfaces.map(row=>[row.turnId,row]));entries=entries.map(entry=>entry.speaker==='assistant'&&surfaces.has(entry.turnId)?{...entry,listSurface:surfaces.get(entry.turnId).messages,listPresentation:surfaces.get(entry.turnId).listPresentation}:entry);}
   }catch{check(t);/* Older server or unavailable surface: retain the admitted text only. */}}
+  try{const views=await readReactionViews(entries,async request=>{const response=await api('/api/runtime/v1/conversations/reactions',{schemaVersion:'1.0.0',producerPin:pin,conversationId,...request});check(t);if(!admitUnifiedDesktopProducer('conversation-history',response?.producerPin))throw Error('Invalid reaction producer.');return response;});entries=entries.map(row=>({...row,reaction:views.get(row.entryId)??null}));}catch{check(t);}
   return {entries,cursor:next};
  }
  // The server owns retention and the selected chat. This operation reads only:
@@ -97,5 +99,12 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
   let result;try{result=await call(body,t);}catch(error){if(pending?.kind==='creation'&&Number.isInteger(error.status)&&error.status>=400&&error.status<500&&![408,425].includes(error.status))pending.definitiveResponse=true;throw error;}if(result?.status!=='completed'||!uuid(result.conversationId))throw Error('Conversation creation could not be confirmed.');
   pending=null;return select(result.conversationId);
  }
- return {view,readSelected,listAll,select,create,older,invalidate,isPending:()=>!!pending};
+ async function changeReaction(entry,operation,value){
+  const t=ticket();if(!validReactionView(entry.reaction))throw stale();const session=await api('/api/runtime/v1/session-context');check(t);
+  if(!summary(session.selectedConversation,t)||session.selectedConversation.conversationId!==entry.conversationId)throw stale();
+  const result=await api('/api/runtime/v1/conversations/reactions',{schemaVersion:'1.0.0',producerPin:pin,conversationId:entry.conversationId,entryId:entry.entryId,expectedRevision:entry.revision,expectedFeedbackRevision:entry.reaction.revision,operation,value});check(t);
+  if(!admitUnifiedDesktopProducer('conversation-history',result?.producerPin)||!validReactionView(result.reaction)||result.reaction.entryId!==entry.entryId||result.reaction.revision!==entry.reaction.revision+1)throw Error('Feedback outcome not confirmed.');
+  return result.reaction;
+ }
+ return {view,readSelected,listAll,select,create,older,changeReaction,invalidate,isPending:()=>!!pending};
 }

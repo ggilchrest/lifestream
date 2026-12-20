@@ -1,7 +1,7 @@
 import {initiativeReceiptMetadata} from "./initiative-operation-receipts.ts";
 import {invalidateCanonicalPresenceConfiguration} from './runtime/canonical-presence-owners.ts';
 import { createHash, randomUUID } from "node:crypto";
-import { createContractValidator } from "@lifestream/contracts";
+import { createContractValidator, validateSelectedDiscoveryPreferenceEnvelope } from "@lifestream/contracts";
 import {initiativeSettingsError} from "./admin/initiative-policy.ts";
 import type { Database } from "@lifestream/storage-sqlite";
 
@@ -41,9 +41,11 @@ export function handleExtensionConfiguration(options: {
   activationDenial: (parent: RelationshipConfiguration) => string | undefined;
   reload: () => void;
   reviewExplanations?: (parent:RelationshipConfiguration|undefined) => {code:string;summary:string;sourceRefs:string[]}[];
+  selectedDiscoveryPreference?:boolean;
 }): Result {
   const { database, kind, scope, defaults } = options;
-  if (!validator.validate(`${apiId(kind)}#/$defs/Request`, options.request).valid) return extensionError(422, "invalid_extension_request", "Unsupported version, operation or fields.");
+  const validate=(definition:'Request'|'Response',value:unknown)=>kind==='understanding'&&options.selectedDiscoveryPreference===true?validateSelectedDiscoveryPreferenceEnvelope(definition,value):validator.validate(`${apiId(kind)}#/$defs/${definition}`,value);
+  if (!validate('Request',options.request).valid) return extensionError(422, "invalid_extension_request", "Unsupported version, operation or fields.");
   if (!scope.deploymentId) return extensionError(409, "identity_mapping_required", "This relationship needs an explicit authenticated user and deployment mapping.");
   const request = options.request as Record<string, unknown>;
   const operation = String(request.operation);
@@ -91,7 +93,7 @@ export function handleExtensionConfiguration(options: {
       const records = (operation === "inspect" ? parents : selected ? [selected] : []).filter(parent => !parent.quarantined).map(parent => projectExtension(kind, parent, scope)).filter(record => record !== undefined);
       const response: Result = { status, body: { schemaVersion: "1.0.0", relationshipId: scope.relationshipId, operation, activeConfigurationId: changed ? selected!.configurationId : active?.configurationId ?? null, records: records.slice(-128), explanations: [{ code: changed ? "activated" : "review_only", summary: changed ? "The existing parent configuration was activated. Output and research still require current runtime policy." : "Review has no delivery, acquisition or active-setting effect.", sourceRefs: [] }], activeStateChanged: changed, executionMode: "live", nextCursor: null, ...(kind === "initiative" ? { delivery: null } : {}) } };
       if(options.reviewExplanations)(response.body.explanations as unknown[]).push(...options.reviewExplanations(selected??active));
-      if (!validator.validate(`${apiId(kind)}#/$defs/Response`, response.body).valid) throw new Error("Invalid extension response");
+      if (!validate('Response',response.body).valid) throw new Error("Invalid extension response");
       if (key) tx.run("INSERT INTO assistant_relationship_idempotency (idempotency_key,relationship_id,operation,response_json) VALUES (?,?,?,?)", key, scope.relationshipId, binding, JSON.stringify(kind === "initiative" ? {...response,initiativeReceiptMetadata:initiativeReceiptMetadata(scope,request,binding)} : response));
       return response;
     });

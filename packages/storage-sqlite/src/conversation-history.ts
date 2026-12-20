@@ -1,9 +1,14 @@
 import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import type {Database} from './database.ts';
-import {validateConversationHistoryRecord} from '@lifestream/contracts/conversation-history';
+import {isMessageReaction,validateConversationHistoryRecord} from '@lifestream/contracts/conversation-history';
 import type {ConversationSummary,TimelineEntry,HistoryRequest,HistoryOperationResult,TimelinePage,ConversationPage,SearchPage} from '@lifestream/contracts/conversation-history';
 
 export type ConversationHistoryScope={actorId:string;effectiveUserId:string;contextGeneration:number;authorityCurrent?:()=>boolean};
+export type MessageReactionScope=ConversationHistoryScope & {assistantId:string;relationshipId:string;relationshipCurrent:()=>boolean};
+export type ReactionIdentity={entryId:string;conversationId:string;actorId:string;effectiveUserId:string;assistantId:string;relationshipId:string};
+export type ReactionCurrency=ReactionIdentity & {revision:number;emojiToken:string|null;correctionToken:string|null};
+type ReactionSafety={current:()=>boolean;read:(identity:ReactionIdentity)=>ReactionCurrency|null;admit:(identity:ReactionIdentity,previousRevision:number,component:'emoji'|'correction')=>ReactionCurrency};
+export type MessageReactionView={entryId:string;emoji:string|null;correction:string|null;revision:number;withheld?:('emoji'|'correction')[]};
 export type ObservedTimelineEntry={entryId:string;turnId:string;conversationId:string;speaker:TimelineEntry['speaker'];modality:TimelineEntry['modality'];state:TimelineEntry['state'];occurredAt:string;text?:string;expectedRevision:number;attribution?:'authenticatedTypedOwner'|'administrativeTypedActor'|'unknownSpeaker'|'observedAssistantOutput'};
 /** An owning policy must approve the exact source and remain current at read time.
  * No default transcript retention exists; the host must supply its owning policy explicitly. */
@@ -55,6 +60,7 @@ export const conversationSourceLegacyMember=(row:ConversationSourceRow,assistant
 export class ConversationHistoryRepository {
  private readonly cursorSecret:string;
  private privacySafety:ConversationPrivacySafety|undefined;
+ private reactionSafety:ReactionSafety|undefined;
  private sourceHooks:ConversationSourceHooks|undefined;
  private readonly database:Database;
  private readonly options:{retention?:ConversationRetentionPolicy;now?:()=>number};
@@ -62,6 +68,15 @@ export class ConversationHistoryRepository {
   this.database=database;this.options=options;
   database.connection.prepare('INSERT OR IGNORE INTO conversation_cursor_key VALUES(1,?)').run(randomBytes(32).toString('hex'));
   this.cursorSecret=this.one<{secret:string}>('SELECT secret FROM conversation_cursor_key WHERE singleton=1')!.secret;
+ }
+ /** Pre-admission inspection only. Never creates the cursor key or exposes a writer. */
+ static inspectExistingPrivacy(connection:Database['connection']):{fresh:boolean;owner:Pick<ConversationHistoryRepository,'privacyInventory'|'validPrivacyIntent'|'privacyProjected'>|null}{
+  const row=connection.prepare('SELECT secret FROM conversation_cursor_key WHERE singleton=1').get();
+  if(row&&(typeof row.secret!=='string'||!/^[a-f0-9]{64}$/.test(row.secret)))throw new ConversationHistoryError('unavailable','Invalid conversation custody identity.');
+  const repository=Object.create(ConversationHistoryRepository.prototype) as ConversationHistoryRepository;
+  Object.assign(repository,{database:{connection},cursorSecret:row?.secret??''});
+  const inventory=repository.privacyInventory();
+  return {fresh:inventory.fresh,owner:row?{privacyInventory:()=>repository.privacyInventory(),validPrivacyIntent:value=>repository.validPrivacyIntent(value),privacyProjected:intents=>repository.privacyProjected(intents)}:null};
  }
  /** Internal source owner ports; never exposed by the history HTTP request parser. */
  sourceRow(id:string):ConversationSourceRow|undefined{return this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',id);}
@@ -115,6 +130,9 @@ export class ConversationHistoryRepository {
  }
  sourceContext(scope:ConversationHistoryScope,id:string,assistantId:string){this.catalog(scope,id);return this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND speaker='assistant' AND state IN ('completed','failed','interrupted') ORDER BY ordinal DESC LIMIT 20",id).reverse().flatMap(row=>{const binding=this.sourceHooks?.binding(row,scope);return binding?[{interactionId:row.turn_id,role:'assistant' as const,text:row.retained_text!,binding}]:[];});}
  /** Server-owned safety is optional only for independent SQLite owner fixtures. */
+ bindReactionSafety(safety:ReactionSafety){this.reactionSafety=safety;}
+ reactionInventory(){return {identity:this.privacyInventory().identity,rows:Number(this.one<{n:number}>('SELECT COUNT(*) AS n FROM conversation_message_reactions')!.n)};}
+ private reactionIdentity(scope:MessageReactionScope,conversationId:string,entryId:string):ReactionIdentity{return {entryId,conversationId,actorId:scope.actorId,effectiveUserId:scope.effectiveUserId,assistantId:scope.assistantId,relationshipId:scope.relationshipId};}
  bindPrivacySafety(safety:ConversationPrivacySafety){this.privacySafety=safety;}
  bindSourceHooks(hooks:ConversationSourceHooks){this.sourceHooks=hooks;}
  privacyCurrent(){return this.privacySafety?.current()??true;}
@@ -320,6 +338,79 @@ export class ConversationHistoryRepository {
  }
  messageForSpeech(scope:ConversationHistoryScope,id:string,entryId:string,revision:number):string{this.catalog(scope,id);const row=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE conversation_id=? AND entry_id=?',id,entryId);if(!row)throw new ConversationHistoryError('notFound','Message unavailable.');this.expireContent(scope,row);const fresh=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',entryId)!,entry=this.entry(fresh,scope);if(scope.actorId!==scope.effectiveUserId||entry.speaker!=='assistant'||!['completed','failed','interrupted'].includes(entry.state)||entry.revision!==revision||entry.content.state!=='retained'||this.privacySafety?.blocked(entryId))throw new ConversationHistoryError('forbidden','Current retained Assistant reply required.');return entry.content.text;}
  feedbackContext(scope:ConversationHistoryScope,id:string){this.catalog(scope,id);const rows=this.all<{entry_id:string;rating:'good'|'bad'}>("SELECT r.entry_id,r.rating FROM conversation_message_ratings r JOIN conversation_timeline t ON t.entry_id=r.entry_id WHERE t.conversation_id=? AND r.effective_user_id=? ORDER BY t.ordinal DESC LIMIT 20",id,scope.effectiveUserId);return rows.flatMap(value=>{const row=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',value.entry_id)!;this.expireContent(scope,row);const fresh=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',row.entry_id)!,entry=this.entry(fresh,scope);return entry.content.state==='retained'?[{entryId:entry.entryId,interactionId:entry.turnId,state:entry.state,rating:value.rating,assistantResponseExcerpt:entry.content.text.slice(0,500),excerptTruncated:entry.content.text.length>500}]:[];});}
+
+ /** Reaction-time authority only: older messages do not acquire historical relationship provenance. */
+ private reactionTarget(scope:MessageReactionScope,conversationId:string,entryId:string){
+  const catalog=this.catalog(scope,conversationId);
+  if(!this.reactionSafety?.current())throw new ConversationHistoryError('unavailable','Current independent feedback safety evidence is required.');
+  if(scope.actorId!==scope.effectiveUserId||catalog.assistant_id!==scope.assistantId||!scope.relationshipCurrent())throw new ConversationHistoryError('forbidden','Current private relationship required.');
+  const row=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE conversation_id=? AND entry_id=?',conversationId,entryId);
+  if(!row)throw new ConversationHistoryError('notFound','Message unavailable.');
+  this.expireContent(scope,row);
+  const fresh=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',entryId)!;
+  const entry=this.entry(fresh,scope);
+  if(entry.actorId!==scope.actorId||entry.effectiveUserId!==scope.effectiveUserId||entry.speaker!=='assistant'||!['completed','failed','interrupted'].includes(entry.state)||entry.content.state!=='retained'||this.privacySafety?.blocked(entryId)||this.one('SELECT 1 FROM conversation_content_fences WHERE entry_id=?',entryId))throw new ConversationHistoryError('forbidden','Current retained Assistant message required.');
+  return entry;
+ }
+ private reactionValue(scope:MessageReactionScope,conversationId:string,entryId:string):MessageReactionView{
+  const row=this.one<{actor_id:string;effective_user_id:string;assistant_id:string;relationship_id:string;conversation_id:string;emoji:string|null;correction:string|null;revision:number;emoji_token:string|null;correction_token:string|null}>('SELECT * FROM conversation_message_reactions WHERE entry_id=?',entryId);
+  if(row&&(row.actor_id!==scope.actorId||row.effective_user_id!==scope.effectiveUserId||row.assistant_id!==scope.assistantId||row.relationship_id!==scope.relationshipId||row.conversation_id!==conversationId))throw new ConversationHistoryError('forbidden','Feedback belongs to another authority scope.');
+  if(row&&(!Number.isSafeInteger(row.revision)||row.revision<1||row.emoji!==null&&!isMessageReaction(row.emoji)||row.correction!==null&&(typeof row.correction!=='string'||!row.correction.trim()||row.correction.length>1000)))throw new ConversationHistoryError('unavailable','Current feedback could not be admitted.');
+  const currency=this.reactionSafety!.read(this.reactionIdentity(scope,conversationId,entryId));
+  if(row&&(!currency||row.revision>currency.revision))throw new ConversationHistoryError('unavailable','Feedback currency cannot be proved.');
+  const withheld:('emoji'|'correction')[]=[];
+  if(currency?.emojiToken&&row?.emoji_token!==currency.emojiToken)withheld.push('emoji');
+  if(currency?.correctionToken&&row?.correction_token!==currency.correctionToken)withheld.push('correction');
+  return {entryId,emoji:row&&currency&&row.emoji_token!==null&&row.emoji_token===currency.emojiToken?row.emoji:null,correction:row&&currency&&row.correction_token!==null&&row.correction_token===currency.correctionToken?row.correction:null,revision:currency?.revision??0,...(withheld.length?{withheld}:{})};
+ }
+ reactions(scope:MessageReactionScope,conversationId:string,entryIds:readonly string[]){
+  this.catalog(scope,conversationId);if(!scope.relationshipCurrent()||scope.actorId!==scope.effectiveUserId)throw new ConversationHistoryError('forbidden','Current private relationship required.');
+  return entryIds.flatMap(id=>{try{this.reactionTarget(scope,conversationId,id);return [this.reactionValue(scope,conversationId,id)];}catch(error){if(error instanceof ConversationHistoryError&&['notFound','forbidden'].includes(error.code))return [];throw error;}});
+ }
+ changeReaction(scope:MessageReactionScope,input:{conversationId:string;entryId:string;expectedRevision:number;expectedFeedbackRevision:number;operation:'react'|'correctReaction';value:string|null}):MessageReactionView{
+  if(!uuid(input.conversationId)||!uuid(input.entryId)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||!Number.isSafeInteger(input.expectedFeedbackRevision)||input.expectedFeedbackRevision<0||!['react','correctReaction'].includes(input.operation)||input.value!==null&&(input.operation==='react'?!isMessageReaction(input.value):typeof input.value!=='string'||!input.value.trim()||input.value.length>1000))throw new ConversationHistoryError('invalidRequest','Invalid reaction or correction.');
+  this.reactionTarget(scope,input.conversationId,input.entryId);
+  return this.database.transaction(tx=>{
+   const entry=this.reactionTarget(scope,input.conversationId,input.entryId),prior=this.reactionValue(scope,input.conversationId,input.entryId);
+   if(entry.revision!==input.expectedRevision||prior.revision!==input.expectedFeedbackRevision)throw new ConversationHistoryError('revisionConflict','Feedback or message changed.');
+   const value={entryId:input.entryId,emoji:input.operation==='react'?input.value:prior.emoji,correction:input.operation==='correctReaction'?input.value:prior.correction,revision:prior.revision+1};
+   const saved=this.one<{emoji_token:string|null;correction_token:string|null}>('SELECT emoji_token,correction_token FROM conversation_message_reactions WHERE entry_id=?',entry.entryId);
+   this.scope(scope);if(!scope.relationshipCurrent())throw new ConversationHistoryError('forbidden','Relationship changed.');
+   // Advance independent safety first; an interrupted DB commit only withholds the changed component.
+   const currency=this.reactionSafety!.admit(this.reactionIdentity(scope,input.conversationId,entry.entryId),prior.revision,input.operation==='react'?'emoji':'correction');
+   this.run('INSERT INTO conversation_message_reactions VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(entry_id) DO UPDATE SET emoji=excluded.emoji,correction=excluded.correction,revision=excluded.revision,emoji_token=excluded.emoji_token,correction_token=excluded.correction_token,updated_at=excluded.updated_at',entry.entryId,input.conversationId,scope.actorId,scope.effectiveUserId,scope.assistantId,scope.relationshipId,value.emoji,value.correction,value.revision,input.operation==='react'?currency.emojiToken:saved?.emoji_token??null,input.operation==='correctReaction'?currency.correctionToken:saved?.correction_token??null,new Date(this.now()).toISOString());
+   this.scope(scope);if(!scope.relationshipCurrent())throw new ConversationHistoryError('forbidden','Relationship changed.');
+   if(!this.reactionSafety!.current())throw new ConversationHistoryError('unavailable','Current independent feedback safety evidence is required.');
+   tx.recordOwnerChange({owner:'conversationMessageReaction',ownerId:entry.entryId,principalId:scope.effectiveUserId,assistantId:scope.assistantId,relationshipId:scope.relationshipId,beforeRevision:prior.revision,afterRevision:value.revision});return this.reactionValue(scope,input.conversationId,input.entryId);
+  });
+ }
+ reactionFeedbackContext(scope:MessageReactionScope,id?:string){
+  this.scope(scope);if(scope.actorId!==scope.effectiveUserId||!scope.relationshipCurrent())return [];
+  if(id)this.catalog(scope,id);
+  const rows=this.all<{entry_id:string;conversation_id:string}>(`SELECT entry_id,conversation_id FROM conversation_message_reactions WHERE actor_id=? AND effective_user_id=? AND assistant_id=? AND relationship_id=? AND (emoji IS NOT NULL OR correction IS NOT NULL) ${id?'AND conversation_id=?':''} ORDER BY updated_at DESC,entry_id LIMIT 20`,scope.actorId,scope.effectiveUserId,scope.assistantId,scope.relationshipId,...(id?[id]:[]));
+  const observations=[];let bytes=0;
+  for(const row of rows){const value=this.reactions(scope,row.conversation_id,[row.entry_id])[0];if(!value||value.emoji===null&&value.correction===null)continue;const entry=this.reactionTarget(scope,row.conversation_id,value.entryId);
+   const observation={...value,conversationId:row.conversation_id,kind:'tentativeContextualReaction',relationshipBasis:'reactionTimeAuthority',assistantResponseExcerpt:entry.content.state==='retained'?entry.content.text.slice(0,500):'',interpretation:'Emoji may concern subject, news, tone or timing. Do not infer a preference from silence. Explicit correction takes precedence; clearing emoji withdraws only emoji-dependent evidence.'};
+   const size=Buffer.byteLength(JSON.stringify(observation));if(bytes+size>8192)break;bytes+=size;observations.push(observation);
+  }
+  return scope.relationshipCurrent()?observations:[];
+ }
+
+ /** Private, bounded review dependency projection. Component identities are
+  * derived from the current external currency tokens, not feedback text. */
+ reviewReactionDependencies(scope:MessageReactionScope){
+  this.scope(scope);
+  if(!this.reactionSafety?.current())throw new ConversationHistoryError('unavailable','Current independent feedback safety evidence is required.');
+  const result=this.reactionFeedbackContext(scope).map(({conversationId,entryId,revision,emoji,correction})=>{
+   const entry=this.reactionTarget(scope,conversationId,entryId);
+   const currency=this.reactionSafety!.read(this.reactionIdentity(scope,conversationId,entryId));
+   if(!currency||currency.revision!==revision)throw new ConversationHistoryError('unavailable','Feedback currency changed.');
+   const component=(token:string|null)=>token?'feedback:'+createHash('sha256').update(JSON.stringify([scope.actorId,scope.assistantId,scope.relationshipId,conversationId,entryId,entry.revision,token])).digest('hex'):null;
+   return {conversationId,entryId,entryRevision:entry.revision,revision,emoji,correction,emojiRef:emoji===null?null:component(currency.emojiToken),correctionRef:correction===null?null:component(currency.correctionToken),tentative:true};
+  });
+  if(!scope.relationshipCurrent()||!this.reactionSafety.current())throw new ConversationHistoryError('unavailable','Current feedback review unavailable.');
+  return result;
+ }
 
  /** Explicit owner annotations never promote transcript content into durable memory. */
  ratings(scope:ConversationHistoryScope,id:string){this.catalog(scope,id);return this.all<{entryId:string;rating:'good'|'bad'}>("SELECT r.entry_id AS entryId,r.rating FROM conversation_message_ratings r JOIN conversation_timeline t ON t.entry_id=r.entry_id WHERE t.conversation_id=? AND r.effective_user_id=? AND t.content_state='retained' ORDER BY t.ordinal",id,scope.effectiveUserId).filter(r=>{const row=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',r.entryId)!;this.expireContent(scope,row);return this.entry(this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',r.entryId)!,scope).content.state==='retained';});}

@@ -167,3 +167,5 @@ body[data-native-daily-product] .daily-local-turns>li.user{padding:10px 14px;bac
 canvas[data-constellation-visible="false"]{opacity:0;}
 .activity-stage[aria-labelledby="tab-assistant"] .appearance-fallback>span{background:transparent;color:transparent;}
 .activity-stage[aria-labelledby="tab-assistant"] .appearance-fallback h2,.activity-stage[aria-labelledby="tab-assistant"] .appearance-fallback p{color:#eef5ff;text-shadow:0 1px 4px #0d1e2f;}
+
+.message-reactions{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin-top:.4rem;grid-column:2;max-width:100%}.message-reactions span{flex-basis:100%;font-size:.85em}.message-reactions input{min-width:6rem;max-width:100%;flex:1;font-size:inherit}.message-reactions button{min-height:2rem;font-size:.85em;padding:.3rem .55rem}

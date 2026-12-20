@@ -1,3 +1,4 @@
+import {appendReactionControls,readReactionViews,validReactionView} from './message-reactions.js';
 import {createSavedMessageReadAloud} from './saved-message-read-aloud.js';
 import {renderMessageContent} from './message-markdown.js';
 import {listPresentation,listDisplayText} from './list-presentation.js';
@@ -90,6 +91,11 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
    timelinePages=pages;state.entries=pages.flatMap(p=>p.entries);/*BEGIN_NATIVE_SAVED_TEXT_DELETE3*/const visibleIds=new Set(state.entries.map(entry=>entry.entryId));for(const [entryId,status] of erasedViews)if(status==='completed'&&!visibleIds.has(entryId))erasedViews.delete(entryId);/*END_NATIVE_SAVED_TEXT_DELETE3*/state.timelineCursor=pages[0]?.olderCursor??null;state.timelineNewerCursor=pages.at(-1)?.newerCursor??null;state.timelineCacheBytes=pages.reduce((count,p)=>count+p.bytes,0);
    if(!incremental)state.timelineNewerAvailable=false;
    try{const feedback=await callApi('/api/runtime/v1/conversations/message',{method:'POST',body:JSON.stringify({schemaVersion:'1.0.0',producerPin:pin,operation:'inspect',conversationId})},t);if(!current(t)||sequence.get('timeline')!==n)throw stale();if(!admitUnifiedDesktopProducer('conversation-history',feedback?.producerPin)||!Array.isArray(feedback.ratings)||feedback.ratings.length>10000||feedback.ratings.some(row=>!uuid(row.entryId)||!['good','bad'].includes(row.rating)))throw invalidProof('Invalid message feedback.');state.feedbackUnavailable=false;const ratings=new Map(feedback.ratings.map(row=>[row.entryId,row.rating]));for(const page of timelinePages)page.entries=page.entries.map(row=>({...row,feedback:{rating:ratings.get(row.entryId)??null}}));state.entries=timelinePages.flatMap(page=>page.entries);}catch(error){if(!current(t))throw stale();state.feedbackUnavailable=true;}
+   try{
+    const views=await readReactionViews(state.entries,async request=>{const response=await callApi('/api/runtime/v1/conversations/reactions',{method:'POST',body:JSON.stringify({schemaVersion:'1.0.0',producerPin:pin,conversationId,...request})},t);if(!current(t)||sequence.get('timeline')!==n)throw stale();if(!admitUnifiedDesktopProducer('conversation-history',response?.producerPin))throw invalidProof('Invalid reaction producer.');return response;});
+    for(const page of timelinePages)page.entries=page.entries.map(row=>({...row,reaction:views.get(row.entryId)??null}));
+   }catch(error){if(!current(t)||sequence.get('timeline')!==n)throw stale();for(const page of timelinePages)page.entries=page.entries.map(row=>({...row,reaction:null}));}
+   state.entries=timelinePages.flatMap(page=>page.entries);
    return true;
   }catch(error){if(current(t)&&sequence.get('timeline')===n&&!error.stale)state.timelineFailure=incremental?direction:'latest';throw error;}
   finally{if(current(t)&&sequence.get('timeline')===n){timelineBusy=false;state.timelineLoading=false;emit();}}
@@ -99,7 +105,7 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
  const selectBound=async(conversationId,t)=>{sequence.set('context',(sequence.get('context')??0)+1);const context=await callApi('/api/runtime/v1/session-context',undefined,t);if(!current(t))throw stale();if(context.ended||!Number.isSafeInteger(context.revision)||session&&context.revision<session.revision)throw invalidProof('The current session is unavailable.');const response=await callApi('/api/runtime/v1/conversations/select',{method:'POST',body:JSON.stringify({producerPin:pin,conversationId,assistantId:t.owner.assistantId,expectedSessionRevision:context.revision})},t);if(!current(t))throw stale();if(!admitUnifiedDesktopProducer('conversation-history',response.producerPin)||response.conversationId!==conversationId||(!Number.isSafeInteger(response.sessionRevision)||response.sessionRevision<context.revision))throw invalidProof('Invalid conversation selection.');session={...context,revision:response.sessionRevision,conversationId,conversation:summary(response.conversation,t)};selectionChanged(session.conversation);await loadTimeline();};
  const select=async conversationId=>{if(writeBusy||selectionBusy||pending||selectionPending)throw invalidProof('Resolve the pending conversation change first.');const t=ticket();selectionBusy=true;emit();try{if(!await navigate())return false;if(!current(t))throw stale();await selectBound(conversationId,t);return true;}catch(error){if(!current(t))throw stale();if(!definite(error)){selectionPending=conversationId;selectionChanged(null);state.status='Selection outcome is not confirmed. Reconcile the current server session before sending.';emit();}throw error;}finally{if(current(t)){selectionBusy=false;emit();}}};
  /*BEGIN_NATIVE_SAVED_TEXT_DELETE2*/
- const maskErasedEntry=entry=>{const mask=erasedViews.get(entry.entryId);return mask?{...entry,content:{state:mask==='completed'?'redacted':'unavailable'},erasePending:mask!=='completed'}:entry;};
+ const maskErasedEntry=entry=>{const mask=erasedViews.get(entry.entryId);return mask?{...entry,content:{state:mask==='completed'?'redacted':'unavailable'},reaction:null,feedback:null,erasePending:mask!=='completed'}:entry;};
  const hideErasedText=(entryId,status)=>{
   erasedViews.set(entryId,status);for(const page of timelinePages)page.entries=page.entries.map(maskErasedEntry);
   state.entries=state.entries.map(maskErasedEntry);state.search=null;sequence.set('search',(sequence.get('search')??0)+1);
@@ -157,6 +163,14 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
  // Message writes use the same current history owner as deletion. A transport
  // uncertainty latches this owner: ordinary refresh never silently repeats it.
  let messageUncertain=false;
+ const reactionAction=async(entry,operation,value)=>{
+  if(writeBusy||selectionBusy||pending||selectionPending||messageUncertain)throw invalidProof('Resolve the current message change first.');
+  const t=ticket(),conversationId=state.selected?.conversationId,row=state.entries.find(item=>item.entryId===entry.entryId);
+  if(!row||row.conversationId!==conversationId||row.revision!==entry.revision||row.reaction?.revision!==entry.reaction?.revision||!validReactionView(row.reaction)||t.owner.principalId!==t.owner.effectiveUserId)throw stale();
+  writeBusy=true;emit();
+  try{const response=await callApi('/api/runtime/v1/conversations/reactions',{method:'POST',body:JSON.stringify({schemaVersion:'1.0.0',producerPin:pin,conversationId,entryId:entry.entryId,expectedRevision:entry.revision,expectedFeedbackRevision:entry.reaction.revision,operation,value})},t);if(!current(t))throw stale();if(!admitUnifiedDesktopProducer('conversation-history',response?.producerPin)||!validReactionView(response.reaction)||response.reaction.entryId!==entry.entryId||response.reaction.revision!==entry.reaction.revision+1)throw invalidProof('Feedback outcome not confirmed.');}
+  finally{if(current(t)){writeBusy=false;await loadTimeline();emit();}}
+ };
  const messageAction=async(operation,entryId,expectedRevision,value)=>{
   if(messageUncertain||writeBusy||selectionBusy||pending||selectionPending)throw invalidProof('Resolve the unconfirmed message change before another change.');
   const t=ticket(),conversationId=state.selected?.conversationId;
@@ -282,7 +296,7 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
  };
  /*END_NATIVE_LONG_CHAT1*/
  const draftKey=()=>state.selected?.conversationId;
- const controller={messageAction,readInputBinding,withholdDisplay,restoreDisplay,protectTemporaryContext,recheckTemporaryContext:()=>draftHold?refresh():undefined,retireRenderedContent,/*BEGIN_NATIVE_SAVED_TEXT_DELETE2*/eraseEntry,/*END_NATIVE_SAVED_TEXT_DELETE2*//*BEGIN_NATIVE_LONG_CHAT1*/readTimelineState,/*END_NATIVE_LONG_CHAT1*/refresh,loadList,loadTimeline,select,selectHit,create:title=>mutate('create',null,title),mutate,search,reconcile,retry,invalidate,
+ const controller={messageAction,reactionAction,readInputBinding,withholdDisplay,restoreDisplay,protectTemporaryContext,recheckTemporaryContext:()=>draftHold?refresh():undefined,retireRenderedContent,/*BEGIN_NATIVE_SAVED_TEXT_DELETE2*/eraseEntry,/*END_NATIVE_SAVED_TEXT_DELETE2*//*BEGIN_NATIVE_LONG_CHAT1*/readTimelineState,/*END_NATIVE_LONG_CHAT1*/refresh,loadList,loadTimeline,select,selectHit,create:title=>mutate('create',null,title),mutate,search,reconcile,retry,invalidate,
   readBindingState,/*BEGIN_NATIVE_DAILY5*/subscribeBinding(listener){bindingListeners.add(listener);try{listener(readBindingState());}catch{}return()=>bindingListeners.delete(listener);},/*END_NATIVE_DAILY5*/readSelection:()=>!draftHold&&!selectionPending&&key===JSON.stringify(base())?clone(state.selected):null,
   snapshot:()=>clone(displayState()),subscribe(listener){listeners.add(listener);listener(clone(displayState()));return()=>listeners.delete(listener);},
   writeDraft(text,scroll=0){if(draftHold)throw stale();ticket();const selected=draftKey();if(!selected)return;if(!drafts.has(selected)&&drafts.size>=1000){const clean=[...drafts].find(([,value])=>!value.text);if(clean)drafts.delete(clean[0]);else throw invalidProof('The page draft limit is full. Discard an unsent draft before starting another.');}drafts.set(selected,{text:String(text).slice(0,4000),scroll:Number.isFinite(scroll)?Math.max(0,scroll):0});},
@@ -320,6 +334,7 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
    action('Fork chat from this message','⑂',async()=>{const popup=win.open?.('about:blank','_blank');if(!popup)throw Error('Allow a new window to fork this chat.');try{popup.opener=null;const result=await model.messageAction('fork',entry.entryId,entry.revision);if(!actionCurrent(entry,state)){popup.close?.();return;}popup.location.href=new URL('/daily/?conversation='+encodeURIComponent(result.conversationId),win.location?.href??globalThis.location.href).href;}catch(error){popup.close?.();throw error;}});
   }
   node.append(actions);
+  if(writeReady&&terminalAssistant(entry))appendReactionControls(node,entry,{document:doc,current:()=>actionCurrent(entry,state),disabled:blocked||state.timelineLoading,change:(operation,value)=>model.reactionAction(entry,operation,value),onError:error=>{void run(()=>{throw error;})();}});
   if(editing?.entry.entryId===entry.entryId){
    if(editing.generation!==state.generation||editing.entry.revision!==entry.revision){editing=null;return;}
    const form=doc.createElement('form'),input=doc.createElement('textarea');form.className='room-message-edit';input.setAttribute('data-message-edit','');input.setAttribute('aria-label','Edit saved message');input.maxLength=32768;input.value=editing.text;input.oninput=()=>{if(editing)editing.text=input.value;};

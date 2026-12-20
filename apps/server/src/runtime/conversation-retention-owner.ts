@@ -89,6 +89,26 @@ export class ConversationRetentionOwner implements ConversationRetentionPolicy{
    }
   }
  }
+ /** Read-only first reaction admission qualification. Actual Auth/DB custody is
+  * still required by the constructor before normal policy use. */
+ static inspectFirstReactionAdmission(input:{databasePath:string;connection:Database['connection']|null;authDirectory:string;stateRoot:string|undefined;configuration:HistoryRetentionConfiguration;identity:string|null}):string{
+  const cfg=input.configuration;if(cfg.mode==='disabled')return 'disabled';
+  need(cfg.mode==='syntheticOnly'?keys(cfg)==='mode,retention'&&cfg.retention==='untilDeletion':cfg.mode==='localUserConsent'&&keys(cfg)==='journalInitialization,mode,retention'&&cfg.retention==='untilDeletion'&&['requireExisting','initializeEmpty'].includes(cfg.journalInitialization),'invalidRequest');
+  const clean=(path:unknown):path is string=>typeof path==='string'&&isAbsolute(path)&&normalize(path)===path&&path!=='/'&&!path.endsWith('/')&&path.length<=4096;
+  need(clean(input.stateRoot)&&clean(input.authDirectory)&&clean(input.databasePath)&&dirname(input.authDirectory)===input.stateRoot&&dirname(input.databasePath)===input.stateRoot,'forbidden');
+  const uid=process.geteuid?.(),gid=process.getegid?.();need(Number.isSafeInteger(uid)&&Number.isSafeInteger(gid),'forbidden');
+  // On an existing closed predecessor, match the original owner's private paths.
+  if(input.connection){let ancestor='/';for(const part of input.authDirectory.split('/').filter(Boolean)){ancestor=join(ancestor,part);const info=lstatSync(ancestor);need(info.isDirectory()&&!info.isSymbolicLink());if(ancestor===input.stateRoot||ancestor===input.authDirectory)need(info.uid===uid&&info.gid===gid&&(info.mode&0o777)===0o700);}
+   const info=lstatSync(input.databasePath);need(info.isFile()&&!info.isSymbolicLink()&&info.uid===uid&&info.gid===gid&&info.nlink===1&&(info.mode&0o777)===0o600,'forbidden');}
+  const directory=join(input.authDirectory,'conversation-retention-policy');
+  if(!existsSync(directory)){if(cfg.mode==='syntheticOnly')need(!input.connection||['local_accounts','conversation_catalog','conversation_timeline'].every(table=>Number(input.connection!.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n)===0));else need(cfg.journalInitialization==='initializeEmpty'&&(!input.connection||Number(input.connection.prepare("SELECT COUNT(*) AS n FROM conversation_timeline WHERE content_state='retained'").get()!.n)===0));return 'empty';}
+  need(input.identity!==null);const dir=lstatSync(directory);need(dir.isDirectory()&&!dir.isSymbolicLink()&&dir.uid===uid&&dir.gid===gid&&(dir.mode&0o777)===0o700);
+  // Reuse the original closed validators and head check without constructing an
+  // owner, opening a writable connection, or creating a missing policy file.
+  const owner=Object.create(ConversationRetentionOwner.prototype) as ConversationRetentionOwner;
+  const read=(name:string):unknown=>{const path=join(directory,name),before=lstatSync(path);need(before.isFile()&&!before.isSymbolicLink()&&before.uid===uid&&before.gid===gid&&before.nlink===1&&(before.mode&0o777)===0o600&&before.size<=65536);const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW);try{const opened=fstatSync(fd);need(same(before,opened));const body=readFileSync(fd);need(body.length===before.size&&same(opened,fstatSync(fd))&&same(opened,lstatSync(path)));return JSON.parse(body.toString('utf8'));}finally{closeSync(fd);}};
+  Object.assign(owner,{read});const state=owner.validate(read('owner.json'));need(state.identity===input.identity);owner.verifyHead(state);Object.assign(owner,{state});const future=cfg.mode==='localUserConsent'&&existsSync(join(directory,'future-default.json'))?owner.validateDefault(read('future-default.json')):null;return digest({state,future});
+ }
  private validateDefault(v:unknown):FutureDefault{
   need(v&&typeof v==='object'&&!Array.isArray(v));const d=v as FutureDefault;
   need(['activatedAt,identity,policyId,schemaVersion','activatedAt,identity,policyId,schemaVersion,withdrawnScopes'].includes(keys(d))&&d.schemaVersion==='1.0.0'&&d.identity===this.state.identity&&uuid(d.policyId)&&date(d.activatedAt));

@@ -327,3 +327,12 @@ packages/storage-sqlite/test/mobile-calendar-settings.test.ts
 packages/storage-sqlite/test/mobile-health-migrations.test.ts
 packages/storage-sqlite/test/research-library.test.ts
 packages/providers-voxcpm/test/transport-observation.test.ts
+apps/server/test/mailbox-observation-port.test.ts
+apps/server/test/public-research-port.test.ts
+packages/contracts/test/message-reaction.test.ts
+packages/runtime/test/finding-review.test.ts
+packages/runtime/test/public-interest-proposal.test.ts
+packages/runtime/test/wake-review.test.ts
+packages/storage-sqlite/test/discovery-migration.test.ts
+packages/storage-sqlite/test/discovery-state.test.ts
+packages/storage-sqlite/test/message-reaction-migration.test.ts
