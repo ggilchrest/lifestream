@@ -10,7 +10,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {mkdtempSync,chmodSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {Duplex} from 'node:stream';import {IncomingMessage,ServerResponse} from 'node:http';
+import {Duplex} from 'node:stream';import {IncomingMessage,ServerResponse,request as httpRequest} from 'node:http';
 import {loadProfile} from '../src/config/loader.ts';import {audit,createAudit} from '../src/runtime/bounded-audit.mjs';
 const auditRoot=mkdtempSync(join(tmpdir(),'health-production-audit-'));chmodSync(auditRoot,0o700);
 Object.assign(audit,createAudit({root:auditRoot,timers:false}),{start(){}});
@@ -274,6 +274,27 @@ test('confirmed phone sharing fences scope and finishes after the HTTP client di
   const snapshot=()=>[revision(),counts(),Number(db().prepare('SELECT count(*) n FROM mobile_context_policy_operations').get()!.n)];
   const sharing=(action:string,extra={})=>f.request(path,{...payload,action,...extra});
   const status=async(expected:boolean)=>assert.deepEqual((await sharing('status')).json(),{enabled:expected,supportsConfirmedEnable:true});
+  const freshSharingStatus=()=>new Promise<{enabled:boolean;supportsConfirmedEnable:boolean}>((resolve,reject)=>{
+   const body=JSON.stringify({...payload,action:'status'});
+   const request=httpRequest(new URL(path,f.origin),{
+    method:'POST',agent:false,headers:{origin:f.origin,'content-type':'application/json',
+     'content-length':Buffer.byteLength(body),cookie:f.owner.cookie,'x-lifestream-csrf':f.owner.csrf,
+     'x-lifestream-user-context':f.owner.contextRef},
+   },response=>{
+    const chunks:Buffer[]=[];
+    response.on('data',chunk=>chunks.push(chunk));
+    response.on('error',reject);
+    response.on('end',()=>{
+     try{
+      assert.equal(request.reusedSocket,false,'Status must come from an independent connection');
+      assert.equal(response.statusCode,200);
+      resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+     }catch(error){reject(error);}
+    });
+   });
+   request.on('error',reject);
+   request.end(body);
+  });
   const tap=()=>({...payload,action:'confirmEnable',expectedPolicyRevision:revision(),categories:[...categories].reverse()});
   const confirm=async(body:object)=>{const r=await f.request(path,body);assert.equal(r.status,200,r.body.toString());assert.deepEqual(r.json(),{enabled:true});};
   const off=async()=>{assert.deepEqual((await sharing('disable')).json(),{enabled:false});await status(false);};
@@ -338,9 +359,15 @@ test('confirmed phone sharing fences scope and finishes after the HTTP client di
     headers:{origin:f.origin,'content-type':'application/json',cookie:f.owner.cookie,'x-lifestream-csrf':f.owner.csrf,'x-lifestream-user-context':f.owner.contextRef}}});
    const [lost]=await (await import('node:events')).once(worker,'message');
    assert.deepEqual(lost,{received:false,disconnected:true,closedGate:true,commits:threshold,reason:'AbortError'});
+   // A new status reader must work after idle fixture sockets are retired. The
+   // intentionally disconnected mutation remains the only confirmation request.
+   f.app.server.closeIdleConnections();
    const deadline=Date.now()+45000;
-   while(!(await sharing('status')).json().enabled){assert.ok(Date.now()<deadline);await new Promise(resolve=>setTimeout(resolve,40));}
-   assert.equal(counts(),starting+5);await status(true);
+   while(!(await freshSharingStatus()).enabled){assert.ok(Date.now()<deadline);await new Promise(resolve=>setTimeout(resolve,40));}
+   assert.equal(counts(),starting+5);
+   const confirmed=snapshot();
+   assert.deepEqual(await freshSharingStatus(),{enabled:true,supportsConfirmedEnable:true});
+   assert.deepEqual(snapshot(),confirmed,'The independent status read leaves confirmed sharing unchanged');
    t.diagnostic('HTTP client aborted after '+threshold+' approval(s); fresh HTTP status enabled in '+Math.round(performance.now()-started)+' ms');
    await off();
   }
