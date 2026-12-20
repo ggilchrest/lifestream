@@ -81,7 +81,8 @@ export class ConversationHistoryRepository {
   const row=connection.prepare('SELECT secret FROM conversation_cursor_key WHERE singleton=1').get();
   if(row&&(typeof row.secret!=='string'||!/^[a-f0-9]{64}$/.test(row.secret)))throw new ConversationHistoryError('unavailable','Invalid conversation custody identity.');
   const repository=Object.create(ConversationHistoryRepository.prototype) as ConversationHistoryRepository;
-  Object.assign(repository,{database:{connection},cursorSecret:row?.secret??''});
+  // Pre-admission has a raw read-only connection and cannot reuse writer-owned plans.
+  Object.assign(repository,{database:{connection},options:{},cursorSecret:row?.secret??''});
   const inventory=repository.privacyInventory();
   return {fresh:inventory.fresh,owner:row?{privacyInventory:()=>repository.privacyInventory(),validPrivacyIntent:value=>repository.validPrivacyIntent(value),privacyProjected:intents=>repository.privacyProjected(intents)}:null};
  }
