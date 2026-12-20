@@ -3,6 +3,8 @@ import {test} from 'node:test';
 import {mkdtemp,mkdir,writeFile,readFile,rm,cp,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {Database,ChannelPersonalContextRepository,ChannelSubscriptionRepository,TelegramPairingRepository,MemoryRepository,ExperienceRepository,UrgentAwayRepository,UrgentAttentionRepository,type UrgentAttentionCondition} from '@lifestream/storage-sqlite';
@@ -158,4 +160,58 @@ test('complete snapshot restore quarantines subscriber personal context and coll
 
 test('restore quarantines typed visual reflection while preserving independent owner learning',async t=>{
  const f=await learnedRecoveryFixture(t),{VisualMemoryRepository}=await import('@lifestream/storage-sqlite'),{visualEpisode}=await import('../../../packages/storage-sqlite/test/fixtures/visual-episode.ts');const configured=await f.api('/api/runtime/v1/memory',{assistantId:f.scope.assistantId,relationshipId:f.scope.relationshipId,operation:'configureVisual',enabled:true,expectedRevision:0,retentionMs:86400000});const db=new Database({path:join(f.candidate,'data.sqlite')}),visual=new VisualMemoryRepository(db),input=visualEpisode(f.scope,configured.visual.policy,Date.now());assert.equal(visual.admit(f.scope,input.episode,input.admission).state,'retained');const episode=visual.inspect(f.scope,true).episodes[0]!.episode!,content=JSON.stringify(episode),source:Source={id:'visual-episode:'+episode.episodeId,revision:episode.revision,family:'visual:'+episode.independenceKeys[0],digest:createHash('sha256').update(content).digest('hex'),content,occurredAt:episode.occurredAt};let now=Date.now();const repo=new ExperienceRepository(db,()=>now),policy={allowed:true,revision:repo.read(f.scope).configuration.processingPolicyRevision,dimensions:{}};const job=repo.enqueue(f.scope,[source],'question',policy)!;now+=61001;assert.ok(repo.admit(job,'scripted'));repo.publish(job,{recordType:'reflectionResult',decision:'change',conclusion:'SYNTHETIC_VISUAL_SUMMARY',items:[{id:'retained-project',expectedRevision:1,kind:'project',topic:'gardening',statement:'SYNTHETIC_VISUAL_WORKSPACE',nextStep:'Ask whether the sampled appearance was relevant',uncertainty:'high',sourceRefs:[...f.sources.slice(0,2).map(s=>s.id),source.id],disposition:'open'}],changes:[]},policy,[...f.sources,source]);repo.finish(job,'published');db.close();const snapshot=join(f.root,'visual-learning-snapshot'),destination=join(f.root,'visual-learning-restore');await snapshotCandidate({candidate:f.candidate,packages:f.packages,destination:snapshot});await restoreCandidate({snapshot,currentSafety:join(f.candidate,'safety'),destination});const restored=new Database({path:join(destination,'data.sqlite')});t.after(()=>restored.close());const state=new ExperienceRepository(restored).read(f.scope);assert.equal(state.items.find(i=>i.id==='retained-project')!.statement,'');assert.equal(state.imprints[0]!.learned,.05);assert.equal(state.configuration.enabled,false);assert.equal(state.configuration.frozen,true);assert.ok(new VisualMemoryRepository(restored).inspect(f.scope,true).episodes.every(row=>row.episode===null));assert.doesNotMatch(JSON.stringify(restored.connection.prepare('SELECT payload_json,inverse_items_json FROM experience_lineage').all()),/SYNTHETIC_VISUAL_SUMMARY|SYNTHETIC_VISUAL_WORKSPACE/);
+});
+
+
+test('the built owner entry preserves external imports and reads quarantine without creating custody', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ls-owner-preflight-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const custody = join(root, 'custody');
+  const modules = join(root, 'node_modules', '@lifestream');
+  const serverPackage = fileURLToPath(new URL('..', import.meta.url));
+  await mkdir(custody);
+  await mkdir(modules, { recursive: true });
+  await symlink(serverPackage, join(modules, 'server'), 'junction');
+
+  const probe = join(root, 'probe.mjs');
+  await writeFile(probe, `
+    import assert from 'node:assert/strict';
+    import { readdirSync } from 'node:fs';
+    import { createRequire } from 'node:module';
+    import { join } from 'node:path';
+    import { pathToFileURL } from 'node:url';
+    import { createLifestreamServer, readRestoreQuarantine } from '@lifestream/server';
+    import { createLifestreamServer as existingFactory } from '@lifestream/server/dist/index.js';
+
+    const [directory, expected] = process.argv.slice(2);
+    const manifest = createRequire(import.meta.url).resolve('@lifestream/server/package.json');
+    const direct = await import(pathToFileURL(join(directory, 'dist/index.js')).href);
+    assert.equal(manifest, join(directory, 'package.json'));
+    assert.equal(createLifestreamServer, existingFactory);
+    assert.equal(createLifestreamServer, direct.createLifestreamServer);
+    assert.equal(readRestoreQuarantine(join('custody', 'data.sqlite')), expected === 'true');
+    assert.throws(() => readRestoreQuarantine(join('missing', 'data.sqlite')), { code: 'ENOENT' });
+    assert.deepEqual(readdirSync('custody'), expected === 'true' ? ['restore-quarantine.json'] : []);
+  `);
+  const run = (expected: boolean) => execFileSync(process.execPath, [
+    '--permission', '--allow-fs-read=*', probe, serverPackage, String(expected),
+  ], { cwd: root, timeout: 15_000 });
+  run(false);
+  await writeFile(join(custody, 'restore-quarantine.json'), 'Unread quarantine marker');
+  run(true);
+
+  const consumer = join(root, 'consumer.mts');
+  await writeFile(consumer, `
+    import { createLifestreamServer, readRestoreQuarantine, type ServerOptions } from '@lifestream/server';
+    type NotAny<T> = 0 extends (1 & T) ? false : true;
+    const factoryType: NotAny<typeof createLifestreamServer> = true;
+    const optionType: NotAny<ServerOptions> = true;
+    const preflight: (databasePath: string) => boolean = readRestoreQuarantine;
+    void [factoryType, optionType, preflight];
+  `);
+  const compiler = fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url));
+  execFileSync(process.execPath, [
+    compiler, '--strict', '--skipLibCheck', '--noEmit', '--module', 'NodeNext',
+    '--moduleResolution', 'NodeNext', '--target', 'ES2023', consumer,
+  ], { cwd: root, timeout: 15_000 });
 });
