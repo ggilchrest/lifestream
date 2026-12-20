@@ -1,8 +1,8 @@
 import test from 'node:test';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {RelationshipRecovery} from '../../../apps/server/src/admin/relationship-recovery.ts';
 import {MemoryRepository} from '../src/memory.ts';
 import {RecoveryJournal} from '../../../apps/server/src/admin/recovery-journal.ts';
@@ -304,5 +304,69 @@ test('sentence constituents fence re-grouped transient claims, existing projecti
   assert.equal(lib.search(ctx,'river flows').length,1);assert.equal(lib.search(ctx,'castle bell').length,0);
   assert.equal(lib.search(other,'castle bell').length,1);
   db.connection.prepare("INSERT INTO research_projection_fts(research_projection_fts,rank) VALUES('integrity-check',1)").run();
+ }finally{db.close();f.db.close();rmSync(root,{recursive:true,force:true});}
+});
+test('derived source lineage fences alternate checked wording after journal recovery',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'research-derived-lineage-')),path=join(root,'live.sqlite'),backup=join(root,'older.sqlite'),journalDirectory=join(root,'journal'),plan=loadResearchMigrations(),f=fixture();
+ let db=new Database({path,migrations:plan});db.migrate();db.exec('CREATE TABLE assistant_relationships (relationship_id TEXT PRIMARY KEY, assistant_id TEXT NOT NULL,user_id TEXT NOT NULL,payload_json TEXT NOT NULL)');
+ try{
+  const journal=new RecoveryJournal(db,journalDirectory),scope={assistantId:randomUUID(),userId:randomUUID(),relationshipId:randomUUID(),deploymentId:randomUUID()},relationship={...scope,revision:1,status:'active',candidates:[]};
+  db.connection.prepare('INSERT INTO assistant_relationships VALUES (?,?,?,?)').run(scope.relationshipId,scope.assistantId,scope.userId,JSON.stringify(relationship));
+  const ctx={...f.auth,scope,requireSourceLineage:true,policyRevision:'derived-v1'};
+  const source='The baker put the finished bread on the counter.';
+  const lineage={version:1 as const,digests:ResearchLibrary.statementIdentityDigests(scope,f.batch.topic.edition,source)};
+  const tagged=(id:string)=>'derived-v1-'+createHash('sha256').update(id).digest('hex');
+  const alternate=(id:string,statement:string):ResearchBatch=>{const batch=structuredClone(f.batch),revisionId=tagged(id+'-revision');Object.assign(batch.claims[0]!,{claimId:tagged(id),revisionId,statement,value:statement,predicate:'statement:'+id,sourceLineage:lineage});batch.evidence[0]!.claimRevision=revisionId;batch.check.checkId=id+'-check';return batch;};
+  const a=alternate('render-a','The baker placed the baked loaf on the worktop.'),b=alternate('render-b','The completed loaf was set onto the counter by the baker.'),topic=a.topic.topicId;
+  let lib=new ResearchLibrary(db,()=>START);
+  const missing=structuredClone(a);delete missing.claims[0]!.sourceLineage;assert.throws(()=>lib.commit(ctx,lib.snapshot(ctx,topic),missing));assert.throws(()=>lib.commit({...ctx,requireSourceLineage:false},lib.snapshot(ctx,topic),missing));
+  const malformed=structuredClone(a);malformed.claims[0]!.sourceLineage={version:1,digests:[]};assert.throws(()=>lib.commit(ctx,lib.snapshot(ctx,topic),malformed));
+  lib.commit(ctx,lib.snapshot(ctx,topic),b);await db.backup(backup);
+  assert.throws(()=>lib.read({...ctx,policyRevision:'p1'},topic),'older policy cannot disclose derived records');
+  lib.commit(ctx,lib.snapshot(ctx,topic),a);
+  assert.equal(lib.read(ctx,topic)!.claims.length,2);
+  const intent=journal.admit({operationId:randomUUID(),idempotencyKey:randomUUID(),requestDigest:'a'.repeat(64),actor:scope.userId,assistantId:scope.assistantId,relationshipId:scope.relationshipId,action:'delete-source',researchExclusion:{deploymentId:scope.deploymentId,kind:'claim',id:a.claims[0]!.claimId},rootRecordIds:[],rootMemoryIds:[],rootProfileIds:[],recordIds:[],memoryIds:[],profileIds:[],sourceDigests:[],contentDigests:[],createdAt:new Date(START).toISOString()});
+  assert.ok(lineage.digests.every(d=>intent.researchExclusion!.identityDigests!.includes(d)));
+  assert.equal(ResearchLibrary.exclusionReceiptValid(scope,intent.researchExclusion!),true);
+  assert.equal(ResearchLibrary.exclusionReceiptValid(scope,{...intent.researchExclusion!,identityDigests:intent.researchExclusion!.identityDigests!.slice(0,-1)}),false);
+  ctx.recoveryEpoch='current:1';db.transaction(tx=>ResearchLibrary.applyExclusion(tx,scope,intent.researchExclusion!,ctx.recoveryEpoch,START));
+  assert.equal(lib.read(ctx,topic)!.claims.length,0);assert.throws(()=>lib.commit(ctx,lib.snapshot(ctx,topic),{...b,check:{...b.check,checkId:'again-b'}}));
+  db.close();db=new Database({path:backup,migrations:plan});db.migrate();
+  const recovery=new RelationshipRecovery(db,new MemoryRepository(db),journalDirectory);assert.equal(recovery.pending(relationship as never),true);recovery.recover();
+  lib=new ResearchLibrary(db,()=>START);assert.equal(lib.read(ctx,topic)!.claims.length,0);assert.equal(lib.search(ctx,'counter').length,0);
+  assert.throws(()=>lib.commit(ctx,lib.snapshot(ctx,topic),{...b,check:{...b.check,checkId:'restored-b'}}));
+ }finally{db.close();f.db.close();rmSync(root,{recursive:true,force:true});}
+});
+
+test('legacy tagged exclusion without completion receipt fences the affected scope across restore',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'research-legacy-tagged-')),path=join(root,'live.sqlite'),backup=join(root,'older.sqlite'),journalDirectory=join(root,'journal'),plan=loadResearchMigrations(),f=fixture();
+ let db=new Database({path,migrations:plan});db.migrate();db.exec('CREATE TABLE assistant_relationships (relationship_id TEXT PRIMARY KEY, assistant_id TEXT NOT NULL,user_id TEXT NOT NULL,payload_json TEXT NOT NULL)');
+ try{
+  const journal=new RecoveryJournal(db,journalDirectory),scope={assistantId:randomUUID(),userId:randomUUID(),relationshipId:randomUUID(),deploymentId:randomUUID()},relationship={...scope,revision:1,status:'active',candidates:[]};
+  db.connection.prepare('INSERT INTO assistant_relationships VALUES (?,?,?,?)').run(scope.relationshipId,scope.assistantId,scope.userId,JSON.stringify(relationship));
+  const ctx={...f.auth,scope,requireSourceLineage:true,policyRevision:'derived-v1'},other={...f.auth,scope:{...scope,userId:randomUUID(),relationshipId:randomUUID()}};
+  const original='The gardener repotted the fern in a clay container.';
+  const statement='The gardener moved the fern to a clay pot.',id='derived-v1-'+'1'.repeat(64),revisionId='derived-v1-'+'2'.repeat(64);
+  const batch=structuredClone(f.batch);Object.assign(batch.claims[0]!,{claimId:id,revisionId,statement,value:statement,sourceLineage:{version:1,digests:ResearchLibrary.statementIdentityDigests(scope,batch.topic.edition,original)}});batch.evidence[0]!.claimRevision=revisionId;
+  let lib=new ResearchLibrary(db,()=>START);lib.commit(other,lib.snapshot(other,f.batch.topic.topicId),f.batch);await db.backup(backup);
+  lib.commit(ctx,lib.snapshot(ctx,batch.topic.topicId),batch);
+  const current=journal.admit({operationId:randomUUID(),idempotencyKey:randomUUID(),requestDigest:'a'.repeat(64),actor:scope.userId,assistantId:scope.assistantId,relationshipId:scope.relationshipId,action:'delete-source',researchExclusion:{deploymentId:scope.deploymentId,kind:'claim',id:revisionId},rootRecordIds:[],rootMemoryIds:[],rootProfileIds:[],recordIds:[],memoryIds:[],profileIds:[],sourceDigests:[],contentDigests:[],createdAt:new Date(START).toISOString()});
+  assert.equal(ResearchLibrary.exclusionReceiptValid(scope,current.researchExclusion!),true);
+  // A synthetic prior-version journal captured only the rendered identity keys.
+  const legacy=journal.snapshot(),{sourceLineage:_,...oldClaim}=batch.claims[0]!;
+  legacy.intents[0]!.researchExclusion={...current.researchExclusion!,identityDigests:[...ResearchLibrary.claimIdentityDigests(scope,oldClaim)].sort()};
+  assert.equal(ResearchLibrary.exclusionReceiptValid(scope,legacy.intents[0]!.researchExclusion!),false);
+  writeFileSync(join(journalDirectory,'journal.json'),JSON.stringify(legacy));
+  db.close();db=new Database({path:backup,migrations:plan});db.migrate();
+  // Model the ordinary persisted receipt of the prior reader, which did not
+  // recognize the source-lineage completion requirement.
+  const priorReceipt={operationId:current.operationId,action:current.action,status:'completed',artifacts:[{owner:'research-library',id:revisionId,disposition:'payloadRemovedAndReplayFenced'}],retryRequired:false,limitations:[]};
+  db.connection.prepare('UPDATE assistant_relationships SET payload_json=? WHERE relationship_id=?').run(JSON.stringify({...relationship,recoveryReceipts:[priorReceipt]}),scope.relationshipId);
+  const recovery=new RelationshipRecovery(db,new MemoryRepository(db),journalDirectory);recovery.recover();
+  ctx.recoveryEpoch=recovery.researchEpoch(scope.relationshipId);lib=new ResearchLibrary(db,()=>START);
+  assert.throws(()=>lib.snapshot(ctx,batch.topic.topicId));assert.throws(()=>lib.read(ctx,batch.topic.topicId));assert.equal(lib.scopeLineageCurrent(ctx.scope),false);assert.equal(lib.scopeLineageCurrent(other.scope),true);
+  assert.equal(lib.read(other,f.batch.topic.topicId)!.claims[0]!.statement,f.batch.claims[0]!.statement);
+  assert.deepEqual(recovery.journal.snapshot().intents[0]!.researchExclusion,legacy.intents[0]!.researchExclusion,'replay must never manufacture a receipt');
+  db.close();db=new Database({path:backup,migrations:plan});db.migrate();lib=new ResearchLibrary(db,()=>START);assert.throws(()=>lib.read(ctx,batch.topic.topicId));assert.equal(lib.read(other,f.batch.topic.topicId)!.claims.length,1);
  }finally{db.close();f.db.close();rmSync(root,{recursive:true,force:true});}
 });

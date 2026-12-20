@@ -11,7 +11,7 @@ export type GroundedTurnInput = Readonly<{
 /** Only the evidence owner can construct this projection. These are complete atomic clauses. Candidate leases require independent validation before release.
  * Order is evidence-owner chronology; all qualifications must be in text. */
 export type GroundedClause = Readonly<{
-  id:string; text:string; sourceId:string; sourceRevision:string; locator:string; citation?:Readonly<{title:string;url:string}>; fact?:Readonly<{subject:string;predicate:string;value:string;unit?:string;effectiveFrom?:number;effectiveUntil?:number}>;
+  id:string; text:string; sourceLineage?:Readonly<{version:1;digests:readonly string[]}>; sourceId:string; sourceRevision:string; locator:string; citation?:Readonly<{title:string;url:string}>; fact?:Readonly<{subject:string;predicate:string;value:string;unit?:string;effectiveFrom?:number;effectiveUntil?:number}>;
 }>;
 export type GroundedEvidenceLease = Readonly<{
   clauses:readonly GroundedClause[];
@@ -23,9 +23,10 @@ export type GroundedEvidenceLease = Readonly<{
   validate?:(clauses:readonly GroundedClause[],signal:AbortSignal)=>Promise<readonly string[]>;
   finish?:(released:readonly GroundedClause[])=>void;
   coverageComplete?:()=>boolean;
-  /** Exact-source verifier may expand later groups only inside its byte bound. */
+  /** Source-mapped verifier may expand later groups only inside its byte bound. */
   compactLaterGroups?:boolean;
-  /** Checked host-owned source paragraphs may retain exact LF separators. */
+  semanticGroupLimit?:boolean;
+  /** Checked host-owned paragraphs may retain exact LF separators. */
   exactParagraphText?:true;
 }>;
 export type GroundedTurn = Readonly<{
@@ -45,18 +46,18 @@ export const GROUNDED_GROUP_BYTES=2400;
 export const GROUNDED_MAX_CHECKS=4;
 /** Opening remains independent; larger exact source groups are packed only
  * within a fixed byte ceiling and at most six clauses per later check. */
-export function groundedGroupEnd(clauses:readonly {text:string}[],index:number):number{
+export function groundedGroupEnd(clauses:readonly {text:string}[],index:number,limit=6):number{
   if(index===0)return Math.min(1,clauses.length);
   let end=index,size=0;
-  while(end<clauses.length&&end-index<6){
+  while(end<clauses.length&&end-index<limit){
     const bytes=Buffer.byteLength(clauses[end]!.text);
     if(end>index&&size+bytes>GROUNDED_GROUP_BYTES)break;
     size+=bytes;end++;
   }
   return end;
 }
-export function groundedCheckCount(clauses:readonly {text:string}[]):number{
-  let count=0;for(let i=0;i<clauses.length;count++)i=groundedGroupEnd(clauses,i);return count;
+export function groundedCheckCount(clauses:readonly {text:string}[],limit=6):number{
+  let count=0;for(let i=0;i<clauses.length;count++)i=groundedGroupEnd(clauses,i,limit);return count;
 }
 
 const live=(input:GroundedTurnInput)=>!input.signal.aborted&&Date.now()<Date.parse(input.deadlineAt)&&input.current();
@@ -64,9 +65,9 @@ const current=(input:GroundedTurnInput,lease:GroundedEvidenceLease|null)=> {
   try{return live(input)&&(!lease||lease.isCurrent());}catch{return false;}
 };
 
-/** Conservative release: no generative paraphrase is admitted. The exact
- * checked text is the release unit and no citation string can authorize a
- * different proposition. Source ownership and semantic checking precede this
+/** Conservative release: only independently checked text is admitted. The
+ * exact checked rendering is the release unit and no citation string can
+ * authorize a different proposition. Source ownership and semantic checking precede this
  * seam, not in the transport or speech segmenter. */
 export function checkedGroundedTurn(input:GroundedTurnInput,lease:GroundedEvidenceLease|null):GroundedTurn {
   const clauses:GroundedClause[]=[];
@@ -91,7 +92,7 @@ export function checkedGroundedTurn(input:GroundedTurnInput,lease:GroundedEviden
       if(!eligible())return;
       // The opening is checked alone. Later groups are bounded; the voice
       // producer may synthesize already accepted speech while these run.
-      const end=lease?.compactLaterGroups?groundedGroupEnd(clauses,index):Math.min(clauses.length,index+(index===0?1:4));
+      const end=lease?.compactLaterGroups?groundedGroupEnd(clauses,index,lease.semanticGroupLimit?3:6):Math.min(clauses.length,index+(index===0?1:4));
       const group=clauses.slice(index,end);
       let accepted:readonly string[]=[];
       try{accepted=lease?.validate?await lease.validate(group,context.signal):group.map(c=>c.id);}catch{}

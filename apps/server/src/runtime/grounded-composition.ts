@@ -1,3 +1,4 @@
+import {bindSemanticVerifier,type IndependentSemanticVerifier} from './grounded-semantic-verifier.ts';
 import {ResearchAcquisition,MEDIAWIKI_EXTRACTOR_REVISION,type ResearchRead,type ResearchTopic,type ResearchRights,type ResearchGrant,type ResearchReceipt,type ResearchSectionCoverage} from './research-acquisition.ts';
 import {createGroundedResearchPort,type GroundedTopic,type GroundedResearchAuthority,type GroundedResearchPorts} from './grounded-research.ts';
 import type {InferenceProvider} from '@lifestream/runtime/inference';
@@ -13,6 +14,7 @@ export type GroundedResearchConfiguration={
   /** Explicit public application identity/contact, not a personal/session identity. */
   userAgent?:string;
   read?:ResearchRead;
+  semanticVerifier?:IndependentSemanticVerifier|undefined;
   /** Optional content-minimal host-only receipt sink for controlled qualification. */
   onLookupReceipt?:(value:Readonly<{receipt:ResearchReceipt;sourceRevisions:readonly string[];sectionCoverage:readonly ResearchSectionCoverage[]}>)=>void;
 };
@@ -23,15 +25,18 @@ export function groundedResearchFromEnvironment(value:string|undefined):Grounded
   const data=JSON.parse(value);
   if(!data||!Array.isArray(data.topics)||data.topics.length>128||!Array.isArray(data.allowedOrigins)||data.allowedOrigins.some((o:unknown)=>o!=='https://en.wikipedia.org')||!data.rights||typeof data.rights.policyRef!=='string'||!data.rights.policyRef||typeof data.library!=='boolean'||data.topics.some((t:GroundedCatalogTopic)=>!Array.isArray(t.aliases)||t.aliases.length>16||t.aliases.some(a=>typeof a!=='string'||a.length>160)||typeof t.topicRef!=='string'||!/^[a-zA-Z0-9_:-]{1,128}$/.test(t.topicRef)))throw Error('invalid grounded research configuration');
   if(data.userAgent!==undefined&&(typeof data.userAgent!=='string'||data.userAgent.length>256||!/^[A-Za-z][A-Za-z0-9._-]*\/[A-Za-z0-9._-]+ \([\x20-\x7e]+\)$/u.test(data.userAgent)))throw Error('invalid public research client identity');
-  if(Object.hasOwn(data,'read')||Object.hasOwn(data,'onLookupReceipt'))throw Error('invalid grounded research transport configuration');
+  if(data.rights.render!==undefined)throw Error('fixture-only rendering is not an environment capability');
+  if(Object.hasOwn(data,'semanticVerifier')||Object.hasOwn(data,'read')||Object.hasOwn(data,'onLookupReceipt'))throw Error('invalid grounded research transport configuration');
   return data;
 }
 
 export function composeGroundedResearch(config:GroundedResearchConfiguration){
+  if(config.rights.render!==undefined&&!config.read)throw Error('fixture rendering requires injected source transport');
   const topics=config.topics.map(t=>({...t,aliases:[...t.aliases],sections:[...t.sections]}));
+  const semanticVerifier=bindSemanticVerifier(config.semanticVerifier);
   const acquisition=new ResearchAcquisition(topics,config.read,config.userAgent);
   return {forScope(scope:GroundedResearchPorts['scope'],provider:InferenceProvider,authority:(topic:GroundedTopic)=>GroundedResearchAuthority|null,library?:Pick<GroundedResearchPorts,'readSaved'|'saveChecked'|'freshCurrent'>){
-    return createGroundedResearchPort({topics,provider,scope,authority,...library,
+    return createGroundedResearchPort({topics,provider,scope,authority,semanticVerifier,...library,
       async lookup(topic,grant,input){
         let started=false;
         try{
