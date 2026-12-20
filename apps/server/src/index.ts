@@ -1,6 +1,7 @@
 import {bindSemanticVerifier,semanticProfileIdentity} from './runtime/grounded-semantic-verifier.ts';
 import {discoveryErasureAction,type RecoveryIntent} from "./admin/recovery-journal.ts";
 import {discoveryScopeDigest,discoveryFindingDigest,DiscoveryStateRepository, type DiscoveryStateContext, type FindingMetadata, type FindingControl, type DiscoveryScope, type SourceReference} from "@lifestream/storage-sqlite";
+import { restoreQuarantineMarkerPath } from './admin/restore-quarantine.ts';
 import {resolveAcknowledgmentPolicy,type AcknowledgmentPolicy,type AcknowledgmentPolicyOptions} from './runtime/turn-acknowledgment.ts';
 import {groundedLibraryPorts} from './runtime/grounded-library.ts';
 import {MEDIAWIKI_EXTRACTOR_REVISION,MEDIAWIKI_RETAINED_POLICY_REVISION} from './runtime/research-acquisition.ts';
@@ -1322,7 +1323,7 @@ export class LifestreamServer {
     if(acknowledgmentMode!==undefined&&acknowledgmentMode!=='pcm-amplitude-v1')throw Error('acknowledgment_alignment_configuration_invalid');
     const amplitudeAlignment=acknowledgmentMode==='pcm-amplitude-v1'&&!options.acknowledgmentAlignment;
     this.acknowledgmentAlignment=options.acknowledgmentAlignment??(amplitudeAlignment?pcmAmplitudeAcknowledgmentAlignment:undefined);this.acknowledgmentRequiresSync=options.acknowledgmentRequiresSync??(amplitudeAlignment?()=>true:undefined);
-    this.restoreQuarantine=options.config.storage.databasePath!==':memory:'&&existsSync(join(dirname(options.config.storage.databasePath),'restore-quarantine.json'));
+    this.restoreQuarantine=options.config.storage.databasePath!==':memory:'&&existsSync(restoreQuarantineMarkerPath(options.config.storage.databasePath));
     if(this.restoreQuarantine&&this.discoverySchemaPlan)throw Error('discovery_restore_qualification_pending');
     if(this.restoreQuarantine && (options.config.authority.authentication!=='local-password'||!['fixture','local-human'].includes(options.config.authority.provider)||options.config.providers.world!=='fixture'||options.config.providers.capability!=='fixture'||options.config.pwceProfile||options.incidentReview||options.urgentConditions||options.urgentAway||options.telegram||options.capabilityProvider||options.canonicalAuthority||options.canonicalCapabilities||options.audiencePrivacy?.poll||!['127.0.0.1','::1','localhost'].includes(options.host??'127.0.0.1')))throw new Error('Restored authority is quarantined; use local authentication, loopback and fixture world/capability bindings');
     if(options.ubuntuPresence&&(!options.localAuth||options.config.authority.authentication!=='local-password'||options.initiativeSimulation||this.restoreQuarantine||!['127.0.0.1','localhost','::1'].includes(options.host??'127.0.0.1')))throw Error('Presence requires an explicit authenticated loopback host outside restored-state quarantine');

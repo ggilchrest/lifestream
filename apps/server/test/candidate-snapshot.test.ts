@@ -3,6 +3,8 @@ import {test} from 'node:test';
 import {mkdtemp,mkdir,writeFile,readFile,rm,cp,symlink,stat,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {execFile} from 'node:child_process';
@@ -199,4 +201,55 @@ test('registered combined97 candidate snapshot restores current reaction compone
 
 test('registered selected restore explicitly refuses predecessor96 and does not adopt reaction97 implicitly',{timeout:30000},async t=>{
  const mask=process.umask(0o077);t.after(()=>process.umask(mask));const f=await fixture(t,'combined96');await f.stop();const destination=join(f.root,'must-not-create');await assert.rejects(snapshotCandidate({candidate:f.candidate,packages:f.packages,destination,restorePlan:'message-reactions-combined/1'}),/missing or unknown|combined97/);await assert.rejects(stat(destination),/ENOENT/);const db=new DatabaseSync(join(f.candidate,'data.sqlite'),{readOnly:true});try{assert.equal(db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get()!.n,86);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM schema_migrations WHERE id=97').get()!.n,0);}finally{db.close();}
+});\n\ntest('the built owner entry preserves external imports and reads quarantine without creating custody', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ls-owner-preflight-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const custody = join(root, 'custody');
+  const modules = join(root, 'node_modules', '@lifestream');
+  const serverPackage = fileURLToPath(new URL('..', import.meta.url));
+  await mkdir(custody);
+  await mkdir(modules, { recursive: true });
+  await symlink(serverPackage, join(modules, 'server'), 'junction');
+
+  const probe = join(root, 'probe.mjs');
+  await writeFile(probe, `
+    import assert from 'node:assert/strict';
+    import { readdirSync } from 'node:fs';
+    import { createRequire } from 'node:module';
+    import { join } from 'node:path';
+    import { pathToFileURL } from 'node:url';
+    import { createLifestreamServer, readRestoreQuarantine } from '@lifestream/server';
+    import { createLifestreamServer as existingFactory } from '@lifestream/server/dist/index.js';
+
+    const [directory, expected] = process.argv.slice(2);
+    const manifest = createRequire(import.meta.url).resolve('@lifestream/server/package.json');
+    const direct = await import(pathToFileURL(join(directory, 'dist/index.js')).href);
+    assert.equal(manifest, join(directory, 'package.json'));
+    assert.equal(createLifestreamServer, existingFactory);
+    assert.equal(createLifestreamServer, direct.createLifestreamServer);
+    assert.equal(readRestoreQuarantine(join('custody', 'data.sqlite')), expected === 'true');
+    assert.throws(() => readRestoreQuarantine(join('missing', 'data.sqlite')), { code: 'ENOENT' });
+    assert.deepEqual(readdirSync('custody'), expected === 'true' ? ['restore-quarantine.json'] : []);
+  `);
+  const run = (expected: boolean) => execFileSync(process.execPath, [
+    '--permission', '--allow-fs-read=*', probe, serverPackage, String(expected),
+  ], { cwd: root, timeout: 15_000 });
+  run(false);
+  await writeFile(join(custody, 'restore-quarantine.json'), 'Unread quarantine marker');
+  run(true);
+
+  const consumer = join(root, 'consumer.mts');
+  await writeFile(consumer, `
+    import { createLifestreamServer, readRestoreQuarantine, type ServerOptions } from '@lifestream/server';
+    type NotAny<T> = 0 extends (1 & T) ? false : true;
+    const factoryType: NotAny<typeof createLifestreamServer> = true;
+    const optionType: NotAny<ServerOptions> = true;
+    const preflight: (databasePath: string) => boolean = readRestoreQuarantine;
+    void [factoryType, optionType, preflight];
+  `);
+  const compiler = fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url));
+  execFileSync(process.execPath, [
+    compiler, '--strict', '--skipLibCheck', '--noEmit', '--module', 'NodeNext',
+    '--moduleResolution', 'NodeNext', '--target', 'ES2023', consumer,
+  ], { cwd: root, timeout: 15_000 });
 });
