@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import {openBundledFixturePage} from './bundled-fixture-page.mjs';
 async function fixture(t){
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright'),dir=await mkdtemp(join(tmpdir(),'health-consent-ui-'));const entry=join(dir,'entry.js');await writeFile(entry,`import {createHealthSourceConsentView} from ${JSON.stringify(fileURLToPath(new URL('../web/health-source-consent-view.js',import.meta.url)))};
  window.calls=[];window.version=1;window.wait=false;window.pending=[];window.held=false;window.bad=false;
@@ -9,7 +9,7 @@ async function fixture(t){
  window.reply=(kind,input)=>held?{schemaVersion:'1.0.0',state:'held'}:kind==='load'||kind==='recover'?base():kind==='request'?{...base(),request:{scope:{purpose:input.purpose},validity:input.validity,reviewDeadlineAt:input.reviewDeadlineAt},approvalAvailable:true}:{schemaVersion:'1.0.0',state:'recorded',activation:'unavailable'};
  const native=new Proxy({}, {get:(_,method)=>{if(!(method in kinds))throw Error('forbidden '+String(method));return input=>{const kind=kinds[method];calls.push({kind,input:structuredClone(input)});return wait?new Promise(resolve=>pending.push({kind,input,resolve})):Promise.resolve(reply(kind,input))}}});
  window.ui=createHealthSourceConsentView({root:document.querySelector('#root'),native,owner:()=>({version}),current:o=>o.version===version,source:()=>selectedSource});`);
- await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});const page=await browser.newPage();await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});return page;
+ const page=await openBundledFixturePage(t,chromium,dir,entry);await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});return page;
 }
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 async function load(p){await p.getByLabel('Health consent category',{exact:true}).selectOption('SleepSegment');await button(p,'Review Health source consent').click();await p.getByText(/Nothing is preapproved/).waitFor()}

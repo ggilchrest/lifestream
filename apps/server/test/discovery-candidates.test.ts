@@ -1,8 +1,8 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import {favoriteSupport,evidenceDependency} from '../src/admin/discovery-preference.ts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,rm,copyFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {compileDiscoveryCandidates} from '../src/admin/discovery-candidates.ts';
@@ -10,7 +10,6 @@ import {Database} from '../../../packages/storage-sqlite/src/database.ts';
 import {UnderstandingRepository,understandingDigest,type UnderstandingRecord} from '../../../packages/storage-sqlite/src/understanding.ts';
 import {extensionSettings} from '../../../tests/fixtures/extension-settings.ts';
 import {createLifestreamServer} from '../src/index.ts';
-import {loadProfile} from '../src/config/loader.ts';
 const subject=()=>({assistantId:randomUUID(),userId:randomUUID(),relationshipId:randomUUID(),deploymentId:randomUUID()});
 const source=(topic='topic:stellar-saga',text='Orin and Vale pilot ships in Stellar Saga. STELLAR_FACT_483.')=>({sourceRef:`source:${topic}`,sourceFamily:`family:${topic}`,sourceRevision:'revision:1',topicRef:topic,policyRef:'policy:synthetic',retrievedAt:new Date().toISOString(),reliability:'unknown',reliabilityBasis:'Synthetic supplied material.',content:text,claims:[{claimId:randomUUID(),text,sourceRefs:[`source:${topic}`],qualifier:'attributed',versionScope:'Synthetic edition',spoilerClass:'none',contradictionRefs:[]}],aliasClaims:[],knowledgeGaps:['No independent verification.']});
 
@@ -36,7 +35,7 @@ test('candidate compiler and publication preserve source bounds, unknown scores,
 });
 
 test('prepared candidates reach actual input with current-domain precedence and suppression survives restore',async t=>{
- const root=await mkdtemp(join(tmpdir(),'ls-candidates-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};const installerToken=randomUUID(),password=randomUUID()+randomUUID(),options={config,localAuth:{stateDirectory:join(root,'safety'),installerToken}};
+ const {root,config}=await isolatedLocalAuthProfile(t,'ls-candidates-');const installerToken=randomUUID(),password=randomUUID()+randomUUID(),options={config,localAuth:{stateDirectory:join(root,'safety'),installerToken}};
  let app=createLifestreamServer(options);await app.start();t.after(()=>app.shutdown());let base=`http://127.0.0.1:${app.address().port}`;const headers:Record<string,string>={origin:base,'content-type':'application/json'};
  const send=(path:string,body?:unknown)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),api=async(path:string,body?:unknown)=>{const response=await send(path,body);return {status:response.status,body:await response.json() as any};};
  const setup=await send('/api/auth/v1/setup',{installerToken,username:'owner',password});assert.equal(setup.status,201);headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;headers['x-lifestream-csrf']=(await setup.json() as any).session.csrfToken;

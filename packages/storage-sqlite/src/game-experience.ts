@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {canonicalGameDigest as hash} from './game-canonical-digest.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {createContractValidator} from '@lifestream/contracts';
 import {boundedGameDataSnapshot} from '@lifestream/contracts/game-journal';
@@ -27,8 +27,6 @@ export type GameEpisodeOptions={
  now?:()=>number;
 };
 const validator=createContractValidator(),schema='https://lifestream.dev/contracts/local-game-activity/1.0.0#/$defs/';
-const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
-const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
 const ownerKey=(o:ActivityOwner)=>hash([o.principalId,o.assistantId,o.relationshipId]);
 const ownerOf=(e:G.GameExperienceEpisode):ActivityOwner=>({principalId:e.scope.principalId,assistantId:e.scope.assistantId,relationshipId:e.scope.relationshipId});
 const freeze=<T>(v:T):T=>{if(v&&typeof v==='object'){for(const child of Object.values(v))freeze(child);Object.freeze(v);}return v;};

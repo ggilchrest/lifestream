@@ -1,15 +1,13 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomBytes,randomUUID } from 'node:crypto';
-import { mkdtemp,rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createLifestreamServer } from '../src/index.ts';
-import { loadProfile } from '../src/config/loader.ts';
 
 test('real authenticated tuning pins activation, rolls back failed transactions and inspects the actual stream',async t=>{
- const root=await mkdtemp(join(tmpdir(),'ls-controls-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};let now=Date.now();const installerToken=randomBytes(32).toString('hex');const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken,now:()=>now}});await app.start();t.after(()=>app.shutdown());const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
+ const {root,config}=await isolatedLocalAuthProfile(t,'ls-controls-');let now=Date.now();const installerToken=randomBytes(32).toString('hex');const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken,now:()=>now}});await app.start();t.after(()=>app.shutdown());const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
  const request=(path:string,body?:unknown,extra:Record<string,string>={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...extra},...(body===undefined?{}:{body:JSON.stringify(body)})});const api=async(path:string,body?:unknown)=>{const response=await request(path,body),result=await response.json() as Record<string,any>;assert.ok(response.ok,`${response.status}: ${JSON.stringify(result)}`);return result;};
  const setup=await request('/api/auth/v1/setup',{username:'owner',password:randomBytes(32).toString('hex'),installerToken});headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;headers['x-lifestream-csrf']=((await setup.json()) as Record<string,any>).session.csrfToken;
  const assistant=await api('/api/admin/v1/assistants',{displayName:'Synthetic Tuning'});await api(`/api/admin/v1/assistants/${assistant.assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});const relationship=(await api(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).relationship,path=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${relationship.relationshipId}`;await api('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession'});

@@ -30,8 +30,6 @@ function validateInput(item: SttInput, expectedId: string | undefined, expectedS
   if (item.type === "frame") {
     const { frame } = item;
     if (frame.sequence !== expectedSequence || frame.sampleOffset !== expectedSamples || frame.format.encoding !== "pcm_s16le" || frame.format.sampleRateHz !== EXPECTED_RATE || frame.format.channels !== 1 || frame.sampleCount < 1 || frame.sampleCount > MAX_FRAME_SAMPLES) throw new Error("audio frame invalid");
-    const bytes = Buffer.from(frame.dataBase64, "base64");
-    if (bytes.length !== frame.sampleCount * 2) throw new Error("audio frame byte count invalid");
   } else if (item.nextSequence !== expectedSequence || item.sampleCount !== expectedSamples) throw new Error("audio end count mismatch");
 }
 
@@ -92,6 +90,7 @@ export class NemoSpeechProvider implements SpeechToTextProvider {
         validateInput(item, inputId, nextSequence, inputSamples);
         if (item.type === "frame") {
           const bytes = Buffer.from(item.frame.dataBase64, "base64");
+          if (bytes.length !== item.frame.sampleCount * 2) throw new Error("audio frame byte count invalid");
           for (let offset = 0; offset < bytes.length;) {
             const count = Math.min(bytes.length - offset, pendingPcm.length - pendingBytes);
             bytes.copy(pendingPcm, pendingBytes, offset, offset + count);

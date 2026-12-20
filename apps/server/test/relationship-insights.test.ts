@@ -1,12 +1,10 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {randomUUID,randomBytes} from "node:crypto";
-import {mkdtemp,rm} from "node:fs/promises";
-import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {analyzeRelationship,reviewInsight,type InsightSource} from "../src/admin/relationship-insights.ts";
 import {createLifestreamServer} from "../src/index.ts";
-import {loadProfile} from "../src/config/loader.ts";
 
 test("insight findings distinguish correlated duplicates, explicit contrary evidence and insufficient inference",()=>{
  const record={candidateId:'one',content:'Use short replies',revision:2,status:'approved' as const,source:'authored',sourceFamily:'family',uncertainty:'high' as const};const source:InsightSource={relationshipId:'relationship',revision:3,candidates:[record,{...record,candidateId:'two'}]};let findings=analyzeRelationship(source,null);assert.equal(findings.length,5);assert.deepEqual(findings[0]!.counterEvidenceIds,[]);assert.match(findings[0]!.observation,/2 approved records across 1 attributed families/);assert.match(findings[3]!.observation,/1 exact normalized duplicate groups/);assert.equal(findings[1]!.proposedControls,undefined);assert.match(findings[4]!.observation,/no purpose-specific training consent/);
@@ -16,7 +14,7 @@ test("insight findings distinguish correlated duplicates, explicit contrary evid
 });
 
 test("real-authenticated insight jobs pin sources, separate feedback and prepare reversible activation drafts",async t=>{
- const root=await mkdtemp(join(tmpdir(),'ls-insight-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};const installerToken=randomBytes(32).toString('hex'),options={config,localAuth:{stateDirectory:join(root,'safety'),installerToken}};let app=createLifestreamServer(options);await app.start();t.after(()=>app.shutdown());let base=`http://127.0.0.1:${app.address().port}`;const headers:Record<string,string>={'content-type':'application/json',origin:base},password=randomBytes(32).toString('hex');
+ const {root,config}=await isolatedLocalAuthProfile(t,'ls-insight-');const installerToken=randomBytes(32).toString('hex'),options={config,localAuth:{stateDirectory:join(root,'safety'),installerToken}};let app=createLifestreamServer(options);await app.start();t.after(()=>app.shutdown());let base=`http://127.0.0.1:${app.address().port}`;const headers:Record<string,string>={'content-type':'application/json',origin:base},password=randomBytes(32).toString('hex');
  const request=(path:string,body?:unknown)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)})}),api=async(path:string,body?:unknown)=>{const response=await request(path,body),result=await response.json() as Record<string,any>;assert.ok(response.ok,JSON.stringify(result));return result;};
  const setup=await request('/api/auth/v1/setup',{username:'owner',password,installerToken});headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;headers['x-lifestream-csrf']=((await setup.json()) as any).session.csrfToken;const assistant=await api('/api/admin/v1/assistants',{displayName:'Insight Assistant'}),rel=(await api(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).relationship,path=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${rel.relationshipId}`;
  const candidate=(await api(path+'/candidates',{content:'Use concise explanations',source:'authored',sourceFamily:'one',uncertainty:'high',expectedRevision:1,idempotencyKey:randomUUID()})).candidate;await api(path+`/candidates/${candidate.candidateId}/decision`,{decision:'approved',expectedRevision:2,idempotencyKey:randomUUID()});

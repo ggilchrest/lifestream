@@ -1,22 +1,19 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {WebSocket} from 'ws';
-import {mkdtemp,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test,{type TestContext} from 'node:test';
 import {createContractValidator} from '@lifestream/contracts';
 import {Database} from '@lifestream/storage-sqlite';
 import type {InferenceProvider,InferenceRequest} from '@lifestream/runtime/inference';
 import {createLifestreamServer} from '../src/index.ts';
-import {loadProfile} from '../src/config/loader.ts';
 import type {InitiativeSimulationEvent} from '../src/runtime/initiative-host.ts';
 import {extensionSettings} from '../../../tests/fixtures/extension-settings.ts';
 const validator=createContractValidator(),apiId='https://lifestream.dev/contracts/initiative-api/1.0.0';
 
 async function fixture(t:TestContext,enabled=true,modality:'text'|'speech'='text',catalog=false,adaptation=false){
- const root=await mkdtemp(join(tmpdir(),'initiative-host-'));t.after(()=>rm(root,{recursive:true,force:true}));
- const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
+ const {root,config}=await isolatedLocalAuthProfile(t,'initiative-host-');
  const events=new Map<string,InitiativeSimulationEvent>(),installerToken=randomUUID();
  const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken},...(enabled?{initiativeSimulation:{...(catalog?{list:()=>[...events.keys()]}:{}),resolve:(_scope:unknown,_session:string,id:string)=>events.get(id)}}:{})});await app.start();t.after(()=>app.shutdown());
  const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};

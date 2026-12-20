@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import {openBundledFixturePage} from './bundled-fixture-page.mjs';
 async function fixture(t){
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright'),dir=await mkdtemp(join(tmpdir(),'calendar-consent-ui-'));
  const entry=join(dir,'entry.js');await writeFile(entry,`import {createCalendarSourceConsentView} from ${JSON.stringify(fileURLToPath(new URL('../web/calendar-source-consent-view.js',import.meta.url)))};
@@ -10,7 +10,7 @@ async function fixture(t){
  const kinds={calendarLoadSourceConsent:'load',calendarRequestSourceConsent:'request',calendarConfirmSourceConsent:'confirm',calendarRevokeSourceConsent:'revoke',calendarRecoverSourceConsent:'recover',calendarReviewSourceConnection:'connectionReview',calendarConnectSource:'connect'};
  const native=new Proxy({}, {get:(_,method)=>{if(!(method in kinds))throw Error('forbidden '+String(method));return input=>{const kind=kinds[method];calls.push({kind,input:structuredClone(input)});return wait?new Promise(resolve=>pending.push({kind,input,resolve})):Promise.resolve(reply(kind,input))}}});
  window.ui=createCalendarSourceConsentView({root:document.querySelector('#root'),native,owner:()=>({version}),current:o=>o.version===version});`);
- await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});const page=await browser.newPage();await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});return page;
+ const page=await openBundledFixturePage(t,chromium,dir,entry);await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});return page;
 }
 const button=(p,name)=>p.locator('button').filter({hasText:new RegExp('^'+name+'$')});
 async function load(p){await button(p,'Review source consent').click();await p.getByText(/Nothing is preapproved/).waitFor()}

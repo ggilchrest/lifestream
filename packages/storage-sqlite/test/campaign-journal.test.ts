@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Database} from '../src/database.ts';
+import {canonicalGameDigest} from '../src/game-canonical-digest.ts';
 import {CampaignJournalRepository,CampaignJournalError,type CampaignOwner,type CampaignJournalOptions} from '../src/campaign-journal.ts';
 import type {CampaignJournal} from '@lifestream/contracts/game-activity';
 import {campaignJournalFixture as journal} from './fixtures/campaign-journal.ts';
@@ -28,3 +29,5 @@ test('exact policy content changes cannot retain old custody under an unchanged 
 test('source fences from one journal retraction apply to another derived journal before content reuse',t=>{const f=fixture(t),a=f.make(),b=f.make();b.entries[0]!.sourceRefs=a.entries[0]!.sourceRefs;f.repo.put(f.owner,a,0);f.repo.put(f.owner,b,0);f.repo.retract(f.owner,a.journalId,1);assert.equal(f.repo.get(f.owner,b.journalId),null);assert.equal(f.repo.inspect(f.owner,b.journalId)!.entries.length,1);});
 test('eligible citations do not grant an unsupported journal derivation',t=>{const f=fixture(t,{journalCurrent:()=>false});assert.throws(()=>f.repo.put(f.owner,f.make(),0),error('sourceChanged'));assert.equal(f.db.connection.prepare('SELECT count(*) AS n FROM campaign_journals').get()!.n,0);});
 test('policy withdrawal during final derivation validation cannot return a stale journal',t=>{let change=false;const f=fixture(t,{journalCurrent:()=>{if(change)f.policy({revision:2});return true;}}),j=f.make();f.repo.put(f.owner,j,0);change=true;assert.equal(f.repo.get(f.owner,j.journalId),null);});
+
+test('persisted game digests preserve legacy JSON bytes and insertion-independent nested keys',()=>{const a={'10':'ten','2':'two',z:[{'\u00e9':'value',a:1},[null,true]],a:{'\u03b2':'\u03bb',b:-0}},b={a:{b:0,'\u03b2':'\u03bb'},z:[{a:1,'\u00e9':'value'},[null,true]],'2':'two','10':'ten'};assert.equal(canonicalGameDigest(a),'bea5d9e23ab8d985723880fe577c17a340fd455b92c44f23f65708af92ef98d1');assert.equal(canonicalGameDigest(b),canonicalGameDigest(a));});

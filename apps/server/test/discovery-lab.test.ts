@@ -1,13 +1,11 @@
+import {isolatedLocalAuthProfile} from './fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runDiscoveryInputLab} from '../src/admin/discovery-lab-worker.ts';
 import {DiscoveryInputLab} from '../src/admin/discovery-lab.ts';
 import {createLifestreamServer} from '../src/index.ts';
-import {loadProfile} from '../src/config/loader.ts';
 import {Database} from '../../../packages/storage-sqlite/src/database.ts';
 import {relationshipControlDefaults} from '../../../packages/runtime/src/context/builder.ts';
 import {extensionSettings} from '../../../tests/fixtures/extension-settings.ts';
@@ -31,7 +29,7 @@ test('Discovery Lab caps concurrent workers and fails truthfully after interrupt
 });
 
 test('protected Discovery comparison has no live artifact/configuration writes or provider calls and rejects foreign scope',async t=>{
- const root=await mkdtemp(join(tmpdir(),'ls-discovery-lab-'));t.after(()=>rm(root,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};const installerToken=randomUUID(),app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken}});await app.start();t.after(()=>app.shutdown());const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
+ const {root,config}=await isolatedLocalAuthProfile(t,'ls-discovery-lab-');const installerToken=randomUUID(),app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken}});await app.start();t.after(()=>app.shutdown());const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
  const send=(path:string,body?:unknown)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),api=async(path:string,body?:unknown)=>{const r=await send(path,body);return {status:r.status,body:await r.json() as any};};
  const setup=await send('/api/auth/v1/setup',{installerToken,username:'owner',password:randomUUID()+randomUUID()});assert.equal(setup.status,201);headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;headers['x-lifestream-csrf']=(await setup.json() as any).session.csrfToken;
  const assistant=(await api('/api/admin/v1/assistants',{displayName:'Synthetic Lab'})).body;const relation=(await api(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).body.relationship;

@@ -1,20 +1,10 @@
+import {startLocalAuthFixture} from '../../server/test/fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createLifestreamServer } from '../../server/src/index.ts';
-import { loadProfile } from '../../server/src/config/loader.ts';
 import { followWorkspace } from './workspace-navigation.mjs';
 
 test('late automatic selection and earlier clicks cannot replace the latest chosen Assistant', { skip: !process.env.PLAYWRIGHT_MODULE, timeout: 45000 }, async t => {
-  const root = await mkdtemp(join(tmpdir(), 'ls-selection-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const config = loadProfile('test'); config.authority.authentication = 'local-password';
-  config.storage = { databasePath: join(root, 'db.sqlite'), artifactDirectory: join(root, 'artifacts') };
-  const installerToken = randomBytes(32).toString('hex'), password = randomBytes(32).toString('hex');
-  const app = createLifestreamServer({ config, localAuth: { stateDirectory: join(root, 'safety'), installerToken } });
-  await app.start(); t.after(() => app.shutdown());
+  const {app,installerToken,password}=await startLocalAuthFixture(t,'ls-selection-',true);
   const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
   const browser = await chromium.launch({ channel: 'chrome', headless: true }); t.after(() => browser.close());
   const page = followWorkspace(await browser.newPage());

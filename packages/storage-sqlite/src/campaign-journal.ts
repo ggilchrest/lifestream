@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {canonicalGameDigest as digest} from './game-canonical-digest.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {campaignJournalSnapshot} from '@lifestream/contracts/game-journal';
 import type {CampaignJournal} from '@lifestream/contracts/game-activity';
@@ -10,8 +10,6 @@ type Row={journal_id:string;owner_key:string;campaign_id:string;revision:number;
 export type CampaignJournalOptions={maxJournals:number;maxEntryIdentities:number;maxSourceFences:number;maxJournalBytes:number;scopeCurrent:(owner:CampaignOwner)=>boolean;quarantined:()=>boolean;policyFor:(owner:CampaignOwner)=>CampaignJournalPolicy|null;allowCreate:(owner:CampaignOwner,journal:CampaignJournal)=>boolean;sourceCurrent:(owner:CampaignOwner,entry:Entry)=>boolean;journalCurrent:(owner:CampaignOwner,journal:CampaignJournal)=>boolean;now?:()=>number};
 export class CampaignJournalError extends Error{readonly code:'invalidJournal'|'unavailable'|'revisionConflict'|'sourceChanged'|'capacity'|'identityConflict'|'clockUncertain';constructor(code:CampaignJournalError['code']){super('Campaign journal '+code);this.code=code;}}
 const ownerKey=(o:CampaignOwner)=>JSON.stringify([o.principalId,o.assistantId,o.relationshipId]);
-const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
-const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
 const sourceHash=(owner:CampaignOwner,source:string)=>digest([ownerKey(owner),source]);
 /** Metadata continuity is not memory consent, game progress, save or authority.
  * Host callbacks resolve exact retained sources, validated derivations and owner/restore policy. They are synchronous read-only predicates, never model/self-issued grants. */

@@ -1,3 +1,4 @@
+import {assertPortableComputeConfiguration} from "../src/runtime/portable-compute-configuration.ts";
 import {VisualTurnEvidence} from '../src/runtime/visual-turn-evidence.ts';
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -88,7 +89,12 @@ test("real-authenticated ordinary turns use one scoped view, reviewed correction
   const captured:InferenceRequest[]=[];const original=FixtureInferenceProvider.prototype.generate;FixtureInferenceProvider.prototype.generate=async function*(request,context){captured.push(request);yield* original.call(this,request,context);};t.after(()=>{FixtureInferenceProvider.prototype.generate=original;});
   const turn=async(assistantId:string,userInput='Explain recursion.')=>{const response=await fetch(base+'/api/runtime/v1/messages',{method:'POST',headers,body:JSON.stringify({assistantId,userInput,memory:'SPOOFED_SOURCE_MUST_NOT_ENTER',preparedRelationshipContext:{approvedBaseline:['SPOOFED_PRIVATE_VIEW']}})});assert.equal(response.status,200);const result=await response.text();assert.match(result,/interaction.completed/);return captured.at(-1)!.sections.find(section=>section.kind==='preparedMemory')!;};
   const first=await turn(one),warm=await turn(one),other=await turn(two);assert.match(first.content,/exactly two short sentences/);assert.equal(first.contentDigest,warm.contentDigest);assert.match(other.content,/short numbered explanation/);assert.doesNotMatch(other.content,/exactly two short sentences/);assert.doesNotMatch(first.content,/SPOOFED_/);
-  const path=`/api/admin/v1/assistants/${one}`;const memory=(await post(path+'/memories',{content:'The synthetic project language is Java.'})).body.memory;await post(path+`/memories/${memory.id}/lifecycle`,{status:'active',expectedRevision:1});assert.match((await turn(one,'What language does the synthetic project use?')).content,/project language is Java/);
+  const path=`/api/admin/v1/assistants/${one}`;const memory=(await post(path+'/memories',{content:'The synthetic project language is Java.'})).body.memory;await post(path+`/memories/${memory.id}/lifecycle`,{status:'active',expectedRevision:1});
+  const lexicalControl=await turn(one,'What language does the synthetic project use?');
+  const lexicalCandidate=await turn(one,'WHAT LANGUAGE DOES THE SYNTHETIC PROJECT USE?');
+  assert.match(lexicalCandidate.content,/project language is Java/);
+  assert.equal(lexicalCandidate.contentDigest,lexicalControl.contentDigest);
+  assert.deepEqual(Buffer.from(lexicalCandidate.content),Buffer.from(lexicalControl.content));
   let release!:()=>void;const held=new Promise<void>(resolve=>{release=resolve;});FixtureInferenceProvider.prototype.generate=async function*(){await held;yield {kind:'text',text:'INVALIDATED_PRIVATE_OUTPUT'};yield {kind:'done'};};
   const pending=await fetch(base+'/api/runtime/v1/messages',{method:'POST',headers,body:JSON.stringify({assistantId:one,userInput:'Explain the synthetic project language.'})});const output=pending.text();
   const proposal=(await post(path+`/memories/${memory.id}/correction`,{content:'The synthetic project language is Python.'})).body.event;
@@ -233,4 +239,13 @@ test('provider method lookup failure is not a claimed provider invocation',async
   const f=finalizedTextHarness(t);Object.defineProperty(f.provider,'generate',{get(){throw Error('PRIVATE_LOOKUP_ERROR');}});await f.run();
   assert.ok(f.receipts().some(item=>item.stage==='admissionRejected'&&item.outcome==='provider_unavailable'));
   assert.ok(f.receipts().every(item=>item.stage!=='providerInvoked'&&item.stage!=='generationEnded'));assert.doesNotMatch(JSON.stringify(f.receipts()),/PRIVATE_LOOKUP_ERROR/);
+});
+
+test("portable compute configuration rejects retired explicit selection without loading an artifact", () => {
+  const original=process.env.LIFESTREAM_NATIVE_COMPUTE;
+  try {
+    delete process.env.LIFESTREAM_NATIVE_COMPUTE; assert.doesNotThrow(()=>assertPortableComputeConfiguration());
+    for(const mode of ["","control"])assert.doesNotThrow(()=>assertPortableComputeConfiguration(mode));
+    for(const mode of ["all","answerAggregate","sleepUnion","contextScore","sttFrame","ttsFrame","importPrepare","typo","x".repeat(200)])assert.throws(()=>assertPortableComputeConfiguration(mode),{message:"native compute selection unavailable"});
+  }finally{if(original===undefined)delete process.env.LIFESTREAM_NATIVE_COMPUTE;else process.env.LIFESTREAM_NATIVE_COMPUTE=original;}
 });

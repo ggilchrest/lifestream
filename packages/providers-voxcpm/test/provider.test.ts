@@ -72,3 +72,19 @@ test('explicit no-retry speech admission attempts a busy provider only once with
  assert.equal(calls,1);assert.equal(events.length,1);assert.equal(events[0]!.kind,'terminal');
  calls=0;for await(const _event of provider.synthesize({...request,deadlineAt:new Date(Date.now()+10000).toISOString()})){/* Exhaust the unchanged ordinary provider. */}assert.equal(calls,3);
 });
+
+test("VoxCPM preserves the accepted-batch boundary if cancellation arrives during a yield", async () => {
+  const [header, first] = stream().trim().split("\n");
+  const second = { kind: "data", sequence: 2, sampleOffset: 10, sampleCount: 1, dataBase64: "AQI=", format: request.format };
+  const terminal = { kind: "terminal", sequence: 3, outcome: "completed", outputSamples: 11, frameCount: 2 };
+  const provider = new VoxCpmProvider({ baseUrl: "http://tts.invalid", voiceBundleKey: "fixture", voiceBundleRevision: 1, runtimeRevision: "19b6bf7590025418821a86dcb817504e0ad7e5df", modelRevision: "hf-snapshot", mappingRevision: "voxcpm2-map-1", fetch: async () => response([header, first, JSON.stringify(second), JSON.stringify(terminal), ""].join("\n")) });
+  const controller = new AbortController(), events = [];
+  for await (const event of provider.synthesize(request, controller.signal)) {
+    events.push(event);
+    if (event.kind === "data") controller.abort();
+  }
+  // This batch was already read; AudioSession is still the authority that
+  // fences playback after cancellation. The accepted batch is not retracted.
+  assert.deepEqual(events.map(e => e.kind), ["preAudio", "data", "data", "terminal"]);
+  assert.equal(events.at(-1)?.outcome, "succeeded");
+});

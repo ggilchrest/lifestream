@@ -1,10 +1,10 @@
+import {openBundledFixturePage} from './bundled-fixture-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {build} from 'esbuild';
 async function fixture(t){
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
  const dir=await mkdtemp(join(tmpdir(),'calendar-local-setup-ui-')),entry=join(dir,'entry.js');
@@ -17,9 +17,7 @@ async function fixture(t){
  const methods={calendarLocalSetupChoices:r=>invoke('list',r),calendarSetupExistingChoice:r=>invoke('setup',r)};
  window.native=new Proxy(methods,{get:(o,k)=>{if(!Object.hasOwn(o,k))throw Error('Forbidden native port '+String(k));return o[k]}});
  window.ui=createCalendarLocalSetupView({root:document.querySelector('#root'),native,owner:()=>allowed&&visible?{version:ownerVersion,endpoint,revision}:null,current:o=>allowed&&visible&&o.version===ownerVersion&&o.endpoint===endpoint&&o.revision===revision});`);
- await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});
- const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});
- const page=await browser.newPage();await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});return page;
+ const page=await openBundledFixturePage(t,chromium,dir,entry);await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});return page;
 }
 async function choose(page){await page.getByRole('button',{name:'Review approved Calendar connection',exact:true}).click();await page.getByLabel('Approved Calendar connection',{exact:true}).selectOption('0')}
 const setup=page=>page.getByRole('button',{name:'Set up on this phone',exact:true});

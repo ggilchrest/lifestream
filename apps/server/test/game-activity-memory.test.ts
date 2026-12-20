@@ -1,8 +1,9 @@
+import {startGameMemoryHttp} from './fixtures/game-memory-http.ts';
 import {conversationFixtureProvider} from './fixtures/conversation-provider.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Database,MemoryRepository,type GameEpisodeOptions} from '@lifestream/storage-sqlite';
@@ -28,14 +29,7 @@ async function setup(t:import('node:test').TestContext,retentionMs=60000,product
  const approvedUntil=new Date(Date.now()+60000).toISOString();
  const gameHost:GameHostOptions={maxAttachments:1,maxDurationMs:5000,createRepository:database=>new ActivityCheckpointRepository(database,{maxRuns:4,maxReservations:8,maxControllerReservations:8,maxCheckpointBytes:32768,scopeCurrent:()=>current,quarantined:()=>false,policyFor:()=>({enabled:true,revision:1,retentionMs:3600000,bounds:structuredClone(scriptedGameBounds)}),allowCreate:()=>false,checkpointCurrent:()=>current,transitionCurrent:()=>true,planningCurrent:()=>current,usageCurrent:()=>current,controllerCurrent:()=>current,controllerUsageCurrent:()=>current}),resolveAttachment:(_actor,metadata)=>{const {protocol:_,...binding}=metadata;return current?binding:null;},bindingCurrent:()=>current,controllerCurrent:()=>false,boundary:{sourceAvailable:()=>current,acceptObservation:()=>current,acceptAction:()=>false},onAttached:join=>hostJoin=join};
  const app=createLifestreamServer({config,sessionEnvironmentId:e.scope.environmentId,localAuth:{stateDirectory:join(root,'auth'),installerToken},audiencePrivacy:{sourceIds:[]},...(production?{gameHost,gameRuntime:{resolveApproval:scope=>isDeepStrictEqual(scope,e.scope)?{scope:structuredClone(e.scope),approvedUntil,maximumRunMs:30000,maximumPlanningSteps:1,observations:true,campaignJournal:true,controllerInput:false,memoryEpisodes:true}:null,sourceCurrent:()=>current,memory:{options:memory,retentionConsentRefFor:owner=>source.scopeCurrent(owner)?e.retentionPolicyRef:null}}}:{experienceTestClock:()=>now,gameMemory:memory})});
- t.after(async()=>{await app.shutdown();await rm(root,{recursive:true,force:true});});await app.start();
- const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
- const request=(path:string,body?:unknown,extra:Record<string,string>={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...extra},...(body===undefined?{}:{body:JSON.stringify(body)})});
- const api=async(path:string,body?:unknown)=>{const r=await request(path,body),v=await r.json();assert.ok(r.ok,JSON.stringify(v));return v;};
- const signed=await request('/api/auth/v1/setup',{username:'synthetic',password,installerToken});assert.equal(signed.status,201);headers.cookie=signed.headers.get('set-cookie')!.split(';')[0]!;const identity=(await signed.json()).session;headers['x-lifestream-csrf']=identity.csrfToken;
- const assistant=await api('/api/admin/v1/assistants',{displayName:'Synthetic game recall Assistant'}),assistantId=assistant.assistantId as string;await api(`/api/admin/v1/assistants/${assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});
- const relationship=(await api(`/api/admin/v1/assistants/${assistantId}/relationships`,{})).relationship,relationshipId=relationship.relationshipId as string;
- await api('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',bindingKey:randomUUID()});await api('/api/runtime/v1/audience',{mode:'solo',seconds:300});
+ const {request,api,identity,assistantId,relationshipId}=await startGameMemoryHttp(t,app,root,installerToken,password);
  e.scope.principalId=identity.principalId;e.scope.assistantId=assistantId;e.scope.relationshipId=relationshipId;
  if(production){const stored=app.database.connection.prepare('SELECT conversation_id,endpoint_id FROM sessions WHERE id=?').get(identity.sessionId)!;e.scope.contextBinding={...e.scope.contextBinding,conversationId:String(stored.conversation_id),endpointId:String(stored.endpoint_id),sessionId:identity.sessionId};}
  for(const record of [...sources.actions,...sources.observations])record.scope=structuredClone(e.scope);

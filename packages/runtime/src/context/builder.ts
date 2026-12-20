@@ -1,3 +1,4 @@
+import { scoreEligibleContext } from "./lexical-score.ts";
 import { describeRelationshipControls } from "./controls.ts";
 export { relationshipControlDefaults, relationshipControlInventory } from "./controls.ts";
 export type ContextSource = { id: string; content: string; rank: number };
@@ -69,7 +70,6 @@ function requestsPersonalRecall(input: string): boolean {
     || /^(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?remind\s+me\s+(?:of|about)\b[^.!?\n]{0,120}\b(?:my|i)\b/u.test(request)
     || /^(?:what\s+do\s+you\s+remember|do\s+you\s+remember)\b[^.!?\n]{0,120}\b(?:me|my|i)\b/u.test(request);
 }
-const terms = (value: string) => new Set((value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(word => !["the", "and", "that", "this", "with", "for", "are", "was", "user", "prefers", "please", "about", "explain"].includes(word)));
 export function compileRelationshipContext(input: { records: readonly RelationshipContextRecord[]; userInput: string; audienceScope: "authenticatedSession" | "unknown"; profileRevision: string; relationshipRevision: string; configurationRevision: string; controls?: Readonly<Record<string, number>>; representation?: "recordOriented"|"conventionOriented"; now?: number }): CompiledRelationshipContext {
   const now = input.now ?? Date.now(), maximumBytes = 8192;
   const view: CompiledRelationshipContext = { profileRevision: input.profileRevision, relationshipRevision: input.relationshipRevision, configurationRevision: input.configurationRevision, ...(input.controls ? { configurationControls: input.controls } : {}), compilerRevision: RELATIONSHIP_COMPILER_REVISION, representationRevision: input.representation === "conventionOriented" ? "convention-oriented:1" : "record-oriented:1", builtAt: new Date(now).toISOString(), freshUntil: new Date(now + 120_000).toISOString(), approvedBaseline: [], criticalCorrections: [], relevantContext: [], sourceRevisions: [], selections: [], omissions: [], budget: { maximumBytes, usedBytes: 0, estimator: "utf8-bytes-upper-bound" }, preparationCount: 1, limitations: ["Current explicit requests and runtime/policy/Core Persona limits take precedence over historical expression preferences.", "Use context only when helpful to the current task; never recite a profile or imply a recalled fact authorizes contact or an effect.", "Optional rich-archive recall is unavailable; mandatory approved conventions and corrections do not require recall.", "Selection and byte contributions are observed inputs, not causal proof of reply behavior."] };
@@ -105,8 +105,9 @@ export function compileRelationshipContext(input: { records: readonly Relationsh
     if (!take(record)) throw new Error("Mandatory relationship boundaries exceed the context budget; review them before personalized generation");
     (record.use === "correction" ? view.criticalCorrections as string[] : view.approvedBaseline as string[]).push(record.content);
   }
-  const requestTerms = terms(input.userInput.slice(0, 8000));
-  const ranked = eligible.filter(record => record.use === "relevant").map(record => ({ record, score: [...terms(record.content)].filter(term => requestTerms.has(term)).length })).sort((a,b) => b.score-a.score || a.record.id.localeCompare(b.record.id));
+  const relevant = eligible.filter(record => record.use === "relevant");
+  const scores = scoreEligibleContext(input.userInput, relevant);
+  const ranked = relevant.map((record, index) => ({ record, score: scores[index]! })).sort((a,b) => b.score-a.score || a.record.id.localeCompare(b.record.id));
   for (const { record, score } of ranked) {
     const reason = input.controls?.personalizationIntensity === 0 ? "personalization disabled" : input.controls?.callbackFrequency === 0 ? "optional personal callbacks disabled" : score === 0 ? "no current-task relevance" : score / (score + 0.25) < (input.controls?.relevanceThreshold ?? 0.7) ? "below lexical relevance threshold" : (view.relevantContext.length >= optionalLimit || optionalBytes+estimateTokens(`${record.id}=${record.content}`)+16>512 || !take(record)) ? "bounded allocation" : undefined;
     if (reason) omitted.push({ id: record.id, revision: record.revision, reason });

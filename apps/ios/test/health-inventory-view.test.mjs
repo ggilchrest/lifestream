@@ -1,10 +1,10 @@
+import {openBundledFixturePage} from './bundled-fixture-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {build} from 'esbuild';
 
 test('selected Health view scopes status, protective pause and known-pause resume',{timeout:30000},async t=>{
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -16,9 +16,7 @@ test('selected Health view scopes status, protective pause and known-pause resum
  window.reply=request=>({schemaVersion:'1.0.0',state:'ready',reason:'ready',binding:{sourceNamespace:request.sourceNamespace,enrollmentId:request.enrollmentId,endpointId:request.endpointId,policyRevision:request.policyRevision,contextRevision:request.contextRevision},local:{policyConfirmed:true,localChangePending:false,paused:false,requiresRebind:false,busy:false}});
  window.payload={sources:[1,2].map(i=>({collector:'healthKit',sourceNamespace:'00000000-0000-4000-8000-00000000000'+i,currentState:'active',currentEnrollmentId:'00000000-0000-4000-8000-00000000001'+i,policyRevision:1,categories:['SleepSegment'],uses:['answers'],assistantIds:['a'],collectionPaused:false,usePaused:false,preferredSource:'Synthetic source'})),unboundEnrollments:[]};
  window.ui=createHealthInventoryView({root:document.querySelector('#root'),native,owner:()=>window.allowed?{id:window.ownerVersion,endpointId:window.endpoint,revision:window.contextRevision}:null,current:identity=>window.allowed&&identity.id===window.ownerVersion&&identity.endpointId===window.endpoint&&identity.revision===window.contextRevision});`);
- await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});
- const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});
- const page=await browser.newPage();await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});
+ const page=await openBundledFixturePage(t,chromium,dir,entry);await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});
  assert.equal(await page.evaluate(()=>calls),0);assert.equal(await page.evaluate(()=>statusCalls.length),0);
  await page.getByRole('button',{name:'Load connections'}).click();await page.getByLabel('Health source').selectOption('0');
  assert.equal(await page.getByText('This phone: Connected',{exact:true}).count(),0,'remote active is not local Connected');
@@ -120,9 +118,7 @@ test('prepared native Health choices keep setup, OS request and sync separate an
  window.reply=(kind,request,value)=>({schemaVersion:'1.0.0',operation:kind,catalogId:request.catalogId,choice:request.choice,attemptId:id(99),reason:kind==='sync'&&value==='deferred'?'sync_deferred':kind==='setup'&&value==='notConfirmed'?'operation_unconfirmed':'ready',readKnowledge:'unknown',[{setup:'setupOutcome',permission:'requestState',sync:'syncOutcome'}[kind]]:value});
  window.native={healthInventory:async()=>({sources:[],unboundEnrollments:[]}),healthSetupChoices:request=>{calls.push({kind:'catalog',request});return holdCatalog?new Promise(resolve=>window.finishCatalog=resolve):Promise.resolve(catalog)},healthSetupChoice:request=>{calls.push({kind:'setup',request});return new Promise(resolve=>window.finishSetup=value=>resolve(reply('setup',request,value)))},healthRequestReadPermission:request=>{calls.push({kind:'permission',request});return new Promise(resolve=>window.finishPermission=value=>resolve(reply('permission',request,value)))},healthSyncChoice:request=>{calls.push({kind:'sync',request});return new Promise(resolve=>window.finishSync=value=>resolve(reply('sync',request,value)))}};
  window.ui=createHealthInventoryView({root:document.querySelector('#root'),native,owner:()=>allowed?{version:ownerVersion}:null,current:value=>allowed&&value.version===ownerVersion});`);
- await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});
- const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});
- const page=await browser.newPage();page.setDefaultTimeout(4000);await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});
+ const page=await openBundledFixturePage(t,chromium,dir,entry);page.setDefaultTimeout(4000);await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});
  const load=page.getByRole('button',{name:'Load prepared connections',exact:true}),source=page.getByLabel('Prepared Health connection',{exact:true});
  const setup=page.getByRole('button',{name:'Prepare on this phone',exact:true}),permission=page.getByRole('button',{name:'Request Apple Health access',exact:true}),sync=page.getByRole('button',{name:'Sync now',exact:true});
  assert.equal(await page.evaluate(()=>calls.length),0,'no automatic catalog or effect');

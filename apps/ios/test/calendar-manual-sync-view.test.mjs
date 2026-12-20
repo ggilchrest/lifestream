@@ -1,10 +1,10 @@
+import {openBundledFixturePage} from './bundled-fixture-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {build} from 'esbuild';
 async function fixture(t){
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
  const dir=await mkdtemp(join(tmpdir(),'calendar-saved-ui-')),entry=join(dir,'entry.js');
@@ -17,9 +17,7 @@ async function fixture(t){
  const methods={calendarSavedChoices:r=>invoke('list',r),calendarReconnectChoice:r=>invoke('reconnect',r),calendarDeliverPendingChoice:r=>invoke('deliverPending',r),calendarCollectionDetailsChoice:r=>invoke('reviewCollection',r),calendarCollectAndDeliverChoice:r=>invoke('collectAndDeliver',r)};
  window.methods=methods;window.native=new Proxy(methods,{get:(o,k)=>{if(!Object.hasOwn(o,k))throw Error('Forbidden native port '+String(k));return o[k]}});
  window.ui=createCalendarReconnectView({root:document.querySelector('#root'),native,owner:()=>allowed&&visible?{version:ownerVersion,endpoint,revision}:null,current:o=>allowed&&visible&&o.version===ownerVersion&&o.endpoint===endpoint&&o.revision===revision});`);
- await build({entryPoints:[entry],outfile:join(dir,'bundle.js'),bundle:true,platform:'browser'});
- const browser=await chromium.launch({channel:'chrome'});t.after(async()=>{await browser.close();await rm(dir,{recursive:true,force:true})});
- const page=await browser.newPage();await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});await page.getByText('Sync calendars',{exact:true}).click();return page;
+ const page=await openBundledFixturePage(t,chromium,dir,entry);await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({path:join(dir,'bundle.js')});await page.getByText('Sync calendars',{exact:true}).click();return page;
 }
 async function choose(page,index='0'){await page.getByRole('button',{name:'Load saved Calendar connections',exact:true}).click();await page.getByLabel('Saved Calendar connection',{exact:true}).selectOption(index)}
 const review=page=>page.getByRole('button',{name:'Review collection and send details',exact:true});

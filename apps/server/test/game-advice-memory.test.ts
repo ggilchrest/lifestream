@@ -1,8 +1,9 @@
+import {startGameMemoryHttp} from './fixtures/game-memory-http.ts';
 import {conversationFixtureProvider} from './fixtures/conversation-provider.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Database,MemoryRepository,GameHelpRepository,type GameEpisodeOptions,type GameEpisodeSources,type GameEpisodeAdviceSource} from '@lifestream/storage-sqlite';
@@ -19,14 +20,7 @@ async function setup(t:import('node:test').TestContext,retentionMs=60000){
  const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex');
  const source:GameEpisodeOptions={maximumFences:8,scopeCurrent:o=>o.principalId===e.scope.principalId&&o.assistantId===e.scope.assistantId&&o.relationshipId===e.scope.relationshipId,quarantined:()=>false,retentionFor:()=>({retentionMs:86400000,retentionPolicyRef:e.retentionPolicyRef,maximumEpisodes:4,maximumBytes:8192}),sourceRecordsFor:episode=>records.get(episode.episodeId)??null,adviceSourceCurrent:(_episode,source)=>authenticated&&source.authenticatedReplyEvidenceRef==='scripted:authenticated-reply',meaningfulGroundingCurrent:()=>meaningful,publicationCurrent:()=>current,retainedSourceCurrent:()=>current,now:()=>now};
  const app=createLifestreamServer({config,experienceTestClock:()=>now,localAuth:{stateDirectory:join(root,'auth'),installerToken},audiencePrivacy:{sourceIds:[]},gameMemory:{source,maximumCandidates:4,help:{maximumCandidates:1,reply:{inputFor:()=>retainedHumanInput,replyCurrent:r=>authenticated&&r.questionDeliveryEvidenceRef==='scripted:question-delivered'&&r.authenticatedReplyEvidenceRef==='scripted:authenticated-reply',adviceSelectedCurrent:()=>true,boundaryRevision:()=>String(helpBoundary)},options:{maximumFences:8,retentionFor:()=>({revision:1,policyRef:'test-only:help-retention',retentionMs:30000,maximumItems:4,maximumBytes:8192}),boundaryRevision:()=>String(helpBoundary),pendingCurrent:()=>paused&&configured,situationKeyFor:()=> 'd'.repeat(64)}},estimate:()=>({value:.6,basis:'Scripted summary fidelity only, not perception truth.',policyRef:'test-only:game-transform:1'})}});
- t.after(async()=>{await app.shutdown();await rm(root,{recursive:true,force:true});});await app.start();
- const base=`http://127.0.0.1:${app.address().port}`,headers:Record<string,string>={origin:base,'content-type':'application/json'};
- const request=(path:string,body?:unknown,extra:Record<string,string>={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...extra},...(body===undefined?{}:{body:JSON.stringify(body)})});
- const api=async(path:string,body?:unknown)=>{const r=await request(path,body),v=await r.json();assert.ok(r.ok,JSON.stringify(v));return v;};
- const signed=await request('/api/auth/v1/setup',{username:'synthetic',password,installerToken});assert.equal(signed.status,201);headers.cookie=signed.headers.get('set-cookie')!.split(';')[0]!;const identity=(await signed.json()).session;headers['x-lifestream-csrf']=identity.csrfToken;
- const assistant=await api('/api/admin/v1/assistants',{displayName:'Synthetic game recall Assistant'}),assistantId=assistant.assistantId as string;await api(`/api/admin/v1/assistants/${assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});
- const relationship=(await api(`/api/admin/v1/assistants/${assistantId}/relationships`,{})).relationship,relationshipId=relationship.relationshipId as string;
- await api('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',bindingKey:randomUUID()});await api('/api/runtime/v1/audience',{mode:'solo',seconds:300});
+ const {request,api,identity,assistantId,relationshipId}=await startGameMemoryHttp(t,app,root,installerToken,password);
  e.scope.principalId=identity.principalId;e.scope.assistantId=assistantId;e.scope.relationshipId=relationshipId;
  for(const record of [...sources.actions,...sources.observations])record.scope=structuredClone(e.scope);
  const internals=app as unknown as {gameHelp:GameHelpRepository;database:Database;memories:MemoryRepository;providers:{inference:InferenceProvider};};

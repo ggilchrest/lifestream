@@ -1,3 +1,4 @@
+import {boundedTraceSnapshot as snapshot,freezeTrace as freeze} from './bounded-trace-snapshot.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {types} from 'node:util';
 import {createContractValidator} from '@lifestream/contracts';
@@ -8,21 +9,7 @@ const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(value);
 const data=(value:unknown,key:string):unknown=>value&&typeof value==='object'&&!types.isProxy(value)?Object.getOwnPropertyDescriptor(value,key)?.value:undefined;
 function ownerKey(owner:VisualMemoryOwner){const values=['principalId','assistantId','relationshipId'].map(key=>data(owner,key));return values.every(uuid)?sha(JSON.stringify(values)):null;}
-function freeze<T>(value:T):T{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;}
-function snapshot<T=VisualMemoryProjection>(value:unknown):T|null {
- let nodes=0;const seen=new Set<object>();
- const copy=(v:unknown,depth=0):unknown=>{
-  if(++nodes>4096||depth>16)throw Error('bound');
-  if(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v))return v;
-  if(typeof v==='string'&&Buffer.byteLength(v)<=8192)return v;
-  if(!v||typeof v!=='object'||types.isProxy(v)||seen.has(v))throw Error('plain');
-  const array=Array.isArray(v);if(Object.getPrototypeOf(v)!==(array?Array.prototype:Object.prototype))throw Error('prototype');seen.add(v);
-  const out:Record<string,unknown>|unknown[]=array?[]:{};
-  for(const key of Reflect.ownKeys(v)){if(array&&key==='length')continue;if(typeof key!=='string')throw Error('key');const d=Object.getOwnPropertyDescriptor(v,key)!;if(!d.enumerable||!Object.hasOwn(d,'value'))throw Error('accessor');Object.defineProperty(out,key,{value:copy(d.value,depth+1),enumerable:true,writable:true,configurable:true});}
-  seen.delete(v);return out;
- };
- try{const result=copy(value);return Buffer.byteLength(JSON.stringify(result))<=32768?result as T:null;}catch{return null;}
-}
+
 export type VisualMemoryCandidateTrace=Readonly<{
  event:Readonly<Record<string,unknown>>;
  artifact:Readonly<{reference:Readonly<{reference:string;sha256:string;mediaType:'application/json';schemaRef:string;byteLength:number}>;bytes:string}>;
@@ -59,7 +46,7 @@ export class VisualMemoryCandidateEvidence {
  }catch{this.reset();return null;}}
  record(owner:VisualMemoryOwner,source:unknown):void {
   try{
-   if(this.closed)return;const key=ownerKey(owner),at=this.now(),projection=snapshot(source);if(!key||!at||!projection||!validateVisualMemoryProjection(projection).valid)return;
+   if(this.closed)return;const key=ownerKey(owner),at=this.now(),projection=snapshot<VisualMemoryProjection>(source);if(!key||!at||!projection||!validateVisualMemoryProjection(projection).valid)return;
    const {episode,memoryRecord:memory}=projection;
    if(ownerKey(episode.scope)!==key||memory.status!=='candidate'||Date.parse(memory.createdAt)>at.utc)return;
    const recordDigest=sha(JSON.stringify(memory)),dedup=sha(JSON.stringify([key,memory.memoryId,recordDigest]));

@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {canonicalGameDigest as hash} from './game-canonical-digest.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {createContractValidator} from '@lifestream/contracts';
 import {boundedGameDataSnapshot} from '@lifestream/contracts/game-journal';
@@ -22,8 +22,6 @@ export type GameStartOptions={
  now?:()=>number;
 };
 const validator=createContractValidator(),schema='https://lifestream.dev/contracts/local-game-activity/1.0.0#/$defs/';
-const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
-const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
 const freeze=<T>(v:T):T=>{if(v&&typeof v==='object'){for(const child of Object.values(v))freeze(child);Object.freeze(v);}return v;};
 const positive=(n:unknown,max=2147483647):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=1&&n<=max;
 const checked=(fn:()=>boolean)=>{try{return fn()===true;}catch{return false;}};

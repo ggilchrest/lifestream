@@ -1,5 +1,20 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+function extractLines(text: string, scanned: number, done: boolean): { lines: string[]; tail: string } {
+  // The carried prefix has already been scanned and has no newline.
+  const lines: string[] = [];
+  let start = 0, end = text.indexOf("\n", scanned);
+  while (end !== -1) {
+    lines.push(text.slice(start, end));
+    start = end + 1;
+    end = text.indexOf("\n", start);
+  }
+  if (done) lines.push(text.slice(start));
+  return { lines, tail: done ? "" : text.slice(start) };
+}
+function validatePcm(encoded: string, samples: number): void {
+  if (Buffer.from(encoded, "base64").byteLength !== samples * 2) throw new Error("protocol PCM length invalid");
+}
 const PROTOCOL_VERSION = "voxcpm.loopback.v1" as const;
 type ProtocolRequest = { protocolVersion: typeof PROTOCOL_VERSION; requestId: string; correlationId: string; interactionId: string; deadlineAt: string; voiceBundleKey: string; voiceBundleRevision: number; text: string; delivery: Record<string, unknown>; format: { encoding: "pcm_s16le"; sampleRateHz: 48000; channels: 1 } };
 type ProtocolEvent = { kind: "preAudio"; sequence: 0; requestId: string; correlationId: string; voiceBundleRevision: number; requestedDelivery: Record<string, unknown>; appliedDelivery: Record<string, unknown>; degradedDimensions: string[]; mappingRevision: string; effectiveSynthesis: Record<string, unknown>; format: ProtocolRequest["format"]; runtimeRevision: string; modelRevision: string } | { kind: "data"; sequence: number; sampleOffset: number; sampleCount: number; dataBase64: string; format: ProtocolRequest["format"] } | { kind: "terminal"; sequence: number; outcome: "completed" | "cancelled" | "deadlineExceeded" | "retryableProviderFailure" | "nonRetryableProviderFailure" | "malformedRequest" | "unsupportedRequest" | "providerUnavailable"; outputSamples: number; frameCount: number; errorCode?: string };
@@ -56,9 +71,10 @@ export class VoxCpmProvider implements TextToSpeechProvider {
       while (!terminalSeen) {
         const { value, done } = await reader!.read();
         if (controller.signal.aborted) throw new Error("speech request aborted");
+        const scanned = buffer.length;
         buffer += decoder.decode(value, { stream: !done });
-        const lines = buffer.split("\n");
-        buffer = done ? "" : (lines.pop() ?? "");
+        const { lines, tail } = extractLines(buffer, scanned, done);
+        buffer = tail;
         for (const raw of lines) {
           if (!raw.trim()) continue;
           const event = JSON.parse(raw) as ProtocolEvent;
@@ -74,7 +90,7 @@ export class VoxCpmProvider implements TextToSpeechProvider {
             disposition = degraded.length ? "partiallyApplied" : "fullyApplied";
           } else if (event.kind === "data") {
             if (!preAudioSeen || event.sequence === 0 || event.sampleOffset !== nextOffset || event.sampleCount < 1 || event.sampleCount > 4800) throw new Error("protocol audio ordering invalid");
-            if (Buffer.from(event.dataBase64, "base64").byteLength !== event.sampleCount * 2) throw new Error("protocol PCM length invalid");
+            validatePcm(event.dataBase64, event.sampleCount);
             nextOffset += event.sampleCount; frames += 1;
           } else {
             const terminalOnly = event.sequence === 0 && event.outcome !== "completed" && event.outputSamples === 0 && event.frameCount === 0;

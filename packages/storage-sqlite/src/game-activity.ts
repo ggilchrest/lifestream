@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {canonicalGameDigest as hash} from './game-canonical-digest.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {createContractValidator} from '@lifestream/contracts';
 import {boundedGameDataSnapshot} from '@lifestream/contracts/game-journal';
@@ -30,8 +30,6 @@ export type ActivityMetadataOptions={
 export class ActivityMetadataError extends Error{readonly code:'invalidMetadata'|'unavailable'|'revisionConflict'|'budgetExceeded'|'capacity'|'clockUncertain';constructor(code:ActivityMetadataError['code']){super('Activity metadata '+code);this.code=code;}}
 const validator=createContractValidator(),schema='https://lifestream.dev/contracts/local-game-activity/1.0.0#/$defs/',uuid=(s:unknown):s is string=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(s),positive=(n:unknown,max=2147483647):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=1&&n<=max;
 const ownerKey=(o:ActivityOwner)=>JSON.stringify([o.principalId,o.assistantId,o.relationshipId]);
-const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
-const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
 const freeze=<T>(v:T):T=>{if(v&&typeof v==='object'){for(const child of Object.values(v))freeze(child);Object.freeze(v);}return v;};
 const budgetMap:Record<keyof Used,keyof G.GameBounds>={wallMs:'wallBudgetMs',frames:'frameBudget',actions:'actionBudget',starts:'startBudget',equivalentFailures:'equivalentFailureBudget',modelCalls:'modelCallBudget',inputTokens:'inputTokenBudget',outputTokens:'outputTokenBudget',retries:'retryBudget',checkpointBytes:'checkpointByteBudget',memoryEpisodes:'memoryEpisodeBudget'};
 /** Persistent metadata is never controller admission or an exact recovery point.
