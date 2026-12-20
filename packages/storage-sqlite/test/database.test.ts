@@ -1,22 +1,45 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { Database } from "../src/database.ts";
-import { loadMigrations } from "../src/migrations/index.ts";
+import { loadDiscoveryMigrations, loadMessageReactionMigrations, loadMigrations, loadResearchMigrations } from "../src/migrations/index.ts";
+import { loadCalendarBasicMigrations } from "../src/mobile-calendar-migrations.ts";
 
 test("migration assets load from an installed path containing spaces and URL-reserved characters", async t => {
   const directory=mkdtempSync(join(tmpdir(),"lifestream install % # ü "));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
-  cpSync(new URL('../src/migrations/',import.meta.url),directory,{recursive:true});
-  const installed=await import(pathToFileURL(join(directory,'index.ts')).href);
-  const migrations=installed.loadMigrations();
-  assert.deepEqual(migrations.map(({id,digest})=>({id,digest})),loadMigrations().map(({id,digest})=>({id,digest})));
-  const database=new Database({path:join(directory,'state.sqlite'),migrations});
-  try { assert.equal(database.migrate().length,loadMigrations().length); }
-  finally { database.close(); }
+  cpSync(new URL('../package.json', import.meta.url), join(directory, 'package.json'));
+  cpSync(new URL('../dist/', import.meta.url), join(directory, 'dist'), { recursive: true });
+  symlinkSync(fileURLToPath(new URL('../node_modules/', import.meta.url)), join(directory, 'node_modules'), 'junction');
+
+  const installed = await import(pathToFileURL(join(directory, 'dist/index.js')).href);
+  const identity = (migrations: ReturnType<typeof loadMigrations>) =>
+    migrations.map(({ id, name, digest }) => ({ id, name, digest }));
+  const ordinary = installed.loadMigrations();
+  assert.deepEqual(identity(ordinary), identity(loadMigrations()));
+  assert.ok(!ordinary.some(({ id }: { id: number }) => id === 97 || id === 98));
+
+  const selected = installed.loadDiscoveryMigrations(
+    installed.loadMessageReactionMigrations(
+      installed.loadResearchMigrations(installed.loadCalendarBasicMigrations(true, true, true)), true));
+  const sourceSelection = loadDiscoveryMigrations(
+    loadMessageReactionMigrations(loadResearchMigrations(loadCalendarBasicMigrations(true, true, true)), true));
+  assert.deepEqual(identity(selected), identity(sourceSelection));
+  assert.deepEqual(selected.slice(-2).map(({ id }: { id: number }) => id), [97, 98]);
+
+  for (const [name, migrations] of [['ordinary', ordinary], ['selected', selected]] as const) {
+    const database = new installed.Database({
+      path: join(directory, name + '.sqlite'), migrations, strictMigrationInventory: true,
+    });
+    try {
+      assert.deepEqual(identity(database.migrate()), identity(migrations));
+    } finally {
+      database.close();
+    }
+  }
 });
 
 test("SQLite database migrates, persists, and rejects changed history", () => {

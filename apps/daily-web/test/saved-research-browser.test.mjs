@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {retireResearchSession} from './fixtures/saved-research-retirement.mjs';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {join} from 'node:path';
 import {createLifestreamServer} from '../../server/src/index.ts';
@@ -34,8 +35,8 @@ test('ordinary authenticated Daily saved research is lazy, scoped, refreshed and
  });
  // Normal authenticated setup; only research response and text SSE transport are fixtures.
 
- let requests=[],denied=false,mismatch=false,hold=null,seen=null;
- await page.route('**/api/runtime/v1/assistants/*/research**',async route=>{const u=new URL(route.request().url());requests.push(u);assert.ok(u.searchParams.get('relationshipId'));assert.ok(route.request().headers()['x-lifestream-user-context']);if(hold){seen();await hold;}const historicalAt=u.searchParams.has('historicalAt')?Date.parse(u.searchParams.get('historicalAt')+'T00:00:00Z'):null,selection=historicalAt===null||mismatch?{status:'current',historicalAt:null}:{status:'historical',historicalAt},topic=selection.status==='current'?record:{...record,...selection,claims:[claim('historical','Archived synthetic fact')],coverage:{status:'complete',checkedThrough:date+86400000,from:date,through:date+86400000,reason:'Attested fixture interval'},gaps:['No later interval checked']};await route.fulfill({status:denied?403:200,json:denied?{code:'research_scope_unavailable'}:{schemaVersion:'1.0.0',selection,topics:[topic]}}).catch(()=>{});});
+ let requests=[],denied=false,mismatch=false,hold=null,seen=null,finishHeld=null;
+ await page.route('**/api/runtime/v1/assistants/*/research**',async route=>{const u=new URL(route.request().url());requests.push(u);assert.ok(u.searchParams.get('relationshipId'));assert.ok(route.request().headers()['x-lifestream-user-context']);const finish=finishHeld;if(hold){seen();await hold;}const historicalAt=u.searchParams.has('historicalAt')?Date.parse(u.searchParams.get('historicalAt')+'T00:00:00Z'):null,selection=historicalAt===null||mismatch?{status:'current',historicalAt:null}:{status:'historical',historicalAt},topic=selection.status==='current'?record:{...record,...selection,claims:[claim('historical','Archived synthetic fact')],coverage:{status:'complete',checkedThrough:date+86400000,from:date,through:date+86400000,reason:'Attested fixture interval'},gaps:['No later interval checked']};await route.fulfill({status:denied?403:200,json:denied?{code:'research_scope_unavailable'}:{schemaVersion:'1.0.0',selection,topics:[topic]}}).catch(error=>{if(!finish)throw error;}).finally(()=>finish?.());});
  await page.goto(base+'/daily/');await page.waitForFunction(()=>!!window.lifestreamAuth.session);
  await page.waitForFunction(()=>window.lifestreamUserContext?.readScopeState()?.phase==='ready');
  // Control page retirement can intentionally lock the session during handoff; explicitly unlock from Daily.
@@ -68,6 +69,14 @@ test('ordinary authenticated Daily saved research is lazy, scoped, refreshed and
  await page.locator('#close-dialog').click();await page.waitForFunction(()=>!!window.lifestreamShell.history.readSelection());let messagePosts=0;await page.route('**/api/runtime/v1/messages',async route=>{messagePosts++;const request=route.request().postDataJSON(),sessionId=await page.evaluate(()=>window.lifestreamAuth.session.sessionId),interactionId=randomUUID(),citation={interactionId,clauseId:'clause',sourceId:'source',sourceRevision:'revision',locator:'section',title:'Current release source',url};await route.fulfill({contentType:'text/event-stream',body:sse('interaction.started',{interactionId,assistantId:request.assistantId,sessionId})+sse('message.citation',{...citation,title:'Before release'})+sse('message.delta',{interactionId,text:'Synthetic checked reply.'})+sse('message.citation',citation)+sse('message.citation',{...citation,title:'Repeated unsupported source'})+sse('interaction.completed',{interactionId})+sse('message.citation',{...citation,title:'Late source'})});});
  await page.locator('#room-message').fill('Synthetic question');await page.locator('#room-message-form').evaluate(form=>form.requestSubmit());await page.getByRole('link',{name:'Current release source'}).waitFor().catch(async error=>{t.diagnostic(JSON.stringify({messagePosts,display:await page.evaluate(()=>({status:document.getElementById('room-status').textContent,turns:document.getElementById('room-turns').textContent,selection:!!window.lifestreamShell.history.readSelection()}))}));throw error;});assert.equal(await page.getByRole('link',{name:'Before release'}).count(),0);assert.equal(await page.getByRole('link',{name:'Late source'}).count(),0);assert.equal(await page.getByRole('link',{name:'Repeated unsupported source'}).count(),0);assert.equal(await page.getByRole('link',{name:'Current release source'}).getAttribute('href'),url);
  // A delayed response is discarded on actual sign-out in the same authenticated session.
- await page.locator('#open-settings').click();await page.getByRole('button',{name:'Saved research',exact:true}).click();await page.getByRole('button',{name:record.topic.title}).waitFor();let release;hold=new Promise(r=>release=r);const captured=new Promise(r=>seen=r);await page.getByRole('button',{name:record.topic.title}).click();await captured;
- await page.evaluate(()=>window.lifestreamAuth.request('/api/auth/v1/sign-out',{},true));await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='true');release();assert.equal(await panel.textContent(),'');
+ await page.locator('#open-settings').click();await page.getByRole('button',{name:'Saved research',exact:true}).click();await page.getByRole('button',{name:record.topic.title}).waitFor();let release;hold=new Promise(r=>release=r);const captured=new Promise(r=>seen=r);
+ const completed=new Promise(resolve=>finishHeld=resolve);
+ t.after(release);
+ await page.getByRole('button',{name:record.topic.title}).click();await captured;
+ const requestCount=requests.length;
+ await retireResearchSession(page);
+ assert.equal(await panel.textContent(),'','Private research must be absent before the delayed reply');
+ release();await completed;
+ await page.waitForFunction(()=>document.getElementById('dialog-content').textContent==='');
+ assert.equal(requests.length,requestCount,'Signing out must not replay research');
 });
