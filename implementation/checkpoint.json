@@ -155,7 +155,7 @@
     "apps/ios/ios/App/CapApp-SPM/Sources/CapApp-SPM/NativeTransport.swift",
     "apps/ios/ios/App/CapApp-SPM/Sources/CapApp-SPM/NativeVoice.swift",
     "apps/ios/ios/debug.xcconfig",
-    "apps/ios/native/.swiftpm/xcode/xcuserdata/<local-account>.xcuserdatad/xcschemes/xcschememanagement.plist",
+    "apps/ios/native/.swiftpm/xcode/xcuserdata/local-user.xcuserdatad/xcschemes/xcschememanagement.plist",
     "apps/ios/native/Package.swift",
     "apps/ios/native/Sources/AssistantCore/AudienceLifecycle.swift",
     "apps/ios/native/Sources/AssistantCore/AudioInputSelection.swift",
