@@ -6,6 +6,7 @@ import {existsSync} from 'node:fs';
 import {mkdir,realpath,lstat,readdir,readFile,writeFile,copyFile,rm,rename} from 'node:fs/promises';
 import {join,dirname,resolve,sep} from 'node:path';
 import {Database,MemoryRepository,VisualMemoryRepository,quarantineGameExperience,UrgentAttentionRepository,UrgentAwayRepository,ConversationHistoryRepository,loadCalendarBasicMigrations,loadResearchMigrations,loadMessageReactionMigrations,assertCalendarMigrationInventory} from '@lifestream/storage-sqlite';
+import {loadCoreMigrations,loadEmailSignalMigrations} from '@lifestream/storage-sqlite';
 import {isMessageReaction} from '@lifestream/contracts/conversation-history';
 import {ConversationRecoveryJournal} from './conversation-recovery-journal.ts';
 import {LocalAuthentication} from '../auth/local-auth.ts';
@@ -61,12 +62,35 @@ function unavailableSelections(db:DatabaseSync,directory:string){const packages=
 
 function separate(target:string,sources:string[]){if(sources.some(source=>target===source||target.startsWith(source+sep)))throw Error('Recovery destination must be separate from source');}
 
+/** The detached Email store never travels with a candidate. Scrub its exact
+ * additive migration from the disposable copy, including opaque grants. */
+function omitEmailSignalFromSnapshot(path: string) {
+  const database = new DatabaseSync(path);
+  try {
+    const email = database.prepare('SELECT name,digest FROM schema_migrations WHERE id=99').get();
+    if (!email) return;
+    const expected = loadEmailSignalMigrations(loadCoreMigrations()).at(-1)!;
+    if (email.name !== expected.name || email.digest !== expected.digest) throw Error('Unrecognized email snapshot inventory');
+    database.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; BEGIN IMMEDIATE');
+    try {
+      database.exec('DROP TABLE email_signal_item; DROP TABLE email_signal_account; DELETE FROM schema_migrations WHERE id=99; COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+    database.exec('VACUUM');
+  } finally {
+    database.close();
+  }
+}
+
 /** Application-owned, consistent SQLite export. The encrypted repository is composition-owned. */
 export async function snapshotCandidate(input:{candidate:string;packages:string;destination:string;restorePlan?:RegisteredRestorePlan}):Promise<Manifest>{
  const selected=validPlan(input.restorePlan);const candidate=await outsideGit(input.candidate),packages=await outsideGit(input.packages);separate(resolve(input.destination),[candidate,packages]);const target=await fresh(input.destination);
  try{separate(target,[candidate,packages]);}catch(error){await rm(target,{recursive:true,force:true});throw error;}
  try{
   const before=await safety(join(candidate,'safety')),database=new DatabaseSync(join(candidate,'data.sqlite'),{readOnly:true});try{await backup(database,join(target,'data.sqlite'));}finally{database.close();}
+  omitEmailSignalFromSnapshot(join(target,'data.sqlite'));
   if(selected)requireReactionPairs(before);
   await copyInventory(join(candidate,'safety'),join(target,'safety'),before);if(JSON.stringify(before)!==JSON.stringify(await safety(join(candidate,'safety'))))throw Error('Safety state changed during snapshot; retry from a new snapshot directory');
   const entries=catalog(packages),count=entries.length,declared=new Set(['index.json',...entries.flatMap(p=>[p.id+'/manifest.json',...p.manifest.resources.map(r=>p.id+'/'+r.path)])]);

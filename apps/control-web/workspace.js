@@ -43,10 +43,14 @@ export function installWorkspace() {
   toggle.onclick=()=>{const open=toggle.getAttribute('aria-expanded')!=='true';toggle.setAttribute('aria-expanded',String(open));rail.classList.toggle('navigation-open',open);};
   const notification=document.createElement('div');notification.className='workspace-notification';notification.hidden=true;notification.setAttribute('role','status');notification.setAttribute('aria-live','polite');
   notification.innerHTML='<span></span><button type="button" class="quiet" aria-label="Dismiss notification">×</button>';document.body.append(notification);notification.querySelector('button').onclick=()=>{notification.hidden=true;};
-  let active='';
+  let active='', pendingEmail=false;
   const navigate=(id,focus=true)=>{
     const allowed=window.lifestreamAuth.mode!=='local-password'||!!window.lifestreamAuth.session;
+    if(id==='settings-email')pendingEmail=!allowed;
     if(!allowed)id='account';
+    const email=id==='settings-email'||(allowed&&pendingEmail);
+    if(allowed)pendingEmail=false;
+    if(email)id='settings';
     const entry=destinations.find(item=>item[0]===id)||destinations[0];id=entry[0];
     if(active!==id){notification.hidden=true;notification.querySelector('span').textContent='';}active=id;
     for(const view of editor.querySelectorAll('[data-view]'))view.hidden=view.dataset.view!==id;
@@ -56,6 +60,8 @@ export function installWorkspace() {
     $('.workspace').hidden=false;rail.hidden=!allowed;
     if(location.hash!=='#'+id)history.replaceState(null,'','#'+id);
     rail.classList.remove('navigation-open');toggle.setAttribute('aria-expanded','false');
+    if(email){const panel=$('.email-settings');if(panel)panel.open=true;}
+    window.dispatchEvent(new Event('lifestream-control-view'));
     if(focus){$('#page-title').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
   };
   nav.onclick=event=>{const link=event.target.closest('[data-destination]');if(link){event.preventDefault();location.hash=link.dataset.destination;}};

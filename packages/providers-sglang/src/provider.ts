@@ -189,13 +189,23 @@ export class SglangInferenceProvider implements InferenceProvider {
       catalogChannel?: () => Socket): AsyncIterable<InferenceChunk> {
     if (request.executionMode === "replay") { yield { kind: "error", error: { code: "replay_live_provider_forbidden", message: "live inference is unavailable during replay" } }; return; }
     if (!validCanonicalRequest(request)) { yield { kind: "error", error: { code: "invalid_canonical_request", message: "inference requires the ordered canonical sections and matching trusted-source manifest" } }; return; }
+    if (context.privateLoopback) {
+      const endpoint = URL.parse(this.config.endpoint);
+      if (!endpoint || !['http:', 'https:'].includes(endpoint.protocol) ||
+        !['127.0.0.1', '[::1]'].includes(endpoint.hostname) || endpoint.username || endpoint.password ||
+        endpoint.search || endpoint.hash || catalogChannel || context.ctPrivateRequestCapture ||
+        request.personalListTool || request.assistantUiTools || request.assistantUiHistory) {
+        yield { kind: 'error', error: { code: 'inference_unavailable', message: 'Private loopback inference is unavailable' } };
+        return;
+      }
+    }
     const remainingMs = Date.parse(request.deadlineAt) - Date.now();
     if (remainingMs <= 0) { yield { kind: "error", error: { code: "deadline_exceeded", message: "inference deadline exceeded" } }; return; }
     if (this.transportReservations >= 64) {
       yield { kind: "error", error: { code: "inference_unavailable", message: "inference transport cleanup capacity unavailable" } }; return;
     }
     this.transportReservations++;
-    const traceEnabled=process.env.LIFESTREAM_TEXT_TIMING_DIAGNOSTICS==='1',trace=providerTextTrace(request,traceEnabled);
+    const traceEnabled=!context.privateLoopback&&process.env.LIFESTREAM_TEXT_TIMING_DIAGNOSTICS==='1',trace=providerTextTrace(request,traceEnabled);
     let completionRecorded=false;const streamShape={dataFrames:0,contentBytes:0,reasoningBytes:0,messageContentBytes:0,toolCallFrames:0,refusalBytes:0};const addCount=(key:keyof typeof streamShape,value:number)=>{streamShape[key]=Math.min(2147483647,streamShape[key]+value);};trace('transport-reserved');
     const controller = new AbortController(); const abort = () => {controller.abort(context.signal.reason);trace('abort-forwarded');}; context.signal.addEventListener("abort", abort, { once: true });
     if(context.signal.aborted)controller.abort(context.signal.reason);
@@ -235,7 +245,7 @@ export class SglangInferenceProvider implements InferenceProvider {
       if(traceEnabled)trace('request-shape',undefined,{responseFormatKind:body.response_format===undefined?'absent':body.response_format.json_schema.schema.type==='object'?'object':'nullable-object',...(body.response_format===undefined?{}:{responseFormatSha256:createHash('sha256').update(JSON.stringify(body.response_format)).digest('hex')}),...(body.max_tokens===undefined?{}:{maximumOutputTokens:body.max_tokens}),...(request.personalListTool?{listToolMode:request.personalListTool==='required'?'required':'auto'}:{})});
       const response = catalogChannel
         ? await readPrivateCatalog(catalogChannel(), serializedBody, controller.signal)
-        : await fetch(`${this.config.endpoint.replace(/\/$/u, "")}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(this.config.apiKey ? { authorization: `Bearer ${this.config.apiKey}` } : {}) }, body: serializedBody, signal: controller.signal });
+        : await fetch(`${this.config.endpoint.replace(/\/$/u, "")}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(this.config.apiKey ? { authorization: `Bearer ${this.config.apiKey}` } : {}) }, body: serializedBody, signal: controller.signal, ...(context.privateLoopback ? { redirect: 'error' } : {}) });
       httpStatus=response.status;reader = response.body?.getReader();
       controller.signal.throwIfAborted();
       if (!response.ok || !response.body || !reader) { parserTerminal='http_error';yield { kind: "error", error: { code: "inference_unavailable", message: `inference service returned HTTP ${response.status}` } }; return; }

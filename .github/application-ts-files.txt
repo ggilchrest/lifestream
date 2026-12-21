@@ -337,3 +337,7 @@ packages/storage-sqlite/test/discovery-migration.test.ts
 packages/storage-sqlite/test/discovery-state.test.ts
 packages/storage-sqlite/test/message-reaction-migration.test.ts
 apps/server/test/voxcpm-priority.test.ts
+apps/server/test/email-signal-components.test.ts
+apps/server/test/email-signal-http.test.ts
+apps/server/test/email-imap-provider.test.ts
+apps/server/test/email-oauth-provider.test.ts

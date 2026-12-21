@@ -148,3 +148,37 @@ canvas[data-constellation-visible="false"]{opacity:0;}
  #avatar:not([data-constellation-visible]),#intro .orb{opacity:0;}
 
 .message-reactions{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin-top:.4rem;grid-column:2;max-width:100%}.message-reactions span{flex-basis:100%;font-size:.85em}.message-reactions input{min-width:6rem;max-width:100%;flex:1;font-size:inherit}.message-reactions button{min-height:2rem;font-size:.85em;padding:.3rem .55rem}
+
+.email-signal-surface { display: grid; gap: .55rem; min-width: 0; margin-block: .75rem; }
+.email-signal-surface[hidden] { display: none; }
+.email-signal-surface > h2 { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+.email-signal-card, .email-original {
+  border: 1px solid var(--line);
+  border-radius: 1rem; padding: clamp(.85rem, 3vw, 1.25rem);
+  background: var(--panel); color: var(--text); overflow-wrap: anywhere;
+}
+.email-signal-card { border-inline-start: 3px solid var(--control); margin-block: .5rem; }
+.email-signal-card h3, .email-original h3 { margin-block: .25rem .5rem; }
+.email-signal-card p { margin-block: .4rem; }
+.email-signal-surface p:empty { display: none; }
+.email-signal-meta { color: var(--muted); font-size: .88em; }
+.email-signal-actions { display: grid; justify-items: start; gap: .6rem; margin-block-start: .85rem; }
+.email-signal-feedback { display: grid; grid-template-columns: minmax(0, auto) minmax(0, auto); gap: .45rem; max-width: 100%; }
+.email-signal-feedback button { min-width: 0; padding-inline: clamp(.45rem, 2vw, .8rem); white-space: normal; }
+.email-signal-actions button, .email-original button { min-height: 44px; }
+.email-signal-actions [aria-pressed="true"] { outline: 2px solid var(--control); outline-offset: 1px; }
+.email-signal-actions .email-original-action { font-weight: 700; background: var(--accent); color: var(--on-primary); }
+.email-original { width: min(42rem, calc(100% - 2rem)); box-sizing: border-box; max-height: 84dvh; overflow: auto; }
+.email-original::backdrop { background: #071421bc; }
+.email-original-text { white-space: pre-wrap; border-block: 1px solid var(--line); padding-block: 1rem; }
+
+.email-signal-urgency {
+  display: inline-block; font-size: .78rem; font-weight: 700;
+  background: color-mix(in srgb, var(--control) 14%, var(--panel)); color: var(--text); border-radius: .4rem; padding: .13rem .45rem;
+}
+.email-signal-urgency[hidden] { display: none; }
+
+.email-signal-paging { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.email-signal-paging[hidden], .email-signal-paging button[hidden] { display: none; }
+.email-signal-paging p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .88em; }
+.email-signal-paging button { min-height: 44px; }

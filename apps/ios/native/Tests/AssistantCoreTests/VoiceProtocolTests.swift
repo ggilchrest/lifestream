@@ -1,6 +1,20 @@
 import XCTest
 @testable import AssistantCore
 final class VoiceProtocolTests: XCTestCase {
+    func testEmailRoutesUseOnlyPrivateSignalsOriginalAndFeedback() {
+        let root="/api/runtime/v1/email/"
+        XCTAssertTrue(EndpointPolicy.permits(root+"signals",method:"GET"))
+        for operation in ["original","feedback","acknowledge"] {
+            XCTAssertTrue(EndpointPolicy.permits(root+operation,method:"POST"))
+            XCTAssertTrue(EndpointPolicy.preservesAudience(root+operation,method:"POST"))
+            XCTAssertFalse(EndpointPolicy.permits(root+operation,method:"GET"))
+        }
+        for operation in ["accounts","connect","preview","manage","test","oauth/start","signals?account=other"] {
+            XCTAssertFalse(EndpointPolicy.permits(root+operation,method:"GET"))
+            XCTAssertFalse(EndpointPolicy.permits(root+operation,method:"POST"))
+        }
+        XCTAssertFalse(EndpointPolicy.permits(root+"signals",method:"POST"))
+    }
     func testEndpointDoesNotAllowCredentialOrTransportDowngrade() throws {
         for value in ["http://host.local", "https://user:secret@host.local", "https://host.local/path", "https://host.local?token=a", "file:///tmp/app"] { XCTAssertThrowsError(try EndpointPolicy.validate(value)) }
         XCTAssertEqual(try EndpointPolicy.validate("https://host.local:443").host, "host.local")

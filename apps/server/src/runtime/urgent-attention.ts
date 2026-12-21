@@ -27,7 +27,7 @@ function projection(value:PwceCondition):UrgentAttentionCondition{
   ||!Array.isArray(q.evidenceRefs)||q.evidenceRefs.length>16||new Set(q.evidenceRefs).size!==q.evidenceRefs.length||!q.evidenceRefs.every(item=>typeof item==='string'&&item.length>=1&&item.length<=128))return fail('invalid_condition');
  return {conditionRef:value.conditionRef,revision:value.revision,sourceRef:value.sourceRef,worldRef:value.worldRef,siteRef:value.siteRef,zoneRef:value.zoneRef,eventClass:value.eventClass,sourceRevision:value.sourceRevision,status:value.status,severity:value.severity,freshness:value.freshness,basis:value.basis,qualification:q.state,confidence:q.confidence,evidenceRefs:[...q.evidenceRefs],freshUntil:value.freshUntil,expiresAt:value.expiresAt,updatedAt:value.updatedAt};
 }
-function scheduledQuiet(settings:UrgentAttentionSettings,now:Date){
+export function scheduledQuiet(settings:UrgentAttentionSettings,now:Date){
  const quiet=settings.quietHours;if(!quiet)return false;
  const parts=new Intl.DateTimeFormat('en-US',{timeZone:quiet.timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
  const minute=Number(parts.find(part=>part.type==='hour')?.value)*60+Number(parts.find(part=>part.type==='minute')?.value);

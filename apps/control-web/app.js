@@ -2,7 +2,7 @@ const installations = [];
 const headers={'content-type':'application/json'};const syncAuthentication=auth=>{delete headers['x-lifestream-fixture-session'];delete headers['x-lifestream-fixture-principal'];delete headers['x-lifestream-csrf'];if(auth.mode==='fixture'){headers['x-lifestream-fixture-session']='control-ui';headers['x-lifestream-fixture-principal']='human'}else if(auth.session)headers['x-lifestream-csrf']=auth.session.csrfToken;};window.addEventListener('lifestream-auth',event=>syncAuthentication(event.detail));window.lifestreamAuth.ready.then(()=>syncAuthentication(window.lifestreamAuth));let current=null;let selectedProfile=null;let assistantSelectionVersion=0;
 const memoryTools=document.createElement('section');memoryTools.className='memory-tools';memoryTools.id='assistant-memory';memoryTools.innerHTML='<div class="section-head"><div><p class="eyebrow">MEMORY</p><h3>Review Assistant memory</h3></div></div><div class="actions"><button id="memory-add" type="button">Add candidate</button><button id="memory-refresh" type="button" class="secondary">Refresh</button></div><div class="form-grid"><label for="memory-search">Search memory<input id="memory-search" placeholder="Words to find"></label><button id="memory-search-button" type="button" class="secondary">Search</button></div><div id="memory-results" class="revisions"><p class="muted">Create an Assistant to manage memory.</p></div>';document.querySelector('.editor').append(memoryTools);
 const adaptationTools=document.createElement('section');adaptationTools.className='memory-tools';adaptationTools.id='assistant-adaptations';adaptationTools.innerHTML='<div class="section-head"><div><p class="eyebrow">ADAPTATION REVIEW</p><h3>Review persona proposals</h3></div></div><div class="actions"><button id="adaptation-add" type="button">Propose change</button><button id="adaptation-refresh" type="button" class="secondary">Refresh</button></div><div id="adaptation-results" class="revisions"><p class="muted">Create an Assistant to review proposals.</p></div>';document.querySelector('.editor').append(adaptationTools);
-const $=id=>document.getElementById(id);const api=async(path,options={})=>{await window.lifestreamAuth.ready;const requestSession=window.lifestreamAuth.session?.sessionId;const response=await fetch(path,{...options,headers:{...headers,...(options.headers||{})}});const body=await response.json();if(!response.ok){if(response.status===401&&requestSession&&requestSession===window.lifestreamAuth.session?.sessionId)window.lifestreamAuth.expired();throw new Error(body.message||'The request could not be completed.');}return body};const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+const $=id=>document.getElementById(id);const api=async(path,options={})=>{await window.lifestreamAuth.ready;const requestSession=window.lifestreamAuth.session?.sessionId;const response=await fetch(path,{...options,headers:{...headers,...(options.headers||{})}});const body=await response.json();if(!response.ok){if(response.status===401&&requestSession&&requestSession===window.lifestreamAuth.session?.sessionId)window.lifestreamAuth.expired();throw Object.assign(new Error(body.message||'The request could not be completed.'),{status:response.status});}return body};const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 function show(message,error=false){window.lifestreamUI?.notify(message,error);$('result').textContent=message;$('result').className=`result${error?' error':''}`}
 const previewButton=document.createElement('button');previewButton.id='preview';previewButton.type='button';previewButton.className='secondary';previewButton.textContent='Preview draft';previewButton.disabled=true;document.querySelector('#profile-form .actions').prepend(previewButton);
 const attentionTopics=['Gardening','Astronomy','Reading','Cooking','Music','Games'];
@@ -65,6 +65,35 @@ const sessionDefinition=document.createElement('section');document.querySelector
 installations.push(import('./session-definition.js').then(({installSessionDefinition})=>installSessionDefinition({anchor:sessionDefinition,api})).catch(error=>show(error.message,true)));
 const sessionHandoff=document.createElement('section');document.querySelector('.editor').append(sessionHandoff);
 installations.push(import('./session-handoff.js').then(({installSessionHandoff})=>installSessionHandoff({anchor:sessionHandoff,api,context:()=>current?{assistantId:current.assistantId,relationship}:null})).catch(error=>show(error.message,true)));
-Promise.all(installations).then(async()=>{const {installWorkflows}=await import('./workflows.js');installWorkflows();const {installWorkspace}=await import('./workspace.js');installWorkspace();if(current)await refreshRelationships();}).catch(error=>show(error.message,true));
+Promise.all(installations).then(async()=>{const {installWorkflows}=await import('./workflows.js');installWorkflows();
+const email=document.createElement('details');
+email.className='email-settings';
+email.innerHTML='<summary>Connections · Email</summary><section></section>';
+document.querySelector('.relationship-config-tools').before(email);
+const {installEmailSettings}=await import('./email-settings.js');
+const settings=installEmailSettings({root:email.querySelector('section'),api:async(path,options)=>{
+ const owner=window.lifestreamAuth.session;
+ const binding=await window.lifestreamAuth.request('/api/auth/v1/user-context');
+ if(options.signal?.aborted||window.lifestreamAuth.session!==owner||binding.impersonating!==false||binding.context?.effectiveUserId!==owner?.principalId||!email.open||email.closest('[data-view]')?.hidden||document.hidden||document.documentElement.dataset.audienceProtected==='true')throw Object.assign(Error('Email access changed'),{status:403});
+ return api(path,{...options,headers:{'x-lifestream-user-context':binding.contextRef}});
+},scope:()=>email.open&&!email.closest('[data-view]')?.hidden&&!document.hidden&&window.lifestreamAuth.session&&document.documentElement.dataset.audienceProtected!=='true'});
+let emailOwnerKey=null;
+const retireEmail=()=>{emailOwnerKey=null;settings.retire();};
+const updateEmail=(event)=>{
+ const authSession=window.lifestreamAuth.session;
+ if(!email.open||email.closest('[data-view]')?.hidden||document.hidden){retireEmail();return;}
+ if(!authSession||document.documentElement.dataset.audienceProtected==='true'){emailOwnerKey=null;settings.refresh();return;}
+ const key=JSON.stringify([authSession.sessionId,authSession.principalId,current?.assistantId,current?.activeProfile?.profileId,
+  current?.activeProfile?.revision,relationship?.relationshipId,relationship?.revision]);
+ if(key===emailOwnerKey&&!['lifestream-audience','lifestream-session-context'].includes(event?.type))return;
+ emailOwnerKey=key;
+ settings.refresh();
+};
+email.addEventListener('toggle',updateEmail);
+for(const event of ['lifestream-control-view','lifestream-auth','lifestream-audience','lifestream-assistant','lifestream-relationship','lifestream-session-context'])window.addEventListener(event,updateEmail);
+document.addEventListener('visibilitychange',updateEmail);
+window.addEventListener('pagehide',retireEmail);
+window.addEventListener('pageshow',updateEmail);
+const {installWorkspace}=await import('./workspace.js');installWorkspace();if(current)await refreshRelationships();}).catch(error=>show(error.message,true));
 
 $('memory-results').addEventListener('click',async event=>{const button=event.target.closest('[data-memory-forget-id]');if(!button||!current)return;try{const path=`/api/admin/v1/assistants/${current.assistantId}/relationships/${button.dataset.memoryRelationship}`,value=await api(path);const result=await api(path+'/privacy',{method:'POST',body:JSON.stringify({action:'forget-derived-information',expectedRevision:value.relationship.revision,idempotencyKey:crypto.randomUUID(),targets:[{kind:'memory',id:button.dataset.memoryForgetId,revision:Number(button.dataset.memoryRevision)}]})});await refreshMemory();window.dispatchEvent(new CustomEvent('lifestream-relationship'));show(result.receipt.status==='completed'?'Memory payload forgotten; dependent context invalidated. External copies are not erased.':'Forgetting recorded; cleanup remains pending in Recovery & privacy.');}catch(error){show(error.message,true)}});

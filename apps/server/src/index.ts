@@ -1,6 +1,12 @@
 import {bindSemanticVerifier,semanticProfileIdentity} from './runtime/grounded-semantic-verifier.ts';
 import {discoveryErasureAction,type RecoveryIntent} from "./admin/recovery-journal.ts";
 import {discoveryScopeDigest,discoveryFindingDigest,DiscoveryStateRepository, type DiscoveryStateContext, type FindingMetadata, type FindingControl, type DiscoveryScope, type SourceReference} from "@lifestream/storage-sqlite";
+import { EmailSignalService, EmailSignalError } from './email/service.ts';
+import { classifyEmail } from './email/triage.ts';
+import { createEmailInference } from './email/local-inference.ts';
+import { qualifiedEmailInference, type EmailInferenceSelection } from './email/inference-qualification.ts';
+import { SglangInferenceProvider } from '@lifestream/providers-sglang';
+import type { EmailSignalOptions } from './email/options.ts';
 import { restoreQuarantineMarkerPath } from './admin/restore-quarantine.ts';
 import {resolveAcknowledgmentPolicy,type AcknowledgmentPolicy,type AcknowledgmentPolicyOptions} from './runtime/turn-acknowledgment.ts';
 import {groundedLibraryPorts} from './runtime/grounded-library.ts';
@@ -23,7 +29,7 @@ import {healthProductionBackendOptions} from './runtime/health-production-compos
 import {healthSourceConsentEnvelope} from '@lifestream/contracts/mobile-context-health-source-consent';
 import {calendarSourceConsentEnvelope} from '@lifestream/contracts/mobile-context-calendar-source-consent';
 import {calendarPolicyEnvelope} from '@lifestream/contracts/mobile-context-calendar-policy-owner';
-import {ResearchLibrary,loadCoreMigrations,loadResearchMigrations,loadMessageReactionMigrations,loadDiscoveryMigrations,loadHealthBasicMigrations,loadHealthConsentMigrations,assertHealthConsentMigrationInventory,loadCalendarBasicMigrations,assertCalendarMigrationInventory} from '@lifestream/storage-sqlite';
+import {ResearchLibrary,loadCoreMigrations,loadResearchMigrations,loadMessageReactionMigrations,loadDiscoveryMigrations,loadEmailSignalMigrations,loadHealthBasicMigrations,loadHealthConsentMigrations,assertHealthConsentMigrationInventory,loadCalendarBasicMigrations,assertCalendarMigrationInventory} from '@lifestream/storage-sqlite';
 import {healthPolicyLimits,healthPolicyDigest} from '@lifestream/contracts/mobile-context-policy-owner';
 import {HealthPolicyOwner,healthPolicyContextIdentity,type HealthFiniteConfiguration} from './runtime/mobile-context-policy-owner.ts';
 import {healthPolicyOperation,calendarPolicyOperation,calendarSourceConsentOperation,healthSourceConsentOperation} from './runtime/mobile-context-policy-owner-http.ts';
@@ -102,7 +108,8 @@ import {isGameExperienceSource,isVisualExperienceSource,dimensions as experience
 import {AcknowledgmentCatalogService,AcknowledgmentPlaybackConflict,pcmAmplitudeAcknowledgmentAlignment,type AcknowledgmentAlignment} from './runtime/acknowledgments.ts';
 import {acknowledgmentVoice,proposeAcknowledgments,synthesizeAcknowledgment} from './admin/acknowledgments.ts';
 import {UrgentAttentionHost,type UrgentAttentionOptions} from './runtime/urgent-attention-host.ts';
-import type {UrgentAttentionFacts} from './runtime/urgent-attention.ts';
+import {scheduledQuiet,type UrgentAttentionFacts} from './runtime/urgent-attention.ts';
+import {UrgentAttentionRepository} from '@lifestream/storage-sqlite';
 import {UrgentAwayRuntime,type UrgentAwayDestination} from './runtime/urgent-away.ts';
 import {ChannelPersonalContextRepository,ChannelSubscriptionRepository,ChannelSubscriptionError} from '@lifestream/storage-sqlite';
 import {PwceIncidentClient,PwceConditionClient,type PwceIncidentOptions} from '@lifestream/providers-pwce';
@@ -192,7 +199,7 @@ export type VerifiedListSpeaker=(turn:{sessionId:string;endpointId:string;audioI
 export type GroundedTurnScope = Readonly<{principalId:string;sessionId:string;assistantId:string;relationshipId?:string}>;
 /** Host-owned synthetic reference catalog; not a client input or execution grant. */
 export type DiscoveryReviewFixture = {scope:DiscoveryScope;retainUntil:number;references:readonly string[];sources:readonly SourceReference[];findingIds:readonly string[];correctionRefs:readonly string[]};
-export type ServerOptions = { discoveryReviewFixtures?:()=>readonly DiscoveryReviewFixture[]; discoverySchemaPlan?:'assistant-discovery-combined/1'; messageReactionSchemaPlan?:'message-reactions/1'|'message-reactions-combined/1'; groundedResearch?:GroundedResearchConfiguration; groundedTurn?:(scope:GroundedTurnScope)=>GroundedTurnPort|undefined; assistantUiMode?:'enabled'|'disabled'; assistantUiRuntime?:AssistantUiRuntime; personalLists?:boolean; verifiedListSpeaker?:VerifiedListSpeaker; reminderHost?:ReminderHostPorts; reminderDisplays?:ReminderDisplays;  healthSchemaPlan?:'health-basic/1';mobileSchemaPlan?:'health-consent/1'|'calendar-basic/1'|'calendar-policy/1'|'calendar-consent/1';mobileContext?:{schemaPlan?:'health-basic/1'|'health-consent/1'|'calendar-basic/1'|'calendar-policy/1'|'calendar-consent/1';healthProduction?:{environmentId:string;destinationId:string;finite?:HealthFiniteConfiguration};calendarProduction?:{environmentId:string;destinationId:string;finite?:HealthFiniteConfiguration};calendarPolicyOwner?:{finite?:HealthFiniteConfiguration};policyOwner?:{finite?:HealthFiniteConfiguration};maximumRecordsPerHuman:number;maximumControlOperationsPerHuman?:number;createCalendarGovernance?:(database:Database,authentication:LocalAuthentication)=>CalendarSourcePolicy|null;sourceSafetyInitialization?:'requireExisting'|'initializeEmpty';createGovernance?:(database:Database,authentication:LocalAuthentication)=>MobileSourcePolicy}; personalPhoneAccess?:PersonalPhoneAccessOptions; loopbackBrowserOrigin?:string; ubuntuPresence?:DailyPresenceOptions; initiativeDestination?:InitiativeDestinationPort; ubuntuNativeObservation?:unknown; ubuntuGame?:any; conversationMemoryRecall?:ConversationMemoryRecallOptions; githubPublic?:{enabled:true;transport?:typeof fetch;now?:()=>number}; historyRetention?: HistoryRetentionConfiguration; historyStateRoot?: string; gameRuntime?:GameRuntimeOptions; gameHost?:GameHostOptions; gameMemory?:GameMemoryHostOptions; telegram?:TelegramHostOptions; urgentAway?:UrgentAwayHostOptions; urgentConditions?:UrgentAttentionOptions; sessionEnvironmentId?:string; experienceTestClock?:()=>number; visualInput?:VisualInputOptions; acknowledgmentPolicy?:AcknowledgmentPolicyOptions; acknowledgmentAlignment?:()=>AcknowledgmentAlignment|undefined; acknowledgmentRequiresSync?:()=>boolean; incidentReview?:PwceIncidentOptions; audiencePrivacy?: AudienceOptions; presentationPackages?: { directory: string; ownerPrincipalId?: string; catalogOnly?: boolean; trustedRuntime?:TrustedPresentationRuntime }; pwceActionJournal?: { create?: boolean }; initiativeSimulation?:InitiativeSimulation; config: RuntimeConfig; host?: string; port?: number; shutdownDeadlineMs?: number; controlUiDirectory?: string; profileLoader?: (profile: Profile) => RuntimeConfig; localAuth?: LocalAuthOptions; capabilityProvider?: CapabilityProvider; capabilitySchemas?:CapabilitySchemaStore; capabilityProviderIdentity?: string; canonicalAuthority?: CanonicalAuthorityHost; canonicalCapabilities?: CanonicalCapabilityComposition | null };
+export type ServerOptions = { emailSignal?:EmailSignalOptions; discoveryReviewFixtures?:()=>readonly DiscoveryReviewFixture[]; discoverySchemaPlan?:'assistant-discovery-combined/1'; messageReactionSchemaPlan?:'message-reactions/1'|'message-reactions-combined/1'; groundedResearch?:GroundedResearchConfiguration; groundedTurn?:(scope:GroundedTurnScope)=>GroundedTurnPort|undefined; assistantUiMode?:'enabled'|'disabled'; assistantUiRuntime?:AssistantUiRuntime; personalLists?:boolean; verifiedListSpeaker?:VerifiedListSpeaker; reminderHost?:ReminderHostPorts; reminderDisplays?:ReminderDisplays;  healthSchemaPlan?:'health-basic/1';mobileSchemaPlan?:'health-consent/1'|'calendar-basic/1'|'calendar-policy/1'|'calendar-consent/1';mobileContext?:{schemaPlan?:'health-basic/1'|'health-consent/1'|'calendar-basic/1'|'calendar-policy/1'|'calendar-consent/1';healthProduction?:{environmentId:string;destinationId:string;finite?:HealthFiniteConfiguration};calendarProduction?:{environmentId:string;destinationId:string;finite?:HealthFiniteConfiguration};calendarPolicyOwner?:{finite?:HealthFiniteConfiguration};policyOwner?:{finite?:HealthFiniteConfiguration};maximumRecordsPerHuman:number;maximumControlOperationsPerHuman?:number;createCalendarGovernance?:(database:Database,authentication:LocalAuthentication)=>CalendarSourcePolicy|null;sourceSafetyInitialization?:'requireExisting'|'initializeEmpty';createGovernance?:(database:Database,authentication:LocalAuthentication)=>MobileSourcePolicy}; personalPhoneAccess?:PersonalPhoneAccessOptions; loopbackBrowserOrigin?:string; ubuntuPresence?:DailyPresenceOptions; initiativeDestination?:InitiativeDestinationPort; ubuntuNativeObservation?:unknown; ubuntuGame?:any; conversationMemoryRecall?:ConversationMemoryRecallOptions; githubPublic?:{enabled:true;transport?:typeof fetch;now?:()=>number}; historyRetention?: HistoryRetentionConfiguration; historyStateRoot?: string; gameRuntime?:GameRuntimeOptions; gameHost?:GameHostOptions; gameMemory?:GameMemoryHostOptions; telegram?:TelegramHostOptions; urgentAway?:UrgentAwayHostOptions; urgentConditions?:UrgentAttentionOptions; sessionEnvironmentId?:string; experienceTestClock?:()=>number; visualInput?:VisualInputOptions; acknowledgmentPolicy?:AcknowledgmentPolicyOptions; acknowledgmentAlignment?:()=>AcknowledgmentAlignment|undefined; acknowledgmentRequiresSync?:()=>boolean; incidentReview?:PwceIncidentOptions; audiencePrivacy?: AudienceOptions; presentationPackages?: { directory: string; ownerPrincipalId?: string; catalogOnly?: boolean; trustedRuntime?:TrustedPresentationRuntime }; pwceActionJournal?: { create?: boolean }; initiativeSimulation?:InitiativeSimulation; config: RuntimeConfig; host?: string; port?: number; shutdownDeadlineMs?: number; controlUiDirectory?: string; profileLoader?: (profile: Profile) => RuntimeConfig; localAuth?: LocalAuthOptions; capabilityProvider?: CapabilityProvider; capabilitySchemas?:CapabilitySchemaStore; capabilityProviderIdentity?: string; canonicalAuthority?: CanonicalAuthorityHost; canonicalCapabilities?: CanonicalCapabilityComposition | null };
 type Json = Record<string, unknown>;
 type AuthContext = { principalId: string; sessionId: string; expiresAt: string|null; origin: string };
 const validUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value);
@@ -1024,8 +1031,10 @@ export class LifestreamServer {
   private readonly messageReactionSchemaPlan:boolean;
   private readonly messageReactionCombinedSchemaPlan:boolean;
   private readonly discoverySchemaPlan:boolean;
+  private readonly emailOptions: EmailSignalOptions | undefined;
+  private emailSignal: EmailSignalService | undefined;
   private assertResearchMigrationPlan(database:Database){if(!this.researchSchemaPlan&&database.connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get()&&database.connection.prepare('SELECT 1 FROM schema_migrations WHERE id=96').get())throw Error('research_migration_plan_required');}
-  private migrationPlan(){const base=this.calendarBasicSchemaPlan?loadCalendarBasicMigrations(this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists):this.healthBasicSchemaPlan?(this.healthConsentSchemaPlan?loadHealthConsentMigrations():loadHealthBasicMigrations()):(this.personalLists?loadMigrations():loadCoreMigrations());const research=this.researchSchemaPlan?loadResearchMigrations(base):base;const reactions=this.messageReactionSchemaPlan?loadMessageReactionMigrations(research,this.messageReactionCombinedSchemaPlan):research;return this.discoverySchemaPlan?loadDiscoveryMigrations(reactions):reactions;}
+  private migrationPlan(){const base=this.calendarBasicSchemaPlan?loadCalendarBasicMigrations(this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists):this.healthBasicSchemaPlan?(this.healthConsentSchemaPlan?loadHealthConsentMigrations():loadHealthBasicMigrations()):(this.personalLists?loadMigrations():loadCoreMigrations());const research=this.researchSchemaPlan?loadResearchMigrations(base):base;const reactions=this.messageReactionSchemaPlan?loadMessageReactionMigrations(research,this.messageReactionCombinedSchemaPlan):research;const discovery=this.discoverySchemaPlan?loadDiscoveryMigrations(reactions):reactions;return this.emailOptions?loadEmailSignalMigrations(discovery):discovery;}
   private readonly visualInput:VisualInputHost;
   private readonly localAuth: LocalAuthentication | undefined;
   private gameHost: GameHostPort | undefined;
@@ -1259,8 +1268,19 @@ export class LifestreamServer {
     if(reactionPlan!==undefined&&reactionPlan!=='message-reactions/1'&&reactionPlan!=='message-reactions-combined/1')throw Error('message_reaction_schema_plan_invalid');
     this.messageReactionCombinedSchemaPlan=reactionPlan==='message-reactions-combined/1';
     this.messageReactionSchemaPlan=reactionPlan!==undefined;
+    this.emailOptions = options.emailSignal;
     this.discoverySchemaPlan=options.discoverySchemaPlan==='assistant-discovery-combined/1';
     if(options.discoverySchemaPlan!==undefined&&(!this.discoverySchemaPlan||!this.messageReactionCombinedSchemaPlan||options.config.profile!=='test'||options.config.authority.authentication!=='local-password'||!options.localAuth||!['127.0.0.1','localhost','::1'].includes(options.host??'127.0.0.1')))throw Error('discovery_schema_plan_not_selected');
+    if (this.emailOptions) {
+      if (!options.audiencePrivacy || !options.localAuth?.stateDirectory ||
+        options.config.authority.authentication !== 'local-password' ||
+        !['127.0.0.1', 'localhost', '::1'].includes(options.host ?? '127.0.0.1') ||
+        (this.emailOptions.syntheticInference && (options.config.profile !== 'test' ||
+          Object.values(options.config.providers).some(provider => provider !== 'fixture') ||
+          Object.keys(options.config.secretRefs).length !== 0)) ||
+        (!this.emailOptions.syntheticInference && !this.emailOptions.projections)) throw Error('email_development_scope_required');
+      new Intl.DateTimeFormat('en', { timeZone: this.emailOptions.timeZone });
+    }
     this.assistantUiRuntime=uiMode==='disabled'?undefined:options.assistantUiRuntime??(async (name,args,scope)=>{
       const moduleUrl=new URL(import.meta.url.endsWith('.ts')?'./runtime/assistant-ui-tools.ts':'./runtime/assistant-ui-tools.js',import.meta.url);
       const runtime=await import(moduleUrl.href) as {runAssistantUiTool:AssistantUiRuntime};
@@ -1334,7 +1354,7 @@ export class LifestreamServer {
     this.expectedMigrationIds=this.migrationPlan().map(m=>m.id);
     const reactionAdmissionOptions={path:options.config.storage.databasePath,plan:this.migrationPlan(),profile:options.config.profile,authentication:options.config.authority.authentication,...(options.localAuth?{authDirectory:options.localAuth.stateDirectory}:{}),...(options.historyStateRoot?{stateRoot:options.historyStateRoot}:{}),retention:this.historyRetentionConfiguration,syntheticAllowed:syntheticReactionAllowed};
     const firstReactionAdmission=this.messageReactionSchemaPlan?preflightFirstReactionAdmission(reactionAdmissionOptions):undefined;
-    this.incidentReview=options.incidentReview?new PwceIncidentClient(options.incidentReview):undefined; if(options.initiativeSimulation&&options.config.profile!=="test")throw new Error("Initiative simulation requires an explicitly enabled test profile"); this.config = options.config; this.host = options.host ?? "127.0.0.1"; this.port = options.port ?? 0; this.shutdownDeadlineMs = options.shutdownDeadlineMs ?? 2_000; this.controlUiDirectory = options.controlUiDirectory ?? uiRoot; this.profileLoader = options.profileLoader ?? loadProfile; this.providers = createProviderRegistry(this.config); if(firstReactionAdmission&&JSON.stringify(preflightFirstReactionAdmission(reactionAdmissionOptions))!==JSON.stringify(firstReactionAdmission))throw Error('First selected reaction admission changed before write owner'); this.database = new Database({ path: this.config.storage.databasePath, migrations:this.migrationPlan(),strictMigrationInventory:true }); try{this.assertResearchMigrationPlan(this.database);}catch(error){this.database.close();throw error;} if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(this.database,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(this.database,this.researchSchemaPlan);if(firstReactionAdmission){try{assertFirstReactionAdmissionCurrent(this.database.connection,reactionAdmissionOptions,firstReactionAdmission);}catch(error){this.database.close();throw error;}} this.migrationRecords = this.database.migrate();
+    this.incidentReview=options.incidentReview?new PwceIncidentClient(options.incidentReview):undefined; if(options.initiativeSimulation&&options.config.profile!=="test")throw new Error("Initiative simulation requires an explicitly enabled test profile"); this.config = options.config; this.host = options.host ?? "127.0.0.1"; this.port = options.port ?? 0; this.shutdownDeadlineMs = options.shutdownDeadlineMs ?? 2_000; this.controlUiDirectory = options.controlUiDirectory ?? uiRoot; this.profileLoader = options.profileLoader ?? loadProfile; this.providers = createProviderRegistry(this.config); if(firstReactionAdmission&&JSON.stringify(preflightFirstReactionAdmission(reactionAdmissionOptions))!==JSON.stringify(firstReactionAdmission))throw Error('First selected reaction admission changed before write owner'); this.database = new Database({ path: this.config.storage.databasePath, migrations:this.migrationPlan(),strictMigrationInventory:true }); try{this.assertResearchMigrationPlan(this.database);}catch(error){this.database.close();throw error;} if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(this.database,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan,!!this.emailOptions);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(this.database,this.researchSchemaPlan);if(firstReactionAdmission){try{assertFirstReactionAdmissionCurrent(this.database.connection,reactionAdmissionOptions,firstReactionAdmission);}catch(error){this.database.close();throw error;}} this.migrationRecords = this.database.migrate();
     if(firstReactionAdmission){try{const repository=new ConversationHistoryRepository(this.database),configuration=this.historyRetentionConfiguration,required=configuration.mode==='localUserConsent'&&configuration.journalInitialization==='requireExisting';const journal=new ConversationRecoveryJournal(repository,join(options.localAuth!.stateDirectory,'conversation-recovery'),required,true,firstReactionAdmission.proof);if(!journal.current()||!journal.selectedReactionCurrent())throw Error('selected_reaction_joint_admission_incomplete');}catch(error){this.database.close();throw error;}}
     this.presentationPackages = new PresentationPackages(options.presentationPackages?{directory:options.presentationPackages.directory,...(options.presentationPackages.catalogOnly===true?{catalogOnly:true}:{}),...(options.presentationPackages.trustedRuntime?{trustedRuntime:options.presentationPackages.trustedRuntime}:{}),ownerPrincipalId:options.presentationPackages.ownerPrincipalId??(()=>this.config.authority.authentication==='local-password'?(this.database.connection.prepare('SELECT principal_id AS id FROM local_accounts WHERE owner=1 AND disabled=0').get() as {id:string}|undefined)?.id:undefined)}:undefined); this.presentationSelection = new PresentationSelection(this.database); this.audience=(this.restoreQuarantine||options.audiencePrivacy||options.ubuntuPresence)?new AudienceCoordinator(this.restoreQuarantine?{}:audiencePrivacy,()=>this.invalidateRuntimeInputs("audienceChanged")):undefined; this.storageReady = true; this.gameExperience=gameMemory?new GameExperienceRepository(this.database,{...gameMemory.source,quarantined:()=>this.restoreQuarantine||gameMemory!.source.quarantined(),scopeCurrent:owner=>gameMemory!.source.scopeCurrent(owner)&&!!owner.relationshipId&&!!this.admin?.automaticMemoryAllowed(owner.assistantId,owner.relationshipId,owner.principalId)&&!!this.database.connection.prepare('SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0').get(owner.principalId)&&this.personalContextAllowed(owner.assistantId,owner.principalId),retainedSourceCurrent:episode=>gameMemory!.source.retainedSourceCurrent(episode)&&!!episode.scope.relationshipId&&!!this.admin?.automaticMemoryAllowed(episode.scope.assistantId,episode.scope.relationshipId,episode.scope.principalId,episode.summary)}):undefined;this.gameHelp=gameMemory?.help?new GameHelpRepository(this.database,{...gameMemory.help.options,...(gameMemory.source.now?{now:gameMemory.source.now}:{}),pendingCurrent:(item,episode)=>gameMemory.help!.options.pendingCurrent(item,episode)&&!!item.scope.relationshipId&&!!this.admin?.automaticMemoryAllowed(item.scope.assistantId,item.scope.relationshipId,item.scope.principalId,item.question)&&!!this.admin?.automaticMemoryAllowed(item.scope.assistantId,item.scope.relationshipId,item.scope.principalId,item.attemptsSummary),episodeFor:(owner,id)=>this.gameExperience?.get(owner,id)??null,quarantined:()=>this.restoreQuarantine||gameMemory.source.quarantined(),scopeCurrent:owner=>gameMemory.source.scopeCurrent(owner)&&!!owner.relationshipId&&!!this.admin?.automaticMemoryAllowed(owner.assistantId,owner.relationshipId,owner.principalId)&&!!this.database.connection.prepare('SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0').get(owner.principalId)&&this.personalContextAllowed(owner.assistantId,owner.principalId)}):undefined;this.memories = new MemoryRepository(this.database,this.gameExperience?.memorySources(gameMemory!.maximumCandidates)); this.automaticMemory=this.createAutomaticMemory(); this.localAuth = this.config.authority.authentication === "local-password" && options.localAuth ? new LocalAuthentication(this.database, options.localAuth) : undefined; if (this.config.authority.authentication === "local-password" && !this.localAuth) throw new Error("local authentication requires an isolated authentication safety directory"); this.initializeConversationHistory(options); if(options.pwceActionJournal?.create===true&&!this.config.pwceProfile?.dispatcherTokenSecretRef)throw new Error('PWCE journal provisioning requires explicit dispatcher configuration'); this.pwceJournal=this.localAuth&&options.localAuth&&this.config.pwceProfile&&(this.config.pwceProfile.dispatcherTokenSecretRef||options.pwceActionJournal) ? new PwceActionJournal({stateDirectory:options.localAuth.stateDirectory,deploymentId:this.config.pwceProfile.lifestreamEnvironmentId,...(options.pwceActionJournal?.create!==undefined?{create:options.pwceActionJournal.create}:{})}) : undefined; this.securityAdmin = this.localAuth ? new SecurityAdministration(this.database, this.localAuth, options.capabilityProvider, options.localAuth?.now,options.capabilitySchemas,options.capabilityProviderIdentity) : undefined; let canonicalCapabilities = this.restoreQuarantine || options.canonicalCapabilities === null ? undefined : options.canonicalCapabilities ?? (this.localAuth && !options.canonicalAuthority && !options.capabilityProvider && this.config.providers.capability === "fixture" && ["fixture","local-human"].includes(this.config.authority.provider) ? createFixtureCapabilities(this.database, () => this.config.providers.capability === "fixture" && ["fixture","local-human"].includes(this.config.authority.provider) && this.config.authority.authentication === "local-password") : undefined); if (canonicalCapabilities && (options.canonicalAuthority || options.capabilityProvider || !this.localAuth || this.config.authority.provider === "pwce" || this.config.providers.capability !== canonicalCapabilities.providerRef)) throw new Error("Canonical capabilities require one explicitly selected local capability composition"); if(options.githubPublic&&this.localAuth){
       const service=new GitHubPublicEnrollmentService(this.database,new GitHubPublicTransport(this.database,options.githubPublic.transport,options.githubPublic.now),options.githubPublic.now);
@@ -1634,7 +1654,7 @@ export class LifestreamServer {
      await this.healthImports.provision(actor,p,()=>owner.preferences.fence(p)&&actor!.current()&&actor!.recipientAllowed(p.assistant_id));
     }catch{if(this.state==='ready')owner.preferences.advance(p,'blocked',p.progress,Date.now()+30000);}finally{this.phoneWorkActive=false;}
   }
-  async start(): Promise<void> { if (this.listening) return; try { assertPortableComputeConfiguration(); await ensureStorage(this.config); this.assertResearchMigrationPlan(this.database); if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(this.database,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(this.database,this.researchSchemaPlan);this.migrationRecords = this.database.migrate(); this.healthImports?.recoverPhonePolicy(); this.storageReady = true; await new Promise<void>((resolveStart, reject) => { const onError = (error: Error) => { this.server.off("listening", onListening); reject(error); }; const onListening = () => { this.server.off("error", onError); resolveStart(); }; this.server.once("error", onError); this.server.once("listening", onListening); this.server.listen(this.port, this.host); }); this.listening = true; await this.providers.probe(); this.state = this.providers.ready ? "ready" : "degraded"; if(this.admin.healthPolicyOwner?.preferences.available()&&process.env.LIFESTREAM_PHONE_HEALTH_FEED_PAUSED!=='1'){this.preferenceTimer=setInterval(()=>this.workPhonePreference(),150);this.preferenceTimer.unref();} this.reminderHost?.start(); this.urgentAway?.start(); this.telegram?.start();this.telegramAlerts?.start(); if(this.state==="ready"){this.acknowledgments.start();this.experience.start();} } catch (error) {
+  async start(): Promise<void> { if (this.listening) return; try { assertPortableComputeConfiguration(); await ensureStorage(this.config); this.assertResearchMigrationPlan(this.database); if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(this.database,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan,!!this.emailOptions);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(this.database,this.researchSchemaPlan);this.migrationRecords = this.database.migrate(); this.healthImports?.recoverPhonePolicy(); this.storageReady = true; await new Promise<void>((resolveStart, reject) => { const onError = (error: Error) => { this.server.off("listening", onListening); reject(error); }; const onListening = () => { this.server.off("error", onError); resolveStart(); }; this.server.once("error", onError); this.server.once("listening", onListening); this.server.listen(this.port, this.host); }); this.listening = true; await this.providers.probe(); this.state = this.providers.ready ? "ready" : "degraded"; this.startEmailSignal(); if(this.admin.healthPolicyOwner?.preferences.available()&&process.env.LIFESTREAM_PHONE_HEALTH_FEED_PAUSED!=='1'){this.preferenceTimer=setInterval(()=>this.workPhonePreference(),150);this.preferenceTimer.unref();} this.reminderHost?.start(); this.urgentAway?.start(); this.telegram?.start();this.telegramAlerts?.start(); if(this.state==="ready"){this.acknowledgments.start();this.experience.start();} } catch (error) {
       this.closeConversationHistory();
       try { await this.shutdown(); } catch {
         // Only this constructor's resources are retired after failed startup.
@@ -1645,7 +1665,7 @@ export class LifestreamServer {
   }
   async runBoundedWork<T>(work: Promise<T>): Promise<T> { if (this.state !== "ready") throw new Error("server is not accepting work"); const tracked = work.finally(() => this.activeWork.delete(tracked)); this.activeWork.add(tracked); return tracked as Promise<T>; }
   admitRelationalOpportunity(opportunity: Parameters<RelationalInitiativeCoordinator["admit"]>[0], eligibility: Parameters<RelationalInitiativeCoordinator["admit"]>[1]) { if (this.state !== "ready") return { admitted: false as const, reason: "endpointUnavailable" as const }; return this.initiative.admit(opportunity, eligibility); }
-  async shutdown(deadlineMs = this.shutdownDeadlineMs): Promise<void> { if (this.state === "stopped") return; this.state = "draining";clearInterval(this.preferenceTimer);this.reminderHost?.close();this.healthImports?.stop(); await this.dedicatedCtBrowserOwner?.close();await this.dedicatedCtTiming?.lifecycle.stop('cancelled'); this.dailyPresence?.close();this.dailyPresence=null;closeCanonicalPresenceConfiguration(this.database); await this.ubuntuGameBackend?.close(); await this.nativeObservation?.close(); this.integrations?.close(); this.closeConversationHistory(); this.gameHost?.close(); this.dedicatedCtStore?.close(); this.telegramAlerts?.close();this.telegramAlerts=undefined;this.telegramNoticeAuthority=undefined;this.telegramAudience?.close();this.telegramAudience=undefined;await this.telegram?.close();this.telegram=undefined; this.urgentAway?.close(); this.urgentAttention.close(); this.sessionHandoff?.close(); this.acknowledgmentService?.close();this.acknowledgmentService=undefined; await this.experiential?.close();this.experiential=undefined; await this.automaticMemory.close(); this.audience?.close(); this.closePersonalAudienceFallback(); this.providers.world?.close(); this.providers.pwceCapabilities?.close(); this.invalidateRuntimeInputs('shutdown'); this.listening = false; for (const session of this.audioSessions) session.close(); this.audioSessions.clear(); this.audioServer.close(); const close = new Promise<void>((resolveClose) => this.server.close(() => resolveClose())); const bounded = Promise.allSettled([...this.activeWork]).then(() => undefined); await Promise.race([Promise.all([close, bounded]), new Promise<void>((resolveDeadline) => setTimeout(resolveDeadline, deadlineMs))]); this.server.closeAllConnections(); this.activeWork.clear();this.conversationHistory.clear(); this.initiativeHost.close(); this.admin.close(); this.pwceJournal?.close(); this.database.close(); this.state = "stopped"; }
+  async shutdown(deadlineMs = this.shutdownDeadlineMs): Promise<void> { if (this.state === "stopped") return; this.state = "draining";this.emailSignal?.close();clearInterval(this.preferenceTimer);this.reminderHost?.close();this.healthImports?.stop(); await this.dedicatedCtBrowserOwner?.close();await this.dedicatedCtTiming?.lifecycle.stop('cancelled'); this.dailyPresence?.close();this.dailyPresence=null;closeCanonicalPresenceConfiguration(this.database); await this.ubuntuGameBackend?.close(); await this.nativeObservation?.close(); this.integrations?.close(); this.closeConversationHistory(); this.gameHost?.close(); this.dedicatedCtStore?.close(); this.telegramAlerts?.close();this.telegramAlerts=undefined;this.telegramNoticeAuthority=undefined;this.telegramAudience?.close();this.telegramAudience=undefined;await this.telegram?.close();this.telegram=undefined; this.urgentAway?.close(); this.urgentAttention.close(); this.sessionHandoff?.close(); this.acknowledgmentService?.close();this.acknowledgmentService=undefined; await this.experiential?.close();this.experiential=undefined; await this.automaticMemory.close(); this.audience?.close(); this.closePersonalAudienceFallback(); this.providers.world?.close(); this.providers.pwceCapabilities?.close(); this.invalidateRuntimeInputs('shutdown'); this.listening = false; for (const session of this.audioSessions) session.close(); this.audioSessions.clear(); this.audioServer.close(); const close = new Promise<void>((resolveClose) => this.server.close(() => resolveClose())); const bounded = Promise.allSettled([...this.activeWork]).then(() => undefined); await Promise.race([Promise.all([close, bounded]), new Promise<void>((resolveDeadline) => setTimeout(resolveDeadline, deadlineMs))]); this.server.closeAllConnections(); this.activeWork.clear();this.conversationHistory.clear(); this.initiativeHost.close(); this.admin.close(); this.pwceJournal?.close(); this.database.close(); this.state = "stopped"; }
   address(): { host: string; port: number } { const address = this.server.address(); if (!address || typeof address === "string") throw new Error("server is not listening"); return { host: address.address, port: address.port }; }
   private get localOrigin(): string { return `http://${this.host}:${this.address().port}`; }
   private get cookieName(): string { return `lifestream_${this.address().port}`; }
@@ -1963,6 +1983,7 @@ export class LifestreamServer {
     }
     if(isGameHostPath(path))return handleGameHostHttp(this.gameHost,request,response,path,administration=>this.gameHostActor(request,administration));
     if (this.localAuth) this.assertLocalRequest(request, !["GET", "HEAD"].includes(method));
+    if (path.startsWith('/api/runtime/v1/email/')) return this.handleEmailSignal(request, response, path, method);
     if(isDailyPresencePath(path))return handleDailyPresenceHttp({configurationSupplied:this.presenceConfigurationSupplied,presence:this.restoreQuarantine?null:this.dailyPresence,authenticate:req=>{const actor=this.requestContext(req,false) as LocalContext|undefined;if(!this.localAuth||!actor||this.sessionEnded(actor.sessionId))throw new AuthenticationError();const c=this.localAuth.bindContext(actor,req.headers["x-lifestream-user-context"]);if(this.localAuth.effectiveUser(c)!==c.principalId)throw new AuthenticationError(403,"camera_presence_self_required");return c;},csrf:(c,token)=>this.localAuth!.csrf(c,token,false)},request,response,path).catch(error=>{if(error instanceof UbuntuPresenceHostError)return json(response,error.status,{code:error.code});throw error;});
     if ((path === '/daily' || path.startsWith('/daily/')) && await serveDailyWeb(request, response)) return;
     if(this.restoreQuarantine && (path.startsWith('/api/authority/')||CanonicalCapabilityPreparation.matches(path)||CanonicalCapabilityDispatch.matches(path)))throw new AuthenticationError(423,'restored_authority_quarantined');
@@ -3645,7 +3666,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       await candidateProviders.probe();
       if (body?.action === "check") return json(response, 200, { requestedProfile: requested, activeProfile: this.config.profile, ready: candidateProviders.ready, providers: candidateProviders.providers });
       if (!candidateProviders.ready) return json(response, 503, { code: "profile_unavailable", message: `${requested} required providers are unavailable; ${this.config.profile} remains active`, activeProfile: this.config.profile, requestedProfile: requested, providers: candidateProviders.providers });
-      await ensureStorage(candidateConfig); candidateDatabase = new Database({ path: candidateConfig.storage.databasePath, migrations:this.migrationPlan(),strictMigrationInventory:true }); this.assertResearchMigrationPlan(candidateDatabase); if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(candidateDatabase,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(candidateDatabase,this.researchSchemaPlan);const candidateMigrations = candidateDatabase.migrate(); const candidateMemories = new MemoryRepository(candidateDatabase); const candidateInitiative = new RelationalInitiativeCoordinator(8, new InitiativeLedgerRepository(candidateDatabase)); const candidateAdmin = new AssistantAdminApi(new AssistantProfileRepository(candidateDatabase), candidateMemories, candidateDatabase,()=>isolatedLabRuntime(preparedProviders,candidateConfig),candidateConfig.storage.databasePath===":memory:"?undefined:join(candidateConfig.storage.artifactDirectory,"relationship-recovery"));
+      await ensureStorage(candidateConfig); candidateDatabase = new Database({ path: candidateConfig.storage.databasePath, migrations:this.migrationPlan(),strictMigrationInventory:true }); this.assertResearchMigrationPlan(candidateDatabase); if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(candidateDatabase,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan,!!this.emailOptions);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(candidateDatabase,this.researchSchemaPlan);const candidateMigrations = candidateDatabase.migrate(); const candidateMemories = new MemoryRepository(candidateDatabase); const candidateInitiative = new RelationalInitiativeCoordinator(8, new InitiativeLedgerRepository(candidateDatabase)); const candidateAdmin = new AssistantAdminApi(new AssistantProfileRepository(candidateDatabase), candidateMemories, candidateDatabase,()=>isolatedLabRuntime(preparedProviders,candidateConfig),candidateConfig.storage.databasePath===":memory:"?undefined:join(candidateConfig.storage.artifactDirectory,"relationship-recovery"));
       for (const session of this.audioSessions) session.close(); this.audioSessions.clear();
       this.telegramAlerts?.close();this.telegramAlerts=undefined;this.telegramNoticeAuthority=undefined;this.telegramAudience?.close();this.telegramAudience=undefined;await this.telegram?.close();this.telegram=undefined; this.reminderHost?.close(); const previousDatabase = this.database; this.dailyPresence?.close();this.dailyPresence=null;closeCanonicalPresenceConfiguration(previousDatabase); this.closeConversationHistory(); this.closePersonalAudienceFallback(); this.acknowledgmentService?.close();this.acknowledgmentService=undefined; await this.experiential?.close();this.experiential=undefined; await this.automaticMemory.close(); this.providers.world?.close(); this.providers.pwceCapabilities?.close(); this.initiativeHost.close(); this.initiativeHost=new InitiativeHost(candidateDatabase); this.urgentAway?.close(); this.urgentAway=undefined; this.awayDestinations=[]; this.urgentAttention.close(); this.urgentAttention=new UrgentAttentionHost(candidateDatabase); this.admin.close(); this.gameHelp=undefined;this.gameExperience=undefined;this.config = candidateConfig; this.providers = candidateProviders; this.database = candidateDatabase; this.presentationSelection=new PresentationSelection(candidateDatabase); this.memories = candidateMemories; this.automaticMemory=this.createAutomaticMemory(); this.initiative = candidateInitiative; this.admin = candidateAdmin; this.migrationRecords = candidateMigrations; candidateDatabase = undefined; this.integrations?.close(); previousDatabase.close(); this.state = "ready"; this.profileSwitching = false;this.acknowledgments.start();this.experience.start();
       return json(response, 200, { ...this.health, switched: true });
@@ -3823,6 +3844,176 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
   /** A request-local original History scope, never a client authority port.
    * Every repository callback rechecks the captured Auth/DB/Session/endpoint and
    * independent journal. Only a committed selection may advance its Session CAS. */
+  private startEmailSignal() {
+    const options = this.emailOptions;
+    if (!options || this.emailSignal || this.restoreQuarantine) return;
+    const database = this.database;
+    const enabled = () => this.database === database && this.state === 'ready' &&
+      !this.profileSwitching && !this.restoreQuarantine && options.enabled();
+    const grantCurrent = (owner: EmailSignalOptions['owner']) => {
+      if (!enabled() || owner.ownerId !== options.owner.ownerId || owner.assistantId !== options.owner.assistantId ||
+        owner.relationshipId !== options.owner.relationshipId) return false;
+      return !!database.readGet(
+        'SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0', owner.ownerId,
+      ) && !!database.readGet(
+        'SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1',
+        owner.ownerId, owner.assistantId,
+      ) && this.admin.conversationRelationshipId(owner.assistantId, owner.relationshipId, owner.ownerId) === owner.relationshipId;
+    };
+    this.emailSignal = new EmailSignalService({
+      database, enabled, grantCurrent, mailbox: options.mailbox, vault: options.vault,
+      ...(options.forAccount ? { forAccount: options.forAccount } : {}),
+      ...(options.projections ? { projections: options.projections } : {}),
+      ...(options.quality ? { quality: options.quality } : {}),
+      ...(options.alertsAllowed ? { alertsAllowed: options.alertsAllowed } : {}),
+      ...(options.now ? { now: options.now } : {}),
+      ...(options.schedulerNow ? { schedulerNow: options.schedulerNow } : {}),
+      prepareClassifier: accountId => {
+        const providers = this.providers, configuration = this.config, admin = this.admin;
+        const hostCurrent = () => enabled() && this.config === configuration &&
+          this.providers === providers && this.admin === admin;
+        let provider = options.syntheticInference;
+        let revocation: AbortSignal | undefined;
+        if (!provider) {
+          const profile = configuration.inferenceProfile, instance = providers.inference, health = providers.providers.inference;
+          if (!profile || !['127.0.0.1', '[::1]'].includes(new URL(profile.endpoint).hostname) ||
+            !(instance instanceof SglangInferenceProvider) || !health || health.fixture || health.status !== 'healthy' ||
+            !['ai5090-development', 'llama-cpp-local'].includes(configuration.providers.inference)) return;
+          const nativeInstanceRef = options.nativeInferenceInstance?.(instance);
+          if (typeof nativeInstanceRef !== 'string' || !nativeInstanceRef.trim() || nativeInstanceRef.length > 256) return;
+          const selection: EmailInferenceSelection = Object.freeze({
+            instance, nativeInstanceRef, providerId: configuration.providers.inference, providerRevision: health.revision,
+            model: profile.servedModelName, modelRevision: profile.modelRevision, configurationDigest: redactedDigest(configuration),
+          });
+          const selected = qualifiedEmailInference({
+            selection, proof: options.inferenceQualificationFor?.(selection),
+            selectionCurrent: () => hostCurrent() && providers.inference === instance &&
+              providers.providers.inference?.status === 'healthy' && providers.providers.inference.revision === selection.providerRevision &&
+              options.nativeInferenceInstance?.(instance) === nativeInstanceRef &&
+              redactedDigest(configuration) === selection.configurationDigest,
+          });
+          if (!selected) return;
+          revocation = selected.signal;
+          provider = createEmailInference({
+            provider: instance, revision: selection.modelRevision,
+            preemptionBoundMs: selected.preemptionBoundMs, slotReleaseBoundMs: selected.slotReleaseBoundMs,
+            assistantId: options.owner.assistantId, current: selected.current,
+          });
+        }
+        const selected = provider;
+        const current = () => hostCurrent() && selected.current();
+        return {
+          current,
+          classify: input => {
+            let admitted = false;
+            return classifyEmail({
+              key: 'email-signal:' + accountId, text: input.text,
+              signal: revocation ? AbortSignal.any([revocation, input.signal]) : input.signal,
+              provider: selected, current: () => current() && input.current(),
+              clock: { receivedAt: input.receivedAt, timeZone: options.timeZone },
+              admitOnce: () => {
+                if (admitted) return false;
+                admitted = true;
+                return true;
+              },
+              run: work => admin.discovery.runBackground(work),
+            });
+          },
+        };
+      },
+    });
+    this.emailSignal.start();
+  }
+
+  private async handleEmailSignal(request: IncomingMessage, response: ServerResponse, path: string, method: string) {
+    response.setHeader('cache-control', 'no-store');
+    const auth = this.localAuth, service = this.emailSignal, options = this.emailOptions;
+    if (!auth || !service || !options || this.restoreQuarantine || !options.enabled()) {
+      return json(response, 404, { code: 'email_unavailable' });
+    }
+    const callback = method === 'GET' && path === '/api/runtime/v1/email/oauth/callback';
+    const url = new URL(request.url!, this.localOrigin);
+    const callbackCookie = 'lifestream-email-return';
+    const nonce = callback ? (request.headers.cookie ?? '').split(';').map(entry => entry.trim())
+      .find(entry => entry.startsWith(callbackCookie + '='))?.slice(callbackCookie.length + 1) : undefined;
+    const callbackSession = nonce ? service.oauthSession(url.searchParams.get('state') ?? '', nonce,
+      url.searchParams.get('iss') ?? undefined) : undefined;
+    const raw = callback ? callbackSession && auth.hostSessionContext(callbackSession) :
+      this.requestContext(request, false) as LocalContext | undefined;
+    if (!raw) throw new AuthenticationError();
+    const local = auth.bindContext(raw, request.headers['x-lifestream-user-context'], callback);
+    const access = this.historyReadAccess(local), owner = options.owner;
+    const recipient = () => {
+      const chat = access.database.readGet<{ assistant_id: string; effective_user_id: string }>(
+        "SELECT c.assistant_id,c.effective_user_id FROM sessions s JOIN conversation_catalog c ON c.conversation_id=s.conversation_id WHERE s.id=? AND s.status='active'",
+        local.sessionId,
+      );
+      return !chat || (chat.assistant_id === owner.assistantId && chat.effective_user_id === owner.ownerId);
+    };
+    const current = () => {
+      try {
+        return local.principalId === owner.ownerId && access.ordinarySelf() && access.current() &&
+          !!this.audienceFor(local) && access.authorize(owner.assistantId) && recipient() &&
+          this.admin.conversationRelationshipId(owner.assistantId, owner.relationshipId, owner.ownerId) === owner.relationshipId &&
+          this.emailSignal === service && options.enabled();
+      } catch { return false; }
+    };
+    if (!current()) throw new AuthenticationError(403, 'email_private_scope_required');
+    if (method !== 'GET' && method !== 'POST') return json(response, 405, { code: 'method_not_allowed' });
+    if (method === 'POST') auth.csrf(local, String(request.headers['x-lifestream-csrf'] ?? ''), false);
+    if (!callback && url.search) return json(response, 422, { code: 'email_request_invalid' });
+    const controller = new AbortController();
+    const abort = () => { if (!response.writableFinished) controller.abort(); };
+    response.once('close', abort);
+    try {
+      const actor = {
+        ...owner, sessionId: local.sessionId, contextRef: local.contextRef!, signal: controller.signal, current,
+        deliver: () => {
+          if (!current() || options.alertsAllowed?.() !== true || !access.session.endpoint) return false;
+          const settings = new UrgentAttentionRepository(access.database).settings({
+            principalId: owner.ownerId, assistantId: owner.assistantId, endpointId: access.session.endpoint.endpointId,
+          });
+          const now = new Date(options.now?.() ?? Date.now());
+          return !scheduledQuiet(settings, now) &&
+            (!settings.snoozedUntil || Date.parse(settings.snoozedUntil) <= now.getTime()) && current();
+        },
+      };
+      if (callback) {
+        const query = url.searchParams;
+        const allowed = new Set(['state','code','scope','authuser','prompt','session_state','iss','error','error_description','error_uri']);
+        if (query.getAll('state').length !== 1 || query.has('code') === query.has('error') ||
+          [...query].some(([key,value]) => !allowed.has(key) || query.getAll(key).length !== 1 ||
+            !value || value.length > 4096 || /[\p{Cc}]/u.test(value))) {
+          return json(response, 422, { code: 'email_request_invalid' });
+        }
+        if (query.has('error')) service.refuseOAuth(actor, query.get('state')!, nonce!);
+        else await service.oauthCallback(actor, query.get('state')!, nonce!, query.get('code')!);
+        if (!current()) throw new EmailSignalError(409, 'email_scope_changed');
+        response.setHeader('set-cookie', callbackCookie + '=; Path=/api/runtime/v1/email/oauth/callback; HttpOnly; SameSite=Lax; Max-Age=0');
+        response.writeHead(303, { location: '/control/#settings-email', 'referrer-policy': 'no-referrer' });
+        response.end();
+        return;
+      }
+      const body = method === 'POST' ? await readBody(request, 8192) : {};
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json(response, 422, { code: 'email_request_invalid' });
+      const result = await service.handle(actor, method, path.slice('/api/runtime/v1/email/'.length), body as Record<string,unknown>);
+      if (!current() || controller.signal.aborted) throw new EmailSignalError(409, 'email_scope_changed');
+      if ('callbackNonce' in result && typeof result.callbackNonce === 'string') {
+        response.setHeader('set-cookie', callbackCookie + '=' + result.callbackNonce +
+          '; Path=/api/runtime/v1/email/oauth/callback; HttpOnly; SameSite=Lax; Max-Age=120');
+        return json(response, 200, { authorizationUrl: result.authorizationUrl });
+      }
+      return json(response, 200, result as Json);
+    } catch (error) {
+      if (error instanceof EmailSignalError) return json(response, error.status, { code: error.code });
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+      return json(response, 409, { code: code === 'reconnect' || code === 'stale_generation' ||
+        code === 'unavailable' || code === 'invalid_request' ? code : 'email_operation_failed' });
+    } finally {
+      if (response.writableFinished) response.off('close', abort);
+    }
+  }
+
   private historyReadAccess(context: LocalContext) {
     const auth = this.localAuth, database = this.database, configuration = this.config, configurationDigest = redactedDigest(configuration);
     if (!auth || !context.effectiveContext || !context.contextRef) throw new AuthenticationError(403, 'history_private_scope_required');

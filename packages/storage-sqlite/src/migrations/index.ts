@@ -140,3 +140,17 @@ export function loadDiscoveryMigrations(existing: readonly Migration[]): Migrati
   if(!same(base)&&!same(selected))throw Error('discovery_migration_cohort_not_selected');
   return selected;
 }
+
+/** Email development appends metadata to the already selected host plan.
+ * The server still verifies the complete historical migration inventory. */
+export function loadEmailSignalMigrations(existing: readonly Migration[]): Migration[] {
+  const sql = readFileSync(join(migrationDirectory, '0099_email_signal.sql'), 'utf8');
+  const next = { id: 99, name: 'email_signal', sql, digest: migrationDigest(sql) };
+  const selected = existing.filter(migration => migration.id === next.id);
+  if (selected.length > 1 || selected.some(migration => migration.name !== next.name ||
+    migration.digest !== next.digest || migration.sql !== next.sql)) throw Error('email_migration_conflict');
+  const base = existing.filter(migration => migration.id !== next.id);
+  if (!base.length || base.some((migration, index) => migration.id >= next.id ||
+    (index > 0 && base[index - 1]!.id >= migration.id))) throw Error('email_migration_cohort_not_selected');
+  return [...base, next];
+}

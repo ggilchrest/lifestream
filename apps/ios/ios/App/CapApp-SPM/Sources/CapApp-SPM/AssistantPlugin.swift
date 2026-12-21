@@ -454,12 +454,25 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
     @objc public func request(_ call:CAPPluginCall){perform(call){[self] in
         guard let path=call.getString("path") else{call.reject("Missing request path.");return}
         let method=call.getString("method") ?? "GET"
+        let email=EndpointPolicy.permitsPrivateEmail(path,method:method)
+        let emailOwner=transport.currentEffectiveOwner
+        let emailEpoch=transport.epoch
+        let emailAudience=textAudience
+        let emailSelection=textSelection
+        if path.hasPrefix("/api/runtime/v1/email/") {
+            guard email,UIApplication.shared.applicationState == .active,
+                  UIApplication.shared.isProtectedDataAvailable,personalAccess.enabled,
+                  transport.effectiveIsSelf,emailOwner != nil,emailAudience != nil,
+                  emailSelection != nil else{
+                call.resolve(["status":403,"body":"{}","encoding":"utf8"]);return
+            }
+        }
         if method=="POST",path.contains("/voices"),voicePreview.busy{call.reject("Wait for voice preview playback to finish or stop.");return}
         let kind:DiagnosticEvent = path.hasPrefix("/api/auth/") ? .httpAuth : path.hasPrefix("/api/runtime/v1/audience") ? .httpAudience : path=="/api/runtime/v1/session-context" ? .httpSession : (path.hasPrefix("/api/runtime/v1/conversations") || path=="/api/runtime/v1/list-surfaces") ? .httpHistory : .httpOther
         let logging=diagnosticLog.enabled,repetitive=method=="GET" && path=="/api/runtime/v1/audience",started=logging ? ProcessInfo.processInfo.systemUptime:0
         if logging && !repetitive{diagnosticSequence=diagnosticSequence%384_000+1;diagnosticLog.record(kind,value:diagnosticSequence)}
         let correlation=diagnosticSequence
-        if method != "GET",!path.hasSuffix("/messages"),path != "/api/runtime/v1/list-surfaces",path != "/api/runtime/v1/conversations/reactions"{audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
+        if !email,method != "GET",!path.hasSuffix("/messages"),path != "/api/runtime/v1/list-surfaces",path != "/api/runtime/v1/conversations/reactions"{audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
         let personalBody=call.getString("body")
         if method=="POST",path=="/api/runtime/v1/audience/personal-session",let raw=personalBody,let body=(try? JSONSerialization.jsonObject(with:Data(raw.utf8))) as? [String:Any],let operation=body["operation"] as? String {
             if operation == "lock" {
@@ -469,7 +482,7 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
             } else if operation == "unlock",pendingPersonalLock != nil || transport.pendingLockState().state != "none" {call.reject("Finish the pending lock before unlocking.");return}
         }
         let personalTicket=personalAccess.generation
-        transport.request(path,method:method,body:call.getString("body")){[weak self] result in
+        transport.request(path,method:method,body:call.getString("body"),maxBytes:email ? 2*1024*1024 : 64*1024*1024){[weak self] result in
             switch result{case .failure:if logging{self?.diagnosticLog.record(kind,durationMs:Int(min(3_600_000,max(0,(ProcessInfo.processInfo.systemUptime-started)*1000))),value:correlation,code:.networkUnavailable)};call.reject("The server could not be reached securely.")
             case .success(let (data,response)):
                 if logging && (!repetitive || response.statusCode>=400){
@@ -497,6 +510,16 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
                 if let self,path=="/api/runtime/v1/session-context",self.personalAccess.generation==personalTicket {
                     let selection = response.statusCode == 200 ? TextSelection(data,transport:self.transport) : nil
                     if selection != self.textSelection {self.textSelection=selection;self.text.stop()}
+                }
+                if email {
+                    guard let self,UIApplication.shared.applicationState == .active,
+                          UIApplication.shared.isProtectedDataAvailable,self.personalAccess.enabled,
+                          self.personalAccess.generation==personalTicket,self.transport.effectiveIsSelf,
+                          self.transport.epoch==emailEpoch,self.textAudience==emailAudience,
+                          self.textSelection==emailSelection,
+                          self.transport.currentEffectiveOwner?.principal==emailOwner?.principal,
+                          self.transport.currentEffectiveOwner?.session==emailOwner?.session
+                    else{call.resolve(["status":403,"body":"{}","encoding":"utf8"]);return}
                 }
                 let binary=path.hasPrefix("/api/runtime/v1/presentation/resources/")
                 call.resolve(["status":response.statusCode,"body":binary ? data.base64EncodedString():String(data:data,encoding:.utf8) ?? "","encoding":binary ? "base64":"utf8"])

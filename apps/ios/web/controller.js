@@ -1,3 +1,4 @@
+import {emailPath,mountEmailSignals} from '../../daily-web/owners/email-signal.js';
 import {showListReply} from './conversation-render.js';
 import {installReminderNotifications} from './reminder-notifications.js';
 import {renderChatSurface} from '../../control-web/chat-surface.js';
@@ -65,7 +66,27 @@ export function installApp(native) {
  let personalGeneration=0,personalSnapshot=null,userLocked=false,pendingLock=null,pendingLockBody=null,unresolvedElsewhere=false,personalAppConfirmed=false;
  const selections=new Map();let disabledAnimations={},physicsPreferences={},rememberedAssistant='',connectionGeneration=0,restoring=false,savedIdentity='',textGeneration=0,textState={},audienceGeneration=0,declaringAudience=0,audienceLeaseId=null,probeActive=false,probeGeneration=0,probeMode='media';
 const settingsNavigation=createSettingsNavigation();
- const pane=(settings,account=false)=>{if(settings)withdrawAcknowledgmentMapping();if(settings)log('settings_opened');$(settings?'status-settings':'status-home').append($('status'));$('settings-pane').hidden=!settings;$('main-pane').hidden=settings;$('open-settings').hidden=settings;$('open-settings').setAttribute('aria-expanded',String(settings));if(settings){$('sign-in-options').open=account||!session;settingsNavigation.home();if(account||!session)settingsNavigation.account();healthSharing.refresh();}else{healthSharing.invalidate();$('open-settings').focus();}showHealthProgress();window.scrollTo({top:0,behavior:'instant'});};
+ let emailScopeKey=null;
+ const email=mountEmailSignals({root:$('phone-email-signals'),
+  request:(operation,body)=>api(emailPath+operation,body),
+  scope:emailScope,
+ });
+ function updateEmail() {
+  const next=emailScope();
+  if(next===emailScopeKey)return;
+  emailScopeKey=next;
+  email.retire();
+  if(next!==null)void email.sync();
+ }
+ function emailScope() {
+  return session&&privateAllowed&&(!personalSnapshot?.expiresAt||Date.parse(personalSnapshot.expiresAt)>Date.now())&&!document.hidden&&$('settings-pane').hidden&&$('assistant').value&&context&&!declaringAudience&&historyConversation
+   &&context.selectedConversation?.conversationId===historyConversation
+   &&context.selectedConversation.assistantId===$('assistant').value
+   &&context.selectedConversation.effectiveUserId===session.principalId
+   ? JSON.stringify([session.principalId,session.sessionId,epoch,$('assistant').value,context.revision,textAudienceKey(personalSnapshot),historyConversation])
+   : null;
+ }
+ const pane=(settings,account=false)=>{if(settings)withdrawAcknowledgmentMapping();if(settings)log('settings_opened');$(settings?'status-settings':'status-home').append($('status'));$('settings-pane').hidden=!settings;$('main-pane').hidden=settings;$('open-settings').hidden=settings;$('open-settings').setAttribute('aria-expanded',String(settings));if(settings){$('sign-in-options').open=account||!session;settingsNavigation.home();if(account||!session)settingsNavigation.account();healthSharing.refresh();}else{healthSharing.invalidate();$('open-settings').focus();}showHealthProgress();updateEmail();window.scrollTo({top:0,behavior:'instant'});};
  const saveSettings=()=>native.saveSettings({settings:JSON.stringify({assistantId:$('assistant').value,selections:Object.fromEntries(selections),disabledAnimations,physicsPreferences,forceServerTranscription:$('force-server-transcription').checked})}).then(value=>{log('settings_saved');return value;},error=>{log('settings_failed');throw error;});
  const loadSettings=raw=>{selections.clear();disabledAnimations={};physicsPreferences={};rememberedAssistant='';$('force-server-transcription').checked=false;try{const value=JSON.parse(raw??'{}');$('force-server-transcription').checked=value.forceServerTranscription===true;if(typeof value.assistantId==='string')rememberedAssistant=value.assistantId;for(const [id,item] of Object.entries(value.selections??{}).slice(0,100))if(typeof item?.id==='string'&&typeof item?.digest==='string')selections.set(id,{id:item.id,digest:item.digest});for(const [id,off] of Object.entries(value.disabledAnimations??{}).slice(0,200))if(off===true)disabledAnimations[id]=true;for(const [key,p] of Object.entries(value.physicsPreferences??{}).slice(0,100))if(p&&['hair','soft','collision'].every(k=>typeof p[k]==='boolean'))physicsPreferences[key]={hair:p.hair,soft:p.soft,collision:p.collision};}catch{/* Invalid old preferences use safe defaults. */}};
  const animations=item=>{
@@ -154,7 +175,7 @@ const settingsNavigation=createSettingsNavigation();
    $('transcript').replaceChildren();historyConversation=null;historyCursor=null;
   }
   if(textTurn&&(value?.selectedConversation?.conversationId!==textTurn.chat||
-  value?.endpoint?.endpointId!==textTurn.endpoint||value?.revision!==textTurn.revision))withdrawTyped();if(context?.endpoint?.endpointId!==value?.endpoint?.endpointId||context?.revision!==value?.revision)invalidateConnectionViews();context=value;};
+  value?.endpoint?.endpointId!==textTurn.endpoint||value?.revision!==textTurn.revision))withdrawTyped();if(context?.endpoint?.endpointId!==value?.endpoint?.endpointId||context?.revision!==value?.revision)invalidateConnectionViews();context=value;updateEmail();};
  let mouthSettings,acknowledgmentMouthMappingId,acknowledgmentRenderer,acknowledgmentCapability,acknowledgmentGeneration,acknowledgmentScope;
  const withdrawAcknowledgmentMapping=()=>{const id=acknowledgmentMouthMappingId;acknowledgmentMouthMappingId=undefined;acknowledgmentRenderer=null;acknowledgmentCapability=null;acknowledgmentGeneration=null;acknowledgmentScope=null;if(id)void native.withdrawAcknowledgmentMapping?.({id}).catch(()=>{});};
  document.addEventListener('visibilitychange',()=>{if(document.hidden)withdrawAcknowledgmentMapping();});
@@ -166,8 +187,9 @@ const settingsNavigation=createSettingsNavigation();
  }
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',checkAcknowledgmentMapping);
  const clearDisplay=()=>{withdrawAcknowledgmentMapping();epoch++;appearanceLoad?.abort();appearanceLoad=null;renderer?.dispose();renderer=null;mouthSettings=undefined;const canvas=$('avatar');canvas.replaceWith(canvas.cloneNode(false));$('transcript').replaceChildren();$('intro').hidden=false;};
- const protect=(background=false)=>{if(!background){backgroundDraft=null;drafts.clear();}clearChatChoice();clearTypedTurn(true);reminderView.clear();healthSharing.invalidate();healthOwnerKey=null;healthProgress.setView(null);invalidateConnectionViews();personalAppConfirmed=false;voiceSettings.invalidate();log('privacy_protected');history?.invalidate();needsChatResolution=false;historyBusy=false;historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));$('history-older').hidden=true;$('history-status').textContent='';if(textState.busy)void native.cancelText().catch(()=>{});textGeneration++;textState={};$('text-input').value='';privateAllowed=false;expires=0;clearDisplay();catalog=null;$('animation-options').replaceChildren();$('physics-options').hidden=true;$('animation-selector-controls').hidden=true;$('animation-selector').replaceChildren();$('physics-status').textContent='Available for appearances with a supported physics profile.';$('animation-status').textContent='Only me activates when you open the app, start listening or send a message.';$('appearance').replaceChildren(new Option('Constellation','neutral'));for(let i=1;i<$('assistant').options.length;i++)$('assistant').options[i].textContent=`Assistant ${i}`;$('privacy').textContent='Unknown/shared · private context withheld';};
+ const protect=(background=false)=>{email.retire();emailScopeKey=null;if(!background){backgroundDraft=null;drafts.clear();}clearChatChoice();clearTypedTurn(true);reminderView.clear();healthSharing.invalidate();healthOwnerKey=null;healthProgress.setView(null);invalidateConnectionViews();personalAppConfirmed=false;voiceSettings.invalidate();log('privacy_protected');history?.invalidate();needsChatResolution=false;historyBusy=false;historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));$('history-older').hidden=true;$('history-status').textContent='';if(textState.busy)void native.cancelText().catch(()=>{});textGeneration++;textState={};$('text-input').value='';privateAllowed=false;expires=0;clearDisplay();catalog=null;$('animation-options').replaceChildren();$('physics-options').hidden=true;$('animation-selector-controls').hidden=true;$('animation-selector').replaceChildren();$('physics-status').textContent='Available for appearances with a supported physics profile.';$('animation-status').textContent='Only me activates when you open the app, start listening or send a message.';$('appearance').replaceChildren(new Option('Constellation','neutral'));for(let i=1;i<$('assistant').options.length;i++)$('assistant').options[i].textContent=`Assistant ${i}`;$('privacy').textContent='Unknown/shared · private context withheld';};
  const controls=()=>{
+  updateEmail();
   reminderView.sync();
   const key=healthOwner()?.key ?? null;
   if(key!==healthOwnerKey){healthOwnerKey=key;healthProgress.setView(null);healthSharing.invalidate();if(key&&!$('settings-pane').hidden)healthSharing.refresh();}
@@ -539,7 +561,7 @@ const settingsNavigation=createSettingsNavigation();
  $('background').onchange=run(()=>native.setBackgroundPolicy({enabled:$('background').checked}));
  $('routes').onclick=run(()=>native.routePicker());
  $('refresh').onclick=run(refresh);
- $('assistant').onchange=run(async()=>{withdrawTyped();textGeneration++;textState={};clearChatChoice();drafts.clear();backgroundDraft=null;$('text-input').value='';await reminderView.revoke();voiceSettings.invalidate();history.invalidate();historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));rememberedAssistant=$('assistant').value;await saveSettings();clearDisplay();if(privateAllowed){await openCurrentChat();await appearances();}});
+ $('assistant').onchange=run(async()=>{updateEmail();withdrawTyped();textGeneration++;textState={};clearChatChoice();drafts.clear();backgroundDraft=null;$('text-input').value='';await reminderView.revoke();voiceSettings.invalidate();history.invalidate();historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));rememberedAssistant=$('assistant').value;await saveSettings();clearDisplay();if(privateAllowed){await openCurrentChat();await appearances();}});
  $('apply-appearance').onclick=run(async()=>{
   log('avatar_load');if(appearanceLoad)throw Error('An appearance is already loading.');if(nativeState.active||starting||!privateAllowed)throw Error('Stop listening and review your audience before changing appearance.');
   const item=[catalog.neutral,...catalog.packages].find(x=>x.id===$('appearance').value);if(!item)throw Error('Choose an available appearance.');

@@ -17,7 +17,11 @@
     "ws": "^8.21.3",
     "@lifestream/contracts": "workspace:*",
     "@lifestream/providers-pwce": "workspace:*",
-    "@lifestream/providers-bizhawk": "workspace:*"
+    "@lifestream/providers-bizhawk": "workspace:*",
+    "imapflow": "2.15.1",
+    "ipaddr.js": "2.5.0",
+    "mailparser": "3.15.6",
+    "html-to-text": "10.0.1"
   },
   "scripts": {
     "build": "node ../../scripts/build-server.mjs",
@@ -26,6 +30,7 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.1",
+    "@types/html-to-text": "9.0.4"
   }
 }
