@@ -308,6 +308,11 @@ export class LocalAuthentication {
     }
     return accounts;
   }
+  recordAppearanceChange(context: LocalContext, shared: boolean): void {
+    this.assertProvisioner(context);
+    this.touch(context);
+    this.event(context.principalId, shared ? 'appearance_shared' : 'appearance_unshared');
+  }
   permission(context: LocalContext, principalId: string, assistantId: string, value: boolean | AssistantAccess): void {
     const access = typeof value === 'boolean' ? (value ? 'admin' : 'none') : value;
     if (access !== 'use' && access !== 'admin' && access !== 'none') throw new AuthenticationError(422, 'invalid_assistant_access');

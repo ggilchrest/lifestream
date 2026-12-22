@@ -10,9 +10,10 @@ import {readSessionEndpoint} from './session-context.ts';
 export function inspectEndpointConfiguration(input:{database:Database;handoffAvailable?:boolean;config:RuntimeConfig;principalId:string;sessionId:string;assistantId?:string;personaRevision?:string;catalog:PresentationPackages;selection:PresentationSelection;voices:SavedVoiceAdministration;ownership:SessionHandoffService;audience:unknown;privateContextAllowed:boolean;providers:Record<string,{status:string;fixture?:boolean}|undefined>}) {
  const session=readSessionEndpoint(input.database,input.sessionId),endpoint=session.endpoint;
  const profile=input.assistantId?input.voices.activeProfile(input.assistantId):undefined;
- const selection=endpoint?input.selection.read(input.principalId,endpoint.endpointId,input.sessionId):null;
+ const packages=endpoint?input.catalog.list(input.principalId):[];
+ const selection=endpoint?input.selection.readVisible(input.principalId,endpoint.endpointId,input.sessionId,input.catalog,packages):null;
  const chosen=selection?.override??selection?.default??{id:'neutral',digest:'neutral-v1',revision:0};
- const pack=chosen.id==='neutral'?undefined:input.catalog.list(input.principalId).find(p=>p.id===chosen.id&&p.digest===chosen.digest);
+ const pack=chosen.id==='neutral'?undefined:packages.find(p=>p.id===chosen.id&&p.digest===chosen.digest);
  const available=chosen.id==='neutral'&&chosen.digest==='neutral-v1'||!!pack;
  let voice:{source:string;voiceRef:string|null;revision:number|null;compatible:boolean;reason:string|null};
  try {const bound=input.voices.resolve(input.assistantId,savedVoiceConfiguration(input.config));voice={source:profile?.voiceProfile?'activeAssistantVoice':'configuredVoiceDefault',voiceRef:bound.voiceProfile.voiceRef,revision:bound.voiceProfile.revision,compatible:true,reason:null};}

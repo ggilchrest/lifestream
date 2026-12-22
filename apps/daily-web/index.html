@@ -82,11 +82,20 @@
         <div id="settings-theme"></div>
         <button id="reset-layout" type="button">Reset layout</button>
       </div>
+      <div id="settings-saving" hidden>
+        <label>Save chat history<input type="checkbox" role="switch" aria-describedby="saving-description" disabled></label>
+        <p id="saving-description">Save new messages and voice transcripts across all chats. Turning this off keeps your existing history.</p>
+        <p role="status"></p>
+      </div>
       <div data-daily-session-host></div>
       <button id="settings-session-privacy" type="button">Session privacy</button>
       <details id="settings-advanced">
         <summary>Advanced settings</summary>
         <a class="settings-admin" href="/control/">Open administration</a>
+        <details id="settings-withdrawal">
+          <summary>Delete saved text for this Assistant</summary>
+          <div class="daily-saving-choice"></div>
+        </details>
         <div data-daily-settings-host></div>
       </details>
     </section>

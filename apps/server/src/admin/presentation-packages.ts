@@ -1,3 +1,4 @@
+import {changeSharing, readSharing, type SharingOptions} from './presentation-sharing.ts';
 import {captureTrustedRuntime,runtimeDescriptor,type TrustedPresentationRuntime} from './presentation-runtime-registry.ts';
 import {validateWorldDeltaFields,validatePhysicsProfile,type WorldDeltaFields} from './presentation-world-delta.ts';
 import { createHash } from 'node:crypto';
@@ -70,13 +71,21 @@ export function validatePresentation(value: unknown): PresentationManifest {
   return structuredClone(m) as PresentationManifest;
 }
 
+type PresentationOptions = {
+  directory: string;
+  ownerPrincipalId: string | (() => string | undefined);
+  catalogOnly?: boolean;
+  trustedRuntime?: TrustedPresentationRuntime;
+  sharing?: SharingOptions;
+};
+
 /** Only allow curated data packages. No plugin code, URLs, source archives or browser filesystem paths. */
 export class PresentationPackages {
   private packages = new Map<string, { manifest: PresentationManifest; digest: string; directory: string }>();
   readonly failures: string[] = [];
   private trustedRuntime:TrustedPresentationRuntime|undefined;
-  private readonly options: { directory: string; ownerPrincipalId: string | (()=>string | undefined); catalogOnly?: boolean; trustedRuntime?:TrustedPresentationRuntime } | undefined;
-  constructor(options?: { directory: string; ownerPrincipalId: string | (()=>string | undefined); catalogOnly?: boolean; trustedRuntime?:TrustedPresentationRuntime }) {
+  private readonly options: PresentationOptions | undefined;
+  constructor(options?: PresentationOptions) {
     this.options=options;
     if (!options) return;
     if(options.trustedRuntime){try{captureTrustedRuntime(options.trustedRuntime);this.trustedRuntime=structuredClone(options.trustedRuntime);}catch{this.trustedRuntime=undefined;}}
@@ -123,19 +132,63 @@ export class PresentationPackages {
     }; walk(model);
   }
   private owner():string|undefined {const owner=this.options?.ownerPrincipalId;return typeof owner==='function'?owner():owner;}
-  list(principalId: string): { id: string; label: string; digest: string; manifest: PresentationManifest; trustedRuntime?:{kind:'world-delta.v1';sha256:string;bytes:number} }[] {
-    if(principalId!==this.owner())return [];
-    return [...this.packages].map(([id,e])=>{const runtime=runtimeDescriptor(this.trustedRuntime,e.manifest);return {id,label:e.manifest.label,digest:e.digest,manifest:structuredClone(e.manifest),...(runtime?{trustedRuntime:runtime}:{})};});
+  isCatalogOwner(principalId: string): boolean { return !!principalId && principalId === this.owner(); }
+  usesSharedCatalog(principalId:string):boolean { return !!this.options?.sharing && !this.isCatalogOwner(principalId); }
+  sharing(actorId: string) {
+    const options = this.options?.sharing;
+    if (!options || !this.isCatalogOwner(actorId)) return null;
+    const {revision, grants} = readSharing(options, actorId);
+    const packages = [...this.packages].filter(([id]) => id !== 'neutral').map(([id, entry]) => ({
+      id, label: entry.manifest.label, digest: entry.digest,
+      principalIds: grants.filter(item => item.id === id && item.digest === entry.digest).map(item => item.principalId)
+    }));
+    return {revision, packages};
   }
-  matches(principalId: string, id: string, digest: string): boolean { return principalId===this.owner() && this.packages.get(id)?.digest===digest; }
+  setShared(actorId: string, principalId: string, id: string, digest: string, shared: boolean, expectedRevision: string): void {
+    const options = this.options?.sharing;
+    const entry = this.packages.get(id);
+    if (!options || !this.isCatalogOwner(actorId) || id === 'neutral' || !entry || entry.digest !== digest) {
+      throw Error('Appearance unavailable');
+    }
+    changeSharing(options, actorId, {principalId, id, digest}, shared, expectedRevision);
+  }
+  private permitted(principalId: string): (id: string, digest: string) => boolean {
+    const owner = this.owner(), options = this.options?.sharing;
+    if (owner && principalId === owner) return () => true;
+    if (owner && options) {
+      try {
+        if (options.accountEnabled(principalId)) {
+          const grants = readSharing(options, owner).grants.filter(item => item.principalId === principalId);
+          return (id, digest) => grants.some(item => item.id === id && item.digest === digest);
+        }
+      } catch { /* Unavailable or invalid policy cannot confer access. */ }
+    }
+    return () => false;
+  }
+  private authorizedEntry(principalId: string, id: string) {
+    const entry = this.packages.get(id);
+    return entry && this.permitted(principalId)(id, entry.digest) ? entry : undefined;
+  }
+  list(principalId: string): { id: string; label: string; digest: string; manifest: PresentationManifest; trustedRuntime?:{kind:'world-delta.v1';sha256:string;bytes:number} }[] {
+    const permitted = this.permitted(principalId);
+    return [...this.packages].filter(([id, entry]) => permitted(id, entry.digest)).map(([id, entry]) => {
+      const runtime = runtimeDescriptor(this.trustedRuntime, entry.manifest);
+      return {id, label: entry.manifest.label, digest: entry.digest, manifest: structuredClone(entry.manifest),
+        ...(runtime ? {trustedRuntime: runtime} : {})};
+    });
+  }
+  matches(principalId: string, id: string, digest: string): boolean {
+    const entry = this.authorizedEntry(principalId, id);
+    return !!entry && entry.digest === digest;
+  }
   runtime(principalId:string,id:string,packageDigest:string,kind:string):Buffer {
-    const entry=principalId===this.owner()?this.packages.get(id):undefined,config=this.trustedRuntime;
+    const entry=this.authorizedEntry(principalId,id),config=this.trustedRuntime;
     if(this.options?.catalogOnly||!entry||entry.digest!==packageDigest||kind!=='world-delta.v1'||!runtimeDescriptor(config,entry.manifest)||!config)throw Error('Presentation runtime unavailable');
     return captureTrustedRuntime(config);
   }
   resource(principalId: string, id: string, path: string): { bytes: Buffer; mime: string } {
     if(this.options?.catalogOnly === true)throw new Error('Presentation resource unavailable');
-    const entry=principalId===this.owner()?this.packages.get(id):undefined, resource=entry?.manifest.resources.find(r=>r.path===path);
+    const entry=this.authorizedEntry(principalId,id), resource=entry?.manifest.resources.find(r=>r.path===path);
     if(!entry||!resource)throw new Error('Presentation resource unavailable');
     const bytes=this.readBounded(this.contained(entry.directory,path),resource.bytes);
     if(bytes.length!==resource.bytes||digest(bytes)!==resource.sha256)throw new Error('Presentation resource changed');
@@ -173,6 +226,19 @@ export class PresentationSelection {
     const override=rows.find(r=>r.scope===sessionId);
     return {default:rows.find(r=>r.scope==='default')??null,override:override?.id==='@inherit'?null:override??null,overrideRevision:override?.revision??0};
   }
+  readVisible(principalId:string,endpointId:string,sessionId:string,catalog:PresentationPackages,packages=catalog.list(principalId)) {
+    const selection=this.read(principalId,endpointId,sessionId);
+    // Keep the revision for reselection without exposing a withdrawn package or
+    // overwriting the user's saved choice, including a session override.
+    if (catalog.usesSharedCatalog(principalId)) {
+      for (const key of ['default','override'] as const) {
+        const saved=selection[key];
+        if (saved && !packages.some(p=>p.id===saved.id && p.digest===saved.digest))
+          selection[key]={...saved,id:'neutral',digest:'neutral-v1'};
+      }
+    }
+    return selection;
+  }
   runtimeState(principalId:string,endpointId:string|null,sessionId:string,catalog:PresentationPackages,permitted:boolean):{state:'notConfigured'|'configuredNotObserved'|'unavailable';revision:string} {
     if(!permitted)return {state:'unavailable',revision:'audience-restricted'};
     if(!endpointId)return {state:'notConfigured',revision:'unbound'};
@@ -187,8 +253,13 @@ export class PresentationSelection {
     keys(input,clear?['operation','expectedRevision']:['scope','id','digest','expectedRevision']);
     if((!clear&&!['default','session'].includes(String(input.scope)))||!Number.isSafeInteger(input.expectedRevision)||Number(input.expectedRevision)<0)throw new Error('Invalid presentation selection');
     // A reserved non-package identity retains the revision after clearing, preventing ABA writes.
-    const selection=clear?{id:'@inherit',digest:'inherit-v1'}:input.id==='neutral'?{id:'neutral',digest:'neutral-v1'}:catalog.list(principalId).find(p=>p.id===input.id&&p.digest===input.digest);
-    if(!selection||!clear&&input.digest!==selection.digest)throw new Error('Presentation selection unavailable');
+    const {id, digest} = input;
+    let selection: {id: string; digest: string};
+    if (clear) selection = {id:'@inherit', digest:'inherit-v1'};
+    else if (typeof id === 'string' && typeof digest === 'string' &&
+        (id === 'neutral' ? digest === 'neutral-v1' : catalog.matches(principalId, id, digest))) {
+      selection = {id, digest};
+    } else throw new Error('Presentation selection unavailable');
     const scope=!clear&&input.scope==='default'?'default':sessionId;
     this.database.transaction(tx=>{
       const current=tx.get<{revision:number}>('SELECT revision FROM presentation_selections WHERE principal_id=? AND endpoint_id=? AND scope_id=?',principalId,endpointId,scope);

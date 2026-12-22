@@ -6,7 +6,8 @@ import {canonicalAuthSessionCustody,canonicalAuthStateDirectory,AuthenticationEr
 
 export type HistoryRetentionConfiguration={mode:'disabled'}|{mode:'syntheticOnly';retention:'untilDeletion'}|{mode:'localUserConsent';retention:'untilDeletion';journalInitialization:'requireExisting'|'initializeEmpty'};
 type Grant={actorId:string;effectiveUserId:string;assistantId:string;revision:number;enabled:boolean;retention:'untilDeletion';bodyScope:'textAndTranscripts';grantId:string;grantedAt:string;changedAt:string};
-type State={schemaVersion:'1.0.0';identity:string;epoch:number;grants:Grant[]};
+type AccountSaving={userId:string;revision:number;enabled:boolean;changedAt:string};
+type State={schemaVersion:'1.0.0'|'1.1.0';identity:string;epoch:number;grants:Grant[];accountSaving?:AccountSaving[]};
 type FutureDefault={schemaVersion:'1.0.0';identity:string;policyId:string;activatedAt:string;withdrawnScopes?:string[]};
 type SetRequest={schemaVersion:'1.0.0';operation:'set';assistantId:string;expectedRevision:number;enabled:boolean;retention:'untilDeletion';bodyScope:'textAndTranscripts'};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
@@ -135,7 +136,17 @@ export class ConversationRetentionOwner implements ConversationRetentionPolicy{
  }
  private validate(v:unknown):State{
   need(v&&typeof v==='object'&&!Array.isArray(v));const s=v as State;
-  need(keys(s)==='epoch,grants,identity,schemaVersion'&&s.schemaVersion==='1.0.0'&&/^[0-9a-f]{64}$/.test(s.identity)&&Number.isSafeInteger(s.epoch)&&s.epoch>=0&&Array.isArray(s.grants)&&s.grants.length<=128);
+  // The first explicit preference change upgrades the checked journal. An
+  // older binary must refuse it rather than silently resuming paused saving.
+  if(s.schemaVersion==='1.1.0'){
+   need(keys(s)==='accountSaving,epoch,grants,identity,schemaVersion'&&Array.isArray(s.accountSaving)&&s.accountSaving.length>0&&s.accountSaving.length<=128);
+   const users=new Set<string>();
+   for(const choice of s.accountSaving){
+    need(choice&&keys(choice)==='changedAt,enabled,revision,userId'&&uuid(choice.userId)&&!users.has(choice.userId)&&Number.isSafeInteger(choice.revision)&&choice.revision>=1&&typeof choice.enabled==='boolean'&&date(choice.changedAt));
+    users.add(choice.userId);
+   }
+  }else need(s.schemaVersion==='1.0.0'&&keys(s)==='epoch,grants,identity,schemaVersion');
+  need(/^[0-9a-f]{64}$/.test(s.identity)&&Number.isSafeInteger(s.epoch)&&s.epoch>=0&&Array.isArray(s.grants)&&s.grants.length<=128);
   const scopes=new Set<string>();for(const g of s.grants){
    need(g&&keys(g)==='actorId,assistantId,bodyScope,changedAt,effectiveUserId,enabled,grantId,grantedAt,retention,revision'&&uuid(g.actorId)&&g.actorId===g.effectiveUserId&&uuid(g.assistantId)&&uuid(g.grantId)&&Number.isSafeInteger(g.revision)&&g.revision>=1&&typeof g.enabled==='boolean'&&g.bodyScope==='textAndTranscripts'&&g.retention==='untilDeletion'&&date(g.grantedAt)&&date(g.changedAt)&&Date.parse(g.grantedAt)<=Date.parse(g.changedAt));
    const scope=g.actorId+':'+g.assistantId;need(!scopes.has(scope));scopes.add(scope);
@@ -156,9 +167,41 @@ export class ConversationRetentionOwner implements ConversationRetentionPolicy{
  boundary(scope:ConversationHistoryScope,assistantId:string){
   try{if(!uuid(assistantId)||!this.accessCurrent(scope))return null;return digest({identity:this.state.identity,epoch:this.state.epoch,effectiveUserId:scope.effectiveUserId,assistantId,...(this.futureDefault?{futureDefault:this.futureDefault}: {})});}catch{return null;}
  }
+ private savingFor(userId:string){return this.state.accountSaving?.find(choice=>choice.userId===userId);}
+ inspectSaving(scope:ConversationHistoryScope){
+  need(this.authorized(scope),'forbidden');
+  const choice=this.savingFor(scope.effectiveUserId);
+  const hasExceptions=this.state.grants.some(g=>g.effectiveUserId===scope.effectiveUserId&&!g.enabled);
+  return Object.freeze({schemaVersion:'1.0.0',scope:'account',mode:this.mode,hasExceptions,enabled:this.mode==='localUserConsent'&&(choice?.enabled??true),revision:choice?.revision??0});
+ }
+ // Apply only to future writes. This never grants permission to retain text,
+ // revokes a prior grant, deletes saved text or changes how it can be read.
+ setSaving(context:LocalContext,scope:ConversationHistoryScope,input:unknown,ordinarySelf:()=>boolean){
+  const assertSelf=()=>{
+   this.authentication.assertCurrent(context,false);
+   need(this.mode==='localUserConsent'&&context.principalId===scope.actorId&&context.effectiveContext?.effectiveUserId===scope.effectiveUserId&&ordinarySelf()===true&&this.authorized(scope),'forbidden');
+  };
+  assertSelf();
+  need(input&&typeof input==='object'&&!Array.isArray(input),'invalidRequest');
+  const r=input as {schemaVersion:string;operation:string;expectedRevision:number;enabled:boolean};
+  need(keys(r)==='enabled,expectedRevision,operation,schemaVersion'&&r.schemaVersion==='1.0.0'&&r.operation==='setAccountSaving'&&Number.isSafeInteger(r.expectedRevision)&&r.expectedRevision>=0&&typeof r.enabled==='boolean','invalidRequest');
+  const before=this.state,userId=scope.effectiveUserId,previous=this.savingFor(userId);
+  need(r.expectedRevision===(previous?.revision??0),'revisionConflict');
+  if(r.enabled===(previous?.enabled??true))return this.inspectSaving(scope);
+  const now=this.now();
+  need(Number.isFinite(now)&&(!previous||now>=Date.parse(previous.changedAt))&&before.epoch<Number.MAX_SAFE_INTEGER&&r.expectedRevision<Number.MAX_SAFE_INTEGER);
+  const accountSaving=(before.accountSaving??[]).filter(item=>item!==previous);
+  accountSaving.push({userId,revision:r.expectedRevision+1,enabled:r.enabled,changedAt:new Date(now).toISOString()});
+  const state:State={...before,schemaVersion:'1.1.0',epoch:before.epoch+1,accountSaving};
+  assertSelf();
+  need(this.state===before,'revisionConflict');
+  this.persist(state);
+  this.state=state;
+  return this.inspectSaving(scope);
+ }
  inspect(scope:ConversationHistoryScope,assistantId:string){
   need(uuid(assistantId)&&this.authorized(scope),'forbidden');const g=this.grant(scope,assistantId),enabled=g?g.enabled:!!this.futureDefault&&!this.defaultWithdrawn(scope,assistantId);
-  return Object.freeze({schemaVersion:'1.0.0',mode:this.mode,assistantId,revision:g?.revision??0,enabled,retention:'untilDeletion',bodyScope:'textAndTranscripts',realDataEnabled:this.mode==='localUserConsent'&&enabled,reason:enabled?(g?(this.mode==='syntheticOnly'?'explicitSyntheticUntilDeletionPolicy':'explicitLocalUserUntilDeletionPolicy'):'futureMessagesUntilDeletionByDefault'):'policyDisabled'});
+  return Object.freeze({schemaVersion:'1.0.0',mode:this.mode,assistantId,revision:g?.revision??0,enabled,retention:'untilDeletion',bodyScope:'textAndTranscripts',realDataEnabled:this.mode==='localUserConsent'&&enabled&&this.savingFor(scope.effectiveUserId)?.enabled!==false,reason:enabled?(g?(this.mode==='syntheticOnly'?'explicitSyntheticUntilDeletionPolicy':'explicitLocalUserUntilDeletionPolicy'):'futureMessagesUntilDeletionByDefault'):'policyDisabled'});
  }
  set(context:LocalContext,scope:ConversationHistoryScope,input:unknown,ordinaryDailyCurrent:()=>boolean=()=>false){
   this.authentication.assertCurrent(context,false);need(context.principalId===scope.actorId&&(context.effectiveContext?.effectiveUserId??context.principalId)===scope.effectiveUserId&&this.authorized(scope),'forbidden');
@@ -196,7 +239,13 @@ export class ConversationRetentionOwner implements ConversationRetentionPolicy{
    if(!row||row.effective_user_id!==scope.effectiveUserId||typeof row.assistant_id!=='string')return null;
    const g=this.grant(scope,row.assistant_id),fallback=!g&&this.futureDefault&&!this.defaultWithdrawn(scope,row.assistant_id)&&scope.actorId===scope.effectiveUserId?this.futureDefault:undefined;
    if(g?!g.enabled:!fallback)return null;
-   const born=g?.grantedAt??fallback!.activatedAt,policyRef=g?.grantId??this.defaultReference(scope,row.assistant_id)!;
+   const saving=this.savingFor(scope.effectiveUserId);
+   if(saving?.enabled===false)return null;
+   // A late completion after resume may belong to a turn started while
+   // saving was off. Check both its source time and the original row below.
+   const start=g?.grantedAt??fallback!.activatedAt;
+   const born=saving&&Date.parse(saving.changedAt)>Date.parse(start)?saving.changedAt:start;
+   const policyRef=g?.grantId??this.defaultReference(scope,row.assistant_id)!;
    if(!date(source.occurredAt)||Date.parse(source.occurredAt)<=Date.parse(born))return null;
    // Grant birth is an admission boundary, never an expiry. A later lifecycle
    // event cannot reapprove a pre-grant entry after an interrupted withdrawal.

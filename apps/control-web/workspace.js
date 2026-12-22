@@ -33,6 +33,13 @@ export function installWorkspace() {
   const nav=document.createElement('nav');nav.className='workspace-nav';nav.setAttribute('aria-label','Control room');
   const tools=document.createElement('details');tools.className='advanced-nav';tools.innerHTML='<summary>Advanced</summary>';
   const users=document.createElement('a');users.textContent='Users';users.dataset.adminUsers='';users.hidden=!window.lifestreamAuth.session?.owner;
+  const share=document.createElement('a');
+  share.className='guide-link';
+  share.dataset.adminUsers='';
+  share.href='/control/security.html?from=profile#people';
+  share.textContent='Share an Assistant';
+  share.hidden=users.hidden;
+  $('#editor-status').before(share);
   const permissions=document.createElement('a');permissions.textContent='Permissions';permissions.className='mobile-permissions';
   let group='';
   for(const [id,label,description,selectors,category] of destinations){
@@ -47,7 +54,7 @@ export function installWorkspace() {
   if (window.lifestreamAuth.session && !window.lifestreamAuth.session.owner){
     const session=window.lifestreamAuth.session;
     void window.lifestreamAuth.request('/api/auth/v1/user-context').then(result=>{
-      if(session===window.lifestreamAuth.session&&result.actor?.systemAdministrator)users.hidden=false;
+      if(session===window.lifestreamAuth.session&&result.actor?.systemAdministrator)share.hidden=users.hidden=false;
     }).catch(()=>{});
   }
   // Move permissions to the workspace heading; retain one unambiguous destination.

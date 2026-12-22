@@ -62,6 +62,25 @@ test('Daily keeps the same Settings dialog and tabs at desktop and phone widths'
   }
   await dialog.locator('#session-mode:enabled').waitFor();
   await checkTab('General');
+  assert.equal(await page.locator('.composer-area .daily-saving-choice').count(),0);
+  assert.equal(await page.locator('#native-daily-room').getByText(/Stop saving|saved until you delete/).count(),0);
+  const saveHistory=dialog.getByRole('switch',{name:'Save chat history'});
+  await dialog.locator('#settings-saving input:enabled').waitFor();
+  assert.equal(await saveHistory.isChecked(),true);
+  // A stale setting is reconciled with a read, never a repeated write.
+  let attempts=0;
+  await page.route('**/conversation-retention?scope=account',async route=>{
+    if (route.request().method()!=='POST') return route.continue();
+    attempts++;
+    await route.fulfill({status:409,json:{code:'history_retention_revisionConflict'}});
+  });
+  await saveHistory.uncheck();
+  await dialog.getByText(/Couldn’t change this setting/).waitFor();
+  assert.equal(await saveHistory.isChecked(),true);
+  assert.equal(attempts,1);
+  await page.unroute('**/conversation-retention?scope=account');
+  await saveHistory.uncheck();
+  await dialog.locator('#settings-saving input:enabled:not(:checked)').waitFor();
   assert.equal(await dialog.locator('[data-daily-settings-host]').isVisible(),false);
   assert.equal(await dialog.getByRole('button',{name:'Saved research'}).isVisible(),false);
   await dialog.getByLabel('Theme').selectOption('dark');
@@ -144,6 +163,18 @@ test('Daily keeps the same Settings dialog and tabs at desktop and phone widths'
   await member.locator('#auth-sign-in').click();
   await member.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false'&&document.getElementById('assistant-name').textContent==='Aspen');
   await member.locator('#open-settings').click();
+  await member.locator('#settings-saving input:enabled:checked').waitFor();
+  await member.getByRole('switch',{name:'Save chat history'}).uncheck();
+  await member.locator('#settings-saving input:enabled:not(:checked)').waitFor();
+  await member.reload();
+  await member.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false'&&document.getElementById('assistant-name').textContent==='Aspen');
+  await member.locator('#open-settings').click();
+  await member.locator('#settings-saving input:enabled:not(:checked)').waitFor();
+  await member.getByRole('switch',{name:'Save chat history'}).check();
+  await member.locator('#settings-saving input:enabled:checked').waitFor();
+  await page.locator('#open-nav').click();
+  await page.locator('#open-settings').click();
+  await page.locator('#settings-saving input:enabled:not(:checked)').waitFor();
   await member.locator('#settings-advanced summary').first().click();
   assert.equal(await member.locator('.settings-admin').isVisible(),false);
   await member.getByRole('tab',{name:'Library'}).click();

@@ -78,7 +78,7 @@
   const resetUsers = () => {
     ++usersVersion;
     users.hidden = retry.hidden = true; users.inert = false;
-    directory.replaceChildren(); starting.replaceChildren();
+    directory.removeAttribute('aria-busy'); directory.replaceChildren(); starting.replaceChildren();
     form.reset(); fieldError(username,''); fieldError(password,''); notify('');
     busy = false;
   };
@@ -90,8 +90,76 @@
     return true;
   };
 
-  function renderAccount(account, assistants, ticket) {
-    const admin = account.systemAdministrator, editable = !admin && !account.disabled && assistants.length;
+  const sharingPath = '/api/auth/v1/appearance-sharing';
+  function appearanceChoices(account, state, ticket) {
+    const section = el('section',undefined,'appearance-sharing');
+    section.append(el('h4','Appearances'));
+    if (state.unavailable) {
+      section.append(el('small','Appearance access is unavailable right now.'));
+      return section;
+    }
+    const choices = state.sharing.packages;
+    section.append(el('small',choices.length
+      ? 'Choose which appearances ' + account.username + ' can use in Daily. They pick their own look.'
+      : 'Only Constellation is installed. Everyone can use it.'));
+    const note = el('small');
+    note.setAttribute('role','status');
+    for (const item of choices) {
+      const row = el('div',undefined,'appearance-item');
+      const action = el('button');
+      action.type = 'button';
+      const refresh = () => {
+        const shared = item.principalIds.includes(account.principalId);
+        action.textContent = shared ? 'Remove access' : 'Share';
+        action.className = shared ? 'secondary' : '';
+        action.setAttribute('aria-label',shared ? 'Remove ' + item.label + ' from ' + account.username :
+          'Share ' + item.label + ' with ' + account.username);
+      };
+      refresh();
+      state.refresh.push(refresh);
+      action.onclick = async () => {
+        if (!current(ticket) || busy || !row.isConnected) return;
+        const shared = !item.principalIds.includes(account.principalId);
+        busy = true;
+        directory.setAttribute('aria-busy','true');
+        action.disabled = true;
+        note.textContent = 'Saving…';
+        try {
+          const {sharing} = await request(sharingPath,{principalId:account.principalId,
+            id:item.id,digest:item.digest,shared,expectedRevision:state.sharing.revision});
+          if (!current(ticket)) return;
+          for (const choice of choices) {
+            const updated = sharing.packages.find(p=>p.id===choice.id && p.digest===choice.digest);
+            if (!updated) throw Error();
+            choice.principalIds = updated.principalIds;
+          }
+          if (item.principalIds.includes(account.principalId) !== shared) throw Error();
+          state.sharing.revision = sharing.revision;
+          state.refresh.forEach(fn=>fn());
+          note.textContent = shared ? 'Shared ' + item.label + ' with ' + account.username + '.' :
+            'Removed ' + account.username + '’s access to ' + item.label + '.';
+        } catch (error) {
+          if (!current(ticket) || handleDenial(error)) return;
+          await loadUsers('Couldn’t confirm the change. Check the current appearance access.','error',account.principalId);
+        } finally {
+          if (current(ticket)) {
+            busy = false;
+            directory.removeAttribute('aria-busy');
+            action.disabled = false;
+          }
+        }
+      };
+      row.append(el('span',item.label),action);
+      section.append(row);
+    }
+    section.append(note);
+    return section;
+  }
+
+  function renderAccount(account, assistants, ticket, state, expanded) {
+    const admin = account.systemAdministrator;
+    const appearances = !account.disabled && !account.owner && (state.sharing || state.unavailable);
+    const editable = !account.disabled && ((!admin && assistants.length) || appearances);
     const row = el(editable ? 'details' : 'div', undefined, 'user-row');
     const name = el(editable ? 'summary' : 'strong', account.username + (account.principalId === auth.session.principalId ? ' (you)' : ''));
     const included = assistants.filter(a => account.assistantIds.includes(a.id));
@@ -99,9 +167,10 @@
       included.map(a => a.name + (account.administeredAssistantIds.includes(a.id) ? ' (manage)' : '')).join(', ') || 'No Assistant access';
     row.append(name);
     if (!editable) { row.append(el('small',label)); return row; }
-    name.append(el('small',label));
-    row.append(el('small','Use allows chat. Manage also allows changes to the Assistant for everyone.'));
-    for (const item of assistants) {
+    name.append(el('span','Edit access','access-action'),el('small',label));
+    row.open = expanded;
+    if (!admin && assistants.length) row.append(el('small','Use allows chat. Manage also allows changes to the Assistant for everyone.'));
+    for (const item of admin ? [] : assistants) {
       const access = account.administeredAssistantIds.includes(item.id) ? 'admin' : account.assistantIds.includes(item.id) ? 'use' : 'none';
       if (!item.active && access === 'none') continue;
       const group = el('form',undefined,'user-access'), field = el('label',item.name + (item.active ? '' : ' (inactive)'));
@@ -120,22 +189,30 @@
       };
       field.append(select); group.append(field,save); row.append(group);
     }
+    if (appearances) row.append(appearanceChoices(account,state,ticket));
     return row;
   }
 
-  async function loadUsers(message = '', kind = '') {
+  async function loadUsers(message = '', kind = '', selectedUser = null) {
     resetUsers();
     if (!canShowUsers()) return;
     const ticket = usersVersion;
     notify(message || 'Loading users…');
     try {
-      const [{accounts}, assistants] = await Promise.all([request('/api/auth/v1/accounts'),listAssistants()]);
+      const [{accounts}, assistants, state] = await Promise.all([
+        request('/api/auth/v1/accounts'),listAssistants(),
+        auth.session.owner ? request(sharingPath).catch(()=>({unavailable:true})) : {}
+      ]);
+      state.refresh = [];
       if (!current(ticket)) return;
       const active = assistants.filter(a => a.active);
       starting.replaceChildren(...active.map(a => new Option(a.name,a.id)));
       $('security-start').hidden = !active.length;
       $('security-no-assistant').hidden = !!active.length;
-      directory.replaceChildren(...accounts.map(account => renderAccount(account,assistants,ticket)));
+      const others = accounts.filter(account => !account.owner && !account.disabled);
+      const expanded = selectedUser ?? (others.length === 1 ? others[0].principalId : null);
+      directory.replaceChildren(...accounts.map(account =>
+        renderAccount(account,assistants,ticket,state,account.principalId===expanded)));
       users.hidden = false;
       notify(message,kind);
     } catch (error) {
@@ -156,7 +233,7 @@
     try {
       const result = await request(path, body);
       if (!current(ticket)) return;
-      await loadUsers(success(result),'success');
+      await loadUsers(success(result),'success',body.principalId ?? result.principalId);
     } catch (error) {
       if (!current(ticket) || handleDenial(error)) return;
       users.inert = false;

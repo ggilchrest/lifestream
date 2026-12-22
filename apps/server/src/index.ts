@@ -1389,7 +1389,14 @@ export class LifestreamServer {
     const firstReactionAdmission=this.messageReactionSchemaPlan?preflightFirstReactionAdmission(reactionAdmissionOptions):undefined;
     this.incidentReview=options.incidentReview?new PwceIncidentClient(options.incidentReview):undefined; if(options.initiativeSimulation&&options.config.profile!=="test")throw new Error("Initiative simulation requires an explicitly enabled test profile"); this.config = options.config; this.host = options.host ?? "127.0.0.1"; this.port = options.port ?? 0; this.shutdownDeadlineMs = options.shutdownDeadlineMs ?? 2_000; this.controlUiDirectory = options.controlUiDirectory ?? uiRoot; this.profileLoader = options.profileLoader ?? loadProfile; this.providers = createProviderRegistry(this.config); if(firstReactionAdmission&&JSON.stringify(preflightFirstReactionAdmission(reactionAdmissionOptions))!==JSON.stringify(firstReactionAdmission))throw Error('First selected reaction admission changed before write owner'); this.database = new Database({ path: this.config.storage.databasePath, migrations:this.migrationPlan(),strictMigrationInventory:true }); try{this.assertResearchMigrationPlan(this.database);}catch(error){this.database.close();throw error;} if(this.calendarBasicSchemaPlan)assertCalendarMigrationInventory(this.database,this.calendarPolicySchemaPlan,this.calendarConsentSchemaPlan,this.personalLists,this.researchSchemaPlan,this.messageReactionCombinedSchemaPlan,this.discoverySchemaPlan,!!this.emailOptions);if(this.healthConsentSchemaPlan)assertHealthConsentMigrationInventory(this.database,this.researchSchemaPlan);if(firstReactionAdmission){try{assertFirstReactionAdmissionCurrent(this.database.connection,reactionAdmissionOptions,firstReactionAdmission);}catch(error){this.database.close();throw error;}} this.migrationRecords = this.database.migrate();
     if(firstReactionAdmission){try{const repository=new ConversationHistoryRepository(this.database),configuration=this.historyRetentionConfiguration,required=configuration.mode==='localUserConsent'&&configuration.journalInitialization==='requireExisting';const journal=new ConversationRecoveryJournal(repository,join(options.localAuth!.stateDirectory,'conversation-recovery'),required,true,firstReactionAdmission.proof);if(!journal.current()||!journal.selectedReactionCurrent())throw Error('selected_reaction_joint_admission_incomplete');}catch(error){this.database.close();throw error;}}
-    this.presentationPackages = new PresentationPackages(options.presentationPackages?{directory:options.presentationPackages.directory,...(options.presentationPackages.catalogOnly===true?{catalogOnly:true}:{}),...(options.presentationPackages.trustedRuntime?{trustedRuntime:options.presentationPackages.trustedRuntime}:{}),ownerPrincipalId:options.presentationPackages.ownerPrincipalId??(()=>this.config.authority.authentication==='local-password'?(this.database.connection.prepare('SELECT principal_id AS id FROM local_accounts WHERE owner=1 AND disabled=0').get() as {id:string}|undefined)?.id:undefined)}:undefined); this.presentationSelection = new PresentationSelection(this.database); this.audience=(this.restoreQuarantine||options.audiencePrivacy||options.ubuntuPresence)?new AudienceCoordinator(this.restoreQuarantine?{}:audiencePrivacy,()=>this.invalidateRuntimeInputs("audienceChanged")):undefined; this.storageReady = true; this.gameExperience=gameMemory?new GameExperienceRepository(this.database,{...gameMemory.source,quarantined:()=>this.restoreQuarantine||gameMemory!.source.quarantined(),scopeCurrent:owner=>gameMemory!.source.scopeCurrent(owner)&&!!owner.relationshipId&&!!this.admin?.automaticMemoryAllowed(owner.assistantId,owner.relationshipId,owner.principalId)&&!!this.database.connection.prepare('SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0').get(owner.principalId)&&this.personalContextAllowed(owner.assistantId,owner.principalId),retainedSourceCurrent:episode=>gameMemory!.source.retainedSourceCurrent(episode)&&!!episode.scope.relationshipId&&!!this.admin?.automaticMemoryAllowed(episode.scope.assistantId,episode.scope.relationshipId,episode.scope.principalId,episode.summary)}):undefined;this.gameHelp=gameMemory?.help?new GameHelpRepository(this.database,{...gameMemory.help.options,...(gameMemory.source.now?{now:gameMemory.source.now}:{}),pendingCurrent:(item,episode)=>gameMemory.help!.options.pendingCurrent(item,episode)&&!!item.scope.relationshipId&&!!this.admin?.automaticMemoryAllowed(item.scope.assistantId,item.scope.relationshipId,item.scope.principalId,item.question)&&!!this.admin?.automaticMemoryAllowed(item.scope.assistantId,item.scope.relationshipId,item.scope.principalId,item.attemptsSummary),episodeFor:(owner,id)=>this.gameExperience?.get(owner,id)??null,quarantined:()=>this.restoreQuarantine||gameMemory.source.quarantined(),scopeCurrent:owner=>gameMemory.source.scopeCurrent(owner)&&!!owner.relationshipId&&!!this.admin?.automaticMemoryAllowed(owner.assistantId,owner.relationshipId,owner.principalId)&&!!this.database.connection.prepare('SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0').get(owner.principalId)&&this.personalContextAllowed(owner.assistantId,owner.principalId)}):undefined;this.memories = new MemoryRepository(this.database,this.gameExperience?.memorySources(gameMemory!.maximumCandidates)); this.automaticMemory=this.createAutomaticMemory(); this.localAuth = this.config.authority.authentication === "local-password" && options.localAuth ? new LocalAuthentication(this.database, options.localAuth) : undefined; if (this.config.authority.authentication === "local-password" && !this.localAuth) throw new Error("local authentication requires an isolated authentication safety directory"); this.initializeConversationHistory(options); if(options.pwceActionJournal?.create===true&&!this.config.pwceProfile?.dispatcherTokenSecretRef)throw new Error('PWCE journal provisioning requires explicit dispatcher configuration'); this.pwceJournal=this.localAuth&&options.localAuth&&this.config.pwceProfile&&(this.config.pwceProfile.dispatcherTokenSecretRef||options.pwceActionJournal) ? new PwceActionJournal({stateDirectory:options.localAuth.stateDirectory,deploymentId:this.config.pwceProfile.lifestreamEnvironmentId,...(options.pwceActionJournal?.create!==undefined?{create:options.pwceActionJournal.create}:{})}) : undefined; this.securityAdmin = this.localAuth ? new SecurityAdministration(this.database, this.localAuth, options.capabilityProvider, options.localAuth?.now,options.capabilitySchemas,options.capabilityProviderIdentity) : undefined; let canonicalCapabilities = this.restoreQuarantine || options.canonicalCapabilities === null ? undefined : options.canonicalCapabilities ?? (this.localAuth && !options.canonicalAuthority && !options.capabilityProvider && this.config.providers.capability === "fixture" && ["fixture","local-human"].includes(this.config.authority.provider) ? createFixtureCapabilities(this.database, () => this.config.providers.capability === "fixture" && ["fixture","local-human"].includes(this.config.authority.provider) && this.config.authority.authentication === "local-password") : undefined); if (canonicalCapabilities && (options.canonicalAuthority || options.capabilityProvider || !this.localAuth || this.config.authority.provider === "pwce" || this.config.providers.capability !== canonicalCapabilities.providerRef)) throw new Error("Canonical capabilities require one explicitly selected local capability composition"); if(options.githubPublic&&this.localAuth){
+    this.presentationPackages = new PresentationPackages(options.presentationPackages?{directory:options.presentationPackages.directory,
+      ...(options.localAuth && this.config.authority.authentication==='local-password' ? {
+        sharing: {
+          stateDirectory: options.localAuth.stateDirectory,
+          accountEnabled: (principalId: string) => !this.restoreQuarantine && !!this.localAuth?.accountEnabled(principalId)
+        }
+      } : {}),
+      ...(options.presentationPackages.catalogOnly===true?{catalogOnly:true}:{}),...(options.presentationPackages.trustedRuntime?{trustedRuntime:options.presentationPackages.trustedRuntime}:{}),ownerPrincipalId:options.presentationPackages.ownerPrincipalId??(()=>this.config.authority.authentication==='local-password'?(this.database.connection.prepare('SELECT principal_id AS id FROM local_accounts WHERE owner=1 AND disabled=0').get() as {id:string}|undefined)?.id:undefined)}:undefined); this.presentationSelection = new PresentationSelection(this.database); this.audience=(this.restoreQuarantine||options.audiencePrivacy||options.ubuntuPresence)?new AudienceCoordinator(this.restoreQuarantine?{}:audiencePrivacy,()=>this.invalidateRuntimeInputs("audienceChanged")):undefined; this.storageReady = true; this.gameExperience=gameMemory?new GameExperienceRepository(this.database,{...gameMemory.source,quarantined:()=>this.restoreQuarantine||gameMemory!.source.quarantined(),scopeCurrent:owner=>gameMemory!.source.scopeCurrent(owner)&&!!owner.relationshipId&&!!this.admin?.automaticMemoryAllowed(owner.assistantId,owner.relationshipId,owner.principalId)&&!!this.database.connection.prepare('SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0').get(owner.principalId)&&this.personalContextAllowed(owner.assistantId,owner.principalId),retainedSourceCurrent:episode=>gameMemory!.source.retainedSourceCurrent(episode)&&!!episode.scope.relationshipId&&!!this.admin?.automaticMemoryAllowed(episode.scope.assistantId,episode.scope.relationshipId,episode.scope.principalId,episode.summary)}):undefined;this.gameHelp=gameMemory?.help?new GameHelpRepository(this.database,{...gameMemory.help.options,...(gameMemory.source.now?{now:gameMemory.source.now}:{}),pendingCurrent:(item,episode)=>gameMemory.help!.options.pendingCurrent(item,episode)&&!!item.scope.relationshipId&&!!this.admin?.automaticMemoryAllowed(item.scope.assistantId,item.scope.relationshipId,item.scope.principalId,item.question)&&!!this.admin?.automaticMemoryAllowed(item.scope.assistantId,item.scope.relationshipId,item.scope.principalId,item.attemptsSummary),episodeFor:(owner,id)=>this.gameExperience?.get(owner,id)??null,quarantined:()=>this.restoreQuarantine||gameMemory.source.quarantined(),scopeCurrent:owner=>gameMemory.source.scopeCurrent(owner)&&!!owner.relationshipId&&!!this.admin?.automaticMemoryAllowed(owner.assistantId,owner.relationshipId,owner.principalId)&&!!this.database.connection.prepare('SELECT 1 FROM local_accounts WHERE principal_id=? AND disabled=0').get(owner.principalId)&&this.personalContextAllowed(owner.assistantId,owner.principalId)}):undefined;this.memories = new MemoryRepository(this.database,this.gameExperience?.memorySources(gameMemory!.maximumCandidates)); this.automaticMemory=this.createAutomaticMemory(); this.localAuth = this.config.authority.authentication === "local-password" && options.localAuth ? new LocalAuthentication(this.database, options.localAuth) : undefined; if (this.config.authority.authentication === "local-password" && !this.localAuth) throw new Error("local authentication requires an isolated authentication safety directory"); this.initializeConversationHistory(options); if(options.pwceActionJournal?.create===true&&!this.config.pwceProfile?.dispatcherTokenSecretRef)throw new Error('PWCE journal provisioning requires explicit dispatcher configuration'); this.pwceJournal=this.localAuth&&options.localAuth&&this.config.pwceProfile&&(this.config.pwceProfile.dispatcherTokenSecretRef||options.pwceActionJournal) ? new PwceActionJournal({stateDirectory:options.localAuth.stateDirectory,deploymentId:this.config.pwceProfile.lifestreamEnvironmentId,...(options.pwceActionJournal?.create!==undefined?{create:options.pwceActionJournal.create}:{})}) : undefined; this.securityAdmin = this.localAuth ? new SecurityAdministration(this.database, this.localAuth, options.capabilityProvider, options.localAuth?.now,options.capabilitySchemas,options.capabilityProviderIdentity) : undefined; let canonicalCapabilities = this.restoreQuarantine || options.canonicalCapabilities === null ? undefined : options.canonicalCapabilities ?? (this.localAuth && !options.canonicalAuthority && !options.capabilityProvider && this.config.providers.capability === "fixture" && ["fixture","local-human"].includes(this.config.authority.provider) ? createFixtureCapabilities(this.database, () => this.config.providers.capability === "fixture" && ["fixture","local-human"].includes(this.config.authority.provider) && this.config.authority.authentication === "local-password") : undefined); if (canonicalCapabilities && (options.canonicalAuthority || options.capabilityProvider || !this.localAuth || this.config.authority.provider === "pwce" || this.config.providers.capability !== canonicalCapabilities.providerRef)) throw new Error("Canonical capabilities require one explicitly selected local capability composition"); if(options.githubPublic&&this.localAuth){
       const service=new GitHubPublicEnrollmentService(this.database,new GitHubPublicTransport(this.database,options.githubPublic.transport,options.githubPublic.now),options.githubPublic.now);
       this.githubEnrollment=new GitHubEnrollmentHttp(service);
       canonicalCapabilities=createPublicGitHubComposition(()=>this.config.providers.capability==='public-github'&&this.config.authority.authentication==='local-password',options.githubPublic.now);
@@ -2260,7 +2267,13 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         try {if(body.id!=="neutral"&&!this.audiencePermits(context))throw new Error("audience restricted");this.presentationSelection.select(context.principalId,endpoint.endpointId,context.sessionId,body,this.presentationPackages);}
         catch{return json(response,409,{code:"presentation_conflict",message:"The package or selection revision changed. Refresh and try again."});}
       } else if(method!=="GET")return json(response,405,{code:"method_not_allowed"});
-      return json(response,200,{...mouthSettingsProjection(),packages:this.audiencePermits(context)?this.presentationPackages.list(context.principalId):[],selection:endpoint&&this.audiencePermits(context)?this.presentationSelection.read(context.principalId,endpoint.endpointId,context.sessionId):null,endpointId:endpoint?.endpointId??null,neutral:{id:"neutral",label:"Constellation",digest:"neutral-v1"},limitations:["Appearance selection does not change Assistant identity, memory or voice."]});
+      const permitted = this.audiencePermits(context);
+      const packages = permitted ? this.presentationPackages.list(context.principalId) : [];
+      const selection = endpoint && permitted ? this.presentationSelection.readVisible(context.principalId,endpoint.endpointId,context.sessionId,this.presentationPackages,packages) : null;
+      const shared = this.presentationPackages.usesSharedCatalog(context.principalId);
+      const neutral = {id:'neutral',label:'Constellation',digest:'neutral-v1'};
+      return json(response,200,{...mouthSettingsProjection(),packages,selection,endpointId:endpoint?.endpointId??null,
+        ...(shared && packages.length ? {sharedCatalog:true} : {}),neutral,limitations:["Appearance selection does not change Assistant identity, memory or voice."]});
     }
     if(path==='/api/runtime/v1/audience/desktop'){
       if(method!=='POST')throw new AuthenticationError(405,'method_not_allowed');
@@ -2617,6 +2630,33 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       const context = auth.bindContext(actor, reference), access = this.historyReadAccess(context, 'conversation'), query = new URL(request.url!, this.localOrigin).searchParams;
       if (access.scope.actorId !== access.scope.effectiveUserId) throw new AuthenticationError(403, 'history_retention_forbidden');
       const owner = this.conversationRetentionOwner;
+      // The signed-in user controls future text saving across all chats.
+      // Keep this separate from the per-Assistant withdrawal command below.
+      if (query.size === 1 && query.get('scope') === 'account') {
+        if (!access.ordinarySelf()) throw new AuthenticationError(403, 'history_retention_forbidden');
+        if (method === 'GET' && (request.headers['transfer-encoding'] !== undefined || request.headers['content-length'] !== undefined && request.headers['content-length'] !== '0')) throw new AuthenticationError(422, 'history_retention_invalid_request');
+        if (!owner) {
+          if (method === 'POST') return json(response, 503, {code: 'history_retention_real_data_not_activated'});
+          return json(response, 200, {schemaVersion: '1.0.0', scope: 'account', mode: 'disabled', revision: 0, enabled: false});
+        }
+        try {
+          let preference;
+          if (method === 'POST') {
+            auth.csrf(context, String(request.headers['x-lifestream-csrf'] ?? ''), false);
+            const body = await readCanonicalAuthorityBody(request);
+            access.assertCurrent();
+            if (this.conversationRetentionOwner !== owner) throw new AuthenticationError(409, 'history_retention_revision_changed');
+            preference = owner.setSaving(context, access.scope, body, access.ordinarySelf);
+          } else preference = owner.inspectSaving(access.scope);
+          access.assertCurrent();
+          if (this.conversationRetentionOwner !== owner || owner.inspectSaving(access.scope).revision !== preference.revision) throw new AuthenticationError(409, 'history_retention_revision_changed');
+          return json(response, 200, preference);
+        } catch (error) {
+          if (error instanceof AuthenticationError) throw error;
+          if (error instanceof HistoryRetentionError) return json(response, error.code === 'revisionConflict' ? 409 : error.code === 'forbidden' ? 403 : error.code === 'invalidRequest' ? 422 : 503, {code: 'history_retention_' + error.code});
+          return json(response, 503, {code: 'history_retention_unavailable'});
+        }
+      }
       if (method === 'GET') {
         const assistantId = query.get('assistantId');
         if ([...query.keys()].some(key => key !== 'assistantId') || query.getAll('assistantId').length !== 1 || !validUuid(assistantId) || request.headers['transfer-encoding'] !== undefined || request.headers['content-length'] !== undefined && request.headers['content-length'] !== '0') throw new AuthenticationError(422, 'history_retention_invalid_request');
@@ -3611,6 +3651,53 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     const path = requestPath(request), method = request.method ?? "GET", auth = this.localAuth;
     if (method === "GET" && path === "/api/auth/v1/status") return json(response, 200, auth?.status() ?? { mode: this.config.authority.authentication, setupRequired: false });
     if (!auth) throw new AuthenticationError(503, "local_authentication_unavailable");
+    if (path === '/api/auth/v1/appearance-sharing') {
+      if (method !== 'GET' && method !== 'POST') throw new AuthenticationError(405,'method_not_allowed');
+      if (new URL(request.url!,this.localOrigin).search || method === 'GET' &&
+          (request.headers['transfer-encoding'] !== undefined || Number(request.headers['content-length'] ?? 0) !== 0))
+        throw new AuthenticationError(422,'invalid_appearance_request');
+      const actor = this.requestContext(request,true) as LocalContext | undefined;
+      if (!actor) throw new AuthenticationError();
+      const reference = request.headers['x-lifestream-user-context'];
+      const owner = auth.bindContext(actor,reference,reference === undefined);
+      const catalog = this.presentationPackages;
+      const requireOwner = () => {
+        if (auth !== this.localAuth || catalog !== this.presentationPackages || this.restoreQuarantine ||
+            !owner.owner || !auth.isSystemAdministrator(owner) || auth.effectiveUser(owner) !== owner.principalId)
+          throw new AuthenticationError(403,'appearance_owner_required');
+        // The Users page also works before the owner has ever started a chat.
+        // Only names and grants are managed here. Rendering and asset reads
+        // continue to require the recipient's own private session.
+        const view = this.audienceFor(owner)?.snapshot(this.audienceIdentity(owner));
+        const administrationOnly = view?.classification === 'unknown' && view.basis === 'unavailable' &&
+          view.personalSessionState === undefined && !this.personalAudienceSessions.has(this.personalAudienceKey(owner));
+        if (!administrationOnly && !this.audiencePermits(owner)) throw new AuthenticationError(403,'private_appearance_required');
+        if (method === 'POST') auth.csrf(owner,String(request.headers['x-lifestream-csrf'] ?? ''));
+      };
+      requireOwner();
+      if (method === 'POST') {
+        const change = asObject(await readCanonicalAuthorityBody(request));
+        requireOwner();
+        if (!change || Object.keys(change).sort().join(',') !== 'digest,expectedRevision,id,principalId,shared' ||
+            typeof change.principalId !== 'string' || typeof change.id !== 'string' ||
+            typeof change.digest !== 'string' || typeof change.shared !== 'boolean' || typeof change.expectedRevision !== 'string')
+          throw new AuthenticationError(422,'invalid_appearance_request');
+        if (owner.principalId === change.principalId || !auth.accountEnabled(change.principalId) ||
+            !catalog.isCatalogOwner(owner.principalId)) throw new AuthenticationError(403,'appearance_assignment_denied');
+        try {
+          catalog.setShared(owner.principalId,change.principalId,change.id,change.digest,change.shared,change.expectedRevision);
+        } catch {
+          return json(response,409,{code:'appearance_sharing_conflict',message:'The appearance or its access changed. Check the current choices.'});
+        }
+        auth.recordAppearanceChange(owner,change.shared);
+      }
+      try {
+        const sharing = catalog.sharing(owner.principalId);
+        return json(response,200,{sharing});
+      } catch {
+        return json(response,503,{code:'appearance_sharing_unavailable'});
+      }
+    }
     if(path==='/api/auth/v1/resume-browser'){
       if(method!=='POST')throw new AuthenticationError(405,'method_not_allowed');
       if(new URL(request.url!,this.localOrigin).search)throw new AuthenticationError(422,'returning_resume_invalid_query');

@@ -468,3 +468,69 @@ test('selected exact finding erase is independently admitted before deletion and
  assert.equal((await call({operation:'activate',configurationId:next.configurationId,expectedRevision:next.revision,confirmed:true,idempotencyKey:randomUUID()})).status,200);assert.equal((await erase()).status,403);
  assert.equal(reads,0);
 });
+
+const accountPath=retentionPath+'?scope=account';
+const savingChoice=(enabled:boolean,expectedRevision:number)=>({schemaVersion:'1.0.0',operation:'setAccountSaving',enabled,expectedRevision});
+
+test('account saving covers every chat, survives restart, preserves history and never backfills paused messages', {timeout:20000}, async t=>{
+ const f=await fixture();
+ t.after(async()=>{await f.app.shutdown();await f.close();});
+ const first=await active(f,true);
+ const previous=observe(f,first,'Keep this saved text');
+ const second=(await create(f)).conversationId;
+ const original=f.assistantId;
+ const created=await f.request(f.owner,'/api/admin/v1/assistants',{displayName:'Another synthetic Assistant'});
+ assert.equal(created.status,201);
+ const assistant=await created.json();
+ f.assistantId=assistant.assistantId;
+ assert.equal((await f.request(f.owner,'/api/admin/v1/assistants/'+f.assistantId+'/activate',{profileId:assistant.profile.profileId,expectedActiveRevision:null})).status,200);
+ const other=(await create(f)).conversationId;
+ const read=async()=>{const r=await f.request(f.owner,accountPath);assert.equal(r.status,200);return r.json();};
+ const toggle=(enabled:boolean,revision:number)=>f.request(f.owner,accountPath,savingChoice(enabled,revision));
+ assert.equal((await read()).enabled,true);
+ assert.equal((await toggle(false,0)).status,200);
+ assert.equal((await toggle(true,0)).status,409);
+ assert.equal((await read()).enabled,false);
+ assert.equal((await (await policy(f)).json()).realDataEnabled,false);
+ for(const id of [first,second,other])assert.equal(observe(f,id,'Do not retain').content.state,'unavailable');
+ const pending=observe(f,second,'Pending while paused','accepted');
+ assert.deepEqual((await page(f,first))[0].content,previous.content);
+ assert.equal((await apply(f,false)).status,200);
+ assert.equal((await read()).hasExceptions,true);
+ f.assistantId=original;
+ await reopen(f);
+ await unlock(f);
+ assert.equal((await read()).enabled,false);
+ assert.deepEqual((await page(f,first))[0].content,previous.content);
+ assert.equal((await toggle(true,1)).status,200);
+ assert.equal((await read()).enabled,true);
+ const context=f.internal.localAuth.hostSessionContext(f.owner.sessionId);
+ const scope={actorId:context.principalId,effectiveUserId:context.principalId,contextGeneration:context.effectiveContext!.generation,authorityCurrent:()=>{f.internal.localAuth.assertCurrent(context,false);return true;}};
+ const complete=(conversationId:string,old?:typeof pending)=>f.internal.durableConversations.observe(scope,{
+  entryId:old?.entryId??randomUUID(),turnId:old?.turnId??randomUUID(),conversationId,speaker:'human',modality:'text',state:'completed',
+  occurredAt:new Date(Date.now()+1000).toISOString(),expectedRevision:old?.revision??0,text:'Synthetic message',attribution:'authenticatedTypedOwner'
+ });
+ assert.equal(complete(first).content.state,'retained');
+ assert.equal(complete(second).content.state,'retained');
+ assert.equal(complete(other).content.state,'unavailable','per-Assistant withdrawal remains authoritative');
+ assert.equal(complete(second,pending).content.state,'unavailable');
+ assert.deepEqual((await page(f,first)).map((v:any)=>v.content.state),['retained','unavailable','retained']);
+});
+
+test('account saving rejects invalid scopes, stale contexts, missing CSRF and destructive commands', {timeout:20000}, async t=>{
+ const f=await fixture();t.after(f.close);
+ await active(f);
+ const path=join(f.root,'auth','conversation-retention-policy','owner.json');
+ const before=readFileSync(path);
+ const body=savingChoice(false,0);
+ for(const payload of [{...body,userId:randomUUID()},{...body,assistantId:f.assistantId},proposal(f.assistantId,false)]) {
+  assert.equal((await f.request(f.owner,accountPath,payload)).status,422);
+ }
+ assert.equal((await f.request(f.owner,accountPath+'&scope=account',body)).status,422);
+ assert.equal((await f.request(f.owner,accountPath,body,{'x-lifestream-csrf':''})).status,403);
+ assert.ok((await f.request(f.owner,accountPath,body,{'x-lifestream-user-context':randomUUID()})).status>=400);
+ await lock(f);
+ assert.equal((await f.request(f.owner,accountPath,body)).status,403);
+ assert.equal((await f.request(f.owner,accountPath)).status,403);
+ assert.deepEqual(readFileSync(path),before);
+});

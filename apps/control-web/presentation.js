@@ -1,4 +1,4 @@
-import {createPresentationLoadDeadline} from './presentation-transfer.js';
+import {createPresentationLoadDeadline,watchSharedAppearances} from './presentation-transfer.js';
 import {defaultMouthSettings,validMouthSettings} from './presentation-mouth-settings.js';
 // Presentation is optional. A package or GPU failure never disables conversation controls.
 export function installPresentation({anchor,api,busy,playback,identity}) {
@@ -28,8 +28,23 @@ export function installPresentation({anchor,api,busy,playback,identity}) {
   const label=selection=>selection?[snapshot.neutral,...snapshot.packages].find(item=>item.id===selection.id&&item.digest===selection.digest)?.label??'Unavailable saved appearance':'Constellation';
   selectionStatus.textContent=snapshot.selection?.override?`Session override: ${label(snapshot.selection.override)}. Endpoint default: ${label(snapshot.selection.default)}. Saving an endpoint default keeps this session override.`:`Using endpoint default: ${label(snapshot.selection?.default)}. No session override.`;
  };
+ const refreshShared=()=>void refresh().catch(()=>say('Could not check shared appearances.'));
+ const shared=watchSharedAppearances({
+  active:item=>!!pending||item.id===effective&&item.digest===effectiveDigest,
+  visible:()=>location.hash==='#conversation'&&!document.hidden&&document.documentElement.dataset.audienceProtected!=='true',
+  read:()=>api('/api/runtime/v1/presentation'),
+  refresh:refreshShared,
+  retire:()=>{
+   clear();
+   // Disposing GPU resources may leave the last frame on the old canvas.
+   const canvas=section.querySelector('canvas');
+   canvas.replaceWith(canvas.cloneNode(false));
+   refreshShared();
+  }
+ });
  const refresh=async()=>{
   if(!window.lifestreamAuth.session||mouthSaving)return;const ticket=epoch,mouthTicket=mouthVersion,value=await api('/api/runtime/v1/presentation');if(ticket!==epoch||mouthTicket!==mouthVersion)return;
+  if(!shared.accept(value))return;
   snapshot=value;acknowledgmentSelectionUnconfirmed=false;syncMouth();const old=select.value;select.replaceChildren();for(const item of [value.neutral,...value.packages]){const option=document.createElement('option');option.value=item.id;option.textContent=item.id==='neutral'?'Constellation':item.label;select.add(option);}
   const selected=value.selection?.override??value.selection?.default;select.value=[value.neutral,...value.packages].some(p=>p.id===selected?.id)?selected.id:old||'neutral';if(!select.value)select.value='neutral';button.disabled=!value.endpointId;selectionSummary();
   if(location.hash!=='#conversation'||document.hidden)return;await initialize();if(ticket!==epoch)return;runtime.setMouthSettings(snapshot?.mouthSettings);const item=savedItem();
@@ -63,7 +78,7 @@ export function installPresentation({anchor,api,busy,playback,identity}) {
    if(busy()){if(!save){restoreDeferred=true;say('Saved appearance will return when the current turn or microphone setup finishes.');return;}throw new Error('The conversation changed while loading. Try again between turns.');}
    if(save){
     const body=clearOverride?{operation:'clearSessionOverride',expectedRevision:revision}:{scope:chosenScope,id:requested.id,digest:requested.digest,expectedRevision:revision};
-    acknowledgmentSelectionUnconfirmed=true;const next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});if(ticket!==epoch)throw new Error('The session changed before the appearance could be applied.');snapshot=next;acknowledgmentSelectionUnconfirmed=false;syncMouth();if(busy())throw new Error('Selection saved; wait until the turn finishes, then refresh appearances.');
+    acknowledgmentSelectionUnconfirmed=true;const next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});if(ticket!==epoch)throw new Error('The session changed before the appearance could be applied.');if(!shared.accept(next))throw Error('Appearance access changed.');snapshot=next;acknowledgmentSelectionUnconfirmed=false;syncMouth();if(busy())throw new Error('Selection saved; wait until the turn finishes, then refresh appearances.');
     const accepted=savedItem();if(!accepted||accepted.id!==target.id||accepted.digest!==target.digest)throw new Error('The effective selection changed during the save. Current display retained; refresh appearances before continuing.');
    }
    if(candidate){renderer.commit(candidate);prepared.delete(candidate);effective=target.id;effectiveDigest=target.digest;}
@@ -76,7 +91,7 @@ export function installPresentation({anchor,api,busy,playback,identity}) {
  section.querySelector('[data-preview]').onclick=run(async()=>{if(busy()||pending)throw new Error('Wait until the turn and appearance loading finish before previewing.');await initialize();if(busy()||pending)throw new Error('The conversation changed; preview was not started.');const state=section.querySelector('[aria-label="Animation preview state"]').value,mapping=runtime.preview(state);say(`${runtime.current.label} · appearance does not change identity or voice.`);previewStatus.textContent=`Preview ${state}: ${describe(mapping)}. No speech is generated.`;});
  section.querySelector('[data-face-preview]').onclick=run(async()=>{if(busy()||pending)throw new Error('Wait until the turn and appearance loading finish before previewing.');await initialize();if(busy()||pending)throw new Error('The conversation changed; preview was not started.');runtime.previewFace(section.querySelector('[aria-label="Face preview motion"]').value);say(`${runtime.current.label} · appearance does not change identity or voice.`);});
  section.querySelector('[data-end-preview]').onclick=()=>{runtime?.endPreview();previewStatus.textContent='Preview ended. Following the conversation again.';};
- const clear=()=>{motionStatus.textContent='';previewStatus.textContent='No preview running.';epoch++;restoreDeferred=false;pending?.abort();pending=null;snapshot=null;effective='neutral';effectiveDigest='neutral-v1';runtime?.dispose();runtime=null;acknowledgmentOwner=null;initializing=null;syncMouth();mouthStatus.textContent='';button.disabled=true;selectionSummary();select.replaceChildren(new Option('Constellation','neutral'));say('Sign in and apply a session endpoint to choose an appearance.');};
+ const clear=()=>{shared.clear();motionStatus.textContent='';previewStatus.textContent='No preview running.';epoch++;restoreDeferred=false;pending?.abort();pending=null;snapshot=null;effective='neutral';effectiveDigest='neutral-v1';runtime?.dispose();runtime=null;acknowledgmentOwner=null;initializing=null;syncMouth();mouthStatus.textContent='';button.disabled=true;selectionSummary();select.replaceChildren(new Option('Constellation','neutral'));say('Sign in and apply a session endpoint to choose an appearance.');};
  const contextKey=()=>{const value=identity?.();return JSON.stringify([value?.assistantId??null,value?.relationshipId??null]);};
  let currentContext=contextKey();
  for(const event of ['lifestream-assistant','lifestream-relationship'])window.addEventListener(event,()=>{const next=contextKey();if(next===currentContext)return;currentContext=next;clear();void refresh().catch(error=>say(error.message));});

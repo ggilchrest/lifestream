@@ -3,6 +3,7 @@ import {installAutonomySettings} from '/daily/owners/autonomy.js';
 // The accepted Daily presentation, composed with canonical native owners.
 // Existing canonical owners retain authentication, history, media and consent.
 import {installConversationRoom} from '/daily/owners/conversation-room.js';
+import {installAccountSaving} from '/daily/owners/conversation-saving.js';
 import {installDailyShell,installDailyNavigationDrawer,shellPaneGeometry,shellPaneResizeWidth,normalizeShellPreferences,defaultShellPreferences,focusVisibleShellControl} from '/daily/owners/shell.js';
 import {createUserContextController,readNativeUserContextDraftContinuity,refuseNativeUserContextOwnerProof} from '/daily/owners/user-context.js';
 import {createContextBoundApi,createOwnerAuthenticationRequest} from '/daily/owners/workspace-context.js';
@@ -401,6 +402,9 @@ function readDailySettingsScope(){
  return {principalId:b.session.principalId,sessionId:b.session.sessionId,userContext:b.envelope,assistantId:c?.assistantId??null,profileId:c?.profileId??null,profileRevision:c?.profileRevision??null,relationshipId:c?.relationship?.relationshipId??null,relationshipUserId:c?.relationship?.userId??null,scopeFence:b.epoch,endpointRef:projection?.endpointId??null,endpointRevision:projection?.endpointRevision??null,contextGeneration:projection?.sessionRevision??null};
 }
 const settingsDialog=$('native-settings-dialog');
+const accountSaving=installAccountSaving({
+ root:$('settings-saving'),dialog:settingsDialog,api,capture:privateDisplayBinding,current:privateDisplaySame
+});
 // Saved research is an explicit, read-only current-self view, not conversation memory.
 function retireResearch(){if(!researchView)return;const view=researchView;researchView=null;view.request?.abort();clearTimeout(view.expiry);view.panel.replaceChildren();}
 function researchOwner(){const owner=libraryOwner(),c=context();return owner&&window.lifestreamAuth===auth&&window.lifestreamUserContext===contextOwner&&c.relationship.status==='active'&&owner.binding.envelope.impersonating===false&&owner.binding.envelope.context.actorId===owner.binding.envelope.context.effectiveUserId&&c.relationship.userId===owner.binding.session.principalId?owner:null;}
@@ -529,6 +533,7 @@ settingsDialog.addEventListener('close',()=>{
  selectSettingsTab('general');
  $('settings-general').scrollTop=0;
  $('settings-advanced').open=false;
+ $('settings-withdrawal').open=false;
 });
 // Preserve the popover's outside/Escape dismissal after removing duplicate
 // session controls. Privacy decisions remain in the audience owner.
@@ -545,7 +550,7 @@ async function openVoiceCandidateSettings(intent){const binding=privateDisplayBi
 settingsNavigation=installDailySettingsNavigation({dialog:settingsDialog,anchor:document.querySelector('[data-daily-settings-host]'),api,scope:readDailySettingsScope,
  prepareOpen:()=>{const viewer=privateDisplayBinding()?.envelope;settingsDialog.querySelector('.settings-admin').hidden=viewer?.impersonating!==false||viewer.actor?.systemAdministrator!==true;memoryJobRetry?.invalidate();memoryPolicy?.invalidate();learningPolicy?.invalidate();initiativeControls?.invalidate();closeNavigation();retireLibraryIntent();themeSelect.value=shell.preferences.snapshot().values.theme;},
  requestNavigation:request=>getSettingsDraftCoordinator().requestNavigation(request),
- onOpen:()=>{memoryJobRetry?.refreshControls();memoryPolicy?.refreshControls();learningPolicy?.refreshControls();initiativeControls?.refreshControls();},
+ onOpen:()=>{void accountSaving.refresh();memoryJobRetry?.refreshControls();memoryPolicy?.refreshControls();learningPolicy?.refreshControls();initiativeControls?.refreshControls();},
  owners:{
   replyPreferences:{label:'Reply preferences',state:'supported',available:()=>{const o=captureDailySetupOwner();return !!o?.relationship&&o.relationship.status==='active'&&o.relationship.userId===o.effectiveUserId;},open:openReplyPreferencesSettings},
   discoveryPolicy:{label:'Discovery policy',state:'supported',available:()=>{const o=captureDailySetupOwner();return !!o?.relationship&&o.relationship.status==='active'&&o.relationship.userId===o.effectiveUserId;},open:openDiscoveryPolicySettings},

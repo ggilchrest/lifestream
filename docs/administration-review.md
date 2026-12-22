@@ -17,14 +17,22 @@ The original account workflow had two separate problems. Creating a login did no
 | Choose an Assistant | There was no starting assignment. | The only active Assistant is selected automatically. With several, the first active name alphabetically is preselected and can be changed. With none, the form explains that chat access can be added later. No existing assignments change. |
 | Correct a password | The same error appeared at both limits. | The form and server use the same character limits. Errors read “Enter at least 12 characters” or “Enter at most 1,024 characters.” |
 | Sign in to Daily | A new user was told to save a context preference and unlock a session before typing. | A personal desktop opens directly into text chat when the user has access. No private history is required. An unassigned user gets a specific explanation and **Check access** after an administrator grants it. |
+| Return to Daily | Switching windows could leave the message box disabled even though Daily showed **Private session**. | When the window regains focus, Daily checks access again. It keeps the draft and waits for the user to send it. A locked or shared session stays protected. |
 | Read the first reply | A denied optional list request could clear the conversation. A pending read could also preserve the empty history after the reply was saved. | Chat access covers the user's own history. Optional lists stay unavailable without permission. After the first text reply, Daily checks saved messages again and keeps the reply through reload. |
 | Protect a conversation | A five-minute timer kept interrupting ordinary use. | **Someone joined me** hides private content. A direct declaration such as “I'm not alone” works in text or recognized speech. Automatic evidence of company also protects the display. **Resume private session** returns from a manual share when conditions permit. |
 
 The personal desktop default applies to the signed-in person acting as themselves. It is a software assumption about the room. It does not identify anyone or start a microphone or camera. Explicit locks, saved restrictions and contrary observations take precedence. A manual share is held in server memory for the current sign-in. The phrase check recognizes specific direct statements in English. It cannot infer every way someone might mention company. Speech checks used simulated transcripts.
 
+### Share an Assistant or an appearance
+
+1. As an administrator, open **Users** in the control room or **Share an Assistant** on the Assistant profile.
+2. Under **Assistant access**, choose **Edit access** beside the person’s name if the row is closed. Select **Use** beside the Assistant, then **Save**. **Manage** already includes chat and also allows changes to the Assistant for everyone. Conversations remain private to each account.
+3. To offer a custom look, the installation owner can choose **Share** beside an installed appearance under **Appearances**. The user picks their own look in [Daily’s appearance settings](presentation-packages.md#share-an-appearance). **Remove access** withdraws that look without changing chat access.
+
 ### Daily settings and Assistant profiles
 
 - **General** contains theme, layout reset, chat mode and private chats. Advanced settings start closed. **Assistants** and **Library** use the same dialog. The three tabs remain visible while navigating and scrolling.
+- **Settings → General → Save chat history** controls future messages and voice transcripts across the account’s chats. Turning it off keeps existing history. Turning it back on only saves future messages. Earlier choices to stop saving for individual Assistants still apply. To remove a saved message’s text, choose **Delete saved text** on that message.
 - **Assistants** shows one name or a dropdown of accessible active Assistants. A person can inspect a different Assistant without moving the current conversation. **Use for chat** appears only for a different choice. The separate access-details button, identifiers and revision table are gone.
 - People who can manage an Assistant see labeled fields for its name, identity and speaking style. Names sit side by side on desktop and stack on a narrow screen. The text areas fill the available width. One **Save** updates the active profile. Conflicting edits and uncertain replies are checked before retrying.
 - **Library** groups saved memories, research and discovery. Cleanup and infrequently used options are collapsed. Availability depends on the account and installed services.
@@ -37,12 +45,14 @@ The control room groups specialist pages under **Advanced**. My profile loads on
 
 ### How to repeat the checks
 
-Use a disposable local instance with synthetic accounts. The [verification record](../implementation/evidence/admin-simplification.json) gives the commands and results.
+Use a disposable local instance with synthetic accounts. The [verification record](../implementation/evidence/admin-simplification.json) covers the original simplification checks.
 
 1. Open Users after signing in as an owner. Try a short password, a long Unicode password, a duplicate name and a double submit. Check that one valid submission creates one account with ordinary chat access.
 2. Use a fresh browser session for that account. Send a first message immediately. Check the reply in saved messages, share the display, resume private use and reload. Verify the same reply and zero device requests.
 3. Switch from General to Assistants to Library and back at desktop and narrow browser widths. Check the tabs, keyboard focus, draft protection and account-specific controls. Save a profile edit, then test a concurrent edit and a lost response.
 4. Check that Cancel on New Assistant creates no entry. Create a named Assistant and confirm it is active. Check that an ordinary edit takes one save and a learning permission change needs separate review.
+5. In a separate browser profile, check that the recipient can chat, see a shared appearance and select it. Withdraw the appearance and check that chat access remains.
+6. Switch windows with a draft in Daily. Return and send once. Turn saving off, send a new message in a second chat and verify earlier history remains available after reopening Daily.
 
 ### Remaining work
 

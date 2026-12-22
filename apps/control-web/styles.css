@@ -232,8 +232,19 @@ canvas[data-constellation-visible="false"]{opacity:0;}
 .security-page .user-error {margin:6px 0 0;font-size:14px}
 .security-page .user-error:empty {margin:0}
 .security-page .user-row {border-top:1px solid var(--line);padding:15px 0;margin:0}
-.security-page .user-row:last-child {padding-bottom:0}
+.security-page details.user-row {padding:14px 16px;margin-bottom:12px}
+.security-page div.user-row:last-child {padding-bottom:0}
+.security-page #security-users .user-row[open] summary small {display:none}
 .security-page .user-row summary {padding:0 0 2px}
+.security-page .access-action {float:right;color:#175bb3;font-size:14px;margin-left:8px}
+.security-page .user-row[open] .access-action {display:none}
+.security-page .appearance-sharing {margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.security-page .appearance-sharing h4 {margin:0}
+.security-page .appearance-sharing small {margin-bottom:10px}
+.security-page #security-users .appearance-sharing small:empty {display:none}
+.security-page .appearance-item {display:flex;align-items:center;gap:10px;justify-content:space-between;padding:5px 0}
+.security-page .appearance-item button {flex-shrink:0;min-width:86px;padding:9px 12px;font-size:14px}
+.security-page .appearance-item span {min-width:0;overflow-wrap:anywhere}
 .security-page .user-row .user-access {display:flex;gap:12px;align-items:end}
 .security-page #security-users .user-access label {flex:1;min-width:0;margin:8px 0 0}
 .security-page #security-users .user-access select {margin-top:5px}
@@ -246,6 +257,8 @@ canvas[data-constellation-visible="false"]{opacity:0;}
  .security-page .security-layout {margin-top:16px}
  .security-page #security-users .card {padding:18px}
  .security-page .user-row .user-access {display:grid;gap:8px}
+ .security-page details.user-row {padding:12px}
+ .security-page .appearance-item {flex-wrap:wrap}
 }
 
 .control-privacy{display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:0 0 12px}

@@ -9,13 +9,13 @@ import {loadProfile} from '../../server/src/config/loader.ts';
 
 const secret = () => randomBytes(24).toString('hex');
 const enabled = !!process.env.PLAYWRIGHT_MODULE;
-async function fixture(t) {
+async function fixture(t, directory) {
   const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
   const root = await mkdtemp(join(tmpdir(),'ls-users-ui-'));
   const config = loadProfile('test'), installerToken = secret();
   config.storage = {databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
   config.authority.authentication = 'local-password';
-  const app = createLifestreamServer({config,audiencePrivacy:{sourceIds:[]},localAuth:{stateDirectory:join(root,'auth'),installerToken}});
+  const app = createLifestreamServer({config,...(directory?{presentationPackages:{directory}}:{}),audiencePrivacy:{sourceIds:[]},localAuth:{stateDirectory:join(root,'auth'),installerToken}});
   await app.start();
   const browser = await chromium.launch({channel:'chrome',headless:true});
   t.after(async () => { await browser.close(); await app.shutdown(); await rm(root,{recursive:true,force:true}); });
@@ -83,7 +83,7 @@ test('Users creates a separate sign-in with chat only, validates inputs and edit
   assert.equal(await username.inputValue(),'TESTER');
   assert.equal(await password.inputValue(),'');
   for (const access of ['admin','none','use']) {
-    await page.locator('.user-row summary').filter({hasText:'tester'}).click();
+    assert.equal(await page.getByLabel('Zinnia access for tester').isVisible(),true);
     const choice = page.getByLabel('Zinnia access for tester');
     await choice.selectOption(access);
     await choice.locator('xpath=ancestor::form').getByRole('button',{name:'Save'}).click();
@@ -137,5 +137,81 @@ test('Users works on narrow screens with no active Assistant and ignores respons
   assert.equal(await page.locator('#security-users-feedback').textContent(),'');
   assert.equal(await page.locator('#security-account-list').textContent(),'');
   assert.equal(await password.inputValue(),'');
+  assert.deepEqual(errors,[]);
+});
+
+test('the owner can share and withdraw one appearance independently of Assistant access', {skip:!enabled,timeout:55000}, async t=>{
+  const {presentationFixture}=await import('../../server/test/fixtures/presentation.ts');
+  const catalog=presentationFixture();
+  t.after(catalog.close);
+  const {page,api,assistant,base,errors}=await fixture(t,catalog.root);
+  const assistantId=await assistant('Sage');
+  const pass=secret();
+  const {principalId}=await api('/api/auth/v1/accounts',{username:'guest',password:pass,assistantId});
+  await page.goto(base+'/control/#profile');
+  await page.getByRole('link',{name:'Share an Assistant'}).click();
+  await page.getByLabel('Sage access for guest').waitFor();
+  const share=page.getByRole('button',{name:'Share Synthetic reference with guest'});
+  await share.waitFor();
+  if (process.env.ADMIN_CAPTURE) await page.screenshot({path:join(process.env.ADMIN_CAPTURE,'Share.png')});
+  const member=await page.context().browser().newPage();
+  member.setDefaultTimeout(8000);
+  member.on('pageerror',error=>errors.push(error.message));
+  await member.goto(base+'/daily/');
+  await member.locator('#auth-username').fill('guest');
+  await member.locator('#auth-password').fill(pass);
+  await member.locator('#auth-sign-in').click();
+  await member.locator('#room-message:enabled').waitFor();
+  const catalogPath='/api/runtime/v1/presentation';
+  const manage='/api/auth/v1/appearance-sharing';
+  const memberRead=path=>member.evaluate(path=>window.lifestreamAuth.request(path),path);
+  const requestStatus=(path,body)=>member.evaluate(async({path,body})=>{
+    try {await window.lifestreamAuth.request(path,body,true);return 200;}
+    catch(error){return error.status;}
+  },{path,body});
+  const before=await memberRead(catalogPath);
+  assert.deepEqual(before.packages,[]);
+  assert.equal(await requestStatus(manage),403);
+  const {sharing}=await api(manage);
+  const {id,digest}=sharing.packages[0];
+  const change={principalId,id,digest,shared:true,expectedRevision:sharing.revision};
+  assert.equal(await requestStatus(manage,change),403);
+  const resource=catalogPath+'/resources/'+id+'/model.gltf';
+  const resourceStatus=()=>member.evaluate(async path=>(await fetch(path)).status,resource);
+  assert.equal(await resourceStatus(),404);
+  assert.equal(await page.evaluate(async({manage,change})=>{
+    const result=await fetch(manage,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(change)});
+    return result.status;
+  },{manage,change}),403);
+  await share.click();
+  const remove=page.getByRole('button',{name:'Remove Synthetic reference from guest'});
+  await remove.waitFor();
+  await page.setViewportSize({width:375,height:760});
+  await remove.scrollIntoViewIfNeeded();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),true);
+  if (process.env.ADMIN_CAPTURE) await page.screenshot({path:join(process.env.ADMIN_CAPTURE,'Share375.png')});
+  assert.equal(await resourceStatus(),200);
+  await member.getByRole('button',{name:'Appearance settings'}).click();
+  const chooser=member.getByLabel('Appearance',{exact:true}).filter({visible:true});
+  await chooser.locator('option',{hasText:'Synthetic reference'}).waitFor({state:'attached'});
+  assert.deepEqual(await chooser.locator('option').allTextContents(),['Constellation','Synthetic reference']);
+  const pick={id,digest,scope:'default',expectedRevision:0};
+  assert.equal(await requestStatus(catalogPath,pick),200);
+  const current=await memberRead(catalogPath);
+  assert.equal(current.sharedCatalog,true);
+  assert.equal(current.selection.default.id,id);
+  assert.equal(current.packages.length,1);
+  await page.reload();
+  await remove.click();
+  await share.waitFor();
+  assert.equal(await resourceStatus(),404);
+  const after=await memberRead(catalogPath);
+  assert.deepEqual(after.packages,[]);
+  assert.equal(after.selection.default.id,'neutral');
+  assert.equal(after.selection.default.revision,current.selection.default.revision);
+  assert.equal(await requestStatus(catalogPath,{...pick,expectedRevision:after.selection.default.revision}),409);
+  const user=(await api('/api/auth/v1/accounts')).accounts.find(a=>a.principalId===principalId);
+  assert.deepEqual(user.assistantIds,[assistantId]);
+  assert.deepEqual(user.administeredAssistantIds,[]);
   assert.deepEqual(errors,[]);
 });
