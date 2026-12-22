@@ -2717,13 +2717,12 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         if(!access.ordinarySelf()||scope.actorId!==scope.effectiveUserId||access.database.connection.prepare("SELECT conversation_id FROM sessions WHERE id=? AND status='active'").get(context.sessionId)?.conversation_id!==input.conversationId)throw new AuthenticationError(403,'history_private_scope_required');
         const conversation=repository.read(scope,input.conversationId);
         if(!access.authorize(conversation.assistantId))throw new AuthenticationError(403,'history_private_scope_required');
-        // Optional list cards are independent of reading one's own messages.
-        // A chat-only member has no list permission. Return no cards, without
-        // reading list storage or invalidating the authorized chat timeline.
+        // The selected chat is authorized above. Both chat-only members and
+        // returning managers can read it without a fresh administration session.
+        // Never read personal list data without separate list permission.
         if(!this.listAllowed(context,conversation.assistantId)){
           access.assertCurrent();
-          if(auth.hasConversationGrant(context,conversation.assistantId))return json(response,200,{surfaces:[]});
-          throw new AuthenticationError(403,'history_private_scope_required');
+          return json(response,200,{surfaces:[]});
         }
         const result=restoredListSurfaces(access.database,repository,scope,input.conversationId,input.turnIds as string[],input.timeZone,this.listClock());access.assertCurrent();
         return json(response,200,result);
@@ -2975,7 +2974,8 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     if (request.method === "POST" && path === "/api/runtime/v1/messages") return this.handleRuntime(request, response);
     if (request.method === "POST" && path === "/api/runtime/v1/tts/playback") {
       const context=this.requestContext(request,false);if(!context)throw new AuthenticationError();
-      if(this.localAuth)this.localAuth.csrf(context as LocalContext,String(request.headers['x-lifestream-csrf']??''));
+      // Acknowledging an existing playback lease is bound to its account and session.
+      if(this.localAuth)this.localAuth.csrf(context as LocalContext,String(request.headers['x-lifestream-csrf']??''),false);
       const body=await readBody(request),current=this.requestContext(request,false);
       if(!current||current.sessionId!==context.sessionId||current.principalId!==context.principalId)throw new AuthenticationError();
       if(!this.previewPlayback.acknowledge(current,body))return json(response,409,{code:'preview_playback_conflict',message:'This report does not match current preview playback.'});
@@ -4836,9 +4836,17 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       };
     }, restrictAudience:(transcript,input)=>!!localContext&&declaresMixedAudience(transcript)&&this.restrictDesktopAudience(localContext,input.endpointId),
     resolveVoice:input=>this.resolveSavedVoice(input.assistantId), acknowledgment:input=>input.assistantId&&input.voiceSettings===undefined?this.acknowledgments.eligible(input.assistantId):null, ...(this.localAuth ? {inputCurrent:(input:{expectedSessionRevision:number;endpointId:string;assistantId?:string})=>{const current=readSessionEndpoint(this.database,sessionId);return this.state==="ready"&&this.runtimeAuthorized(request,input.assistantId)&&current.revision===input.expectedSessionRevision&&current.endpoint?.endpointId===input.endpointId&&current.endpoint.inputModalities.includes("audio");}} : {}), foregroundStarted:input=>{const releaseDiscovery=this.admin.discovery.foregroundStarted(),owner=input.assistantId?this.admin.initiativeOwner(input.assistantId,input.relationshipId,principalId):undefined;const releaseInitiative=this.initiativeHost.foregroundStarted(owner?{scope:owner.scope,sessionId}:undefined);return ()=>{releaseInitiative();releaseDiscovery();};}, outputLease:(endpointId,deadlineAt)=>this.audioLease(request,sessionId,endpointId,deadlineAt,()=>this.localAuth?!!this.requestContext(request,false):this.config.authority.authentication==="fixture"), prepare: (input) => this.prepareAudioRuntimeInput(input,request,localContext,userContextReference,sessionId,principalId,url.searchParams.get('voiceDebug')==='1') }, sessionId); this.audioSessions.add(session);this.initiativeHost.invalidate("endpointUnavailable"); webSocket.on("message", (data) => { if (this.localAuth && !this.requestContext(request, false)) { session.close(); webSocket.close(); return; } void session.message(data.toString()); }); webSocket.once("close", () => { session.close(); this.audioSessions.delete(session);this.initiativeHost.invalidate("endpointUnavailable"); }); }); }
-  private async handleTts(request: IncomingMessage, response: ServerResponse): Promise<void> { if (this.health.status !== "ready") return json(response, 503, { code: "server_draining", message: "runtime is not accepting speech" }); const origin = originFor(request); const context = this.requestContext(request, false); if (!context) return json(response, 401, { code: "authentication_required", message: "authentication required" }); if(this.localAuth)this.localAuth.csrf(context as LocalContext,String(request.headers['x-lifestream-csrf']??'')); const body = asObject(await readBody(request)); if(this.sessionEnded(context.sessionId)||!this.requestContext(request,false))return json(response,409,{code:"session_ended",message:"This conversation is no longer available for speech."}); let savedMessageCurrent=()=>true;let savedSpeech:string|undefined;
+  private async handleTts(request: IncomingMessage, response: ServerResponse): Promise<void> { if (this.health.status !== "ready") return json(response, 503, { code: "server_draining", message: "runtime is not accepting speech" }); const origin = originFor(request); const context = this.requestContext(request, false); if (!context) return json(response, 401, { code: "authentication_required", message: "authentication required" });
+    if(this.localAuth)this.localAuth.csrf(context as LocalContext,String(request.headers['x-lifestream-csrf']??''),false);
+    const body = asObject(await readBody(request));
+    if(this.sessionEnded(context.sessionId)||!this.requestContext(request,false))return json(response,409,{code:"session_ended",message:"This conversation is no longer available for speech."});
+    // Only reading an exact saved reply in the active voice is ordinary playback.
+    // Auditions, arbitrary text, voice overrides and drafts still require fresh administration.
+    let savedMessageCurrent=()=>true;
+    let savedSpeech:string|undefined;
+    if(this.localAuth && body?.savedMessage===undefined)this.localAuth.assertCurrent(context as LocalContext);
     if(body?.savedMessage!==undefined){
-      if(!this.localAuth||!body||typeof body.assistantId!=='string'||!Number.isSafeInteger(body.expectedActiveRevision))return json(response,422,{code:'history_speech_invalid_request'});
+      if(!this.localAuth||Object.keys(body).sort().join(',')!=='assistantId,expectedActiveRevision,savedMessage,text'||typeof body.assistantId!=='string'||!Number.isSafeInteger(body.expectedActiveRevision))return json(response,422,{code:'history_speech_invalid_request'});
       const selector=asObject(body.savedMessage);if(!selector||Object.keys(selector).sort().join()!=='conversationId,entryId,expectedRevision,offset'||!validUuid(selector.conversationId)||!validUuid(selector.entryId)||!Number.isSafeInteger(selector.expectedRevision)||Number(selector.expectedRevision)<1||!Number.isSafeInteger(selector.offset)||Number(selector.offset)<0)return json(response,422,{code:'history_speech_invalid_request'});
       const bound=this.localAuth.bindContext(context as LocalContext,request.headers['x-lifestream-user-context']),access=this.historyReadAccess(bound),conversation=access.repository.read(access.scope,selector.conversationId);
       if(!access.ordinarySelf()||!access.authorize(conversation.assistantId)||conversation.assistantId!==body.assistantId)return json(response,403,{code:'history_speech_forbidden'});
@@ -4851,7 +4859,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         if(typeof body.assistantId!=='string'||typeof body.voiceRef!=='string'||body.voiceSettings!==undefined||body.voiceDraft!==undefined||!this.localAuth||!this.localAuth.canAdminister(context as LocalContext,body.assistantId)||!this.audiencePermits(context))throw new SavedVoiceError('Saved voice preview is unavailable in this scope.',403);
         this.localAuth.csrf(context as LocalContext,String(request.headers['x-lifestream-csrf']??''));previewVoice=this.savedVoices.definition(body.assistantId,body.voiceRef,savedVoiceConfiguration(this.config));voice=parseVoiceSettings(previewVoice.settings);previewAudienceRevision=this.audienceFor(context)?.snapshot(this.audienceIdentity(context)).revision;
       }else if(body?.assistantId!==undefined){
-        if(typeof body.assistantId!=='string'||!this.localAuth||!this.localAuth.canAdminister(context as LocalContext,body.assistantId)||!this.runtimeAuthorized(request,body.assistantId)||!this.audiencePermits(context))throw new SavedVoiceError('Current voice preview is unavailable in this scope.',403);
+        if(typeof body.assistantId!=='string'||!this.localAuth||!(savedSpeech?this.localAuth.canUseAssistant(context as LocalContext,body.assistantId):this.localAuth.canAdminister(context as LocalContext,body.assistantId))||!this.runtimeAuthorized(request,body.assistantId)||!this.audiencePermits(context))throw new SavedVoiceError('Current voice preview is unavailable in this scope.',403);
         const profile=this.savedVoices.activeProfile(body.assistantId);if(!profile||body.expectedActiveRevision!==undefined&&body.expectedActiveRevision!==profile.revision)throw new SavedVoiceError('Active Assistant revision changed; reopen Assistants before previewing.',409);
         if(body.voiceDraft!==undefined&&body.voiceSettings!==undefined)throw new SavedVoiceError('Choose one preview mode.',422);
         let binding:ReturnType<LifestreamServer['resolveSavedVoice']>|undefined;
