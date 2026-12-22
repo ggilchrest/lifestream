@@ -1,3 +1,4 @@
+import {createAssistant} from './create-assistant.mjs';
 import { followWorkspace } from './workspace-navigation.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -24,13 +25,13 @@ test('authenticated personalization applies reviewed correction, reverses adapta
   await page.goto(`http://127.0.0.1:${app.address().port}/control/`);
   await page.locator('#auth-setup').waitFor({ state: 'visible' }); await page.locator('#auth-username').fill('owner'); await page.locator('#auth-password').fill(password); await page.locator('#auth-installer-token').fill(installerToken); await page.locator('#auth-setup').click();
   await page.waitForFunction(() => window.lifestreamAuth.session);
-  await page.locator('#new-assistant').click(); await page.waitForFunction(() => document.querySelector('#result').textContent.includes('Assistant created'));
+  await createAssistant(page);
   t.diagnostic('Owner enrolled and first Assistant created');
   const selected = (await api('/api/admin/v1/assistants')).body.assistants[0]; const base = `/api/admin/v1/assistants/${selected.assistantId}`;
   const second = await api('/api/admin/v1/assistants', { displayName: 'Other synthetic Assistant' }); assert.equal(second.status, 201);
   const policy = { dimensions: [{ key: 'warmth', valueType: 'number', minimum: 0, maximum: 1, maxDeltaPerDreamingRun: 0.1, sensitive: false, activation: 'humanApproval' }] };
   const revision = await api(`${base}/revisions`, { expectedRevision: 1, displayName: 'Synthetic Personalization', adaptivePersonaPolicy: policy }); assert.equal(revision.status, 201);
-  assert.equal((await api(`${base}/activate`, { profileId: revision.body.profile.profileId, expectedActiveRevision: null })).status, 200);
+  assert.equal((await api(`${base}/activate`, { profileId: revision.body.profile.profileId, expectedActiveRevision: 1 })).status, 200);
   await page.reload(); await page.locator('#assistant-list').getByRole('button', { name: 'Synthetic Personalization', exact: true }).click(); await page.waitForFunction(() => document.querySelector('#editor-title').textContent === 'Synthetic Personalization');
   t.diagnostic('Active profile selected');
   // All changes below go through rendered review controls using the real local session.

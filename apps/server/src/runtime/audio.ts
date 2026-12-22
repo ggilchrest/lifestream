@@ -49,7 +49,10 @@ type GroundedVoiceTurn={isCurrent:()=>boolean;citationFor?:(text:string)=>Readon
 type GroundedVoicePort={start:(input:{userText:string;conversation?:string;interactionId:string;deadlineAt:string;signal:AbortSignal;current:()=>boolean;lookupStarted?:()=>void;lookupSettled?:()=>void})=>Promise<GroundedVoiceTurn|null>};
 type VoiceHostInput=HostRuntimeInput&{groundedTurn?:GroundedVoicePort};
 type OrderedAdmission = OrderedInput & {transcript:string;prepared:VoiceHostInput|undefined;conversation:HostRuntimeInput['conversation'];priorConversation:string|undefined;deadlineAt:string;failure:VoiceFailureTracker};
-export type AudioDependencies = { acknowledgmentPolicy?:AcknowledgmentPolicyOptions; prepareSpokenList?:(request:AudioRequest,trace:string,command:NonNullable<ReturnType<typeof listCommand>>)=>(()=>ReturnType<typeof personalListReply>)|undefined; stt: SpeechToTextProvider; inference: InferenceProvider; tts: VoxCpmProvider; failureDiagnostic?:(record:VoiceFailureDiagnostic)=>void; resolveVoice?:(request:{assistantId?:string})=>VoiceBinding; acknowledgment?:(request:AudioRequest)=>{revision:number;binding:string;clipIds:string[]}|null; inputCurrent?: (request: AudioRequest) => boolean; foregroundStarted?: (request:{assistantId?:string;relationshipId?:string})=>(()=>void); outputLease?: (endpointId:string,deadlineAt:string)=>AudioOutputLease; prepare?: (request: { assistantId?: string; relationshipId?: string; userInput: string; endpointId: string }) => VoiceHostInput };
+export type AudioDependencies = {
+  /** A committed privacy control is consumed before prompt or memory access. */
+  restrictAudience?:(transcript:string,request:AudioRequest)=>boolean;
+  acknowledgmentPolicy?:AcknowledgmentPolicyOptions; prepareSpokenList?:(request:AudioRequest,trace:string,command:NonNullable<ReturnType<typeof listCommand>>)=>(()=>ReturnType<typeof personalListReply>)|undefined; stt: SpeechToTextProvider; inference: InferenceProvider; tts: VoxCpmProvider; failureDiagnostic?:(record:VoiceFailureDiagnostic)=>void; resolveVoice?:(request:{assistantId?:string})=>VoiceBinding; acknowledgment?:(request:AudioRequest)=>{revision:number;binding:string;clipIds:string[]}|null; inputCurrent?: (request: AudioRequest) => boolean; foregroundStarted?: (request:{assistantId?:string;relationshipId?:string})=>(()=>void); outputLease?: (endpointId:string,deadlineAt:string)=>AudioOutputLease; prepare?: (request: { assistantId?: string; relationshipId?: string; userInput: string; endpointId: string }) => VoiceHostInput };
 export type SpeechExpressionObservation={speechStage:"providerReported"|"audioEmitted"|"synthesized";mappingRevision:string;disposition:"notObserved"|"fullyApplied"|"partiallyApplied"|"providerFailure"|"cancelled"|"timedOut";degradedDimensions:string[];appliedDelivery:{deliveryMode?:string;pace?:number;energy?:number}};
 export type OutputOnlySpeech={assistantId?:string;urgency?:'low'|'critical';expressionObserved?:(observation:SpeechExpressionObservation)=>void;text:string;interactionId:string;endpointId:string;deadlineAt:string;warmth:number;signal:AbortSignal;current:()=>boolean;beforeEmission:()=>void;emitted:()=>void;synthesized?:(signal:AbortSignal)=>Promise<void>;interrupted?:(reason:"expired"|"cancelled")=>void};
 
@@ -317,7 +320,7 @@ export class AudioSession {
   private sampleCount(): number { return this.bufferedSamples; }
 
   /** Accepted input has its own controller and can settle before old output does. */
-  private async recognizeOrderedInput(frames:AudioFrame[],request:AudioRequest,input:OrderedInput,localTranscript?:string):Promise<OrderedAdmission|undefined>{
+  private async recognizeOrderedInput(frames:AudioFrame[],request:AudioRequest,input:OrderedInput,localTranscript?:string):Promise<OrderedAdmission|'privacy'|undefined>{
     const {controller,traceId,inputSequence}=input,failure=new VoiceFailureTracker(traceId,this.deps.failureDiagnostic);
     const deadlineAt=new Date(Date.now()+VOICE_TURN_DEADLINE_MS).toISOString(),timer=setTimeout(()=>{timedOut=true;controller.abort();},30_000);
     let timedOut=false;
@@ -337,6 +340,11 @@ export class AudioSession {
       if(expired()||!current())throw Error('Audio input is no longer current');
       if(!succeeded)throw failure.capture(Error('Speech recognition returned no successful terminal'),'recognition','missing_terminal');
       if(!transcript?.trim())throw failure.capture(Error('Speech input did not produce a committed transcript'),'recognition','invalid_response');
+      if(this.deps.restrictAudience?.(transcript,request)){
+        send(this.socket,{type:'transcript',interactionTraceId:traceId,inputSequence,transcriptRevision:1,state:'committed',text:transcript});
+        response(this.socket,traceId,0,{type:'terminal',state:'completed',finalResponse:null,error:null});
+        return 'privacy';
+      }
       audit.event('asr_end',{characters:transcript.length});audit.content('speech_text',transcript,'input');audit.event('prepare_begin');
       const prepared=failure.at('preparation',()=>this.deps.prepare?.({...(request.assistantId?{assistantId:request.assistantId}:{}),...(request.relationshipId?{relationshipId:request.relationshipId}:{}),endpointId:request.endpointId,userInput:transcript!}));
       audit.bindPrepared(prepared);audit.event('prepare_end');
@@ -363,6 +371,7 @@ export class AudioSession {
         input={traceId:randomUUID(),inputSequence,controller:new AbortController(),admitted:false,scopeChanged:false};this.recognition=input;
         const admitted=await this.recognizeOrderedInput(frames,request,input,localTranscript);if(!admitted)return;
         committed=true;frames.length=0;
+        if(admitted==='privacy')return;
         const interrupted=()=>admitted.controller.signal.aborted||inputSequence<=this.supersededInputsThrough;
         try{
           if(interrupted())throw Error('Reply superseded by continued input');
@@ -412,7 +421,6 @@ export class AudioSession {
       if(localTranscript!==undefined){
         if(!current()||controller.signal.aborted)throw Error("Local speech input is no longer current");
         send(this.socket,{type:"transcript",interactionTraceId:traceId,state:"committed",text:transcript,...(command&&!spokenList?{reviewListRequest:true}:{})});
-        audit.event("asr_end",{characters:transcript.length});audit.content("speech_text",transcript,"input");audit.event("prepare_begin");
       }else{
       const diagnostic=process.env.LIFESTREAM_TEXT_TIMING_DIAGNOSTICS==='1',recognitionBegan=diagnostic?performance.now():0;
       let consumedFrames=0,consumedSamples=0,partialEvents=0,committedEvents=0,committedCharacters=0,providerTerminal='unreported',recognitionOutcome='failed';
@@ -438,16 +446,22 @@ export class AudioSession {
       // answer and only then discover a failed recognition terminal.
       if (controller.signal.aborted) throw new Error("audio turn interrupted");
       if (!current()) throw new Error("Audio input scope changed after recognition.");
-      if(request.continuationMode&&providerTerminal!=='succeeded')throw failure.capture(new Error('Speech recognition returned no successful terminal'),'recognition','missing_terminal');
+      if((request.continuationMode||this.deps.restrictAudience)&&providerTerminal!=='succeeded')throw failure.capture(new Error('Speech recognition returned no successful terminal'),'recognition','missing_terminal');
       if (transcript === undefined || !transcript.trim()){recognitionOutcome='empty';throw failure.capture(new Error("speech input did not produce a committed transcript"),'recognition','invalid_response');}
       if (controller.signal.aborted) throw new Error("audio turn interrupted");
-      recognitionOutcome='recognized';audit.event("asr_end",{characters:transcript.length});audit.content("speech_text",transcript,"input");audit.event("prepare_begin");
+      recognitionOutcome='recognized';
       }catch(error){throw failure.capture(error,'recognition','provider_failed');}finally{
         // Counts and signal levels from the already admitted volatile input only.
         // Never log PCM, transcript text, device identity or provider messages.
         if(diagnostic)try{console.info(JSON.stringify({event:'audio-recognition-summary',interactionId:traceId,observedAtMs:Date.now(),elapsedMs:Math.round((performance.now()-recognitionBegan)*100)/100,committedFrames:frames.length,committedSamples:inputSamples,inputDurationMs:inputSamples/16,consumedFrames,consumedSamples,inputRms:Math.round(Math.sqrt(energy/Math.max(1,inputSamples))/32768*1e6)/1e6,inputPeak:peak/32768,partialEvents,committedEvents,committedCharacters,providerTerminal,outcome:this.turnInvalidated?'invalidated':controller.signal.aborted?'cancelled':recognitionOutcome}));}catch{/* Diagnostics cannot change recognition or its original terminal. */}
       }
       }
+        if(this.deps.restrictAudience?.(transcript,request)){
+          outcome='completed';
+          response(this.socket,traceId,this.sequence++,{type:'terminal',state:'completed',finalResponse:null,error:null});
+          return true;
+        }
+        audit.event("asr_end",{characters:transcript.length});audit.content("speech_text",transcript,"input");audit.event("prepare_begin");
         this.currentInput = failure.at('preparation',()=>this.deps.prepare?.({ ...(request.assistantId ? { assistantId: request.assistantId } : {}), ...(request.relationshipId ? { relationshipId: request.relationshipId } : {}), endpointId: request.endpointId, userInput: transcript }));
         audit.bindPrepared(this.currentInput);audit.event('prepare_end');evidence=startVisualTurnEvidence(this.currentInput?.visualTurnEvidence,traceId,'audio');this.currentEvidence=evidence;
       }else{

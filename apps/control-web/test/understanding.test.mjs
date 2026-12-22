@@ -1,3 +1,4 @@
+import {createAssistant} from './create-assistant.mjs';
 import {startLocalAuthFixture} from '../../server/test/fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -8,7 +9,7 @@ test('Discovery preparation, attributed records and removal remain separate and 
  const browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1360,height:960}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.goto(`http://127.0.0.1:${app.address().port}/control/`);await page.waitForFunction(()=>!!window.lifestreamUI);
  await page.locator('#auth-username').fill('owner');await page.locator('#auth-password').fill(randomBytes(32).toString('hex'));await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
- await page.locator('#new-assistant').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Assistant created'));
+ await createAssistant(page);
  const nav=async id=>{const link=page.locator(`[data-destination="${id}"]`);if(!await link.isVisible())await page.locator('.nav-toggle').click();await link.click();};
  await nav('relationship');await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
  page.once('dialog',dialog=>dialog.accept('I enjoy quartz sensor projects.'));await page.locator('#relationship-add-candidate').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Candidate added'));await page.locator('#relationship-results [data-decision=approved]').click();await page.waitForFunction(()=>!document.querySelector('#relationship-results [data-decision=approved]'));

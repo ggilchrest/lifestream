@@ -1,3 +1,5 @@
+import {createAssistant} from '../../control-web/test/create-assistant.mjs';
+import {startPersonalDesktop} from './fixtures/personal-desktop.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -16,10 +18,9 @@ test('Daily private email claims, feedback and original retirement preserve the 
  const outside=[];await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/'))return route.continue();outside.push(route.request().url());return route.abort();});
  await page.goto(base+'/control/');await page.waitForFunction(()=>!!window.lifestreamUI);
  await page.locator('#auth-username').fill('synthetic-email-owner');await page.locator('#auth-password').fill(password);await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
- const setup=await page.evaluate(async()=>{const auth=window.lifestreamAuth;const context=await auth.request('/api/runtime/v1/session-context');return auth.request('/api/runtime/v1/session-context',{expectedRevision:context.revision,mode:'text',audienceScope:'authenticatedSession',endpointClass:'desktopCompanion',bindingKey:crypto.randomUUID()},true);});assert.ok(setup.revision>0);
- await page.locator('[data-audience-solo]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');
- await page.locator('[data-destination=profile]').click();await page.locator('#new-assistant').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Assistant created'));
- if(await page.locator('#activate').isEnabled()){await page.locator('#activate').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('now active'));}
+ await startPersonalDesktop(page);
+ await page.locator('[data-destination=profile]').click();await createAssistant(page);
+ assert.equal(await page.locator('#editor-status').textContent(),'active');
  await page.locator('[data-destination=relationship]').click();await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
  // Create and select a synthetic chat through the actual authenticated canonical HTTP owner before Daily mounts.
  await page.evaluate(async()=>{
@@ -132,7 +133,7 @@ test('shared browser and phone signal view pages a multi-account backlog and def
  {skip:!process.env.PLAYWRIGHT_MODULE,timeout:45000},async t=>{
  const {readFile}=await import('node:fs/promises');
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
- const browser=await chromium.launch({headless:true});t.after(()=>browser.close());
+ const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.setContent('<main><section id="signals"></section><textarea aria-label="Draft">Unsent draft</textarea></main>');
  const source=await readFile(new URL('../owners/email-signal.js',import.meta.url),'utf8');
@@ -201,7 +202,7 @@ test('a pending urgent deadline outranks newer mail without claiming an alert',
  {skip:!process.env.PLAYWRIGHT_MODULE,timeout:45000},async t=>{
  const {readFile}=await import('node:fs/promises');
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
- const browser=await chromium.launch({headless:true});t.after(()=>browser.close());
+ const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE}:{channel:'chrome'}),headless:true});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.setContent('<section id="signals"></section><textarea aria-label="Draft">Unsent draft</textarea>');
  const source=await readFile(new URL('../owners/email-signal.js',import.meta.url),'utf8');

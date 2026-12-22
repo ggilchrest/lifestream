@@ -59,8 +59,8 @@ function fixture({administrator=false,impersonating=false,scopedAdmin=false,owne
 
 test('ordinary user finds existing labels/help/synonyms with effective scopes and no administration metadata',async t=>{
  const f=fixture();t.after(()=>f.installed.dispose());assert.equal(f.query().disabled,true);assert.equal(await f.installed.refresh(),true);
- for(const q of ['formality','Assistants Identity','speech sensitivity','compression','MFA'])assert.ok(f.installed.search(q).length,q);
- for(const q of ['roles','Administration Skills','People & access','another-user-name'])assert.deepEqual(f.installed.search(q),[],q);
+ for(const q of ['formality','Assistants Identity','speech sensitivity','compression','MFA','My account','My profile','Privacy & devices','audience'])assert.ok(f.installed.search(q).length,q);
+ for(const q of ['roles','Administration Skills','Users','create user','another-user-name'])assert.deepEqual(f.installed.search(q),[],q);
  f.installed.search('formality');assert.match(f.anchor.textContent,/Scope: Active account and selected Assistant relationship/);assert.match(f.anchor.textContent,/27 fixed or unsupported/);await f.open('Open Settings & replies');assert.deepEqual(f.opened,['settings']);
 });
 
@@ -75,24 +75,25 @@ test('only explicitly resolved current owners navigate; missing, pending and uns
  f.installed.search('compression');assert.match(f.anchor.textContent,/Pending in this Daily view/);assert.equal(f.buttons().some(n=>n.textContent==='Open Settings & replies'),false);
  f.installed.search('audition');assert.match(f.anchor.textContent,/Unavailable in this Daily view/);assert.equal(f.buttons().some(n=>n.textContent==='Open Saved voice'),false);
  f.installed.search('identity');assert.equal(f.buttons().some(n=>n.textContent==='Open Assistant profile'),false);
- f.installed.search('effective device');assert.match(f.anchor.textContent,/Limited/);await f.open('Open Session disclosure');assert.deepEqual(f.opened,['session']);
+ f.installed.search('effective device');assert.match(f.anchor.textContent,/Limited/);await f.open('Open Privacy & devices');assert.deepEqual(f.opened,['session']);
 });
 
 test('system administration during impersonation shows installation and real actor, routes only via admitted owner',async t=>{
  const f=fixture({administrator:true,impersonating:true});t.after(()=>f.installed.dispose());await f.installed.refresh();f.installed.search('roles');
+ assert.ok(f.installed.search('create user').length);
  assert.match(f.anchor.textContent,/Active account: Synthetic target · real administrator: Real actor/);assert.match(f.anchor.textContent,/Scope: Installation · real administrator authority/);
- await f.open('Open People & access');assert.deepEqual(f.opened,['people']);assert.ok(f.calls.every(c=>!c.path.includes('/accounts')));
+ await f.open('Open Users');assert.deepEqual(f.opened,['people']);assert.ok(f.calls.every(c=>!c.path.includes('/accounts')));
 });
 
 test('families sharing a route keep their actual owner availability and external routes retain their family',async t=>{
  const f=fixture({administrator:true,owners:{conversation:({settingsFamily})=>settingsFamily==='family-26'?{state:'unavailable'}:{state:'supported',open:async intent=>{assert.equal(intent.settingsFamily,'family-24');f.opened.push('audio-owner');return intent.isCurrent();}},people:{state:'supported',open:async intent=>{assert.equal(intent.settingsFamily,'family-30');f.opened.push('people-owner');return intent.isCurrent();}}}});t.after(()=>f.installed.dispose());await f.installed.refresh();
  f.installed.search('camera');assert.equal(f.buttons().some(n=>n.textContent==='Open Conversation'),false);assert.match(f.anchor.textContent,/Unavailable/);
- f.installed.search('speech sensitivity');await f.open('Open Conversation');f.installed.search('roles');await f.open('Open People & access');assert.deepEqual(f.opened,['audio-owner','people-owner']);
+ f.installed.search('speech sensitivity');await f.open('Open Conversation');f.installed.search('roles');await f.open('Open Users');assert.deepEqual(f.opened,['audio-owner','people-owner']);
 });
 
 test('scoped Assistant administration does not reveal installation users/roles despite available navigation callbacks',async t=>{
- const f=fixture({scopedAdmin:true});t.after(()=>f.installed.dispose());await f.installed.refresh();assert.deepEqual(f.installed.search('roles'),[]);assert.deepEqual(f.installed.search('People & access'),[]);
- f.installed.search('skills');assert.match(f.anchor.textContent,/Skills and configuration proposals/);assert.equal(f.buttons().some(n=>n.textContent==='Open People & access'),false);await f.open('Open Skills');assert.deepEqual(f.opened,['skills']);
+ const f=fixture({scopedAdmin:true});t.after(()=>f.installed.dispose());await f.installed.refresh();assert.deepEqual(f.installed.search('roles'),[]);assert.deepEqual(f.installed.search('Users'),[]);
+ f.installed.search('skills');assert.match(f.anchor.textContent,/Skills and configuration proposals/);assert.equal(f.buttons().some(n=>n.textContent==='Open Users'),false);await f.open('Open Skills');assert.deepEqual(f.opened,['skills']);
 });
 
 test('revoked current 401, 403 and 423 clear search immediately and publish no owner metadata',async t=>{
@@ -156,5 +157,5 @@ test('unchanged search submit preserves the current owner intent and announces a
 test('a retired owner rejection cannot replace current search status or disable its destination',async t=>{
  const entered=deferred(),hold=deferred();const f=fixture({owners:{settings:{state:'supported',open:async()=>{entered.resolve();await hold.promise;throw Error('Late failure');}}}});t.after(()=>f.installed.dispose());
  await f.installed.refresh();f.installed.search('formality');const opening=f.open('Open Settings & replies');await entered.promise;f.installed.search('audience');hold.resolve();await opening;
- assert.doesNotMatch(f.anchor.textContent,/could not be opened|Late failure/);await f.open('Open Session disclosure');assert.deepEqual(f.opened,['session']);
+ assert.doesNotMatch(f.anchor.textContent,/could not be opened|Late failure/);await f.open('Open Privacy & devices');assert.deepEqual(f.opened,['session']);
 });

@@ -1,3 +1,4 @@
+import {createAssistant} from './create-assistant.mjs';
 import {startLocalAuthFixture} from '../../server/test/fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,7 +11,7 @@ test('extension review pages keep draft, preview and activation in order with sc
  assert.match(await page.locator('.relationship-initiative').textContent(),/updated runtime/);
  await page.unroute('**/control/contracts/initiative-api.schema.json');await page.reload();await page.waitForFunction(()=>!!window.lifestreamUI);
  await page.locator('#auth-username').fill('owner');await page.locator('#auth-password').fill(randomBytes(32).toString('hex'));await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
- await page.locator('#new-assistant').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Assistant created'));
+ await createAssistant(page);
  const nav=async id=>{const link=page.locator(`[data-destination="${id}"]`);if(!await link.isVisible())await page.locator('.nav-toggle').click();await link.click();};
  await nav('relationship');await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
  for(const [view,kind] of [['initiative','initiative'],['discovery','understanding']]){

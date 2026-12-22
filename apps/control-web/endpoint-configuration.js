@@ -14,7 +14,7 @@ export function installEndpointConfiguration({anchor,api,context}) {
    const value=await api('/api/runtime/v1/endpoint-configuration'+(assistantId?'?assistantId='+encodeURIComponent(assistantId):''));
    if(ticket!==epoch||!permitted()||sessionId!==window.lifestreamAuth.session?.sessionId||assistantId!==(context()?.assistantId??null))return;
    const e=value.session;
-   row('Endpoint',e.endpointId?`${e.endpointClass} · revision ${e.endpointRevision}`:'Unbound. Apply Session Disclosure first.');
+   row('Endpoint',e.endpointId?`${e.endpointClass} · revision ${e.endpointRevision}`:'Save your choice under Conversation privacy first.');
    row('Assistant',value.assistant.profileRevision?`Active profile revision ${value.assistant.profileRevision}; identity and persona preserved.`:assistantId?'No active profile. Review Assistant profile.':'Select an Assistant to inspect its active profile and saved voice.');
    row('Private context',`${value.disclosure.effectiveScope==='authenticatedSession'?'Allowed by disclosure and audience':'Withheld'} · session revision ${e.revision}. Physical speaker identity: ${value.disclosure.speakerIdentity}.`);
    row('Negotiated modalities',`Input: ${value.modalities.negotiatedInput.join(', ')||'none'}; output: ${value.modalities.negotiatedOutput.join(', ')||'none'}. This does not establish physical capture or audibility.`);
@@ -26,7 +26,7 @@ export function installEndpointConfiguration({anchor,api,context}) {
    row('Accessibility & interruption',`Reduced motion: ${motionPreference.matches?'on for this display; automatic body and face motion paused. Explicit five-second previews and playback-driven mouth movement remain available':'off for this display; standard motion'}. This is the local browser preference, not a server or physical audience observation. Conversation has Stop response & speech and microphone controls; physical interruption remains separately verified.`);
    $('[data-effective-details]').textContent=JSON.stringify(value,null,2);
    $('[data-effective-status]').textContent='Current read-only snapshot. Refresh after changes in another tab.';
-  }catch(error){if(ticket===epoch){clear();$('[data-effective-status]').textContent='Effective settings unavailable. '+error.message;}}
+  }catch(error){if(ticket===epoch){clear();$('[data-effective-status]').textContent=error.status===403?'Private device details are unavailable for this session.':'Effective settings unavailable. '+error.message;}}
  };
  $('[data-effective-refresh]').onclick=()=>void refresh();
  for(const button of anchor.querySelectorAll('[data-effective-route]'))button.onclick=()=>window.lifestreamUI?.navigate(button.dataset.effectiveRoute);

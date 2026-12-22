@@ -50,7 +50,7 @@ import {textGenerationTiming} from './runtime/text-generation-window.ts';
 import {captureLoopbackBrowserOrigin,normalizeLoopbackBrowserRequest} from './runtime/loopback-browser-origin.ts';
 import {createCtBrowserOwnerRendezvous} from './runtime/ct-browser-owner.ts';
 import {admitAuthorityStream,audienceTransportOwner} from './runtime/authority-transport.ts';
-import {ReturningBrowserPreferences} from './runtime/returning-browser.ts';
+import {ReturningBrowserPreferences, returningBrowserInput} from './runtime/returning-browser.ts';
 import {selectedMemorySources} from './runtime/memory-source-selection.ts';
 import {attachConversationMemoryRecall,captureConversationMemoryRecall,type ConversationMemoryRecallOptions} from './runtime/conversation-memory-context.ts';
 import {createPublicGitHubComposition,PUBLIC_GITHUB_CAPABILITY} from './composition/github-public-composition.ts';
@@ -113,7 +113,7 @@ import {UrgentAttentionRepository} from '@lifestream/storage-sqlite';
 import {UrgentAwayRuntime,type UrgentAwayDestination} from './runtime/urgent-away.ts';
 import {ChannelPersonalContextRepository,ChannelSubscriptionRepository,ChannelSubscriptionError} from '@lifestream/storage-sqlite';
 import {PwceIncidentClient,PwceConditionClient,type PwceIncidentOptions} from '@lifestream/providers-pwce';
-import { AudienceCoordinator, AudienceLeaseError, type AudienceOptions, type AudienceIdentity, type AudienceLeaseRequest, type PersonalSessionRequest } from './runtime/audience.ts';
+import { AudienceCoordinator, AudienceLeaseError, declaresMixedAudience, type AudienceOptions, type AudienceIdentity, type AudienceLeaseRequest, type PersonalSessionRequest } from './runtime/audience.ts';
 import { AutomaticMemory } from "./runtime/automatic-memory.ts";
 import { PresentationPackages, PresentationSelection, validMouthSettings, defaultMouthSettings } from "./admin/presentation-packages.ts";
 import { presentationVendor } from "./runtime/presentation-vendor.ts";
@@ -1123,6 +1123,7 @@ export class LifestreamServer {
     return new ReturningBrowserPreferences(database,{
       assertCurrent:actor=>{auth.assertCurrent(actor as LocalContext,false);if(this.localAuth!==auth||this.database!==database||!canonicalAuthSessionCustody(auth,database)||this.restoreQuarantine||this.profileSwitching||this.state!=='ready'||this.config!==configuration||redactedDigest(this.config)!==configurationDigest)throw new AuthenticationError(403,'returning_context_unavailable');},
       canUseAssistant:(actor,id)=>auth.canUseAssistant(actor as LocalContext,id),
+      hasConversationGrant:(actor,id)=>auth.hasConversationGrant(actor as LocalContext,id),
       invalidate:(principalId,endpointId,withdraw)=>{
         invalidateCanonicalSessionCustody(database);
         if(withdraw){
@@ -1139,16 +1140,48 @@ export class LifestreamServer {
     const key=this.personalAudienceKey(actor);
     if(this.personalAudienceSessions.has(key))return;
     if(this.personalAudienceSessions.size>=1000)throw new AuthenticationError(429,'personal_session_capacity');
-    const owner=this.personalAudienceOwner();owner.personalSnapshot(this.audienceIdentity(actor));
+    const owner=this.personalAudienceOwner();owner.reserveReturning(this.audienceIdentity(actor));
     this.personalAudienceSessions.add(key);
   }
   private admitReturning(actor:LocalContext,value:ReturnType<ReturningBrowserPreferences['restore']>):void {
     this.protectReturning(actor);
-    if(value.status==='restored')this.personalAudienceOwner().personalSnapshot(this.audienceIdentity(actor));
+    if(value.status==='restored')this.personalAudienceOwner().reserveReturning(this.audienceIdentity(actor));
     if(value.status!=='restored'||!value.personalEligible)return;
     const preferences=this.returningPreferences();
     this.personalAudienceOwner().restoreSavedPersonal(this.audienceIdentity(actor),value.policyRevision,
       ()=>preferences.current(actor,value.bindingKey,value.policyRevision,value.endpointId,value.privacyProfile,value.authorityEpoch));
+  }
+  /** Start text on a new personal desktop only. Visiting administration never
+   * changes a saved disclosure, resumes a locked session or enables audio. */
+  private openPersonalDesktop(actor:LocalContext, input:unknown, initialize:boolean, resume=false) {
+    const browser=returningBrowserInput(input), key=browser.bindingKey, auth=this.localAuth;
+    if(!auth || !key || browser.pendingLock || auth.effectiveUser(actor)!==actor.principalId ||
+        this.restoreQuarantine || this.profileSwitching || this.state!=='ready')return;
+    const preferences=this.returningPreferences(), sessionKey=this.personalAudienceKey(actor);
+    if(!this.personalAudienceSessions.has(sessionKey)&&this.personalAudienceSessions.size>=1000)return;
+    const initial=readSessionEndpoint(this.database,actor.sessionId);
+    if(initialize && initial.revision===0 && !initial.endpoint && !this.sessionEnded(actor.sessionId)){
+      // Restore an existing decision through its original owner. A stale or
+      // unavailable saved preference must never become a new default.
+      if(preferences.read(actor,key))return;
+      const prior=this.database.connection.prepare('SELECT e.profile_json AS profile FROM endpoint_bindings b JOIN interaction_endpoints e ON b.endpoint_id=e.endpoint_id WHERE b.principal_id=? AND b.binding_key=?').get(actor.principalId,key);
+      if(prior){
+        const profile=JSON.parse(String(prior.profile));
+        if(profile.privacyClass!=='personal'||profile.endpointClass!=='desktopCompanion'||profile.health!=='healthy'||profile.ownership!=='personal')return;
+      }
+      reviseSessionEndpoint(this.database,actor.sessionId,{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',endpointClass:'desktopCompanion',bindingKey:key},false,actor.principalId);
+    }
+    const identity=this.audienceIdentity(actor);
+    const current=()=>{
+      const scope=this.personalEndpointScope(actor);
+      return !!scope && scope.selected.endpoint?.endpointClass==='desktopCompanion' &&
+        scope.selected.endpoint.endpointId===identity.endpointId && preferences.keyForSession(actor)===key &&
+        preferences.defaultPersonalDesktop(actor,key);
+    };
+    if(!current())return;
+    const owner=this.personalAudienceOwner(actor);
+    this.personalAudienceSessions.add(sessionKey);
+    return resume ? owner.desktopResume(identity,current) : owner.desktopDefault(identity,current);
   }
   private closePersonalAudienceFallback(): void {
     this.personalAudienceFallback?.close();this.personalAudienceFallback = undefined;this.personalPhoneAudience?.close();this.personalPhoneAudience=undefined;this.personalPhoneSessions.clear();this.personalAudienceSessions.clear();
@@ -2229,6 +2262,38 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       } else if(method!=="GET")return json(response,405,{code:"method_not_allowed"});
       return json(response,200,{...mouthSettingsProjection(),packages:this.audiencePermits(context)?this.presentationPackages.list(context.principalId):[],selection:endpoint&&this.audiencePermits(context)?this.presentationSelection.read(context.principalId,endpoint.endpointId,context.sessionId):null,endpointId:endpoint?.endpointId??null,neutral:{id:"neutral",label:"Constellation",digest:"neutral-v1"},limitations:["Appearance selection does not change Assistant identity, memory or voice."]});
     }
+    if(path==='/api/runtime/v1/audience/desktop'){
+      if(method!=='POST')throw new AuthenticationError(405,'method_not_allowed');
+      const auth=this.localAuth, physical=this.requestContext(request,false) as LocalContext|undefined;
+      if(!auth||!physical)throw new AuthenticationError();
+      const actor=auth.bindContext(physical,request.headers['x-lifestream-user-context']);
+      auth.csrf(actor,String(request.headers['x-lifestream-csrf']??''),false);
+      const body=asObject(await readBody(request));
+      auth.assertCurrent(actor,false);
+      if(!body||Object.keys(body).sort().join()!=='browser,operation'||typeof body.operation!=='string'||!['open','start','share','resume'].includes(body.operation))throw new AuthenticationError(422,'invalid_request');
+      const initial=readSessionEndpoint(this.database,actor.sessionId);
+      if(initial.endpoint?.endpointClass==='personalCompanion'||auth.effectiveUser(actor)!==actor.principalId)throw new AuthenticationError(403,'personal_session_scope_required');
+      const owner=this.personalAudienceOwner(actor);
+      try{
+        if(body.operation==='share'){
+          const k=this.personalAudienceKey(actor);
+          if(!this.personalAudienceSessions.has(k)&&this.personalAudienceSessions.size>=1000)throw new AuthenticationError(429,'personal_session_capacity');
+          this.personalAudienceSessions.add(k);
+          return json(response,200,{enforced:true,...owner.desktopMixed(this.audienceIdentity(actor))});
+        }
+        if(body.operation==='resume' && initial.endpoint?.privacyClass!=='personal'){
+          return json(response,200,{enforced:true,...owner.desktopEndShare(this.audienceIdentity(actor))});
+        }
+        const value=this.openPersonalDesktop(actor,body.browser,body.operation==='start',body.operation==='resume');
+        if(!value&&body.operation==='resume')throw new AuthenticationError(409,'personal_session_controls_required');
+        const initialized=body.operation==='start' && initial.revision===0 && !initial.endpoint &&
+          !!readSessionEndpoint(this.database,actor.sessionId).endpoint;
+        return json(response,200,{enforced:true,...(initialized?{initialized:true}:{}),...(value??owner.snapshot(this.audienceIdentity(actor)))});
+      }catch(error){
+        if(error instanceof AudienceLeaseError)return json(response,error.status,{code:error.code,message:error.message});
+        throw error;
+      }
+    }
     if (path === '/api/runtime/v1/audience/personal-session') {
       if (!this.localAuth) throw new AuthenticationError();
       const auth = this.localAuth, database = this.database, configuration = this.config, configurationDigest = redactedDigest(configuration);
@@ -2549,7 +2614,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       if (!actor) throw new AuthenticationError();
       const reference = request.headers['x-lifestream-user-context'];
       if (reference !== undefined && typeof reference !== 'string') throw new AuthenticationError(422, 'effective_context_invalid_reference');
-      const context = auth.bindContext(actor, reference), access = this.historyReadAccess(context), query = new URL(request.url!, this.localOrigin).searchParams;
+      const context = auth.bindContext(actor, reference), access = this.historyReadAccess(context, 'conversation'), query = new URL(request.url!, this.localOrigin).searchParams;
       if (access.scope.actorId !== access.scope.effectiveUserId) throw new AuthenticationError(403, 'history_retention_forbidden');
       const owner = this.conversationRetentionOwner;
       if (method === 'GET') {
@@ -2600,7 +2665,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       if (!actor) throw new AuthenticationError();
       const reference = request.headers['x-lifestream-user-context'];
       if (reference !== undefined && typeof reference !== 'string') throw new AuthenticationError(422, 'effective_context_invalid_reference');
-      const context = auth.bindContext(actor, reference), access = this.historyReadAccess(context);
+      const context = auth.bindContext(actor, reference), access = this.historyReadAccess(context, 'conversation');
       auth.csrf(context, String(request.headers['x-lifestream-csrf'] ?? ''), false);
       // Reuse the original strict bounded JSON decoder, not an authority grant.
       const body = await readCanonicalAuthorityBody(request);access.assertCurrent();
@@ -2610,7 +2675,16 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         const input=asObject(body);
         if(!input||Object.keys(input).sort().join(',')!=='conversationId,timeZone,turnIds'||!validUuid(input.conversationId)||!Array.isArray(input.turnIds)||input.turnIds.length>50||input.turnIds.some(id=>!validUuid(id))||new Set(input.turnIds).size!==input.turnIds.length||typeof input.timeZone!=='string'||input.timeZone.length>100)throw new AuthenticationError(422,'history_invalid_request');
         if(!access.ordinarySelf()||scope.actorId!==scope.effectiveUserId||access.database.connection.prepare("SELECT conversation_id FROM sessions WHERE id=? AND status='active'").get(context.sessionId)?.conversation_id!==input.conversationId)throw new AuthenticationError(403,'history_private_scope_required');
-        const conversation=repository.read(scope,input.conversationId);if(!access.authorize(conversation.assistantId)||!this.listAllowed(context,conversation.assistantId))throw new AuthenticationError(403,'history_private_scope_required');
+        const conversation=repository.read(scope,input.conversationId);
+        if(!access.authorize(conversation.assistantId))throw new AuthenticationError(403,'history_private_scope_required');
+        // Optional list cards are independent of reading one's own messages.
+        // A chat-only member has no list permission. Return no cards, without
+        // reading list storage or invalidating the authorized chat timeline.
+        if(!this.listAllowed(context,conversation.assistantId)){
+          access.assertCurrent();
+          if(auth.hasConversationGrant(context,conversation.assistantId))return json(response,200,{surfaces:[]});
+          throw new AuthenticationError(403,'history_private_scope_required');
+        }
         const result=restoredListSurfaces(access.database,repository,scope,input.conversationId,input.turnIds as string[],input.timeZone,this.listClock());access.assertCurrent();
         return json(response,200,result);
       }
@@ -2698,12 +2772,13 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
           // A current default personal desktop declaration is not a new or
           // persisted privacy grant. A conversation-only CAS must not retire it.
           const preferences=this.localAuth&&access.session.endpoint?.endpointClass==='desktopCompanion'&&this.personalAudienceSessions.has(this.personalAudienceKey(context))?this.returningPreferences():undefined;
-          const preferenceKey=preferences?.keyForSession(context as LocalContext),personal=preferences&&preferenceKey&&context.owner&&access.scope.actorId===access.scope.effectiveUserId?this.personalEndpointScope(context as LocalContext):null;
+          const preferenceKey=preferences?.keyForSession(context as LocalContext),personal=preferences&&preferenceKey&&access.scope.actorId===access.scope.effectiveUserId?this.personalEndpointScope(context as LocalContext):null;
           const defaultAudience=personal&&preferenceKey&&preferences?.defaultPersonalDesktop(context as LocalContext,preferenceKey)?this.audienceFor(context)?.snapshot(this.audienceIdentity(context)):undefined;
-          const defaultCurrent=()=>{
-            if(!personal||!defaultAudience?.privateAllowed||defaultAudience.personalSessionBasis!=='savedPreference'||defaultAudience.personalSessionState!=='unlocked'||!defaultAudience.personalSessionId||!defaultAudience.personalSessionEpoch)return false;
+          const defaultCurrent=():false|'desktopDefault'|'savedPreference'=>{
+            const basis=defaultAudience?.personalSessionBasis;
+            if(!personal||!defaultAudience?.privateAllowed||!(basis==='desktopDefault'||basis==='savedPreference'&&context.owner)||defaultAudience.personalSessionState!=='unlocked'||!defaultAudience.personalSessionId||!defaultAudience.personalSessionEpoch)return false;
             const actual=this.personalEndpointScope(context as LocalContext),audience=this.audienceFor(context)?.snapshot(this.audienceIdentity(context));
-            return !!actual&&JSON.stringify(actual.selected.endpoint)===JSON.stringify(personal.selected.endpoint)&&actual.profile===personal.profile&&!!audience?.privateAllowed&&audience.personalSessionBasis==='savedPreference'&&audience.personalSessionState==='unlocked'&&audience.personalSessionId===defaultAudience.personalSessionId&&audience.personalSessionEpoch===defaultAudience.personalSessionEpoch;
+            return !!actual&&JSON.stringify(actual.selected.endpoint)===JSON.stringify(personal.selected.endpoint)&&actual.profile===personal.profile&&!!audience?.privateAllowed&&audience.personalSessionBasis===basis&&audience.personalSessionState==='unlocked'&&audience.personalSessionId===defaultAudience.personalSessionId&&audience.personalSessionEpoch===defaultAudience.personalSessionEpoch&&basis;
           };
           const sessionRevision = selectSessionConversation(access.database, context.sessionId, conversation.conversationId, Number(input.expectedSessionRevision));
           // A phone audience lease is tied to the previous session revision.
@@ -2717,7 +2792,8 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
             this.invalidateRuntimeInputs('configurationChanged');
             return json(response,200,{producerPin:unifiedDesktopContractPin('conversation-history'),conversationId:input.conversationId,sessionRevision,audienceRenewalRequired:true});
           }
-          if(preferences&&preferenceKey&&!preferences.saveCanonicalSelection(context as LocalContext,preferenceKey,conversation.conversationId,sessionRevision,defaultCurrent))preferences.save(context as LocalContext,preferenceKey);
+          if(preferences&&preferenceKey&&!preferences.saveCanonicalSelection(context as LocalContext,preferenceKey,conversation.conversationId,sessionRevision,defaultCurrent,
+            id=>id===conversation.assistantId&&auth.hasConversationGrant(context as LocalContext,id)))preferences.save(context as LocalContext,preferenceKey);
           access.acceptCommittedSelection(sessionRevision, conversation.conversationId);
           this.invalidateRuntimeInputs('configurationChanged');access.assertCurrent();
           return json(response, 200, {producerPin: unifiedDesktopContractPin('conversation-history'), conversation, conversationId: conversation.conversationId, sessionRevision, contextGeneration: sessionRevision});
@@ -2748,7 +2824,13 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
             // denial never enrolls that client or creates a returning grant.
             const saved=previousIdentity.endpointId&&this.database.connection.prepare('SELECT 1 FROM returning_browser_preferences p JOIN endpoint_bindings b ON b.principal_id=p.principal_id AND b.binding_key=p.binding_key AND b.endpoint_id=p.endpoint_id WHERE p.principal_id=? AND p.endpoint_id=?').get(context.principalId,previousIdentity.endpointId);
             if(previousIdentity.endpointId&&(body.mode==='none'&&(tracked||saved)||body.audienceScope==='unknown'&&!tracked&&saved))preferences.withholdEndpoint(context as LocalContext,previousIdentity.endpointId);
-            else if(tracked&&typeof body.bindingKey==='string')preferences.save(context as LocalContext,body.bindingKey);
+            else if(tracked&&typeof body.bindingKey==='string'){
+              // A settings-only save on the same personal desktop does not
+              // withdraw its live default. Actual denials still retire it.
+              const sameDesktop=previousIdentity.endpointId===this.audienceIdentity(context).endpointId&&
+                body.audienceScope==='authenticatedSession'&&previousAudience?.snapshot(previousIdentity).personalSessionBasis==='desktopDefault';
+              preferences.save(context as LocalContext,body.bindingKey,false,sameDesktop);
+            }
           }
           // Reconcile the old endpoint synchronously, including on detach. A
           // forbidden transition cannot be skipped by a later harmless Save.
@@ -2774,7 +2856,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       let selectedAccess: ReturnType<LifestreamServer['historyReadAccess']> | undefined;
       if (preferenceContext && !ended && this.durableConversationRepository) {
         try {
-          const access = this.historyReadAccess(preferenceContext);
+          const access = this.historyReadAccess(preferenceContext, 'conversation');
           // Mobile owners may reopen their own selection; this does not grant
           // desktop-only administration or change assistant authorization.
           if (access.ordinarySelf() || (access.scope.actorId===access.scope.effectiveUserId && session.endpoint?.endpointClass==='personalCompanion' && access.current())) {
@@ -3548,7 +3630,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
           invalidateCanonicalSessionCustody(database);
           // A healthy explicit declaration remains the original contribution.
           // Only a fresh protected owner may receive saved-policy admission.
-          if(!this.personalAudienceOwner().personalSnapshot(this.audienceIdentity(actor)).privateAllowed)this.admitReturning(actor,value);
+          if(!this.personalAudienceOwner().reserveReturning(this.audienceIdentity(actor)).privateAllowed)this.admitReturning(actor,value);
         }
         current();returning={status:value.status==='restored'&&this.audiencePermits(actor)?'restored':'protected'};
       }catch{current();returning={status:'protected',reason:'saved_context_unavailable'};}
@@ -3633,8 +3715,28 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     if (method === "GET" && path === "/api/auth/v1/session") return json(response, 200, { principalId: context.principalId, owner: context.owner, sessionId: context.sessionId, ...auth.sessionMetadata(context), csrfToken: auth.renewCsrf(context) });
     if (method !== "GET") auth.csrf(context, String(request.headers["x-lifestream-csrf"] ?? ""));
     if (method === "POST" && path === "/api/auth/v1/sign-out") { auth.logout(context); this.clearAssistantUiSession(context.principalId,context.sessionId); response.setHeader("set-cookie", `${this.cookieName}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); return json(response, 200, { signedOut: true }); }
-    if (path === "/api/auth/v1/accounts") { if (method === "GET") return json(response, 200, { accounts: auth.accounts(context) }); if (method === "POST") return json(response, 201, await auth.provision(context, string("username"), string("password"))); }
-    if (method === "POST" && path === "/api/auth/v1/permissions") { auth.permission(context, string("principalId"), string("assistantId"), body.administer === true); this.invalidateRuntimeInputs('securityChanged'); return json(response, 200, { updated: true, relationshipReadAccess: "subject-owned; not delegated by deployment ownership" }); }
+    if (path === "/api/auth/v1/accounts" || path === "/api/auth/v1/permissions") {
+      // Older Control clients omit the context reference even after returning
+      // to self. Bind the actual current context and require self administration.
+      const reference = request.headers['x-lifestream-user-context'];
+      const admin = auth.bindContext(context, reference, reference === undefined);
+      if (path.endsWith('/accounts')) {
+        if (method === "GET") return json(response, 200, {accounts: auth.accounts(admin)});
+        if (method === "POST") {
+          if (Object.keys(body).some(key => !['username', 'password', 'assistantId'].includes(key))) throw new AuthenticationError(422, 'invalid_account_request');
+          const assistantId = Object.hasOwn(body, 'assistantId') ? string('assistantId') : undefined;
+          return json(response, 201, await auth.provision(admin, string("username"), string("password"), assistantId));
+        }
+      } else if (method === "POST") {
+        const access = Object.hasOwn(body, 'access') ? body.access : body.administer;
+        if (Object.hasOwn(body, 'access')
+          ? Object.hasOwn(body, 'administer') || (access !== 'use' && access !== 'admin' && access !== 'none')
+          : typeof access !== 'boolean') throw new AuthenticationError(422, 'invalid_assistant_access');
+        auth.permission(admin, string("principalId"), string("assistantId"), access as 'use' | 'admin' | 'none' | boolean);
+        this.invalidateRuntimeInputs('securityChanged');
+        return json(response, 200, { updated: true, relationshipReadAccess: "subject-owned; not delegated by deployment ownership" });
+      }
+    }
     if (method === "POST" && path === "/api/auth/v1/accounts/revoke") { auth.revokeAccount(context, string("principalId")); this.invalidateRuntimeInputs('securityChanged'); return json(response, 200, { revoked: true }); }
     if (method === "POST" && path === "/api/auth/v1/recovery-codes/rotate") { const recoveryCodes = await auth.rotateRecoveryCodes(context, string("password")); this.invalidateRuntimeInputs('securityChanged'); return json(response, 200, { recoveryCodes, signInRequired: true }); }
     if (method === "POST" && path === "/api/auth/v1/mfa/begin") return json(response, 200, await auth.beginMfa(context, string("password")));
@@ -3764,13 +3866,19 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       }catch{return false;}
     };
     const assertCurrent=(privateRequired=false)=>{auth.assertCurrent(context,proxy);if(this.restoreQuarantine)throw new AuthenticationError(423,'restored_history_quarantined');if(!current(false))throw new AuthenticationError(403,'daily_private_scope_required');if(privateRequired&&!current(true))throw new AuthenticationError(403,'daily_private_audience_required');};
-    const authorize=(assistantId:string)=>{assertCurrent(true);let allowed=false;try{allowed=auth.canAdminister(context,assistantId);}catch(error){if(!(error instanceof AuthenticationError)||error.code!=='administration_freshness_required'||proxy)throw error;allowed=auth.canUseAssistant(context,assistantId);}assertCurrent(true);return allowed;};
+    const authorize = (assistantId: string, conversation = false) => {
+      assertCurrent(true);
+      const allowed = proxy ? auth.canAdminister(context, assistantId)
+        : auth.canUseAssistant(context, assistantId) || (conversation && auth.hasConversationGrant(context, assistantId));
+      assertCurrent(true);
+      return allowed;
+    };
     assertCurrent();return {auth,database,session,current,assertCurrent,authorize};
   }
   private dailyCandidates(access:ReturnType<LifestreamServer['dailyReadAccess']>){
     access.assertCurrent(true);const admin=this.admin;
     const ids=access.database.connection.prepare("SELECT DISTINCT assistant_id AS assistantId FROM assistant_profiles WHERE status='active' ORDER BY assistant_id").all() as {assistantId:string}[];
-    const result=ids.filter(row=>access.authorize(row.assistantId)).map(row=>({assistantId:row.assistantId,profiles:admin.dailyActiveProfiles(row.assistantId)}));
+    const result=ids.filter(row=>access.authorize(row.assistantId,true)).map(row=>({assistantId:row.assistantId,profiles:admin.dailyActiveProfiles(row.assistantId)}));
     access.assertCurrent(true);if(this.admin!==admin)throw new AuthenticationError(409,'daily_context_scope_changed');return result;
   }
   private dailyProfileKey(database:Database){return JSON.stringify(database.connection.prepare("SELECT assistant_id,profile_id,revision,profile_json FROM assistant_profiles WHERE status='active' ORDER BY assistant_id,revision").all());}
@@ -3797,7 +3905,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     if(privateAllowed){
       candidates=this.dailyCandidates(access);
       const id=database.connection.prepare("SELECT conversation_id FROM sessions WHERE id=? AND status='active'").get(context.sessionId)?.conversation_id;
-      if(repository&&typeof id==='string')try{const value=repository.read(scope,id);if(access.authorize(value.assistantId))selectedConversation=value;}catch{/* No private selection is fabricated for a missing or unadopted chat. */}
+      if(repository&&typeof id==='string')try{const value=repository.read(scope,id);if(access.authorize(value.assistantId,true))selectedConversation=value;}catch{/* No private selection is fabricated for a missing or unadopted chat. */}
       if(selectedConversation){const selected=candidates.find(row=>row.assistantId===selectedConversation!.assistantId);if(selected?.profiles.length===1){assistant=selected;status='selectedConversation';}else status=selected?'ambiguous':'unavailable';}
       else if(candidates.length===1&&candidates[0]!.profiles.length===1){assistant=candidates[0]!;status='singleActiveAssistant';}
       else if(candidates.length)status='ambiguous';
@@ -4014,7 +4122,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     }
   }
 
-  private historyReadAccess(context: LocalContext) {
+  private historyReadAccess(context: LocalContext, scopeKind: 'existing' | 'conversation' = 'existing') {
     const auth = this.localAuth, database = this.database, configuration = this.config, configurationDigest = redactedDigest(configuration);
     if (!auth || !context.effectiveContext || !context.contextRef) throw new AuthenticationError(403, 'history_private_scope_required');
     const effective = context.effectiveContext;
@@ -4054,6 +4162,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         if (!(error instanceof AuthenticationError) || error.code !== 'administration_freshness_required' || !ordinarySelf()) throw error;
         allowed = auth.canUseAssistant(context, assistantId);
       }
+      if (!allowed && scopeKind === 'conversation' && ordinarySelf()) allowed = auth.hasConversationGrant(context, assistantId);
       assertCurrent();return allowed;
     };
     const scope: ConversationHistoryScope = {actorId: context.principalId, effectiveUserId: effective.effectiveUserId, contextGeneration: effective.generation, authorityCurrent: current};
@@ -4295,6 +4404,9 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     }
     const visualTurnEvidence=this.visualInput.turnEvidence(visualActor,visualSelection,preparedTurnBinding,this.sessionEnvironmentId);
     if(visualTurnEvidence)result.visualTurnEvidence=visualTurnEvidence;
+    // A conversation grant alone authorizes no additional world, health,
+    // research, or other provider reads for this user.
+    if (history && !history.access.auth.canUseAssistant(context as LocalContext, assistantId)) return result;
     if (this.config.providers.world === "pwce") {
       const world = this.providers.world, ownerCurrent = result.isCurrent;
       const owner = {
@@ -4356,6 +4468,22 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     const endpoint=readSessionEndpoint(this.database,context.sessionId).endpoint;
     return endpoint?.privacyClass==='personal'&&(!endpointId||endpoint.endpointId===endpointId)&&this.audiencePermits(context);
   }
+  /** Only live user turns on the current actor's personal desktop reach this
+   * withdrawal. A phone, preview, replay or impersonation cannot change it. */
+  private restrictDesktopAudience(actor:LocalContext,endpointId?:string):boolean {
+    const auth=this.localAuth;
+    if(!auth||actor.effectiveContext?.effectiveUserId!==actor.principalId)return false;
+    auth.assertCurrent(actor,false);
+    const endpoint=readSessionEndpoint(this.database,actor.sessionId).endpoint;
+    if(endpoint?.endpointClass!=='desktopCompanion'||endpoint.ownership!=='personal')return false;
+    if(endpointId!==undefined&&endpoint.endpointId!==endpointId)throw new AuthenticationError(409,'personal_session_scope_changed');
+    const key=this.personalAudienceKey(actor);
+    if(!this.personalAudienceSessions.has(key)&&this.personalAudienceSessions.size>=1000)throw new AuthenticationError(429,'personal_session_capacity');
+    this.personalAudienceSessions.add(key);
+    const owner=this.personalAudienceOwner(actor);
+    owner.desktopMixed(this.audienceIdentity(actor));
+    return true;
+  }
   private async handleRuntime(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!this.storageReady || ["draining", "stopped"].includes(this.state)) return json(response, 503, { code: "inference_unavailable", message: "runtime inference is unavailable" });
     const authentication=this.localAuth,database=this.database;
@@ -4363,6 +4491,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     const body = asObject(await readBody(request)); if (!body) return json(response, 422, { code: "invalid_request", message: "message body must be an object" });
     let history: {access:ReturnType<LifestreamServer['historyReadAccess']>;conversationId:string} | undefined;
     let authorized=()=>this.runtimeAuthorized(request,body.assistantId);
+    let chatOnly = false;
     // Older personal clients omit the conversation identifier. Bind their
     // existing server session instead of creating an unrelated volatile thread.
     const legacyPersonal=!!authentication && body.conversationId===undefined && readSessionEndpoint(database,context.sessionId).endpoint?.endpointClass==='personalCompanion';
@@ -4377,13 +4506,35 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
       if(!validUuid(body.conversationId)||!validUuid(body.assistantId))throw new AuthenticationError(422,'history_invalid_request');
       const reference=request.headers['x-lifestream-user-context'];
       if(reference!==undefined&&typeof reference!=='string')throw new AuthenticationError(422,'effective_context_invalid_reference');
-      const bound=authentication.bindContext(context as LocalContext,reference),access=this.historyReadAccess(bound);
+      const bound=authentication.bindContext(context as LocalContext,reference),access=this.historyReadAccess(bound, 'conversation');
       authentication.csrf(bound,String(request.headers['x-lifestream-csrf']??''),false);
       const conversationId=body.conversationId,assistantId=body.assistantId;
+      chatOnly = !authentication.canUseAssistant(bound, assistantId) && authentication.hasConversationGrant(bound, assistantId);
+      if (chatOnly && (body.inspect || body.fullPromptPreview || body.executionMode !== undefined && body.executionMode !== 'live')) {
+        throw new AuthenticationError(403, 'assistant_scope_denied');
+      }
       if(legacyPersonal)this.adoptSessionConversation(access,bound.sessionId,assistantId,conversationId,()=>this.runtimeAuthorized(request,assistantId));
-      const current=()=>{try{return access.current()&&access.authorize(assistantId)&&database.connection.prepare("SELECT conversation_id FROM sessions WHERE id=? AND status='active'").get(bound.sessionId)?.conversation_id===conversationId&&access.repository.read(access.scope,conversationId).assistantId===assistantId&&access.current();}catch{return false;}};
+      const current=()=>{try{return access.current()&&access.authorize(assistantId)&&(chatOnly||authentication.canUseAssistant(bound,assistantId))&&database.connection.prepare("SELECT conversation_id FROM sessions WHERE id=? AND status='active'").get(bound.sessionId)?.conversation_id===conversationId&&access.repository.read(access.scope,conversationId).assistantId===assistantId&&access.current();}catch{return false;}};
       if(!current())throw new AuthenticationError(403,'history_private_scope_required');
       context=bound;history={access,conversationId};authorized=current;
+    }
+    if(authentication&&declaresMixedAudience(body.userInput)&&!body.inspect&&!body.fullPromptPreview&&(body.executionMode===undefined||body.executionMode==='live')){
+      if(authentication!==this.localAuth||database!==this.database||!authorized())throw new AuthenticationError(403,'personal_session_scope_required');
+      const actor=authentication.bindContext(context as LocalContext,request.headers['x-lifestream-user-context']);
+      authentication.csrf(actor,String(request.headers['x-lifestream-csrf']??''),false);
+      if(this.restrictDesktopAudience(actor)){
+        // Acknowledge the privacy control without preparing a prompt, retaining
+        // the declaration as a conversation turn or invoking any provider.
+        const interactionId=randomUUID();
+        response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store'});
+        for(const [event,data] of [
+          ['interaction.started',{interactionId,sessionId:actor.sessionId,assistantId:body.assistantId,textDeliveryVersion:1}],
+          ['message.delta',{interactionId,text:'Mixed company. Private conversation is paused.'}],
+          ['interaction.completed',{interactionId}]
+        ])response.write('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');
+        response.end();
+        return;
+      }
     }
     let command=this.personalLists?typedListCommand(body.userInput):null;
     const delimited=this.personalLists?explicitListBatch(body.userInput):null;let batchClarification=false;const explicitWrite=explicitListWrite(body.userInput);let explicitTarget:string|undefined;
@@ -4450,7 +4601,7 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
     // Typed text does not establish a negotiated physical/logical endpoint.
     body.endpointId = null;
     let prepared: HostRuntimeInput; try { prepared = this.prepareRuntimeInput(body, context, "inactive", "none", authorized,'userTurn',history); } catch { return json(response, 404, { code: "relationship_not_found", message: "relationship context is unavailable for this authenticated subject" }); }
-    if(!body.inspect&&!body.fullPromptPreview&&typeof body.assistantId==='string'&&(!history||history.access.ordinarySelf()))this.attachGrounded(prepared,{principalId:context.principalId,sessionId:context.sessionId,assistantId:body.assistantId,...(typeof body.relationshipId==='string'?{relationshipId:body.relationshipId}:{})},String(body.userInput));
+    if(!chatOnly&&!body.inspect&&!body.fullPromptPreview&&typeof body.assistantId==='string'&&(!history||history.access.ordinarySelf()))this.attachGrounded(prepared,{principalId:context.principalId,sessionId:context.sessionId,assistantId:body.assistantId,...(typeof body.relationshipId==='string'?{relationshipId:body.relationshipId}:{})},String(body.userInput));
     if(body.inspect===true || body.fullPromptPreview===true) {
       const adminContext=this.requestContext(request,true);if(!adminContext)return json(response,401,{code:"administration_session_required"});
       if(this.localAuth)this.localAuth.csrf(adminContext as LocalContext,String(request.headers["x-lifestream-csrf"]??""));
@@ -4593,7 +4744,8 @@ if(/^\/api\/admin\/v1\/assistants\/[^/]+\/relationships\/[^/]+\/integrations\/co
         if(!proof.current()||!this.listAllowed(localContext!,input.assistantId,input.endpointId))throw Error('Verified speaker or audience changed.');
         return personalListReply(this.database,localContext!.principalId,command,interactionId,proof.timeZone,this.listClock());
       };
-    }, resolveVoice:input=>this.resolveSavedVoice(input.assistantId), acknowledgment:input=>input.assistantId&&input.voiceSettings===undefined?this.acknowledgments.eligible(input.assistantId):null, ...(this.localAuth ? {inputCurrent:(input:{expectedSessionRevision:number;endpointId:string;assistantId?:string})=>{const current=readSessionEndpoint(this.database,sessionId);return this.state==="ready"&&this.runtimeAuthorized(request,input.assistantId)&&current.revision===input.expectedSessionRevision&&current.endpoint?.endpointId===input.endpointId&&current.endpoint.inputModalities.includes("audio");}} : {}), foregroundStarted:input=>{const releaseDiscovery=this.admin.discovery.foregroundStarted(),owner=input.assistantId?this.admin.initiativeOwner(input.assistantId,input.relationshipId,principalId):undefined;const releaseInitiative=this.initiativeHost.foregroundStarted(owner?{scope:owner.scope,sessionId}:undefined);return ()=>{releaseInitiative();releaseDiscovery();};}, outputLease:(endpointId,deadlineAt)=>this.audioLease(request,sessionId,endpointId,deadlineAt,()=>this.localAuth?!!this.requestContext(request,false):this.config.authority.authentication==="fixture"), prepare: (input) => this.prepareAudioRuntimeInput(input,request,localContext,userContextReference,sessionId,principalId) }, sessionId); this.audioSessions.add(session);this.initiativeHost.invalidate("endpointUnavailable"); webSocket.on("message", (data) => { if (this.localAuth && !this.requestContext(request, false)) { session.close(); webSocket.close(); return; } void session.message(data.toString()); }); webSocket.once("close", () => { session.close(); this.audioSessions.delete(session);this.initiativeHost.invalidate("endpointUnavailable"); }); }); }
+    }, restrictAudience:(transcript,input)=>!!localContext&&declaresMixedAudience(transcript)&&this.restrictDesktopAudience(localContext,input.endpointId),
+    resolveVoice:input=>this.resolveSavedVoice(input.assistantId), acknowledgment:input=>input.assistantId&&input.voiceSettings===undefined?this.acknowledgments.eligible(input.assistantId):null, ...(this.localAuth ? {inputCurrent:(input:{expectedSessionRevision:number;endpointId:string;assistantId?:string})=>{const current=readSessionEndpoint(this.database,sessionId);return this.state==="ready"&&this.runtimeAuthorized(request,input.assistantId)&&current.revision===input.expectedSessionRevision&&current.endpoint?.endpointId===input.endpointId&&current.endpoint.inputModalities.includes("audio");}} : {}), foregroundStarted:input=>{const releaseDiscovery=this.admin.discovery.foregroundStarted(),owner=input.assistantId?this.admin.initiativeOwner(input.assistantId,input.relationshipId,principalId):undefined;const releaseInitiative=this.initiativeHost.foregroundStarted(owner?{scope:owner.scope,sessionId}:undefined);return ()=>{releaseInitiative();releaseDiscovery();};}, outputLease:(endpointId,deadlineAt)=>this.audioLease(request,sessionId,endpointId,deadlineAt,()=>this.localAuth?!!this.requestContext(request,false):this.config.authority.authentication==="fixture"), prepare: (input) => this.prepareAudioRuntimeInput(input,request,localContext,userContextReference,sessionId,principalId) }, sessionId); this.audioSessions.add(session);this.initiativeHost.invalidate("endpointUnavailable"); webSocket.on("message", (data) => { if (this.localAuth && !this.requestContext(request, false)) { session.close(); webSocket.close(); return; } void session.message(data.toString()); }); webSocket.once("close", () => { session.close(); this.audioSessions.delete(session);this.initiativeHost.invalidate("endpointUnavailable"); }); }); }
   private async handleTts(request: IncomingMessage, response: ServerResponse): Promise<void> { if (this.health.status !== "ready") return json(response, 503, { code: "server_draining", message: "runtime is not accepting speech" }); const origin = originFor(request); const context = this.requestContext(request, false); if (!context) return json(response, 401, { code: "authentication_required", message: "authentication required" }); if(this.localAuth)this.localAuth.csrf(context as LocalContext,String(request.headers['x-lifestream-csrf']??'')); const body = asObject(await readBody(request)); if(this.sessionEnded(context.sessionId)||!this.requestContext(request,false))return json(response,409,{code:"session_ended",message:"This conversation is no longer available for speech."}); let savedMessageCurrent=()=>true;let savedSpeech:string|undefined;
     if(body?.savedMessage!==undefined){
       if(!this.localAuth||!body||typeof body.assistantId!=='string'||!Number.isSafeInteger(body.expectedActiveRevision))return json(response,422,{code:'history_speech_invalid_request'});

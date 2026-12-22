@@ -169,8 +169,11 @@ export class ConversationRetentionOwner implements ConversationRetentionPolicy{
   const consentCurrent=()=>{
    this.authentication.assertCurrent(context,false);
    need(context.principalId===scope.actorId&&(context.effectiveContext?.effectiveUserId??context.principalId)===scope.effectiveUserId&&this.authorized(scope),'forbidden');
-   try{need(this.authentication.canAdminister(context,r.assistantId),'forbidden');}
-   catch(error){if(!(error instanceof AuthenticationError)||error.code!=='administration_freshness_required')throw error;need(ordinaryDailyCurrent()===true&&this.authentication.canUseAssistant(context,r.assistantId),'forbidden');}
+   try{
+    need(this.authentication.canAdminister(context,r.assistantId) ||
+      (ordinaryDailyCurrent() === true && this.authentication.hasConversationGrant(context,r.assistantId)),'forbidden');
+   }
+   catch(error){if(!(error instanceof AuthenticationError)||error.code!=='administration_freshness_required')throw error;need(ordinaryDailyCurrent()===true&&(this.authentication.canUseAssistant(context,r.assistantId)||this.authentication.hasConversationGrant(context,r.assistantId)),'forbidden');}
    need(context.principalId===scope.actorId&&(context.effectiveContext?.effectiveUserId??context.principalId)===scope.effectiveUserId&&this.authorized(scope),'forbidden');
    this.authentication.assertCurrent(context,false);
   };consentCurrent();

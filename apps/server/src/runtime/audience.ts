@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 // Endpoint-scoped disclosure evidence. This does not identify speakers or grant authority.
 export type AudienceIdentity={principalId:string;sessionId:string;endpointId:string|null};
 export type AudienceObservation={sourceId:string;evidenceRef:string;endpointId:string;principalId:string;observedAt:string;expiresAt:string;coverageKnown:boolean;ownerPresent:boolean;occupants:number};
-export type AudienceSnapshot={classification:'solo-supported'|'shared'|'unknown';basis:'automatic'|'manual'|'unavailable'|'restricted';revision:number;sourceId:string|null;evidenceRef:string|null;expiresAt:string|null;automatic:boolean;privateAllowed:boolean;leaseId:string|null;leaseExpiresAt:string|null;personalSessionState?:'unlocked'|'locked';personalSessionId?:string|null;personalSessionEpoch?:string;personalSessionBasis?:'explicitUnlock'|'savedPreference'};
+export type AudienceSnapshot={classification:'solo-supported'|'shared'|'unknown';basis:'automatic'|'manual'|'desktopDefault'|'unavailable'|'restricted';revision:number;sourceId:string|null;evidenceRef:string|null;expiresAt:string|null;automatic:boolean;privateAllowed:boolean;leaseId:string|null;leaseExpiresAt:string|null;personalSessionState?:'unlocked'|'locked';personalSessionId?:string|null;personalSessionEpoch?:string;personalSessionBasis?:'explicitUnlock'|'savedPreference'|'desktopDefault'};
 export type AudienceLeaseRequest={operation:'begin'|'renew'|'end';leaseId:string;expectedAudienceRevision:number};
 /** Host-bound camera facts. Count evidence contains no owner or speaker identity. */
 export type CameraAudienceBinding={sourceId:string;sourceBindingRef:string;leaseId:string;captureEpoch:string;configurationRevision:number};
@@ -15,15 +15,31 @@ export class AudienceLeaseError extends Error {
 const LEASE_LIVENESS_MS=20_000;
 export type AudienceOptions={sourceIds?:string[];cameraSourceIds?:string[];onCameraChanged?:(identity:AudienceIdentity,snapshot:AudienceSnapshot,reason:CameraAudienceReason)=>void;monotonicMs?:()=>number;poll?:(identity:AudienceIdentity,signal:AbortSignal)=>Promise<AudienceObservation|null>;subscribeInvalidation?:(listener:()=>void)=>()=>void;now?:()=>number};
 type CameraLane={binding:CameraAudienceBinding;active:boolean;sequence:number;capture:number;restrictionAt:number;lastNow:number;deadlineMono:number;lastMono:number;epoch:number;evidence?:CameraAudienceEvidence|undefined;qualification?:{sourceId:string;observedAt:number;evidenceRef:string}|undefined;timer?:ReturnType<typeof setTimeout>|undefined};
-type PersonalDeclaration={id:string;current:()=>boolean;source?:'savedPreference';policyRevision?:number};
-type PersonalOwner={epoch:number;retired:Set<string>;commands:Map<string,{operation:'unlock'|'lock';declarationId:string;key:string}>;blocked:boolean};
+type PersonalDeclaration={id:string;current:()=>boolean;source?:'savedPreference'|'desktopDefault';automaticRequired?:boolean;policyRevision?:number};
+type PersonalOwner={mixed?:boolean;epoch:number;retired:Set<string>;commands:Map<string,{operation:'unlock'|'lock';declarationId:string;key:string}>;blocked:boolean};
 export type PersonalSessionRequest={operation:'unlock'|'lock';operationId:string;declarationId:string;expectedAudienceRevision:number;expectedPersonalSessionEpoch:string;expectedSessionRevision:number;endpointId:string;expectedEndpointRevision:number};
-type Entry={generation:number;identity:AudienceIdentity;observation?:AudienceObservation|undefined;manual?:{mode:'solo'|'shared';expires:number}|undefined;lease?:{id:string;expires:number;current:()=>boolean}|undefined;personal?:PersonalDeclaration|undefined;personalManaged?:boolean;restorationBlocked?:boolean;camera?:CameraLane|undefined;restricted:boolean;revision:number;key:string;value:AudienceSnapshot;listeners:Set<(value:AudienceSnapshot)=>void>;touched:number;polling?:AbortController|undefined};
+type Entry={returningRegistration?:boolean;displayOnly?:boolean;generation:number;identity:AudienceIdentity;observation?:AudienceObservation|undefined;manual?:{mode:'solo'|'shared';expires:number}|undefined;lease?:{id:string;expires:number;current:()=>boolean}|undefined;personal?:PersonalDeclaration|undefined;personalManaged?:boolean;restorationBlocked?:boolean;camera?:CameraLane|undefined;restricted:boolean;revision:number;key:string;value:AudienceSnapshot;listeners:Set<(value:AudienceSnapshot)=>void>;touched:number;polling?:AbortController|undefined};
 const cameraBindingKeys=['sourceId','sourceBindingRef','leaseId','captureEpoch','configurationRevision'];
 const cameraEvidenceKeys=['evidenceRef','sequence','value','capturedAtEarliest','capturedAtLatest','interpretedAt','expiresAt','declaredFieldOfView','coverage','confidence','limitations','uncertaintyReasons'];
 const exact=(value:unknown,keys:string[]):boolean=>!!value&&typeof value==='object'&&[Object.prototype,null].includes(Object.getPrototypeOf(value))&&Reflect.ownKeys(value).length===keys.length&&keys.every(key=>{const d=Object.getOwnPropertyDescriptor(value,key);return !!d&&Object.hasOwn(d,'value');});
 const boundedText=(value:unknown):value is string=>typeof value==='string'&&value.trim().length>0&&Buffer.byteLength(value)<=256;
 const sameCamera=(left:CameraAudienceBinding,right:CameraAudienceBinding)=>cameraBindingKeys.every(key=>left[key as keyof CameraAudienceBinding]===right[key as keyof CameraAudienceBinding]);
+// Only an entire, present-tense utterance from the authenticated human can
+// restrict disclosure. Quoted text, prompts, history and model output never
+// control privacy. No text or speech phrase can grant private access.
+export function declaresMixedAudience(input:unknown):boolean{
+ if(typeof input!=='string'||input.length>160)return false;
+ const phrase=input.trim().toLowerCase().replaceAll('’',"'").replace(/[ \t]+/g,' ').replace(/[.!]+$/,'').trim().replace(/ (?:right )?now$/,'');
+ return [
+  /^(?:i(?:'m| am)|we(?:'re| are)) (?:not|no longer) alone$/,
+  /^(?:i|we)(?: have|'ve got) company$/,
+  /^(?:someone|somebody|another person|another human)(?: else)?(?: is|'s) (?:here|with me|in (?:here|the room))(?: with me)?$/,
+  /^there(?: is|'s) (?:someone|somebody|another person|another human)(?: else)? (?:here|with me|in (?:here|the room))(?: with me)?$/,
+  /^(?:there are )?(?:other people|others) (?:are )?(?:here|with me|in the room)$/,
+  /^i(?:'m| am) (?:in mixed company|with (?:someone|somebody|other people))$/
+ ].some(pattern=>pattern.test(phrase));
+}
+
 export class AudienceCoordinator{
  private readonly entries=new Map<string,Entry>();private readonly timer:ReturnType<typeof setInterval>;private readonly now:()=>number;
  private readonly mono:()=>number;
@@ -115,10 +131,91 @@ export class AudienceCoordinator{
   return structuredClone(this.reconcile(e));
  }
  private leaseCurrent(current:()=>boolean):boolean{try{return current();}catch{return false;}}
+ /** Host-only personal desktop policy. Only a current, self-bound personal
+  * desktop can opt in. An existing decision always wins over the default. */
+ desktopDefault(identity:AudienceIdentity,current:()=>boolean):AudienceSnapshot{
+  const e=this.entry(identity);
+  this.reconcile(e);
+  if(!identity.endpointId||e.personalManaged&&!e.returningRegistration||e.restorationBlocked||e.restricted||e.manual||e.lease||e.camera)return structuredClone(e.value);
+  const owner=this.personalOwner(identity);
+  if(owner.epoch!==0||owner.mixed||owner.blocked||owner.commands.size)return structuredClone(e.value);
+  return this.admitDesktop(e,owner,current,false);
+ }
+ /** Explicit user action. The HTTP owner proves the current endpoint and
+  * actor. Independent restrictions still prevent a private resumption. */
+ desktopResume(identity:AudienceIdentity,current:()=>boolean):AudienceSnapshot{
+  const e=this.entry(identity);
+  this.reconcile(e);
+  if(!identity.endpointId)throw new AudienceLeaseError(409,'personal_session_scope_changed','The personal desktop changed');
+  if(this.contradiction(e.observation))throw new AudienceLeaseError(409,'personal_session_restricted','Independent audience evidence prevents private disclosure');
+  if(e.personal&&e.value.privateAllowed)return structuredClone(e.value);
+  return this.admitDesktop(e,this.personalOwner(identity),current,true);
+ }
+ private admitDesktop(e:Entry,owner:PersonalOwner,current:()=>boolean,explicit:boolean):AudienceSnapshot{
+  const epoch=owner.epoch,generation=e.generation;
+  const admitted=()=>!owner.blocked&&owner.epoch===epoch&&this.leaseCurrent(current)&&!owner.blocked&&owner.epoch===epoch;
+  if(!admitted()||e.generation!==generation){
+   if(!explicit)return structuredClone(e.value);
+   throw new AudienceLeaseError(409,'personal_session_scope_changed','The personal desktop changed');
+  }
+  const lane=e.camera;
+  if(explicit&&this.contradiction(e.observation)||e.manual?.mode==='shared'||lane&&!(lane.active&&lane.evidence?.value==='one'&&lane.evidence.coverage==='frameOnly'&&lane.qualification)){
+   if(!explicit)return structuredClone(e.value);
+   throw new AudienceLeaseError(409,'personal_session_restricted','Independent audience evidence prevents private disclosure');
+  }
+  if(explicit)owner.mixed=false;
+  e.returningRegistration=false;e.displayOnly=false;e.personalManaged=true;e.restricted=false;e.manual=undefined;e.lease=undefined;
+  // Resuming this in-memory desktop policy does not create a durable Unlock.
+  e.personal={id:randomUUID(),current:admitted,source:'desktopDefault'};
+  return structuredClone(this.reconcile(e));
+ }
+ /** A declaration only withdraws authority. Retire the whole sign-in before
+  * callbacks, including any previously selected personal endpoint. A timeout,
+  * a focus change or a later observation cannot undo this decision. */
+ desktopMixed(identity:AudienceIdentity):AudienceSnapshot{
+  const owner=this.personalOwner(identity);
+  if(this.entries.size<1000)this.entry(identity);
+  owner.mixed=true;owner.epoch++;
+  const entries=[...this.entries.values()].filter(e=>e.identity.principalId===identity.principalId&&e.identity.sessionId===identity.sessionId);
+  for(const e of entries){
+   // An unconfigured console has no runtime permission to retire. Preserve
+   // that distinction so ending a share cannot unlock a conversation.
+   e.displayOnly=!e.personalManaged&&!e.restricted&&!e.personal&&!e.lease&&!e.camera&&!e.manual;
+   if(e.personal)this.retirePersonalId(owner,e.personal.id);
+   e.generation++;e.polling?.abort();e.personal=undefined;e.restorationBlocked=true;
+   if(!e.displayOnly){e.personalManaged=true;e.restricted=true;}
+   e.manual=undefined;e.lease=undefined;e.key='';
+  }
+  for(const e of entries)this.reconcile(e);
+  const selected=this.entries.get(JSON.stringify(identity));
+  return selected?structuredClone(selected.value):this.personalWithdrawalSnapshot(identity);
+ }
+ /** End a display-only share. Neither the endpoint nor a disclosure grant
+  * is created. Locks, camera restrictions and current observations win. */
+ desktopEndShare(identity:AudienceIdentity):AudienceSnapshot{
+  const owner=this.personalOwner(identity),e=this.entry(identity);
+  this.reconcile(e);
+  if(!owner.mixed||!e.displayOnly||e.personalManaged||e.restricted||e.camera||e.manual||this.contradiction(e.observation))
+   throw new AudienceLeaseError(409,'personal_session_restricted','A private display cannot be resumed here');
+  owner.mixed=false;
+  return structuredClone(this.reconcile(e));
+ }
+ /** Sign-in reserves a protected slot while the saved policy is checked.
+  * No disclosure is permitted here. Only a first registration without
+  * competing evidence can later accept a host-verified desktop default. */
+ reserveReturning(identity:AudienceIdentity):AudienceSnapshot{
+  const e=this.entry(identity);
+  if(!e.personalManaged){
+   if(e.restricted||e.restorationBlocked||e.manual||e.lease||e.camera)return this.personalSnapshot(identity);
+   e.returningRegistration=true;e.personalManaged=true;e.key='';
+  }
+  return structuredClone(this.reconcile(e));
+ }
  /** Registration is protected-only. Reconnection reads this same in-memory
   * declaration; no clock, heartbeat, visibility or storage policy grants it. */
  personalSnapshot(identity:AudienceIdentity):AudienceSnapshot{
   const e=this.entry(identity);
+  e.displayOnly=false;
   if(!e.personalManaged){e.personalManaged=true;e.restricted=true;e.manual=undefined;e.lease=undefined;e.key='';}
   return structuredClone(this.reconcile(e));
  }
@@ -170,6 +267,7 @@ export class AudienceCoordinator{
   const lane=e.camera,cameraClear=!lane||!!(lane.active&&lane.evidence?.value==='one'&&lane.evidence.coverage==='frameOnly'&&lane.qualification);
   if(e.manual?.mode==='shared'||this.contradiction(e.observation)||!cameraClear)throw new AudienceLeaseError(409,'personal_session_restricted','Independent audience evidence prevents private disclosure');
   owner.commands.set(input.operationId,{operation:'unlock',declarationId:input.declarationId,key:commandKey});
+  owner.mixed=false;e.returningRegistration=false;
   e.generation++;e.polling?.abort();e.manual=undefined;e.lease=undefined;e.restricted=false;e.personal={id:input.declarationId,current:admitted};
   const value=this.reconcile(e);
   if(e.personal?.id!==input.declarationId||!value.privateAllowed||!admitted()){if(e.personal?.id===input.declarationId){e.personal=undefined;e.restricted=true;this.reconcile(e);}this.retirePersonalId(owner,input.declarationId);throw new AudienceLeaseError(409,'personal_session_retired','The manual session was withdrawn during admission');}
@@ -190,6 +288,7 @@ export class AudienceCoordinator{
   const admitted=()=>owner.epoch===epoch&&!owner.blocked&&this.leaseCurrent(current)&&owner.epoch===epoch&&!owner.blocked;
   if(!admitted())throw new AudienceLeaseError(409,'saved_personal_policy_changed','The saved browser policy changed');
   e.generation++;e.polling?.abort();e.manual=undefined;e.lease=undefined;e.restricted=false;
+  e.returningRegistration=false;
   e.personal={id:randomUUID(),current:admitted,source:'savedPreference',policyRevision};
   const value=this.reconcile(e);
   if(!value.privateAllowed||!admitted()){e.personal=undefined;e.restricted=true;this.reconcile(e);throw new AudienceLeaseError(409,'saved_personal_policy_changed','The saved browser policy changed');}
@@ -232,12 +331,20 @@ export class AudienceCoordinator{
   if(personal){
    const live=this.leaseCurrent(personal.current),currentLane=e.camera;
    const cameraClear=!currentLane||!!(currentLane.active&&currentLane.evidence?.value==='one'&&currentLane.evidence.coverage==='frameOnly'&&currentLane.qualification);
-   if(e.personal===personal&&(!live||e.restricted||e.manual?.mode==='shared'||this.contradiction(e.observation)||!cameraClear)){
+   // After the first authoritative observation, only fresh positive owner
+   // coverage may re-open an automatic desktop. Timeouts never grant access.
+   const desktop=personal.source==='desktopDefault';
+   if(desktop&&(e.observation?.coverageKnown||this.contradiction(e.observation)))personal.automaticRequired=true;
+   if(e.personal===personal&&(!live||e.restricted||e.manual?.mode==='shared'||!desktop&&this.contradiction(e.observation)||!cameraClear)){
     e.personal=undefined;e.restorationBlocked=true;e.restricted=true;this.retirePersonalId(this.personalOwner(e.identity),personal.id);
    }
   }
   const o=e.observation,m=e.manual;let classification:AudienceSnapshot['classification']='unknown',basis:AudienceSnapshot['basis']='unavailable',expiresAt:string|null=null,sourceId:string|null=null,evidenceRef:string|null=null;
-  if(e.restricted){basis='restricted';}
+  const mixed=this.personalOwners.get(JSON.stringify([e.identity.principalId,e.identity.sessionId]))?.mixed;
+  if(mixed){classification='shared';basis='manual';}
+  else if(e.restricted&&e.personalManaged&&o&&o.occupants>1){classification='shared';basis='automatic';expiresAt=o.expiresAt;sourceId=o.sourceId;evidenceRef=o.evidenceRef;}
+  else if(e.restricted&&e.personalManaged&&lane?.evidence?.value==='multiple'){classification='shared';basis='automatic';expiresAt=lane.evidence.expiresAt;sourceId=lane.binding.sourceId;evidenceRef=lane.evidence.evidenceRef;}
+  else if(e.restricted||e.returningRegistration){basis='restricted';}
   else if(m?.mode==='shared'){classification='shared';basis='manual';expiresAt=new Date(m.expires).toISOString();}
   else if(o&&o.occupants>1){classification='shared';basis='automatic';expiresAt=o.expiresAt;sourceId=o.sourceId;evidenceRef=o.evidenceRef;}
   else if(lane){
@@ -247,18 +354,27 @@ export class AudienceCoordinator{
    else if(count?.value==='one'&&count.coverage==='frameOnly'&&lane.qualification)classification='solo-supported';
   }
   // Known automatic coverage can contradict a still-current manual solo declaration.
+  else if(e.displayOnly&&this.contradiction(o)){basis='restricted';}
+  else if(e.displayOnly){basis='unavailable';}
   else if(o&&o.coverageKnown){if(o.ownerPresent&&o.occupants===1)classification='solo-supported';basis='automatic';expiresAt=o.expiresAt;sourceId=o.sourceId;evidenceRef=o.evidenceRef;}
   else if(m?.mode==='solo'){classification='solo-supported';basis='manual';expiresAt=new Date(m.expires).toISOString();}
   else if(e.lease){classification='solo-supported';basis='manual';expiresAt=new Date(e.lease.expires).toISOString();}
-  else if(e.personal){classification='solo-supported';basis='manual';expiresAt=null;}
+  else if(e.personal?.automaticRequired){basis='restricted';}
+  else if(e.personal){classification='solo-supported';basis=e.personal.source==='desktopDefault'?'desktopDefault':'manual';expiresAt=null;}
   // A count heartbeat updates diagnostic times/references without cancelling an
   // admitted reply. Privacy/source changes and explicit qualification epochs do
   // revise the scope; expiry is an independent restriction, not a heartbeat.
   const leaseId=e.lease?.id??null,key=JSON.stringify([classification,basis,sourceId,leaseId,...(lane?[lane.epoch,lane.active]:[]),...(e.personalManaged?['personal',e.personal?.id??null]:[])]);const changed=key!==e.key;e.key=key;if(changed)e.revision++;
-  e.value={classification,basis,revision:e.revision,sourceId,evidenceRef,expiresAt,automatic:basis==='automatic',privateAllowed:classification==='solo-supported'&&(!e.personalManaged||!!e.personal),leaseId,leaseExpiresAt:e.lease?new Date(e.lease.expires).toISOString():null,...(e.personalManaged?{personalSessionState:e.personal?'unlocked' as const:'locked' as const,personalSessionId:e.personal?.id??null,personalSessionEpoch:this.personalEpoch,personalSessionBasis:e.personal?.source==='savedPreference'?'savedPreference' as const:'explicitUnlock' as const}:{})};
+  const active=classification==='solo-supported'?e.personal:undefined;
+  e.value={classification,basis,revision:e.revision,sourceId,evidenceRef,expiresAt,automatic:basis==='automatic',
+   privateAllowed:classification==='solo-supported'&&(!e.personalManaged||!!active),
+   leaseId,leaseExpiresAt:e.lease?new Date(e.lease.expires).toISOString():null,
+   ...(e.personalManaged?{personalSessionState:active?'unlocked' as const:'locked' as const,
+    personalSessionId:active?.id??null,personalSessionEpoch:this.personalEpoch,
+    ...(active?{personalSessionBasis:active.source??'explicitUnlock' as const}:{})}:{})};
   if(changed){if(cameraReason&&this.options.onCameraChanged)this.options.onCameraChanged({...e.identity},structuredClone(e.value),cameraReason);else this.changed();for(const fn of e.listeners)fn(structuredClone(e.value));}return e.value;
  }
  subscribe(identity:AudienceIdentity,fn:(value:AudienceSnapshot)=>void):()=>void{const e=this.entry(identity);if(e.listeners.size>=16)throw new Error('Too many audience subscribers');e.listeners.add(fn);fn(this.snapshot(identity));return ()=>e.listeners.delete(fn);}
- tick():void{const now=this.now();for(const [key,e]of this.entries){this.reconcile(e);if(!e.personalManaged&&!e.listeners.size&&now-e.touched>1800000){e.polling?.abort();clearTimeout(e.camera?.timer);this.entries.delete(key);continue;}if(this.options.poll&&e.identity.endpointId&&!e.polling){const generation=e.generation,controller=e.polling=new AbortController(),timeout=setTimeout(()=>controller.abort(),750);const promise=Promise.resolve().then(()=>this.options.poll!(e.identity,controller.signal));void Promise.race([promise,new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}))]).then(value=>{if(this.entries.get(key)===e&&e.generation===generation)this.applyObservation(e,value);},()=>{if(this.entries.get(key)===e&&e.generation===generation)this.applyObservation(e,null);}).finally(()=>{clearTimeout(timeout);if(e.polling===controller)e.polling=undefined;});}}}
+ tick():void{const now=this.now();for(const [key,e]of this.entries){this.reconcile(e);if(!e.displayOnly&&!e.personalManaged&&!e.listeners.size&&now-e.touched>1800000){e.polling?.abort();clearTimeout(e.camera?.timer);this.entries.delete(key);continue;}if(this.options.poll&&e.identity.endpointId&&!e.polling){const generation=e.generation,controller=e.polling=new AbortController(),timeout=setTimeout(()=>controller.abort(),750);const promise=Promise.resolve().then(()=>this.options.poll!(e.identity,controller.signal));void Promise.race([promise,new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}))]).then(value=>{if(this.entries.get(key)===e&&e.generation===generation)this.applyObservation(e,value);},()=>{if(this.entries.get(key)===e&&e.generation===generation)this.applyObservation(e,null);}).finally(()=>{clearTimeout(timeout);if(e.polling===controller)e.polling=undefined;});}}}
  close():void{clearInterval(this.timer);this.unsubscribeSource?.();for(const e of this.entries.values()){e.polling?.abort();clearTimeout(e.camera?.timer);}this.entries.clear();}
 }

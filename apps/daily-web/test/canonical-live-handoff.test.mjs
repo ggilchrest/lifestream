@@ -7,7 +7,7 @@ const localRows=f=>f.anchor.querySelector('#room-turns').children;
 const visibleLocal=f=>localRows(f).filter(node=>!node.hidden);
 const localText=node=>node.querySelector('.room-turn-text').textContent;
 const canonicalRows=f=>f.room.timelineAnchor.querySelector('[data-history="entries"]').children;
-const renderedTexts=f=>[...canonicalRows(f).filter(node=>!node.hidden).map(node=>node.querySelector('p').textContent),...visibleLocal(f).map(localText)];
+const renderedTexts=f=>[...canonicalRows(f).filter(node=>!node.hidden).map(localText),...visibleLocal(f).map(localText)];
 const row=(turnId,speaker,n,content={state:'retained',text:speaker==='human'?input:answer},extra={})=>({conversationId:id(5),effectiveUserId:id(1),actorId:id(1),createdAt:'2026-10-15T00:00:00Z',entryId:id(n),turnId,order:n,speaker,modality:'text',state:'completed',revision:1,content,...extra});
 const pair=(turnId,n=50)=>[row(turnId,'human',n),row(turnId,'assistant',n+1)];
 async function fixture(){
@@ -31,6 +31,34 @@ async function fixture(){
  const submit=async()=>{const text=f.anchor.querySelector('#room-message');text.value=input;await f.anchor.querySelector('#room-message-form').onsubmit({preventDefault(){}});await settle();};
  return {...f,submit,setEntries:value=>{entries=value;},setMode:value=>{mode=value;},finish:()=>finishStream?.(),setPageHook:value=>{pageHook=value;},wrap,page:()=>f.shell.history.loadTimeline()};
 }
+
+test('the first completed message replaces a cached empty page without clicking Latest messages',async()=>{
+ const f=await fixture();try{
+  await f.page();await settle();
+  assert.equal(canonicalRows(f).length,0);
+  f.setEntries(pair(id(30)));
+  await f.submit();
+  assert.equal(canonicalRows(f).length,2);
+  assert.equal(visibleLocal(f).length,0);
+  assert.deepEqual(renderedTexts(f),[input,answer]);
+  assert.equal(f.room.timelineAnchor.querySelectorAll('[data-history-erase-entry]').length,2);
+ }finally{await f.close();}
+});
+
+test('a completed text reply preserves an already populated history page',async()=>{
+ const f=await fixture();try{
+  f.setEntries(pair(id(29)));await f.page();await settle();
+  f.setEntries([...pair(id(29)),...pair(id(30),52)]);
+  await f.submit();
+  assert.equal(canonicalRows(f).length,2);
+  assert.deepEqual(visibleLocal(f).map(localText),[input,answer]);
+  const latest=f.room.timelineAnchor.querySelector('[data-history="latest"]');
+  assert.equal(latest.hidden,false);
+  await latest.onclick({preventDefault(){}});await settle();
+  assert.equal(canonicalRows(f).length,4);
+  assert.equal(visibleLocal(f).length,0);
+ }finally{await f.close();}
+});
 
 test('completed live human and Assistant hand off once to exact retained canonical rows with saved-text controls',async()=>{
  const f=await fixture();try{

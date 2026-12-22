@@ -111,9 +111,17 @@ test('canonical permissions: real authenticated startup, exact review, stable re
   await page.locator('#cap-requests-state').selectOption('denied');await page.waitForFunction(()=>document.querySelectorAll('#cap-requests button').length===2);
   assert.equal(await page.locator('#cap-requests-more').isVisible(),false);
   await page.locator('#security-assistant').selectOption(other.assistantId); assert.equal(await page.locator('#cap-request-detail').isVisible(),false); assert.equal(await page.locator('#cap-grants').textContent(),'');
-  if(await page.locator('#security-navigation>summary').isVisible() && !await page.locator('#security-navigation').evaluate(d=>d.open)) await page.locator('#security-navigation>summary').click();await page.getByRole('link',{name:'People & access',exact:true}).click(); assert.equal(await page.locator('#security-provision').isVisible(),true); assert.equal(await page.locator('#cap-form').isVisible(),false);
-  // Revoked/expired authentication clears all private detail and pending confirmations.
-  offset=31*60000; await page.locator('#security-accounts').click(); await page.waitForFunction(()=>!window.lifestreamAuth?.session);
+  if(await page.locator('#security-navigation>summary').isVisible() && !await page.locator('#security-navigation').evaluate(d=>d.open)) await page.locator('#security-navigation>summary').click();await page.getByRole('link',{name:'Users',exact:true}).click(); await page.locator('#security-provision').waitFor({state:'visible'}); assert.equal(await page.locator('#cap-form').isVisible(),false);
+  // Expiry clears the local administration screen and prompts for fresh sign-in.
+  offset=31*60000;
+  await page.locator('#security-username').fill('expired');
+  await page.locator('#security-password').fill(randomBytes(32).toString('hex'));
+  await page.locator('#security-provision').click();
+  await page.waitForFunction(()=>!window.lifestreamAuth?.session);
+  assert.equal(await page.locator('#security-account-list').textContent(),'');
+  assert.equal(await page.locator('#security-password').inputValue(),'');
+  assert.equal(await page.locator('#security-provision').isVisible(),false);
+  assert.equal(await page.locator('#auth-sign-in').isVisible(),true);
   assert.equal(await page.locator('.workspace').isVisible(),false); assert.equal(await page.locator('#cap-request-detail').textContent(),''); await capture('expired-authentication');
   assert.deepEqual(errors,[]);
 });

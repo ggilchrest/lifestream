@@ -7,7 +7,7 @@ import {EffectiveSubjects} from "./effective-subject.ts";
 import type {EffectiveSubjectContext} from "@lifestream/contracts/effective-subject";
 import type { Database } from "@lifestream/storage-sqlite";
 
-export const AUTH_PARAMETERS = Object.freeze({ password: "scrypt:N=32768,r=8,p=3,keyLength=32,saltBytes=16", totp: "RFC6238:HMAC-SHA1,digits=6,period=30,window=1", recoveryCodeCount: 10, recoveryCodeBytes: 32, adminIdleMs: 1_800_000, maxPasswordBytes: 1024 });
+export const AUTH_PARAMETERS = Object.freeze({ password: "scrypt:N=32768,r=8,p=3,keyLength=32,saltBytes=16", totp: "RFC6238:HMAC-SHA1,digits=6,period=30,window=1", recoveryCodeCount: 10, recoveryCodeBytes: 32, adminIdleMs: 1_800_000, minPasswordCharacters: 12, maxPasswordCharacters: 1024 });
 export class AuthenticationError extends Error { readonly status: number; readonly code: string; constructor(status = 401, code = "authentication_required") { super(code.replaceAll("_", " ")); this.status = status; this.code = code; } }
 export type PersonalDailySessionPolicy = { enabled:boolean; scope:'installationOwner'; expiration:'untilRevoked'; windowFocusRequired:false };
 export const INACTIVE_PERSONAL_DAILY_SESSION_POLICY:Readonly<PersonalDailySessionPolicy> = Object.freeze({enabled:false,scope:'installationOwner',expiration:'untilRevoked',windowFocusRequired:false});
@@ -18,7 +18,8 @@ export const sessionDeadline = (expiresAt:string|null):number => expiresAt===nul
 export type LocalContext = { principalId: string; sessionId: string; expiresAt: string|null; origin: string; owner: boolean; authenticatedAt: number; tokenHash: string; effectiveContext?:EffectiveSubjectContext; contextRef?:string };
 export type LocalAuthOptions = { stateDirectory: string; installerToken?: string; now?: () => number; afterSafetyWrite?: () => void; personalSessionPolicy?:PersonalDailySessionPolicy };
 type Account = { principal_id: string; username: string; owner: number; password_verifier: string; totp_secret: string | null; totp_last_step: number; epoch: number; disabled: number; created_at: number };
-type CredentialSnapshot = { account: Account; recoveryHashes: string[] };
+type CredentialSnapshot = { account: Account; recoveryHashes: string[]; requiresCommittedAccount?: true };
+type AssistantAccess = 'use' | 'admin' | 'none';
 type Session = { principal_id: string; session_id: string; csrf_hash: string; origin: string; epoch: number; authenticated_at: number; admin_last_activity: number; revoked: number };
 export type LocalSession = { token: string; csrfToken: string; principalId: string; sessionId: string; owner: boolean; adminExpiresAt: string|null; sessionPolicy?:Readonly<PersonalDailySessionMetadata> };
 export type ProposedOperation = { method: "POST" | "PUT" | "PATCH" | "DELETE"; path: string; body: Record<string, unknown>; expectedRevision: number | null };
@@ -26,10 +27,18 @@ const digest = (value: string) => createHash("sha256").update(value).digest("hex
 const equal = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const opaque = () => randomBytes(32).toString("base64url");
 const normalizeUser = (value: string) => { if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,63}$/.test(value)) throw new AuthenticationError(422, "invalid_account"); return value.toLowerCase(); };
-const validatePassword = (password: string) => { if (typeof password !== "string" || [...password].length < 12 || Buffer.byteLength(password) > AUTH_PARAMETERS.maxPasswordBytes) throw new AuthenticationError(422, "password_requires_12_to_1024_bytes"); };
+// Use the same Unicode character count for enrollment, recovery and login.
+// An early UTF-16 bound avoids allocating an array for oversized input.
+const passwordLength = (password: string) => password.length > AUTH_PARAMETERS.maxPasswordCharacters * 2
+  ? Infinity : [...password].length;
+const validatePassword = (password: string) => {
+  const length = typeof password === "string" ? passwordLength(password) : 0;
+  if (length < AUTH_PARAMETERS.minPasswordCharacters) throw new AuthenticationError(422, "password_too_short");
+  if (length > AUTH_PARAMETERS.maxPasswordCharacters) throw new AuthenticationError(422, "password_too_long");
+};
 function derive(password: string, salt: string): Promise<string> { return new Promise((resolve, reject) => scrypt(password, salt, 32, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }, (error, result) => error ? reject(error) : resolve(result.toString("hex")))); }
 async function verifier(password: string): Promise<string> { validatePassword(password); const salt = randomBytes(16).toString("hex"); return `${salt}:${await derive(password, salt)}`; }
-async function verifyPassword(password: string, stored: string): Promise<boolean> { const [salt, expected] = stored.split(":"); if (!salt || !expected || Buffer.byteLength(password) > AUTH_PARAMETERS.maxPasswordBytes) return false; return equal(await derive(password, salt), expected); }
+async function verifyPassword(password: string, stored: string): Promise<boolean> { const [salt, expected] = stored.split(":"); if (!salt || !expected || typeof password !== "string" || passwordLength(password) > AUTH_PARAMETERS.maxPasswordCharacters) return false; return equal(await derive(password, salt), expected); }
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export function encodeBase32(bytes: Buffer): string { let bits = 0, value = 0, result = ""; for (const byte of bytes) { value = (value << 8) | byte; bits += 8; while (bits >= 5) { result += alphabet[(value >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) result += alphabet[(value << (5 - bits)) & 31]; return result; }
 function decodeBase32(secret: string): Buffer { let bits = 0, value = 0; const bytes: number[] = []; for (const char of secret.toUpperCase().replace(/=+$/, "")) { const digit = alphabet.indexOf(char); if (digit < 0) throw new AuthenticationError(422, "invalid_mfa_seed"); value = (value << 5) | digit; bits += 5; if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(bytes); }
@@ -86,6 +95,13 @@ export class LocalAuthentication {
     const keyPath = join(options.stateDirectory, "authentication-key");
     if (!existsSync(keyPath)) { if (this.accountCount()) throw new AuthenticationError(503, "authentication_safety_state_missing"); try { this.writeExclusive(keyPath, randomBytes(32)); } catch (error) { if (!existsSync(keyPath)) throw error; } }
     this.key = readFileSync(keyPath); if (this.key.length !== 32) throw new AuthenticationError(503, "authentication_safety_state_invalid");
+    // Like the role projection, this belongs to local authentication. In
+    // particular, old administer=0 records are revocations, never chat grants.
+    database.exec(`CREATE TABLE IF NOT EXISTS local_assistant_conversation_permissions (
+      principal_id TEXT NOT NULL REFERENCES local_accounts(principal_id),
+      assistant_id TEXT NOT NULL,
+      PRIMARY KEY(principal_id,assistant_id)
+    )`);
     this.reconcileCredentials();
     this.administrators=new SystemAdministrators(database,options.stateDirectory,()=>this.enrollmentPrincipal(),id=>this.accountEnabled(id));
     this.effectiveSubjects=new EffectiveSubjects(database,this.administrators,(context,administration)=>this.assertAuthenticationCurrent(context,administration),this.now,this.key);
@@ -101,23 +117,38 @@ export class LocalAuthentication {
       if (snapshot.account.principal_id !== principal) throw new AuthenticationError(503, "authentication_safety_state_invalid");
       const previous = latest.get(principal); if (!previous || previous.account.epoch < snapshot.account.epoch) latest.set(principal, snapshot);
     }
-    for (const snapshot of latest.values()) { const current = this.account(snapshot.account.principal_id); if (!current || current.epoch < snapshot.account.epoch) this.applyCredentials(snapshot); else if (current.epoch === snapshot.account.epoch && !this.safetyMatches(current)) this.writeEpoch(current.principal_id, current.epoch); }
+    for (const snapshot of latest.values()) {
+      const current = this.account(snapshot.account.principal_id);
+      // An interrupted combined enrollment must not create an unassigned
+      // account on restart. Grants are never replayed from credential backups.
+      if (!current && snapshot.requiresCommittedAccount) continue;
+      if (!current || current.epoch < snapshot.account.epoch) this.applyCredentials(snapshot);
+      else if (current.epoch === snapshot.account.epoch && !this.safetyMatches(current)) this.writeEpoch(current.principal_id, current.epoch);
+    }
   }
-  private applyCredentials(snapshot: CredentialSnapshot): void {
+  private applyCredentials(snapshot: CredentialSnapshot, enrollment?: {actor: LocalContext; assistantId: string}): void {
     const a = snapshot.account;invalidateCanonicalAuthenticationCustody(this.database);
     this.database.transaction(tx => { const current = this.account(a.principal_id); if (current && current.epoch > a.epoch) throw new AuthenticationError(409, "credential_revision_conflict");
+      if (enrollment) {
+        this.assertProvisioner(enrollment.actor);
+        this.requireActiveAssistant(enrollment.assistantId);
+      }
       tx.run("INSERT INTO local_accounts (principal_id,username,owner,password_verifier,totp_secret,totp_last_step,epoch,disabled,created_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(principal_id) DO UPDATE SET password_verifier=excluded.password_verifier,totp_secret=excluded.totp_secret,totp_last_step=excluded.totp_last_step,epoch=excluded.epoch,disabled=excluded.disabled", a.principal_id,a.username,a.owner,a.password_verifier,a.totp_secret,a.totp_last_step,a.epoch,a.disabled,a.created_at);
       tx.run("UPDATE local_recovery_codes SET consumed=1 WHERE principal_id=?", a.principal_id);
       for (const hash of snapshot.recoveryHashes) tx.run("INSERT INTO local_recovery_codes VALUES (?,?,?,0) ON CONFLICT(code_hash) DO UPDATE SET epoch=excluded.epoch,consumed=excluded.consumed", hash,a.principal_id,a.epoch);
       tx.run("UPDATE local_sessions SET revoked=1 WHERE principal_id=?", a.principal_id);
+      if (enrollment) {
+        tx.run('INSERT INTO local_assistant_conversation_permissions VALUES (?,?)', a.principal_id, enrollment.assistantId);
+        this.event(enrollment.actor.principalId, 'assistant_permission_changed');
+      }
     });
     this.writeEpoch(a.principal_id,a.epoch);
   }
-  private changeCredentials(account: Account, recoveryHashes: string[]): void {
-    const snapshot = { account, recoveryHashes };invalidateCanonicalAuthenticationCustody(this.database);
+  private changeCredentials(account: Account, recoveryHashes: string[], enrollment?: {actor: LocalContext; assistantId: string}): void {
+    const snapshot: CredentialSnapshot = { account, recoveryHashes, ...(enrollment ? {requiresCommittedAccount: true} : {}) };invalidateCanonicalAuthenticationCustody(this.database);
     this.writeExclusive(join(this.options.stateDirectory, `security-${account.principal_id}-${account.epoch}.json`), this.seal(JSON.stringify(snapshot), account.principal_id));
     this.options.afterSafetyWrite?.();
-    this.applyCredentials(snapshot);
+    this.applyCredentials(snapshot, enrollment);
   }
   private activeRecoveryHashes(principalId: string): string[] { return (this.database.connection.prepare("SELECT code_hash FROM local_recovery_codes WHERE principal_id=? AND consumed=0").all(principalId) as Array<{code_hash:string}>).map(row=>row.code_hash); }
   private writeEpoch(principalId: string, epoch: number): void { const path = join(this.options.stateDirectory, `epoch-${principalId}`); const temporary = `${path}-${randomUUID()}`; this.writeExclusive(temporary, String(epoch)); renameSync(temporary, path); const dir = openSync(this.options.stateDirectory, "r"); try { fsyncSync(dir); } finally { closeSync(dir); } }
@@ -227,9 +258,81 @@ export class LocalAuthentication {
   renewCsrf(context: LocalContext, administration = true): string { this.assertCurrent(context, administration); return createHmac("sha256",this.key).update(`csrf:${context.tokenHash}`).digest("base64url"); }
   touch(context: LocalContext): void { this.assertCurrent(context);const statement=this.database.connection.prepare("UPDATE local_sessions SET admin_last_activity=? WHERE token_hash=?"),now=this.now();invalidateCanonicalAuthenticationCustody(this.database);statement.run(now,context.tokenHash); }
   logout(context: LocalContext): void { this.assertCurrent(context, false);invalidateCanonicalAuthenticationCustody(this.database); const path=join(this.options.stateDirectory,`revoked-${context.tokenHash}`);if(!existsSync(path))this.writeExclusive(path,"revoked");this.database.connection.prepare("UPDATE local_sessions SET revoked=1 WHERE token_hash=?").run(context.tokenHash); this.pendingMfa.delete(context.sessionId); this.event(context.principalId, "signed_out"); }
-  async provision(context: LocalContext, username: string, password: string): Promise<{ principalId: string; username: string; owner: false; assistantPermissions: string[] }> { this.assertCurrent(context); if (!this.isSystemAdministrator(context)) throw new AuthenticationError(403, "system_administrator_required"); const normalized = normalizeUser(username), encoded = await this.bounded(() => verifier(password)); this.assertCurrent(context); const principalId = randomUUID(); if (this.database.connection.prepare("SELECT principal_id FROM local_accounts WHERE username=?").get(normalized)) throw new AuthenticationError(409, "account_exists"); this.changeCredentials({ principal_id: principalId, username: normalized, owner: 0, password_verifier: encoded, totp_secret: null, totp_last_step: -1, epoch: 1, disabled: 0, created_at: this.now() }, []); this.touch(context); this.event(context.principalId, "account_provisioned"); return { principalId, username: normalized, owner: false, assistantPermissions: [] }; }
-  accounts(context: LocalContext): Array<Record<string, unknown>> { this.assertCurrent(context); if (!this.isSystemAdministrator(context)) throw new AuthenticationError(403, "system_administrator_required"); return this.database.connection.prepare("SELECT principal_id AS principalId,username,owner,disabled FROM local_accounts ORDER BY username").all() as Array<Record<string, unknown>>; }
-  permission(context: LocalContext, principalId: string, assistantId: string, administer: boolean): void { this.assertCurrent(context); if (!this.isSystemAdministrator(context) || !this.account(principalId) || !this.database.connection.prepare("SELECT 1 FROM assistant_profiles WHERE assistant_id=?").get(assistantId)) throw new AuthenticationError(403, "permission_assignment_denied");invalidateCanonicalAuthenticationCustody(this.database); this.database.connection.prepare("INSERT INTO local_assistant_permissions VALUES (?,?,?) ON CONFLICT(principal_id,assistant_id) DO UPDATE SET administer=excluded.administer").run(principalId, assistantId, Number(administer)); this.touch(context); this.event(context.principalId, "assistant_permission_changed"); }
+  private assertProvisioner(context: LocalContext): void {
+    if (!this.isSystemAdministrator(context) || this.effectiveUser(context) !== context.principalId) {
+      throw new AuthenticationError(403, "system_administrator_required");
+    }
+  }
+  private requireActiveAssistant(assistantId: string): void {
+    if (typeof assistantId !== 'string' ||
+        !this.database.readGet("SELECT 1 FROM assistant_profiles WHERE assistant_id=? AND status='active'", assistantId)) {
+      throw new AuthenticationError(422, 'active_assistant_required');
+    }
+  }
+  async provision(context: LocalContext, username: string, password: string, assistantId?: string): Promise<{ principalId: string; username: string; owner: false; assistantPermissions: string[] }> {
+    this.assertProvisioner(context);
+    if (assistantId !== undefined) this.requireActiveAssistant(assistantId);
+    const normalized = normalizeUser(username), encoded = await this.bounded(() => verifier(password));
+    this.assertProvisioner(context);
+    if (assistantId !== undefined) this.requireActiveAssistant(assistantId);
+    if (this.database.readGet("SELECT 1 FROM local_accounts WHERE username=?", normalized)) throw new AuthenticationError(409, "account_exists");
+    const principalId = randomUUID();
+    this.changeCredentials({
+      principal_id: principalId, username: normalized, owner: 0, password_verifier: encoded,
+      totp_secret: null, totp_last_step: -1, epoch: 1, disabled: 0, created_at: this.now()
+    }, [], assistantId === undefined ? undefined : {actor: context, assistantId});
+    this.touch(context);
+    this.event(context.principalId, "account_provisioned");
+    return {principalId, username: normalized, owner: false, assistantPermissions: assistantId === undefined ? [] : [assistantId]};
+  }
+  accounts(context: LocalContext) {
+    this.assertProvisioner(context);
+    const administrators = new Set(this.administrators.current().administrators);
+    const rows = this.database.readAll<{principalId: string; username: string; owner: number; disabled: number}>(
+      'SELECT principal_id AS principalId, username, owner, disabled FROM local_accounts ORDER BY username'
+    );
+    const accounts = rows.map(row => ({
+      ...row, systemAdministrator: administrators.has(row.principalId),
+      assistantIds: [] as string[], administeredAssistantIds: [] as string[]
+    }));
+    const byId = new Map(accounts.map(row => [row.principalId, row]));
+    const grants = this.database.readAll<{principal_id: string; assistant_id: string; administer: number}>(`
+      SELECT principal_id, assistant_id, administer FROM local_assistant_permissions WHERE administer=1
+      UNION ALL SELECT principal_id, assistant_id, 0 FROM local_assistant_conversation_permissions
+      ORDER BY principal_id, assistant_id`);
+    for (const grant of grants) {
+      const account = byId.get(grant.principal_id);
+      if (!account) continue;
+      account.assistantIds.push(grant.assistant_id);
+      if (grant.administer) account.administeredAssistantIds.push(grant.assistant_id);
+    }
+    return accounts;
+  }
+  permission(context: LocalContext, principalId: string, assistantId: string, value: boolean | AssistantAccess): void {
+    const access = typeof value === 'boolean' ? (value ? 'admin' : 'none') : value;
+    if (access !== 'use' && access !== 'admin' && access !== 'none') throw new AuthenticationError(422, 'invalid_assistant_access');
+    this.database.transaction(tx => {
+      this.assertProvisioner(context);
+      if (!this.accountEnabled(principalId) || !tx.get('SELECT 1 FROM assistant_profiles WHERE assistant_id=?', assistantId)) {
+        throw new AuthenticationError(403, "permission_assignment_denied");
+      }
+      if (access === 'use') this.requireActiveAssistant(assistantId);
+      invalidateCanonicalAuthenticationCustody(this.database);
+      tx.run('DELETE FROM local_assistant_conversation_permissions WHERE principal_id=? AND assistant_id=?', principalId, assistantId);
+      tx.run(`INSERT INTO local_assistant_permissions VALUES (?,?,?)
+              ON CONFLICT(principal_id,assistant_id) DO UPDATE SET administer=excluded.administer`, principalId, assistantId, Number(access === 'admin'));
+      if (access === 'use') tx.run('INSERT INTO local_assistant_conversation_permissions VALUES (?,?)', principalId, assistantId);
+      this.touch(context);
+      this.event(context.principalId, "assistant_permission_changed");
+    });
+  }
+  /** An explicit Daily chat grant is never a tool, configuration, or impersonation grant. */
+  hasConversationGrant(context: LocalContext, assistantId: string): boolean {
+    return this.effectiveUser(context) === context.principalId && !!this.database.readGet(`
+      SELECT 1 FROM local_assistant_conversation_permissions c
+      JOIN assistant_profiles p ON c.assistant_id=p.assistant_id AND p.status='active'
+      WHERE c.principal_id=? AND c.assistant_id=?`, context.principalId, assistantId);
+  }
   permitCreator(context: LocalContext, assistantId: string): void { this.assertCurrent(context); if (!this.isSystemAdministrator(context)) throw new AuthenticationError(403, "system_administrator_required");invalidateCanonicalAuthenticationCustody(this.database); this.database.connection.prepare("INSERT INTO local_assistant_permissions VALUES (?,?,1)").run(context.principalId, assistantId); }
   canAdminister(context: LocalContext, assistantId: string): boolean { this.assertCurrent(context); return !!this.database.connection.prepare("SELECT 1 FROM assistant_profiles WHERE assistant_id=?").get(assistantId) && (this.isSystemAdministrator(context)||!!this.database.connection.prepare("SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1").get(this.effectiveUser(context), assistantId)); }
   canUseAssistant(context:LocalContext,assistantId:string):boolean {this.assertCurrent(context,false);return !!this.database.connection.prepare('SELECT 1 FROM assistant_profiles WHERE assistant_id=?').get(assistantId)&&(this.administrators.has(context.principalId)||!!this.database.connection.prepare('SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1').get(this.effectiveUser(context),assistantId));}

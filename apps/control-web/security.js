@@ -29,27 +29,185 @@
   const table = (headers, rows) => { const table = el('table', undefined, 'security-table'), head = el('thead'), tr = el('tr'), body = el('tbody'); headers.forEach(name => { const th = el('th', name); th.scope = 'col'; tr.append(th); }); head.append(tr); table.append(head, body); for (const row of rows) { const r = el('tr'); row.forEach((value, i) => { const td = el('td'); td.dataset.label = headers[i]; if (value instanceof Node) td.append(value); else { td.textContent = display(value,headers[i]==='Expiry'); if(typeof value==='string') td.title=value; } r.append(td); }); body.append(r); } return table; };
   const clear = () => {
     epoch++; editingSkill = null; review = null;
-    for (const id of ['security-proposal','security-account-list','security-skills']) $(id).replaceChildren();
-    for (const id of ['security-password','security-principal','security-skill','security-proposal-id']) $(id).value = '';
+    for (const id of ['security-proposal','security-skills']) $(id).replaceChildren();
+    for (const id of ['security-skill','security-proposal-id']) $(id).value = '';
     $('security-approve-proposal').disabled = true; status('');
-    $('security-assistant-id').textContent = $('security-assistant').value;
     window.dispatchEvent(new CustomEvent('lifestream-security-context'));
   };
-  const loadAssistants = async () => {
-    const previous = $('security-assistant').value, value = await request('/api/admin/v1/assistants');
-    $('security-assistant').replaceChildren(new Option('Choose an Assistant', ''));
-    for (const a of value.assistants) $('security-assistant').append(new Option(a.displayName || a.activeProfile?.displayName || a.profiles?.at(-1)?.displayName || a.assistantId, a.assistantId));
-    if (value.assistants.some(a => a.assistantId === previous)) $('security-assistant').value = previous;
-    else clear();
+
+  const from = new URLSearchParams(location.search).get('from');
+  if (from === 'daily') {
+    $('security-back').href = '/daily/';
+    $('security-back').textContent = 'Back to Daily';
+  } else if (['conversation','profile','voice','person','relationship','intake','records','settings','initiative','discovery','insights','lab','readiness','privacy','session','account','memory','adaptations'].includes(from)) {
+    $('security-back').href = '/control/#' + from;
+  }
+  const listAssistants = async () => {
+    const {assistants} = await request('/api/admin/v1/assistants');
+    return assistants.map(item => {
+      const active = item.activeProfile ?? item.profiles?.find(profile => profile.status === 'active');
+      const name = active?.displayName || item.displayName || item.profiles?.at(-1)?.displayName || 'Untitled Assistant';
+      return {id:item.assistantId, name, active:!!active};
+    }).sort((a,b) => a.name.localeCompare(b.name));
   };
-  $('security-assistant').onchange = clear; $('security-reload-assistants').onclick = run(loadAssistants);
-  const view = () => { const key = location.hash.slice(1), active = ['capabilities','people','skills','proposals'].includes(key) ? key : 'capabilities'; for (const p of document.querySelectorAll('[data-security-panel]')) p.hidden = p.dataset.securityPanel !== active; for (const a of document.querySelectorAll('[data-security-view]')) { const selected = a.dataset.securityView === active; if (selected) { a.setAttribute('aria-current','page'); $('security-heading').textContent = a.textContent; } else a.removeAttribute('aria-current'); } };
+  const loadAssistants = async () => {
+    const select = $('security-assistant'), previous = select.value, assistants = await listAssistants();
+    select.replaceChildren(new Option('Choose an Assistant',''), ...assistants.map(a => new Option(a.name,a.id)));
+    if (assistants.some(a => a.id === previous)) select.value = previous;
+    else if (previous) clear();
+  };
+  $('security-assistant').onchange = clear;
+  $('security-reload-assistants').onclick = run(loadAssistants);
+
+  const users = $('security-users'), form = $('security-user-form'), username = $('security-username');
+  const password = $('security-password'), starting = $('security-start-assistant'), retry = $('security-users-retry');
+  const feedback = $('security-users-feedback'), directory = $('security-account-list');
+  const notify = (text, kind = '') => {
+    feedback.textContent = text; feedback.dataset.kind = kind;
+    if (kind) feedback.focus();
+  };
+  const fieldError = (field, text) => {
+    $(field.id + '-error').textContent = text;
+    if (text) { field.setAttribute('aria-invalid','true'); field.focus(); }
+    else field.removeAttribute('aria-invalid');
+  };
+  for (const field of [username,password]) field.oninput = () => fieldError(field,'');
+  let usersVersion = 0, busy = false;
+  const canShowUsers = () => !!auth.session && location.hash === '#people' && document.documentElement.dataset.audienceProtected !== 'true';
+  const current = ticket => ticket === usersVersion && canShowUsers();
+  const resetUsers = () => {
+    ++usersVersion;
+    users.hidden = retry.hidden = true; users.inert = false;
+    directory.replaceChildren(); starting.replaceChildren();
+    form.reset(); fieldError(username,''); fieldError(password,''); notify('');
+    busy = false;
+  };
+  const handleDenial = error => {
+    if (error.status !== 401 && error.status !== 403 && error.code !== 'effective_context_stale') return false;
+    resetUsers();
+    notify(error.code === 'system_administrator_required' ? 'Sign in as a system administrator to manage users.' :
+      'Access has changed. Sign out and sign back in to manage users.', 'error');
+    return true;
+  };
+
+  function renderAccount(account, assistants, ticket) {
+    const admin = account.systemAdministrator, editable = !admin && !account.disabled && assistants.length;
+    const row = el(editable ? 'details' : 'div', undefined, 'user-row');
+    const name = el(editable ? 'summary' : 'strong', account.username + (account.principalId === auth.session.principalId ? ' (you)' : ''));
+    const included = assistants.filter(a => account.assistantIds.includes(a.id));
+    const label = account.disabled ? 'Disabled' : admin ? 'System administrator · All Assistants' :
+      included.map(a => a.name + (account.administeredAssistantIds.includes(a.id) ? ' (manage)' : '')).join(', ') || 'No Assistant access';
+    row.append(name);
+    if (!editable) { row.append(el('small',label)); return row; }
+    name.append(el('small',label));
+    row.append(el('small','Use allows chat. Manage also allows changes to the Assistant for everyone.'));
+    for (const item of assistants) {
+      const access = account.administeredAssistantIds.includes(item.id) ? 'admin' : account.assistantIds.includes(item.id) ? 'use' : 'none';
+      if (!item.active && access === 'none') continue;
+      const group = el('form',undefined,'user-access'), field = el('label',item.name + (item.active ? '' : ' (inactive)'));
+      const select = el('select'), save = el('button','Save','secondary');
+      select.setAttribute('aria-label',item.name + ' access for ' + account.username);
+      select.add(new Option('No access','none'));
+      if (item.active || access === 'use') select.add(new Option('Use','use'));
+      select.add(new Option('Manage','admin'));
+      select.value = access; save.disabled = true;
+      select.onchange = () => { save.disabled = select.value === access; };
+      group.onsubmit = event => {
+        event.preventDefault();
+        if (!current(ticket) || !group.isConnected || access === select.value) return;
+        void submit('/api/auth/v1/permissions', {principalId:account.principalId, assistantId:item.id, access:select.value},
+          () => 'Updated ' + account.username + '’s access to ' + item.name + '.');
+      };
+      field.append(select); group.append(field,save); row.append(group);
+    }
+    return row;
+  }
+
+  async function loadUsers(message = '', kind = '') {
+    resetUsers();
+    if (!canShowUsers()) return;
+    const ticket = usersVersion;
+    notify(message || 'Loading users…');
+    try {
+      const [{accounts}, assistants] = await Promise.all([request('/api/auth/v1/accounts'),listAssistants()]);
+      if (!current(ticket)) return;
+      const active = assistants.filter(a => a.active);
+      starting.replaceChildren(...active.map(a => new Option(a.name,a.id)));
+      $('security-start').hidden = !active.length;
+      $('security-no-assistant').hidden = !!active.length;
+      directory.replaceChildren(...accounts.map(account => renderAccount(account,assistants,ticket)));
+      users.hidden = false;
+      notify(message,kind);
+    } catch (error) {
+      if (!current(ticket) || handleDenial(error)) return;
+      retry.hidden = false;
+      notify((message ? message + ' ' : '') + 'Couldn’t load the current user list. Try again.', 'error');
+    }
+  }
+  retry.onclick = () => void loadUsers();
+
+  async function submit(path, body, success) {
+    if (!canShowUsers() || busy || users.hidden) return;
+    const ticket = usersVersion;
+    busy = true;
+    users.inert = true;
+    password.value = '';
+    notify('Saving…');
+    try {
+      const result = await request(path, body);
+      if (!current(ticket)) return;
+      await loadUsers(success(result),'success');
+    } catch (error) {
+      if (!current(ticket) || handleDenial(error)) return;
+      users.inert = false;
+      notify('');
+      if (error.code === 'account_exists') fieldError(username,'That username is taken. Choose another.');
+      else if (error.code === 'invalid_account') fieldError(username,'Choose a valid username.');
+      else if (error.code === 'password_too_short') fieldError(password,'Enter at least 12 characters.');
+      else if (error.code === 'password_too_long') fieldError(password,'Enter at most 1,024 characters.');
+      else if (error.code === 'active_assistant_required') await loadUsers('This Assistant is no longer active. Review the updated choices and try again.','error');
+      else await loadUsers('Couldn’t confirm the change. Check the user list before trying again.','error');
+    } finally {
+      if (current(ticket)) busy = false;
+    }
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!canShowUsers() || busy || users.hidden) return;
+    const name = username.value.trim();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,63}$/.test(name)) return fieldError(username,'Enter a valid username using the format above.');
+    if ([...password.value].length < 12) return fieldError(password,'Enter at least 12 characters.');
+    if ([...password.value].length > 1024) return fieldError(password,'Enter at most 1,024 characters.');
+    const assistantId = starting.value, assistantName = starting.selectedOptions[0]?.text;
+    void submit('/api/auth/v1/accounts', {username:name,password:password.value,...(assistantId ? {assistantId} : {})}, result =>
+      assistantId && result.assistantPermissions?.includes(assistantId)
+        ? result.username + ' can now sign in and chat with ' + assistantName + '.'
+        : result.username + ' can now sign in. Add Assistant access to start chatting.');
+  };
+
+  const view = () => {
+    const key = location.hash.slice(1), active = ['capabilities','people','skills','proposals'].includes(key) ? key : 'capabilities';
+    for (const p of document.querySelectorAll('[data-security-panel]')) p.hidden = p.dataset.securityPanel !== active;
+    for (const a of document.querySelectorAll('[data-security-view]')) {
+      if (a.dataset.securityView === active) {
+        a.setAttribute('aria-current','page');
+        $('security-heading').textContent = a.textContent;
+        document.title = a.textContent + ' · Lifestream';
+      } else a.removeAttribute('aria-current');
+    }
+    $('security-context').hidden = !!auth.session && active !== 'capabilities' && $('auth-recovery-codes').hidden;
+    $('security-tool-assistant').hidden = active === 'people' || active === 'proposals';
+    status('');
+    void loadUsers();
+  };
   window.addEventListener('hashchange', () => { view(); $('security-heading').focus(); });
-  for (const a of document.querySelectorAll('[data-security-view]')) a.onclick = event => { event.preventDefault(); location.hash = a.dataset.securityView; if(matchMedia('(max-width:760px)').matches) $('security-navigation').open=false; view(); $('security-heading').focus(); };
-  view();
-  $('security-provision').onclick = run(async () => { const body = { username: $('security-username').value, password: $('security-password').value }; $('security-password').value = ''; const result = await request('/api/auth/v1/accounts', body); $('security-principal').value = result.principalId; status('Account created with no Assistant permissions.'); });
-  $('security-accounts').onclick = run(async () => { const { accounts } = await request('/api/auth/v1/accounts'); $('security-account-list').replaceChildren(accounts.length ? table(['Account','Principal ID','Role'], accounts.map(a => [a.username, a.principalId, a.owner ? 'Owner' : 'Member'])) : el('p','No accounts available.')); });
-  for (const [id, administer] of [['security-grant-scope',true],['security-revoke-scope',false]]) $(id).onclick = run(async () => { await request('/api/auth/v1/permissions', { principalId: $('security-principal').value, assistantId: assistant(), administer }); status('Assistant administration scope updated. Relationship access remains subject-owned.'); });
+  for (const a of document.querySelectorAll('[data-security-view]')) a.onclick = () => {
+    if (matchMedia('(max-width:760px)').matches) $('security-navigation').open = false;
+  };
+  document.querySelector('.skip-link').onclick = event => {event.preventDefault(); $('security-heading').focus();};
+  window.addEventListener('lifestream-audience', () => void loadUsers());
+  window.addEventListener('pagehide',resetUsers);
+  window.addEventListener('pageshow',event => { if (event.persisted) void loadUsers(); });
   const refreshSkills = async () => {
     const result = await request(`${base()}/skills`); $('security-skills').replaceChildren();
     if (!result.skills.length) $('security-skills').append(el('p','No Skill revisions. Save a draft to begin.'));
@@ -66,12 +224,19 @@
   $('security-context-panels').append($('authentication-panel'), $('session-context-panel'));
   const mobile = matchMedia('(max-width:760px)'); const navigationSize = () => { $('security-navigation').open=!mobile.matches; }; mobile.addEventListener('change',navigationSize); navigationSize();
   const authChanged = () => {
-    clear(); $('security-assistant').replaceChildren(new Option('Choose an Assistant','')); $('security-assistant-id').textContent = '';
-    $('security-context').open = !auth.session;
-    $('security-identity').textContent = auth.session ? ` · ${auth.session.owner ? 'Owner' : 'Member'} · ${auth.session.principalId}` : ' · Sign in required';
+    clear();
+    $('security-assistant').replaceChildren(new Option('Choose an Assistant',''));
+    $('security-context').open = !auth.session || !$('auth-recovery-codes').hidden;
+    $('security-context').querySelector('summary').textContent = auth.session ? 'Session settings' : 'Sign in';
+    const signOut = $('auth-sign-out');
+    signOut.classList.add('secondary');
+    signOut.hidden = !auth.session;
+    document.querySelector('.security-header').append(signOut);
+    view();
     if (auth.session) void run(loadAssistants)();
   };
   window.lifestreamSecurity = { request, assistant, base, el, fields, table, epoch: () => epoch };
-  window.addEventListener('lifestream-auth',authChanged); window.addEventListener('lifestream-session-context',clear);
-  void auth.ready.then(authChanged);
+  window.addEventListener('lifestream-auth',authChanged);
+  window.addEventListener('lifestream-session-context',() => { clear(); void loadUsers(); });
+  if (auth.mode !== 'unknown') authChanged();
 })();

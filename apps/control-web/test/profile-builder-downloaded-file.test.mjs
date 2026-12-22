@@ -1,3 +1,4 @@
+import {createAssistant} from './create-assistant.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomBytes } from 'node:crypto';
@@ -58,11 +59,10 @@ test('human guide download uploads through the real browser file input', { skip:
   await page.locator('#auth-installer-token').fill(installerToken);
   await page.locator('#auth-setup').click();
   await page.waitForFunction(() => window.lifestreamAuth.session);
-  await page.locator('#new-assistant').click();
-  await waitText('#result', 'Assistant created');
+  await createAssistant(page);
   const assistant = (await api('/api/admin/v1/assistants')).body.assistants[0];
   const profile = assistant.profiles[0];
-  assert.equal((await api(`/api/admin/v1/assistants/${assistant.assistantId}/activate`, { profileId: profile.profileId, expectedActiveRevision: null })).status, 200);
+  assert.equal(profile.status,'active');
   const relationshipPath = `/api/admin/v1/assistants/${assistant.assistantId}/relationships`;
   assert.ok([200, 201].includes((await api(relationshipPath, {})).status));
   await page.reload();
@@ -73,7 +73,7 @@ test('human guide download uploads through the real browser file input', { skip:
   await page.locator('#builder-files').setInputFiles(downloadedPath);
   await page.locator('#builder-owned').check();
   await page.locator('#builder-inventory').click();
-  await waitText('#builder-status', 'inventoried');
+  await waitText('#builder-status', 'review');
   const status = await page.locator('#builder-status').textContent();
   assert.match(status, /synthetic-memory-note\.txt/u);
   assert.doesNotMatch(status, /Selected filename/u);

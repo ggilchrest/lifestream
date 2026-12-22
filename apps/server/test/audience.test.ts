@@ -140,3 +140,128 @@ test('withdrawing unusable camera count keeps capture binding active and cannot 
  f.advance(1);assert.equal(f.guard.observeCamera(identity,f.binding,f.evidence({sequence:1})),true,'capture binding remains active');assert.equal(f.guard.snapshot(identity).privateAllowed,false,'fresh one-count cannot resurrect retired clearance');
  assert.equal(f.qualify().privateAllowed,true,'new independent revisioned qualification is still possible');
 });
+
+test('a verified personal desktop has no timer and no fabricated observation',t=>{
+ const {guard,advance}=setup(t);
+ assert.equal(guard.snapshot(identity).privateAllowed,false);
+ assert.equal(guard.desktopDefault({...identity,endpointId:null},()=>true).privateAllowed,false);
+ assert.equal(guard.desktopDefault(identity,()=>false).privateAllowed,false);
+ let current=true;
+ const assumed=guard.desktopDefault(identity,()=>current);
+ assert.equal(assumed.privateAllowed,true);
+ assert.equal(assumed.personalSessionBasis,'desktopDefault');
+ assert.equal(assumed.basis,'desktopDefault');
+ assert.equal(assumed.automatic,false);
+ assert.equal(assumed.sourceId,null);
+ assert.equal(assumed.evidenceRef,null);
+ assert.equal(assumed.expiresAt,null);
+ advance(2*60*60*1000);guard.tick();
+ assert.deepEqual(guard.snapshot(identity),assumed);
+ assert.equal(guard.snapshot({...identity,sessionId:'different'}).privateAllowed,false);
+ current=false;
+ assert.equal(guard.snapshot(identity).privateAllowed,false);
+ assert.equal(guard.desktopDefault(identity,()=>true).privateAllowed,false,'a stale owner needs an intentional new decision');
+});
+
+test('mixed company fences one sign-in across time, restored preferences and endpoint changes',t=>{
+ const {guard,advance,observation}=setup(t);
+ const other={...identity,sessionId:'other'};
+ guard.desktopDefault(identity,()=>true);
+ guard.desktopDefault(other,()=>true);
+ const mixed=guard.desktopMixed(identity);
+ assert.equal(mixed.classification,'shared');
+ assert.equal(mixed.privateAllowed,false);
+ assert.equal(mixed.expiresAt,null);
+ assert.equal(mixed.personalSessionState,'locked');
+ assert.equal(guard.snapshot(other).privateAllowed,true);
+ advance(365*24*60*60*1000);guard.tick();
+ guard.observe(identity,observation());
+ assert.equal(guard.desktopDefault(identity,()=>true).classification,'shared');
+ assert.equal(guard.desktopDefault({...identity,endpointId:'moved'},()=>true).privateAllowed,false);
+ assert.throws(()=>guard.declare(identity,'solo'),/Lock or Unlock/);
+ assert.throws(()=>guard.declare(identity,'unlock'),/Lock or Unlock/);
+ assert.throws(()=>guard.restoreSavedPersonal(identity,1,()=>true),/restriction/);
+ assert.throws(()=>guard.desktopResume(identity,()=>false),/changed/);
+ assert.equal(guard.snapshot(identity).classification,'shared');
+ assert.equal(guard.desktopResume(identity,()=>true).privateAllowed,true);
+ assert.equal(guard.snapshot(identity).personalSessionBasis,'desktopDefault');
+});
+
+test('desktop defaults cannot override a lock, fresh contradictory evidence, or a camera restriction',t=>{
+ const {guard,advance,observation}=setup(t);
+ const early={...identity,sessionId:'early'};
+ guard.observe(early,observation({occupants:2}));
+ assert.equal(guard.desktopDefault(early,()=>true).privateAllowed,false);
+ advance(6000);guard.tick();
+ assert.equal(guard.desktopDefault(early,()=>true).privateAllowed,false);
+ const locked={...identity,sessionId:'locked'};
+ guard.personalSnapshot(locked);
+ assert.equal(guard.desktopDefault(locked,()=>true).privateAllowed,false);
+ guard.desktopDefault(identity,()=>true);
+ guard.observe(identity,observation({occupants:2}));
+ const shared=guard.snapshot(identity);
+ assert.equal(shared.classification,'shared');
+ assert.equal(shared.automatic,true);
+ assert.equal(shared.privateAllowed,false);
+ assert.throws(()=>guard.desktopResume(identity,()=>true),/Independent/);
+ advance(6000);guard.tick();
+ assert.equal(guard.desktopDefault(identity,()=>true).privateAllowed,false,'expiry does not restore private display');
+ assert.equal(guard.desktopResume(identity,()=>true).privateAllowed,true);
+ guard.observe(identity,observation({occupants:1,ownerPresent:false}));
+ assert.equal(guard.snapshot(identity).privateAllowed,false);
+ assert.throws(()=>guard.desktopResume(identity,()=>true),/Independent/);
+ const camera=cameraSetup(t);
+ camera.guard.desktopDefault(identity,()=>true);
+ camera.guard.beginCamera(identity,camera.binding);
+ assert.equal(camera.guard.desktopDefault(identity,()=>true).privateAllowed,false);
+ assert.throws(()=>camera.guard.desktopResume(identity,()=>true),/Independent/);
+});
+
+test('ending a share on an unconfigured or withheld display cannot open a private conversation',t=>{
+ const {guard,observation,advance}=setup(t);
+ for(const who of [identity,{...identity,sessionId:'unbound',endpointId:null}]){
+  assert.equal(guard.desktopMixed(who).classification,'shared');
+  advance(60*60*1000);guard.tick();
+  const state=guard.desktopEndShare(who);
+  assert.equal(state.classification,'unknown');
+  assert.equal(state.basis,'unavailable');
+  assert.equal(state.personalSessionState,undefined);
+  assert.equal(state.privateAllowed,false);
+  assert.equal(guard.desktopDefault(who,()=>true).privateAllowed,false);
+ }
+ guard.observe(identity,observation());
+ assert.equal(guard.snapshot(identity).privateAllowed,false);
+ guard.desktopMixed(identity);
+ guard.observe(identity,observation({occupants:2}));
+ assert.throws(()=>guard.desktopEndShare(identity),/cannot be resumed/);
+ guard.observe(identity,null);
+ guard.declare(identity,'lock');
+ assert.throws(()=>guard.desktopEndShare(identity),/cannot be resumed/);
+ const personal={...identity,sessionId:'private'};
+ guard.desktopDefault(personal,()=>true);guard.desktopMixed(personal);
+ assert.throws(()=>guard.desktopEndShare(personal),/cannot be resumed/);
+});
+
+test('a personal desktop follows authoritative coverage and never treats stale evidence as a clearance',t=>{
+ const {guard,observation,advance}=setup(t);
+ guard.observe(identity,observation({ownerPresent:false,occupants:0}));
+ const initial=guard.desktopDefault(identity,()=>true);
+ assert.equal(initial.privateAllowed,false);assert.equal(initial.basis,'automatic');
+ for(const [count,owner,allowed] of [[1,true,true],[2,true,false],[1,true,true],[1,false,false],[1,true,true]] as const){
+  guard.observe(identity,observation({occupants:count,ownerPresent:owner}));
+  const state=guard.snapshot(identity);
+  assert.equal(state.privateAllowed,allowed);assert.equal(state.basis,'automatic');
+  assert.equal(state.personalSessionState,allowed?'unlocked':'locked');
+  if(!allowed)assert.throws(()=>guard.desktopResume(identity,()=>true),/Independent/);
+ }
+ guard.observe(identity,null);
+ assert.equal(guard.desktopDefault(identity,()=>true).privateAllowed,false);
+ guard.observe(identity,observation());
+ assert.equal(guard.snapshot(identity).privateAllowed,true);
+ advance(6100);guard.tick();
+ assert.equal(guard.snapshot(identity).privateAllowed,false);
+ guard.desktopMixed(identity);
+ guard.observe(identity,observation());
+ assert.equal(guard.snapshot(identity).classification,'shared');
+ assert.equal(guard.snapshot(identity).privateAllowed,false);
+});

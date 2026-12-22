@@ -1,12 +1,12 @@
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 /** Account controls reveal only the signed-in subscriber's destinations. */
 export function installMyChannels({anchor,api,identity}){
- const panel=el('section');panel.className='memory-tools';panel.setAttribute('aria-label','My chat connections');panel.innerHTML='<h3>My chat connections</h3><p>Pair only your own private Telegram chat. The account owner chooses the permitted features; you control pairing. Pairing does not start delivery. Keep pairing codes private.</p><button type="button" data-mine-refresh class="secondary">Refresh my connections</button><p data-mine-status role="status">Sign in and refresh to see your destinations.</p><div data-mine-list></div>';anchor.append(panel);
+ const panel=el('section');panel.className='memory-tools';panel.setAttribute('aria-label','My chat connections');panel.innerHTML='<h3>My chat connections</h3><p>Pair only your own private Telegram chat. The account owner chooses the permitted features; you control pairing. Pairing does not start delivery. Keep pairing codes private.</p><button type="button" data-mine-refresh class="secondary">Refresh my connections</button><p data-mine-status role="status"></p><div data-mine-list></div>';anchor.append(panel);
  const $=s=>panel.querySelector('[data-mine-'+s+']');let epoch=0,busy=false;
  const key=()=>{if(document.hidden)throw Error('Open this page to manage your connections.');const v=identity();if(!v)throw Error('Sign in to manage your connections.');return v;};
  const status=text=>{$('status').textContent=text;};
  const controls=()=>{for(const b of panel.querySelectorAll('button,input,textarea,select'))b.disabled=busy;};
- const clear=()=>{epoch++;busy=false;$('list').replaceChildren();status('Sign in and refresh to see your destinations.');controls();};
+ const clear=()=>{epoch++;busy=false;$('list').replaceChildren();status('');controls();};
  const personalControls=(s,card)=>{
   if(!s.assistantId)return;
   const pane=el('section');pane.setAttribute('aria-label','My personal context for '+s.label);card.append(pane);
@@ -54,5 +54,7 @@ export function installMyChannels({anchor,api,identity}){
  };
  const load=async body=>{const before=key(),ticket=epoch;status(body?'Updating pairing…':'Refreshing connections…');const data=await api('/api/runtime/v1/my-channel-pairings',body?{method:'POST',body:JSON.stringify(body)}:undefined);if(ticket!==epoch||before!==key())return;render(data);status(data.issued?'Pairing code created. No connection started.':body?.operation==='enable'?'Conversation permission updated.':body?.operation==='alerts'?'Alert consent updated. Owner class policy remains separate.':body?.operation==='acknowledge'?'Your acknowledgment is recorded. The source condition is unchanged.':'Connection settings refreshed.');};
  const run=async task=>{if(busy)return;const ticket=epoch;busy=true;controls();try{await task();}catch(e){if(ticket===epoch)status(e.message);}finally{if(ticket===epoch){busy=false;controls();}}};
- $('refresh').onclick=()=>run(()=>load());for(const event of ['lifestream-auth','lifestream-session-context','lifestream-audience','pagehide','hashchange'])window.addEventListener(event,clear);document.addEventListener('visibilitychange',clear);return {clear};
+ const onOpen=()=>{if(anchor.open && !document.hidden && identity() && !anchor.closest('[hidden]') && document.documentElement.dataset.audienceProtected!=='true')void run(()=>load());};
+ anchor.addEventListener('toggle',onOpen);
+ $('refresh').onclick=()=>run(()=>load());for(const event of ['lifestream-auth','lifestream-session-context','lifestream-audience','pagehide','hashchange'])window.addEventListener(event,()=>{clear();if(event!=='pagehide')queueMicrotask(onOpen);});document.addEventListener('visibilitychange',()=>{clear();onOpen();});return {clear};
 }

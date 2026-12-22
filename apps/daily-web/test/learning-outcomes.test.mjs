@@ -73,8 +73,9 @@ test('original administrative expiry clears this inspection without changing ord
 });
 test('queued close from the prior dialog cannot retire a newly opened Library owner',async t=>{
  const old=fixture(),replacement=fixture();t.after(()=>old.view.dispose());t.after(()=>replacement.view.dispose());
- const source=readFileSync(new URL('../app.js',import.meta.url),'utf8'),retirement=source.slice(source.indexOf('function retireLibraryOwners(){'),source.indexOf('\nfunction openDialog(')),start=source.indexOf("$('workspace-dialog').addEventListener('close',"),handler=source.slice(start,source.indexOf(';document.querySelector',start))+';';
- const dialog=new EventTarget();dialog.open=false;const context=createContext({learningOutcomes:old.view,memoryControls:null,libraryIntent:null,$:()=>dialog,retireLibraryIntent:()=>{}});runInContext(retirement+'\n'+handler,context);
+ const source=readFileSync(new URL('../app.js',import.meta.url),'utf8'),retirement=source.split('\n').find(line=>line.startsWith('function retireLibraryOwners(){')),start=source.indexOf("$('workspace-dialog').addEventListener('close',()=>{if(!$('workspace-dialog').open){retireLibraryOwners();"),handler=source.slice(start,source.indexOf(';document.querySelector',start))+';';
+ assert.ok(retirement);assert.notEqual(start,-1);
+ const dialog=new EventTarget();dialog.open=false;const context=createContext({learningOutcomes:old.view,autonomyReview:null,memoryControls:null,libraryIntent:null,$:()=>dialog,retireLibraryIntent:()=>{}});runInContext(retirement+'\n'+handler,context);
  runInContext('retireLibraryOwners()',context);dialog.open=true;context.learningOutcomes=replacement.view;replacement.value.state.items=[replacement.item()];await replacement.view.refresh();dialog.dispatchEvent(new Event('close'));assert.match(replacement.text,/Synthetic retained question/);assert.equal(context.learningOutcomes,replacement.view);
  dialog.open=false;dialog.dispatchEvent(new Event('close'));assert.equal(context.learningOutcomes,null);assert.equal(replacement.anchor.children.length,0);
 });
