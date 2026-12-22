@@ -37,3 +37,15 @@ test('shared speech projection retains terminal-only degradation instead of clai
  const events=[];for await(const event of synthesizePreview(tts,request()))events.push(event);
  assert.equal(events.at(-1)?.kind==='terminal'&&events.at(-1)?.disposition,'partiallyApplied');assert.deepEqual(events.at(-1)?.degradedDimensions,['pace']);
 });
+
+test('preview debug is opt-in and reports only the accepted text and delivery in POST order', async () => {
+  const plain=provider();
+  for await (const event of synthesizePreview(plain.tts,request())) assert.ok(!('voiceDebug' in event));
+  const {tts,texts}=provider(), source=request(), inputs=[];
+  for await (const event of synthesizePreview(tts,source,undefined,true)) {
+    if(event.kind==='preAudio')inputs.push(event.voiceDebug);
+    else assert.ok(!('voiceDebug' in event));
+  }
+  const {deliveryMode,urgency,pace,energy}=source.delivery;
+  assert.deepEqual(inputs,texts.map(text=>({text,delivery:{deliveryMode,urgency,pace,energy}})));
+});

@@ -118,3 +118,9 @@ The independent reviewer counted **139 button roles, 45 disabled and 26 Refresh 
 Keep the visible keyboard focus outline, current-page highlight and the separation of granting permission from executing an action. Reserve confirmation for consequential changes such as broader access, deleting data, sending something externally or enabling capture. For routine edits, show the effect, save once and update the affected view. Preserve unfinished work on recoverable failures and clear it when account ownership changes.
 
 Repeat the journeys with keyboard only, 200% zoom and a narrow viewport. Include a rejected password, duplicate account, expired administrator session, changed Assistant, shared audience during an edit and a full preference review. Measure required user decisions, errors and task completion separately from the number of visible buttons.
+
+## Reading a reply and checking speech
+
+Daily keeps the reader's place while a new reply arrives. A down arrow appears above the composer only after the reader scrolls up far enough to lose sight of the latest message. Scrolling back or choosing the arrow resumes following replies. Saved and live replies share a layout, with the time separate from the speaker.
+
+The Assistant preview expands over the tools below it. In a private session, Voice Debug shows each accepted VoxCPM2 segment for the latest voice reply, Read aloud request or voice preview. Check the text and delivery fields against the outgoing request, including spoken substitutions and omitted formatting. Text chat by itself sends no speech. Reference audio and internal identifiers stay out of the panel. The display is temporary and clears when the page is hidden, the user switches chats or the session loses private access.

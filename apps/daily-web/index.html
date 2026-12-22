@@ -59,8 +59,20 @@
         <div id="daily-ct-activity" hidden></div>
         <details class="session-menu" id="session-menu"><summary class="presence" id="presence" aria-label="Session privacy options">Privacy</summary><div class="session-popover"><div data-daily-privacy-host class="daily-privacy"></div></div></details>
         <button id="appearance-settings" class="icon-button appearance-gear" data-icon="settings" aria-label="Appearance settings" title="Appearance settings"></button>
-        <div id="native-daily-display" class="native-daily-display"></div>
-        <div class="appearance-fallback" id="appearance-fallback"><span id="appearance-initial">A</span><h2 id="appearance-name">Your Assistant</h2><p id="appearance-description">Checking your existing appearance.</p></div>
+        <div id="assistant-preview">
+          <div id="native-daily-display" class="native-daily-display"></div>
+          <div class="appearance-fallback" id="appearance-fallback"><span id="appearance-initial">A</span><h2 id="appearance-name">Your Assistant</h2><p id="appearance-description">Checking your existing appearance.</p></div>
+        </div>
+        <button id="toggle-assistant-preview" type="button" aria-controls="assistant-preview" aria-expanded="false"
+          aria-label="Expand Assistant preview" title="Expand Assistant preview" data-icon="previewHeight"></button>
+        <div id="assistant-tools">
+          <div role="tablist" aria-label="Assistant tools">
+            <button id="tab-voice-debug" type="button" role="tab" aria-controls="voice-debug-panel" aria-selected="true" data-icon="waveform">Voice Debug</button>
+          </div>
+          <div id="voice-debug-panel" role="tabpanel" aria-labelledby="tab-voice-debug" tabindex="0">
+            <div id="voice-debug"></div>
+          </div>
+        </div>
       </div>
     </section>
   </div>

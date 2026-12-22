@@ -47,7 +47,7 @@ type OrderedInput = {traceId:string;inputSequence:number;controller:AbortControl
 // Structurally share the dispatch owner's GroundedTurnPort without a second read.
 type GroundedVoiceTurn={isCurrent:()=>boolean;citationFor?:(text:string)=>Readonly<{clauseId:string;sourceId:string;sourceRevision:string;locator:string;title:string;url:string}>|undefined;generate:(provider:InferenceProvider,...args:Parameters<InferenceProvider['generate']>)=>ReturnType<InferenceProvider['generate']>};
 type GroundedVoicePort={start:(input:{userText:string;conversation?:string;interactionId:string;deadlineAt:string;signal:AbortSignal;current:()=>boolean;lookupStarted?:()=>void;lookupSettled?:()=>void})=>Promise<GroundedVoiceTurn|null>};
-type VoiceHostInput=HostRuntimeInput&{groundedTurn?:GroundedVoicePort};
+type VoiceHostInput=HostRuntimeInput&{groundedTurn?:GroundedVoicePort;voiceDebugCurrent?:()=>boolean};
 type OrderedAdmission = OrderedInput & {transcript:string;prepared:VoiceHostInput|undefined;conversation:HostRuntimeInput['conversation'];priorConversation:string|undefined;deadlineAt:string;failure:VoiceFailureTracker};
 export type AudioDependencies = {
   /** A committed privacy control is consumed before prompt or memory access. */
@@ -515,12 +515,16 @@ export class AudioSession {
         const decisionId = randomUUID();
         const tts = failure.at('synthesis',()=>this.voiceSettings.description || this.voiceSettings.seed !== 0 || this.voiceSettings.reference ? this.deps.tts.withVoiceDesign({ description: this.voiceSettings.description, seed: this.voiceSettings.seed, reference: synthesisReference(this.voiceSettings) }) : this.deps.tts);
         const voiceSettings=this.voiceSettings,voiceProfile=request.voiceSettings!==undefined?{voiceRef:"session-preview",revision:1}:this.voiceBinding?.voiceProfile??{voiceRef:"configured-default",revision:1};
+        const publishInput = (segmentId:string,input:import('@lifestream/providers-voxcpm').VoxSpeechInput) => {
+          if (baseCurrent() && (!grounded || grounded.isCurrent()) && turnInput?.voiceDebugCurrent?.())
+            send(this.socket,{type:'voiceDebug',interactionTraceId:traceId,segmentId,input});
+        };
         const speak = async function* (text: string) {try{
         const speechDeadlineAt = new Date(activeTurn?Date.now()+SPEECH_SEGMENT_DEADLINE_MS:Math.min(Date.parse(deadlineAt), Date.now() + SPEECH_SEGMENT_DEADLINE_MS)).toISOString();
         const segmentId = randomUUID();audit.event("tts_begin",{characters:text.length});audit.content("speech_text",text,"output");
         let speechSucceeded = false;
         let speechSamples = 0;
-        for await (const speech of tts.synthesize({ contractVersion: "2.0.0", text, segmentId, format: { encoding: "pcm_s16le", sampleRateHz: 48000, channels: 1 }, voiceProfile, decision: { decisionId, revision: 1 }, delivery: { interactionId: traceId, segmentId, decisionId, decisionRevision: 1, deliveryMode: voiceSettings.deliveryMode, urgency: "normal", pace: voiceSettings.pace, energy: voiceSettings.energy }, deadlineAt: speechDeadlineAt }, controller.signal)) {
+        for await (const speech of tts.synthesize({ contractVersion: "2.0.0", text, segmentId, format: { encoding: "pcm_s16le", sampleRateHz: 48000, channels: 1 }, voiceProfile, decision: { decisionId, revision: 1 }, delivery: { interactionId: traceId, segmentId, decisionId, decisionRevision: 1, deliveryMode: voiceSettings.deliveryMode, urgency: "normal", pace: voiceSettings.pace, energy: voiceSettings.energy }, deadlineAt: speechDeadlineAt }, controller.signal, turnInput?.voiceDebugCurrent ? input=>publishInput(segmentId,input) : undefined)) {
           if (controller.signal.aborted) throw new Error("audio turn interrupted");
           if(speech.kind === "preAudio")audit.event("tts_pre_audio");if (speech.kind === "data") { audit.event("tts_pcm",{samples:speech.frame.sampleCount});audit.pcm("output_audio",speech.frame);speechSamples += speech.frame.sampleCount; yield speech; }
           if (speech.kind === "terminal") {audit.event("tts_terminal",{outcome:speech.outcome,samples:speechSamples});

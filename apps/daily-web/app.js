@@ -1,3 +1,4 @@
+import {installVoiceDebug} from '/daily/owners/voice-debug.js';
 import {installDialogBackdropDismiss} from '/daily/owners/daily-shell-controls.js';
 import {installAutonomySettings} from '/daily/owners/autonomy.js';
 // The accepted Daily presentation, composed with canonical native owners.
@@ -7,6 +8,7 @@ import {installAccountSaving} from '/daily/owners/conversation-saving.js';
 import {installDailyShell,installDailyNavigationDrawer,shellPaneGeometry,shellPaneResizeWidth,normalizeShellPreferences,defaultShellPreferences,focusVisibleShellControl} from '/daily/owners/shell.js';
 import {createUserContextController,readNativeUserContextDraftContinuity,refuseNativeUserContextOwnerProof} from '/daily/owners/user-context.js';
 import {createContextBoundApi,createOwnerAuthenticationRequest} from '/daily/owners/workspace-context.js';
+import {installAssistantPreview} from './owners/assistant-preview.js';
 import {installIcons} from './icons.js';
 import {installDailySettingsNavigation} from '/daily/owners/settings-search-navigation.js';
 import {installDailyCurrentVoicePreview} from '/daily/owners/current-voice-preview.js';
@@ -84,7 +86,7 @@ function captureSelectedProfileActivation(targetAssistantId,binding){
  };
 }
 function mountAssistantAccess(anchor,item,binding,onSaved){
- const options={anchor,targetAssistantId:item.assistantId,api,capture:privateDisplayBinding,
+ const options={anchor,targetAssistantId:item.assistantId,api,voiceDebug,capture:privateDisplayBinding,
   isCurrentOwner:owner=>$('workspace-dialog').open&&$('dialog-title').textContent==='Your Assistants'&&privateDisplaySame(binding)&&privateDisplaySame(owner),
   authentication:auth,controller:contextOwner,dialog:$('workspace-dialog'),draftCoordinator:getSettingsDraftCoordinator(),
   captureActivation:()=>captureSelectedProfileActivation(item.assistantId,binding)};
@@ -130,7 +132,7 @@ function privateDisplayBinding(){
 }
 function privateDisplaySame(binding){const next=privateDisplayBinding();return !!binding&&!!next&&['controller','session','envelope','epoch'].every(key=>next[key]===binding[key]);}
 function button(label,action){const node=document.createElement('button');node.type='button';node.textContent=label;node.onclick=run(action);return node;}
-function protect(){window.dispatchEvent(new Event('lifestream-email-withdraw'));memoryJobRetry?.invalidate();memoryPolicy?.invalidate();learningPolicy?.invalidate();initiativeControls?.invalidate();const transient=readNativeUserContextDraftContinuity(contextOwner)?.kind==='transient';closeNavigation();settingsNavigation?.invalidate();paneLayout?.invalidate();ctActivity?.invalidate();setupChecklist?.invalidate();presenceBridge?.invalidate();relationshipSetup?.invalidate();epoch++;if(!transient)publishedAssistantKey=null;current=null;assistants=[];relationship=null;if(!transient||!room?.protectTemporaryScope()){room?.protectScope();shell?.history.invalidate();}room?.presentation.clear();$('assistant-name').textContent='Assistant';$('conversation-title').textContent='Your conversation';$('appearance-name').textContent='Your Assistant';$('appearance-initial').textContent='A';$('account-name').textContent='Your account';$('acting-context').hidden=true;closeDialog();}
+function protect(){room?.clearVoiceDebug?.();window.dispatchEvent(new Event('lifestream-email-withdraw'));memoryJobRetry?.invalidate();memoryPolicy?.invalidate();learningPolicy?.invalidate();initiativeControls?.invalidate();const transient=readNativeUserContextDraftContinuity(contextOwner)?.kind==='transient';closeNavigation();settingsNavigation?.invalidate();paneLayout?.invalidate();ctActivity?.invalidate();setupChecklist?.invalidate();presenceBridge?.invalidate();relationshipSetup?.invalidate();epoch++;if(!transient)publishedAssistantKey=null;current=null;assistants=[];relationship=null;if(!transient||!room?.protectTemporaryScope()){room?.protectScope();shell?.history.invalidate();}room?.presentation.clear();$('assistant-name').textContent='Assistant';$('conversation-title').textContent='Your conversation';$('appearance-name').textContent='Your Assistant';$('appearance-initial').textContent='A';$('account-name').textContent='Your account';$('acting-context').hidden=true;closeDialog();}
 function renderIdentity(){
  const state=contextOwner?.readScopeState(),envelope=contextOwner?.read(),c=context(),allowed=!!auth.session&&state?.phase==='ready'&&state.busy===false&&!!envelope&&document.documentElement.dataset.audienceProtected!=='true';
  $('assistant-name').textContent=allowed&&c?c.displayName:'Assistant';$('assistant-initial').textContent=allowed&&c?c.displayName.slice(0,1):'A';$('appearance-name').textContent=allowed&&c?c.displayName:'Your Assistant';$('appearance-initial').textContent=allowed&&c?c.displayName.slice(0,1):'A';
@@ -196,7 +198,15 @@ function hydrateCurrentStartup(){
 }
 contextOwner=createUserContextController({watch:callbacks=>window.lifestreamAuthorityTransport.watchUserContext(callbacks),authentication:()=>auth,api:(path,options={})=>auth.request(path,options.body?JSON.parse(options.body):undefined,options.method==='POST',options),protect,apply:loadWorkspace});
 window.lifestreamUserContext=contextOwner;
-room=installConversationRoom({anchor:$('native-daily-room'),api,context,dailyView:true});window.lifestreamConversation=room;
+const voiceDebug=installVoiceDebug({root:$('voice-debug'),scope:()=>{
+ const binding=privateDisplayBinding(),chosen=context();
+ if(!binding||!chosen||binding.envelope.impersonating!==false||
+    binding.envelope.context.effectiveUserId!==binding.session.principalId||
+    document.documentElement.dataset.audienceProtected!=='false')return null;
+ return JSON.stringify([binding.session.sessionId,binding.envelope.contextRef,binding.epoch,chosen.assistantId,
+  chosen.profileRevision,shell?.history.readSelection()?.conversationId]);
+}});
+room=installConversationRoom({anchor:$('native-daily-room'),api,context,dailyView:true,voiceDebug});window.lifestreamConversation=room;
 const emailRoot=document.createElement('section');
 emailRoot.className='email-signal-surface';
 room.timelineAnchor.before(emailRoot);
@@ -218,6 +228,7 @@ window.addEventListener('pagehide',()=>{emailPageActive=false;email.retire();});
 window.addEventListener('pageshow',()=>{emailPageActive=true;refreshEmail();});
 shell=installDailyShell({historyAnchor:$('native-daily-history'),room,api,context});window.lifestreamShell=shell;
 shell.history.subscribeBinding(refreshEmail);
+shell.history.subscribeBinding(voiceDebug.check);
 navigationDrawer=installDailyNavigationDrawer({navigation:$('navigation'),opener:$('open-nav'),closer:$('close-nav'),backdrop:$('nav-backdrop'),isNarrow:()=>paneLayout?paneLayout.read().mode!=='split':matchMedia('(max-width:1023px)').matches,fallback:()=>[$('choose-assistant'),$('room-message')]});
 function readPaneScope(){const b=privateDisplayBinding(),owner=window.lifestreamShellScope,meta=owner?.readBindingMetadata();if(!b||!meta||meta.principalId!==b.session.principalId||meta.effectiveUserId!==b.envelope.context.effectiveUserId)return null;return {authOwner:auth,authSession:b.session,contextOwner:b.controller,envelope:b.envelope,projectionOwner:owner,actorId:meta.principalId,effectiveUserId:meta.effectiveUserId,sessionId:b.session.sessionId,contextRef:b.envelope.contextRef,contextGeneration:b.envelope.context.generation,authorityRevision:b.envelope.context.authorityRevision,endpointId:meta.endpointId,endpointRevision:meta.endpointRevision,sessionRevision:meta.sessionRevision,epoch:b.epoch};}
 paneLayout=installDailyPaneLayout({preferences:shell.preferences,scope:readPaneScope,geometry:shellPaneGeometry,resizeWidth:shellPaneResizeWidth,normalize:normalizeShellPreferences,defaults:defaultShellPreferences,focusVisible:focusVisibleShellControl,onModeChange:()=>closeNavigation(),onViewChange:view=>{$('show-activity').hidden=view.mode!=='single'&&view.activityExpanded;ctActivity?.refresh();}});
@@ -665,4 +676,5 @@ window.addEventListener('lifestream-audience',event=>{observeLibraryAudience(eve
 document.addEventListener('visibilitychange',()=>{if(document.hidden)retireLibraryIntent();tab(activeTab);});
 window.addEventListener('hashchange',()=>retireLibraryIntent());
 window.addEventListener('pagehide',()=>{retireLibraryOwners();retireLibraryIntent();closed=true;firstUse.dispose();accountProjection.dispose();memoryJobRetry?.dispose();memoryPolicy?.dispose();learningPolicy?.dispose();initiativeControls?.dispose();presenceBridge.dispose();relationshipSetup.dispose();setupChecklist.dispose();ctActivity.dispose();paneLayout.dispose();settingsNavigation.dispose();navigationDrawer.dispose();shell.dispose();contextOwner.dispose();});
+installAssistantPreview();
 installIcons();void auth.ready.then(()=>contextOwner.ready).then(ready).catch(()=>report('The account could not be restored. Open your account to sign in.'));

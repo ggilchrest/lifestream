@@ -298,3 +298,132 @@ canvas[data-constellation-visible="false"]{opacity:0;}
  .assistant-settings .assistant-fields {gap:10px}
  .assistant-settings .assistant-fields label {gap:5px}
 }
+
+/* The Assistant preview shares the available height with its tools. The outer
+   activity controls still change the width or switch to a different activity. */
+#activity-panel:not([aria-labelledby="tab-assistant"]) #assistant-preview {display:contents}
+#activity-panel:not([aria-labelledby="tab-assistant"]) :is(#toggle-assistant-preview,#assistant-tools) {display:none}
+#activity #activity-panel[aria-labelledby="tab-assistant"] {
+  --preview-height:min(max(132px,100% - 128px),max(208px,100dvh / 3));
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:var(--preview-height) minmax(0,1fr);
+  gap:12px;
+  background-color:var(--navigation);
+  background-size:0 0;
+  border-radius:0;
+}
+#activity #activity-panel[aria-labelledby="tab-assistant"]:has(#toggle-assistant-preview[aria-expanded="true"]) {
+  grid-template-rows:minmax(0,1fr);
+  gap:0;
+}
+#activity-panel[aria-labelledby="tab-assistant"] #assistant-preview {
+  grid-area:1/1;
+  place-self:stretch;
+  min-height:0;
+  min-width:0;
+  position:relative;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  border-radius:18px;
+  background:#0d1e2f center/contain no-repeat;
+  background-image:inherit;
+}
+#activity-panel .session-menu[open] {width:min(340px,100% - 40px);max-width:none}
+#activity-panel .session-menu[open] .presence {width:fit-content;max-width:calc(100% - 52px)}
+#activity-panel .session-popover {width:100%}
+#activity-panel[aria-labelledby="tab-assistant"] #assistant-preview #appearance-fallback {position:relative;padding:12px 20px;max-width:100%;overflow-wrap:anywhere}
+#activity-panel[aria-labelledby="tab-assistant"] #appearance-fallback>span {display:none}
+#toggle-assistant-preview {
+  position:relative;
+  grid-area:1/1;
+  place-self:end center;
+  z-index:1;
+  margin:0 0 10px;
+  width:58px;
+  height:40px;
+  justify-content:center;
+  padding:0;
+  border-radius:24px;
+  color:#f7faff;
+  background:rgb(8 22 37 / 74%);
+  border:1px solid rgb(255 255 255 / 36%);
+}
+#toggle-assistant-preview:is(:hover,:focus-visible) {background:#253f5d;border-color:#fff}
+#toggle-assistant-preview:focus-visible {outline-color:white}
+#toggle-assistant-preview[aria-expanded="true"] svg {transform:rotate(180deg)}
+#assistant-tools {
+  grid-area:2/1;
+  place-self:stretch;
+  min-height:0;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  border:1px solid var(--border);
+  border-radius:16px;
+  background:var(--canvas);
+  overflow:hidden;
+}
+#assistant-tools [role="tablist"] {display:flex;flex:none;gap:10px;padding:0 16px;border-bottom:1px solid var(--border)}
+#assistant-tools [role="tab"] {
+  min-height:46px;
+  gap:8px;
+  padding:0 4px;
+  border-bottom:2px solid transparent;
+  border-radius:0;
+  color:var(--muted);
+  font-size:14px;
+  font-weight:600;
+}
+#assistant-tools [role="tab"][aria-selected="true"] {color:var(--text);border-color:currentColor}
+#assistant-tools [role="tab"] svg {width:18px;height:18px}
+#voice-debug-panel {flex:1;min-height:0;padding:16px;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+#assistant-tools :focus-visible {outline-offset:-3px}
+@media(max-height:540px) {
+  #activity #activity-panel[aria-labelledby="tab-assistant"] {gap:8px}
+  #activity-panel .session-menu {top:8px;left:8px}
+  #activity-panel .appearance-gear {top:8px;right:8px}
+  #toggle-assistant-preview {justify-self:end;margin:0 10px 6px 0}
+  #assistant-tools [role="tab"] {min-height:40px}
+  #voice-debug-panel {padding:10px 14px}
+}
+@media(forced-colors:active) {
+  #toggle-assistant-preview,#assistant-tools {border:1px solid ButtonText}
+  #assistant-tools [role="tab"][aria-selected="true"] {border-bottom-color:Highlight}
+}
+
+/* Keep the jump control in the conversation pane, outside the scroll flow. */
+.daily-dialogue>.composer-area{position:relative}
+.daily-dialogue .composer-area>[data-history='latest']{
+ position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);z-index:2;
+ display:grid;place-items:center;width:40px;height:40px;padding:0;
+ border:1px solid var(--border);border-radius:50%;background:var(--canvas);
+ color:var(--text);box-shadow:0 2px 8px #0002;
+}
+.daily-dialogue .composer-area>[data-history='latest']:hover{background:var(--hover)}
+.daily-dialogue [data-history='timeline-status']:empty{display:none}
+body[data-native-daily-product] .daily-local-turns>li.room-turn{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;
+ column-gap:8px;background:none;padding:0;
+}
+body[data-native-daily-product] #conversation .daily-local-turns>li.room-turn.user{background:none;padding:0}
+html[data-audience-protected='true'] .daily-dialogue [data-history='latest']{display:none}
+.daily-local-turns .room-message-bubble,.daily-local-turns .list-surface,.daily-local-turns [data-grounded-citations]{grid-column:1/-1}
+.daily-local-turns .room-turn-state:empty{display:none}
+.daily-local-turns .room-turn-time{grid-column:2;line-height:1.4;margin-top:4px}
+
+/* The speech pane contains only the current private request, in wire order. */
+#voice-debug {font-size:13px;color:var(--muted);min-width:0}
+#voice-debug .vox-empty {max-width:32ch;margin:clamp(20px,6vh,72px) auto 0;text-align:center;text-wrap:pretty}
+#voice-debug strong {font-size:14px;font-weight:600;color:var(--text)}
+#voice-debug p {line-height:1.55;margin:6px 0}
+#voice-debug .vox-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#voice-debug section {margin:14px 0 0}
+#voice-debug h3 {font:inherit;font-weight:500;margin:0 0 6px}
+#voice-debug pre {background:var(--canvas);color:var(--text);border:1px solid var(--border);border-radius:12px;margin:0;padding:13px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+#voice-debug code {font:12.5px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+#voice-debug .vox-key {color:light-dark(#164fa3,#94c6ff)}
+#voice-debug .vox-string {color:light-dark(#096848,#8eddb7)}
+#voice-debug .vox-number {color:light-dark(#914000,#ffc27b)}
+html[data-audience-protected="true"] #voice-debug {display:none}
+@media(max-height:540px){#voice-debug .vox-empty{margin-top:0;max-width:none}}

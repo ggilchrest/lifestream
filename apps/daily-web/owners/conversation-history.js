@@ -245,7 +245,7 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
   }
   dropTemporaryViews();return true;
  };
- const refresh=async({force=false,preserveTimeline=false}={})=>{
+ const refresh=async({force=false,preserveTimeline=false,followingReply=null}={})=>{
   try{
   const controller=contextOwner(),proof=readNativeUserContextDraftContinuity(controller);
   if(proof&&proof.stage!=='verified'){if(!protectTemporaryContext())invalidate();return;}
@@ -259,6 +259,7 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
   if(next!==key||force){invalidate();key=next;}
   if(writeBusy||selectionBusy)return;
   const permit=draftHold?draftRefreshPermit:undefined;
+  const replyPage=followingReply&&{id:state.selected?.conversationId,read:sequence.get('timeline')};
   const {value,t}=await latest('context',t=>callApi('/api/runtime/v1/session-context',undefined,t),permit);
   if(!value||typeof value!=='object')throw invalidProof('Invalid session confirmation.');
   if(session&&value.revision<session.revision)throw stale();
@@ -268,10 +269,11 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
   session=value;
   if(value.conversation&&value.conversation.assistantId===t.owner.assistantId){const selected=summary(value.conversation,t);if(state.selected?.conversationId!==selected.conversationId)selectionChanged(selected);else state.selected=selected;}else if(state.selected)selectionChanged(null);
   await refreshLists(permit);if(!current(t))throw stale();
-  if(state.selected){
-   // Check after the list reads. A newer timeline read may have supplied
-   // the saved rows while those requests were in flight.
-   const keepPage=preserveTimeline==='populated'?state.entries.length>0:preserveTimeline&&timelinePages.length>0;
+  // A manual history read or scroll during the list requests takes
+  // precedence over the automatic handoff of a completed reply.
+  const newerRead=replyPage&&replyPage.id===state.selected?.conversationId&&replyPage.read!==sequence.get('timeline');
+  if(state.selected&&!newerRead){
+   const keepPage=followingReply?!followingReply()&&state.entries.length>0:preserveTimeline&&timelinePages.length>0;
    if(keepPage)state.timelineNewerAvailable=true;else await loadTimeline(false,permit);
   }
   if(!current(t))throw stale();
@@ -314,7 +316,7 @@ export function createConversationHistory({api,scope, navigate=async()=>true,id=
 export function installConversationHistory({anchor,timelineAnchor,api,scope,navigate,document:doc=globalThis.document,window:win=globalThis.window,onSelection=()=>{},dailyView=false,conversationRoom=null,draftCoordinator=null}){
  const model=createConversationHistory({api,scope,navigate,contextOwner:()=>win.lifestreamUserContext,verifyTemporaryDraft:candidate=>resumeNativeDailyContextDraft(conversationRoom,installedHistoryOwner,anchor,candidate)});
  anchor.innerHTML='<button type="button" data-history="new">New chat</button><label>New chat title<input data-history="new-title" maxlength="200" value="New chat"></label><form data-history="search-form"><label>Search chats<input data-history="query" type="search" maxlength="200" required></label><button type="submit">Search chats</button></form><p data-history="status" role="status" aria-live="polite"></p><button type="button" data-history="refresh">Refresh chats</button><button type="button" data-history="reconcile" hidden>Reconcile pending change</button><button type="button" data-history="retry" hidden>Retry same change</button><div data-history="search"></div><details class="chat-thread-section" open><summary><span aria-hidden="true">⌖</span> Pinned</summary><div data-history="pinned"></div><button type="button" data-history="more-pinned">More pinned chats</button></details><details class="chat-thread-section" open><summary><span aria-hidden="true">◷</span> Recent</summary><div data-history="recent"></div><button type="button" data-history="more-recent">More recent chats</button></details><details><summary>Archived chats</summary><div data-history="archived"></div><button type="button" data-history="more-archived">More archived chats</button></details>';
- if(timelineAnchor)timelineAnchor.innerHTML=dailyView?'<p data-history="timeline-status" role="status"></p><button type="button" data-history="older">Older messages</button><ol data-history="entries" aria-label="Messages"></ol><button type="button" data-history="newer" hidden>Newer messages</button><button type="button" data-history="latest" hidden>Latest messages</button><button type="button" data-history="timeline-retry" hidden>Retry loading messages</button>':'<h4 data-history="title">Saved conversation</h4><p data-history="timeline-status" role="status"></p><button type="button" data-history="older">Load older messages</button><ol data-history="entries" aria-label="Saved conversation timeline"></ol><button type="button" data-history="newer" hidden>Load newer messages</button><button type="button" data-history="latest" hidden>Load latest messages</button><button type="button" data-history="timeline-retry" hidden>Retry loading messages</button><p data-history="limitations" class="muted"></p>';
+ if(timelineAnchor)timelineAnchor.innerHTML=dailyView?'<p data-history="timeline-status" role="status"></p><button type="button" data-history="older">Older messages</button><ol data-history="entries" aria-label="Messages"></ol><button type="button" data-history="newer" hidden>Newer messages</button><button type="button" data-history="latest" aria-label="Jump to latest message" title="Jump to latest message" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" data-history="timeline-retry" hidden>Retry loading messages</button>':'<h4 data-history="title">Saved conversation</h4><p data-history="timeline-status" role="status"></p><button type="button" data-history="older">Load older messages</button><ol data-history="entries" aria-label="Saved conversation timeline"></ol><button type="button" data-history="newer" hidden>Load newer messages</button><button type="button" data-history="latest" hidden>Load latest messages</button><button type="button" data-history="timeline-retry" hidden>Retry loading messages</button><p data-history="limitations" class="muted"></p>';
  const dailyNodes=dailyView?new Map([...anchor.querySelectorAll("[data-history]")].map(node=>[node.dataset.history,node])):null;
  const get=name=>dailyNodes?dailyNodes.get(name):anchor.querySelector(`[data-history="${name}"]`),timeline=name=>timelineAnchor?.querySelector(`[data-history="${name}"]`);
  let removeLocalTurnDisplay=null,installedHistoryOwner=null,selectedId=null,disposed=false,inputScope='',renameDrafts=new Map(),focusedJump=null,renderGeneration=null;
@@ -352,10 +354,30 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
  const timelineScroll=timelineAnchor?.closest('.room-scroll-body')??timelineAnchor;
  let previousScroll=timelineScroll?.scrollTop??0,programmaticScroll=false,removeTimelineScroll=null;
  let followLatest=true,scrollConversation=null;
+ const latestButton=timeline('latest');
+ if(dailyView&&latestButton)timelineScroll.closest('.daily-dialogue')?.querySelector('.composer-area')?.prepend(latestButton);
+ let scrolledUp=false,canJump=false,hasNewerPage=false,hasNewerMessages=false;
+ const nearBottom=()=>timelineScroll.scrollHeight-timelineScroll.clientHeight-timelineScroll.scrollTop<=4;
+ const awayFromLatest=()=>{
+  if(!scrolledUp||!canJump||disposed||doc.hidden||!timelineScroll.clientHeight||timelineScroll.scrollHeight<=timelineScroll.clientHeight+4)return false;
+  // The newest reply can still be live during the saved history handoff.
+  const live=timelineScroll.querySelector('.daily-local-turns');
+  const lastLive=live&&!live.hidden?[...live.children].findLast(node=>!node.hidden):null;
+  if(!lastLive&&hasNewerPage)return true;
+  if(nearBottom())return false;
+  const last=lastLive??timeline('entries').lastElementChild;
+  if(!last)return false;
+  const bounds=timelineScroll.getBoundingClientRect(),bubble=(last.querySelector('.room-message-bubble')??last).getBoundingClientRect();
+  return bubble.top>=bounds.bottom;
+ };
+ const updateJump=()=>{if(dailyView&&latestButton)latestButton.hidden=!awayFromLatest();};
  const scrollToLatest=()=>{
-  if(!dailyView||!followLatest||!timelineScroll?.clientHeight||disposed)return;
-  timelineScroll.scrollTop=Math.max(0,timelineScroll.scrollHeight-timelineScroll.clientHeight);
-  previousScroll=timelineScroll.scrollTop;
+  if(!dailyView||!timelineScroll?.clientHeight||disposed)return;
+  if(followLatest){
+   timelineScroll.scrollTop=Math.max(0,timelineScroll.scrollHeight-timelineScroll.clientHeight);
+   previousScroll=timelineScroll.scrollTop;
+  }
+  updateJump();
  };
  const visibleTimelineAnchor=()=>{
   if(!timelineScroll||!timelineAnchor?.isConnected)return null;
@@ -375,7 +397,7 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
   const conversationId=state.selected?.conversationId;
   if(dailyView&&conversationId&&conversationId!==scrollConversation){
    scrollConversation=conversationId;
-   followLatest=true;
+   scrolledUp=false;followLatest=true;
   }
   let jumpFocused=false;/*BEGIN_NATIVE_LONG_CHAT1*/const keptAnchor=(!dailyView||!followLatest)&&state.generation===renderGeneration&&state.selected?.conversationId===selectedId?visibleTimelineAnchor():null;/*END_NATIVE_LONG_CHAT1*/
   if(renderGeneration!==state.generation){renderGeneration=state.generation;editing=null;renameDrafts.clear();get('query').value='';get('new-title').value='New chat';}
@@ -383,9 +405,14 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
   const available=!!scope()&&scope().privateAllowed!==false,blocked=state.busy||state.pending||state.messageWriteUnconfirmed===true||!available;get('status').textContent=state.messageWriteUnconfirmed?'Message change outcome is unconfirmed. No repeat request will be sent from this owner.':dailyView&&['Saved conversation selected.','Choose a saved conversation or start a new chat.','Private history display protected.','Private conversation history is unavailable in this context.','Sign in and select an Assistant.'].includes(state.status)?'':state.status;for(const name of ['new','refresh'])get(name).disabled=state.busy||!available;get('new').disabled=blocked;get('reconcile').hidden=!state.pending;get('reconcile').disabled=state.busy;get('retry').hidden=!state.pending||!state.status.includes('Retry the same');get('retry').disabled=state.busy;
   for(const filter of ['pinned','recent','archived']){const container=get(filter);container.replaceChildren();for(const record of state.lists[filter]){const item=doc.createElement('div');item.append(button(record.title,()=>model.select(record.conversationId)));item.children[0].setAttribute('aria-pressed',String(state.selected?.conversationId===record.conversationId));item.children[0].disabled=blocked;const rename=doc.createElement('form'),title=doc.createElement('input');title.dataset.historyRename=record.conversationId;title.value=renameDrafts.get(record.conversationId)??record.title;title.oninput=()=>renameDrafts.set(record.conversationId,title.value);title.maxLength=200;title.setAttribute('aria-label',`Rename ${record.title}`);const renameAction=async()=>{renameDrafts.set(record.conversationId,title.value);const saved=await model.mutate('rename',record.conversationId,title.value,record.revision);if(saved){renameDrafts.delete(record.conversationId);render(model.snapshot());}};rename.append(title,button('Rename',renameAction));rename.onsubmit=run(renameAction);item.append(rename,button(record.archived?'Restore':record.pinned?'Unpin':'Pin',()=>model.mutate(record.archived?'restore':record.pinned?'unpin':'pin',record.conversationId,undefined,record.revision)));if(!record.archived)item.append(button('Archive',()=>model.mutate('archive',record.conversationId,undefined,record.revision)));for(const b of item.querySelectorAll('button'))b.disabled=blocked;if(dailyView){item.className='chat-row-native';const actions=doc.createElement('details'),menu=doc.createElement('summary');menu.textContent='Chat options';menu.setAttribute('aria-label','Options for '+record.title);actions.append(menu);while(item.children.length>1)actions.append(item.children[1]);item.append(actions);}container.append(item);}if(!container.children.length)container.textContent=dailyView?(filter==='recent'?'No chats yet.':''):'No chats in this list.';get('more-'+filter).hidden=!state.cursors[filter];get('more-'+filter).disabled=state.busy;}
   get('search').replaceChildren();if(state.search){if(state.search.state==='unavailable')get('search').textContent='Search is unavailable for this context.';else{for(const hit of state.search.results){const node=button(`${hit.excerpt} · ${hit.occurredAt}`,()=>model.selectHit(hit));node.disabled=blocked;get('search').append(node);}if(!state.search.results.length)get('search').textContent='No matching chats.';if(state.search.nextCursor)get('search').append(button('More search results',()=>model.search(state.search.query,true)));}}
-  if(timelineAnchor){if(dailyView)reconcileNativeDailyCanonicalTurnDisplay(conversationRoom,installedHistoryOwner,anchor);if(!dailyView)timeline('title').textContent=state.selected?.title??'Saved conversation';timeline('entries').replaceChildren();const localTurns=dailyView?readNativeDailyLocalTurnDisplay(conversationRoom,installedHistoryOwner,anchor):null;for(const entry of state.entries){if(dailyView&&entry.content.state==='unavailable'&&!entry.erasePending&&localTurns?.some(turn=>turn.conversationId===entry.conversationId&&turn.turnId===entry.turnId&&turn.speaker===entry.speaker))continue;const node=doc.createElement('li');node.dataset.entryId=entry.entryId;node.tabIndex=-1;if(dailyView)node.dataset.speaker=entry.speaker;const label=doc.createElement('strong');label.textContent=dailyView?conversationEntrySpeaker(entry,scope()):`${conversationEntrySpeaker(entry,scope())} · ${entry.modality} · ${entry.state}`;const content=doc.createElement('div');content.className='room-turn-text';renderMessageContent(content,entry.content.state==='retained'?entry.content.text:entry.content.state==='redacted'?'Content redacted.':'Content unavailable.',{markdown:entry.speaker==='assistant'&&entry.content.state==='retained',document:doc});const time=doc.createElement('time');time.setAttribute('datetime',entry.createdAt);time.setAttribute('aria-label',entry.createdAt);time.textContent=dailyView?new Date(entry.createdAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):`${new Date(entry.createdAt).toLocaleString()} (${entry.createdAt})`;if(dailyView){const bubble=doc.createElement('div');bubble.className='room-message-bubble';bubble.append(label,content);node.append(bubble,time);}else node.append(label,time,content);if(dailyView){const previous=timeline('entries').lastElementChild,grouped=previous?.dataset.speaker===entry.speaker&&previous.querySelector('strong')?.textContent===label.textContent;label.hidden=grouped;node.classList.toggle('speaker-grouped',grouped);if(grouped&&previous.querySelector('time'))previous.querySelector('time').hidden=true;}if(dailyView&&entry.content.state==='retained')appendMessageActions(node,entry,state,blocked);/*BEGIN_NATIVE_SAVED_TEXT_DELETE2*/if(entry.erasePending){const pendingText=doc.createElement('p');pendingText.textContent='Saved text deletion is not confirmed.';node.append(pendingText);}else if(entry.content.state==='retained'&&Number.isSafeInteger(entry.revision)&&entry.revision>0&&scope()?.principalId===entry.effectiveUserId){const erase=doc.createElement('button');erase.type='button';erase.className='message-icon-button';messageIcon(erase,'Delete saved text');erase.title='Delete saved text';erase.setAttribute('aria-label','Delete saved text');erase.setAttribute('data-history-erase-entry','');erase.disabled=blocked||state.timelineLoading;erase.onclick=async event=>{if(event?.isTrusted!==true)return;await run(()=>{if(disposed||doc.hidden||!timelineAnchor.isConnected||timelineAnchor.closest('[hidden],[inert]'))return false;return model.eraseEntry(entry.entryId,entry.revision,({revision})=>{if(disposed||doc.hidden||!timelineAnchor.isConnected||timelineAnchor.closest('[hidden],[inert]'))return false;return win.confirm(`Delete this entry’s saved text (revision ${revision})? Its metadata stays. Personal memory is separate.`);});})(event);};if(dailyView){const actions=node.querySelector('.room-message-actions')??doc.createElement('div');actions.className='room-message-actions';actions.append(erase);node.append(actions);}else node.append(erase);}/*END_NATIVE_SAVED_TEXT_DELETE2*/if(!dailyView&&entry.actorId!==entry.effectiveUserId){const detail=doc.createElement('details'),summary=doc.createElement('summary'),identities=doc.createElement('p');summary.textContent='Attribution details';identities.textContent=`Actual actor: ${entry.actorId} · Effective user: ${entry.effectiveUserId}`;detail.append(summary,identities);node.append(detail);}timeline('entries').append(node);if(dailyView&&entry.speaker==='assistant'&&entry.state==='completed'&&entry.content.state==='retained'&&!entry.erasePending&&entry.listSurface&&conversationRoom?.renderSavedList?.(entry.listSurface,node,entry.conversationId)&&entry.listPresentation)renderMessageContent(content,listDisplayText(entry.content.text,entry.listPresentation,'card'),{markdown:true,document:doc});if(entry.entryId===state.matchEntryId&&state.matchJump!==focusedJump){node.focus();node.scrollIntoView({block:'nearest'});focusedJump=state.matchJump;jumpFocused=true;}}timeline('timeline-status').textContent=dailyView?(state.timelineFailure?'Messages could not be loaded. Retry to continue.':state.timelineLoading?'Loading messages…':state.entries.length?(state.entries.every(entry=>entry.content.state==='retained')?'Saved messages.':state.entries.some(entry=>entry.content.state==='retained')?'Some message text is saved.':'Message text is not saved.'):'') :state.selected?state.timelineLoading?'Loading saved messages…':state.timelineFailure?'Messages could not be loaded. Your current view is kept; retry or refresh.':state.entries.length?'Scroll up to load older saved messages. Older and newer controls move through this window without deleting saved messages.':(dailyView?'No saved messages yet.':'No saved entries. New local replies are shown separately.'):(dailyView?'Send a message to start your conversation.':'Select or create a conversation to send text or voice replies.');timeline('older').hidden=!state.timelineCursor;/*BEGIN_NATIVE_LONG_CHAT1*/timeline('older').disabled=blocked||state.timelineLoading;timeline('newer').hidden=!state.timelineNewerCursor;timeline('newer').disabled=blocked||state.timelineLoading;timeline('latest').hidden=!state.timelineNewerAvailable&&!state.timelineNewerCursor;timeline('latest').disabled=blocked||state.timelineLoading;timeline('timeline-retry').hidden=!state.timelineFailure;timeline('timeline-retry').disabled=blocked||state.timelineLoading;if(jumpFocused)followLatest=false;
+  if(timelineAnchor){if(dailyView)reconcileNativeDailyCanonicalTurnDisplay(conversationRoom,installedHistoryOwner,anchor);if(!dailyView)timeline('title').textContent=state.selected?.title??'Saved conversation';timeline('entries').replaceChildren();const localTurns=dailyView?readNativeDailyLocalTurnDisplay(conversationRoom,installedHistoryOwner,anchor):null;for(const entry of state.entries){if(dailyView&&entry.content.state==='unavailable'&&!entry.erasePending&&localTurns?.some(turn=>turn.conversationId===entry.conversationId&&turn.turnId===entry.turnId&&turn.speaker===entry.speaker))continue;const node=doc.createElement('li');node.dataset.entryId=entry.entryId;node.tabIndex=-1;if(dailyView)node.dataset.speaker=entry.speaker;const label=doc.createElement('strong');label.textContent=dailyView?conversationEntrySpeaker(entry,scope()):`${conversationEntrySpeaker(entry,scope())} · ${entry.modality} · ${entry.state}`;const content=doc.createElement('div');content.className='room-turn-text';renderMessageContent(content,entry.content.state==='retained'?entry.content.text:entry.content.state==='redacted'?'Content redacted.':'Content unavailable.',{markdown:entry.speaker==='assistant'&&entry.content.state==='retained',document:doc});const time=doc.createElement('time');time.setAttribute('datetime',entry.createdAt);time.setAttribute('aria-label',entry.createdAt);time.textContent=dailyView?new Date(entry.createdAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):`${new Date(entry.createdAt).toLocaleString()} (${entry.createdAt})`;if(dailyView){const bubble=doc.createElement('div');bubble.className='room-message-bubble';bubble.append(label,content);node.append(bubble,time);}else node.append(label,time,content);if(dailyView){const previous=timeline('entries').lastElementChild,grouped=previous?.dataset.speaker===entry.speaker&&previous.querySelector('strong')?.textContent===label.textContent;label.hidden=grouped;node.classList.toggle('speaker-grouped',grouped);if(grouped&&previous.querySelector('time'))previous.querySelector('time').hidden=true;}if(dailyView&&entry.content.state==='retained')appendMessageActions(node,entry,state,blocked);/*BEGIN_NATIVE_SAVED_TEXT_DELETE2*/if(entry.erasePending){const pendingText=doc.createElement('p');pendingText.textContent='Saved text deletion is not confirmed.';node.append(pendingText);}else if(entry.content.state==='retained'&&Number.isSafeInteger(entry.revision)&&entry.revision>0&&scope()?.principalId===entry.effectiveUserId){const erase=doc.createElement('button');erase.type='button';erase.className='message-icon-button';messageIcon(erase,'Delete saved text');erase.title='Delete saved text';erase.setAttribute('aria-label','Delete saved text');erase.setAttribute('data-history-erase-entry','');erase.disabled=blocked||state.timelineLoading;erase.onclick=async event=>{if(event?.isTrusted!==true)return;await run(()=>{if(disposed||doc.hidden||!timelineAnchor.isConnected||timelineAnchor.closest('[hidden],[inert]'))return false;return model.eraseEntry(entry.entryId,entry.revision,({revision})=>{if(disposed||doc.hidden||!timelineAnchor.isConnected||timelineAnchor.closest('[hidden],[inert]'))return false;return win.confirm(`Delete this entry’s saved text (revision ${revision})? Its metadata stays. Personal memory is separate.`);});})(event);};if(dailyView){const actions=node.querySelector('.room-message-actions')??doc.createElement('div');actions.className='room-message-actions';actions.append(erase);node.append(actions);}else node.append(erase);}/*END_NATIVE_SAVED_TEXT_DELETE2*/if(!dailyView&&entry.actorId!==entry.effectiveUserId){const detail=doc.createElement('details'),summary=doc.createElement('summary'),identities=doc.createElement('p');summary.textContent='Attribution details';identities.textContent=`Actual actor: ${entry.actorId} · Effective user: ${entry.effectiveUserId}`;detail.append(summary,identities);node.append(detail);}timeline('entries').append(node);if(dailyView&&entry.speaker==='assistant'&&entry.state==='completed'&&entry.content.state==='retained'&&!entry.erasePending&&entry.listSurface&&conversationRoom?.renderSavedList?.(entry.listSurface,node,entry.conversationId)&&entry.listPresentation)renderMessageContent(content,listDisplayText(entry.content.text,entry.listPresentation,'card'),{markdown:true,document:doc});if(entry.entryId===state.matchEntryId&&state.matchJump!==focusedJump){node.focus();node.scrollIntoView({block:'nearest'});focusedJump=state.matchJump;jumpFocused=true;}}timeline('timeline-status').textContent=dailyView?(state.timelineFailure?'Messages could not be loaded. Retry to continue.':state.timelineLoading?'Loading messages…':state.entries.length&&state.entries.every(entry=>entry.content.state==='unavailable')?'Message text is not saved.':'') :state.selected?state.timelineLoading?'Loading saved messages…':state.timelineFailure?'Messages could not be loaded. Your current view is kept; retry or refresh.':state.entries.length?'Scroll up to load older saved messages. Older and newer controls move through this window without deleting saved messages.':(dailyView?'No saved messages yet.':'No saved entries. New local replies are shown separately.'):(dailyView?'Send a message to start your conversation.':'Select or create a conversation to send text or voice replies.');timeline('older').hidden=!state.timelineCursor;/*BEGIN_NATIVE_LONG_CHAT1*/timeline('older').disabled=blocked||state.timelineLoading;timeline('newer').hidden=!state.timelineNewerCursor;timeline('newer').disabled=blocked||state.timelineLoading;hasNewerPage=!!state.timelineNewerCursor;
+   hasNewerMessages=state.timelineNewerAvailable||hasNewerPage;
+   canJump=!!conversationId&&!blocked&&!state.timelineLoading&&!state.timelineFailure;
+   if(!dailyView)latestButton.hidden=!hasNewerMessages;
+   latestButton.disabled=blocked||state.timelineLoading;timeline('timeline-retry').hidden=!state.timelineFailure;timeline('timeline-retry').disabled=blocked||state.timelineLoading;if(jumpFocused)followLatest=false;
    else if(dailyView&&followLatest)scrollToLatest();
    else restoreTimelineAnchor(keptAnchor);
+   updateJump();
    /*END_NATIVE_LONG_CHAT1*/if(!dailyView)timeline('limitations').textContent=state.limitations.join(' ');}
   if(activeRename&&!jumpFocused){const restored=anchor.querySelector(`[data-history-rename="${activeRename}"]`);restored?.focus({preventScroll:true});if(restored&&Number.isInteger(selection.start))restored.setSelectionRange?.(selection.start,selection.end);}
   const binding=model.readSelection()??state.inputSelection??null;if(selectedId!==binding?.conversationId){selectedId=binding?.conversationId;onSelection(binding);}
@@ -395,12 +422,23 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
  /*BEGIN_NATIVE_LONG_CHAT1*/
  if(timelineAnchor){
   timeline('newer').onclick=run(()=>model.loadTimeline({direction:'newer'}));
-  timeline('latest').onclick=run(()=>{followLatest=true;return model.loadTimeline();});
+  latestButton.onclick=run(async()=>{
+   if(dailyView&&(latestButton.hidden||!canJump||scope()?.privateAllowed!==true))return;
+   scrolledUp=false;followLatest=true;
+   if(!dailyView||hasNewerMessages)await model.loadTimeline();
+   scrollToLatest();
+  });
   timeline('timeline-retry').onclick=run(()=>{const state=model.readTimelineState();if(!state.available||!state.failure)return;return model.loadTimeline(state.failure==='latest'?false:{direction:state.failure});});
   const upScroll=()=>{
    const top=timelineScroll.scrollTop,up=top<previousScroll;
    if(dailyView&&!programmaticScroll&&top!==previousScroll){
-    followLatest=timelineScroll.scrollHeight-timelineScroll.clientHeight-top<=4;
+    followLatest=nearBottom()&&!hasNewerPage;
+    if(followLatest){
+     const catchUp=scrolledUp&&canJump&&hasNewerMessages&&scope()?.privateAllowed===true;
+     scrolledUp=false;
+     if(catchUp)void run(()=>model.loadTimeline())();
+    }else if(up&&canJump)scrolledUp=true;
+    updateJump();
    }
    previousScroll=top;
    const visibility=scope();if(!up||programmaticScroll||disposed||doc.hidden||!timelineAnchor.isConnected||timelineAnchor.closest('[hidden],[inert]')||!visibility||visibility.privateAllowed===false)return;
@@ -414,7 +452,7 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
    resize.observe(timelineScroll);
    for(const child of timelineScroll.children)resize.observe(child);
   }
-  removeTimelineScroll=()=>{resize?.disconnect();timelineScroll.removeEventListener('scroll',upScroll);};
+  removeTimelineScroll=()=>{resize?.disconnect();timelineScroll.removeEventListener('scroll',upScroll);if(dailyView)latestButton.remove();};
  }
  /*END_NATIVE_LONG_CHAT1*/
  const listeners=[];const on=(name,fn)=>{win.addEventListener(name,fn);listeners.push(()=>win.removeEventListener(name,fn));};
@@ -423,10 +461,10 @@ export function installConversationHistory({anchor,timelineAnchor,api,scope,navi
  on('lifestream-effective-subject',()=>{model.invalidate();renameDrafts.clear();get('query').value='';get('new-title').value='New chat';if(scope()?.privateAllowed!==false)void refresh();});
  on('lifestream-conversation-written',event=>run(async()=>{
   if(scope()?.privateAllowed===false&&model.readInputBinding()){model.withholdDisplay();return;}
-  // A fresh chat can cache its empty first page just before the reply.
-  // Keep the reading position on populated pages and the voice playback path.
-  const preserveTimeline=dailyView&&event.detail?.modality==='text'?'populated':true;
-  await model.refresh(/*BEGIN_NATIVE_LONG_CHAT1*/{preserveTimeline}/*END_NATIVE_LONG_CHAT1*/);
+  // Replace completed replies at the bottom. Keep older pages in place
+  // when reading back or while a failed reply still has local status.
+  const completed=dailyView&&['text','voice'].includes(event.detail?.modality);
+  await model.refresh(/*BEGIN_NATIVE_LONG_CHAT1*/completed?{followingReply:()=>followLatest}:{preserveTimeline:true}/*END_NATIVE_LONG_CHAT1*/);
  })(event));on('pagehide',()=>model.invalidate());
  let requestedConversation=null;try{const candidate=new URL(win.location?.href??globalThis.location.href).searchParams.get('conversation');if(uuid(candidate))requestedConversation=candidate;}catch{}
  void Promise.resolve(win.lifestreamAuth?.ready).then(async()=>{await refresh();if(requestedConversation&&!disposed&&scope()?.privateAllowed!==false){const target=requestedConversation;requestedConversation=null;await run(()=>model.select(target))();}});

@@ -16,6 +16,8 @@ const paths = {
   stop:'M6 6h12v12H6z',
   mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3 M8 22h8',
   muted:'M3 3l18 18 M9 3a3 3 0 0 1 6 2v6 M9 9v3a3 3 0 0 0 5 2 M5 10v2a7 7 0 0 0 12 5 M19 10v2 M12 19v3',
+  previewHeight:'M5 6l7 6 7-6 M5 12l7 6 7-6',
+  waveform:'M3 10v4 M7.5 6v12 M12 3v18 M16.5 8v8 M21 10v4',
   expand:'M15 3h6v6 M21 3l-7 7 M9 21H3v-6 M3 21l7-7',
   close:'M5 5l14 14 M5 19L19 5',
   menu:'M3 5h18 M3 12h18 M3 19h18',

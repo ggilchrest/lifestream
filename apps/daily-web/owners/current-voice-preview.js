@@ -7,7 +7,7 @@ const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 export function installDailyCurrentVoicePreview(options){return installVoicePreview(options);}
 export function installDailyDraftVoicePreview(options){if(typeof options.draft!=='function')throw Error('Draft preview owner required');return installVoicePreview(options);}
 export function installDailySavedVoicePreview(options){if(typeof options.saved!=='function'||typeof options.onReviewed!=='function')throw Error('Saved preview owner required');return installVoicePreview(options);}
-function installVoicePreview({anchor,targetAssistantId,targetProfileRevision,api,capture,isCurrentOwner,authentication,controller,dialog,draft,saved,onReviewed,comparison,document:doc=globalThis.document,window:win=globalThis.window}){
+function installVoicePreview({anchor,voiceDebug,targetAssistantId,targetProfileRevision,api,capture,isCurrentOwner,authentication,controller,dialog,draft,saved,onReviewed,comparison,document:doc=globalThis.document,window:win=globalThis.window}){
  const draftMode=typeof draft==='function',savedMode=typeof saved==='function';
  const read=controller?.read,readState=controller?.readScopeState;
  const root=doc.createElement('section'),preview=doc.createElement('button'),stopButton=doc.createElement('button'),description=doc.createElement('p'),status=doc.createElement('p');
@@ -44,7 +44,8 @@ function installVoicePreview({anchor,targetAssistantId,targetProfileRevision,api
    win.dispatchEvent(new CustomEvent('lifestream-preview-start',{detail:previewOwner}));if(!same(job))throw Error('Preview scope changed');
    const audio=job.audio=new win.AudioContext({sampleRate:48000});if(audio.state==='suspended')await audio.resume();if(!same(job))throw Error('Preview scope changed');
    job.timer=setTimeout(()=>{if(pending===job)stop('Voice preview expired.');},180000);
-   const response=await api('/api/runtime/v1/tts',{method:'POST',responseType:'response',body:JSON.stringify({assistantId:targetAssistantId,...(savedMode?{voiceRef:job.voiceRef}:{expectedActiveRevision:draftMode?job.profileRevision:targetProfileRevision}),text:job.comparisonText,...(draftMode?{voiceSettings:job.voiceSettings}:{})}),signal:job.abort.signal});
+   const speechInput=voiceDebug?.begin('Voice preview');
+   const response=await api('/api/runtime/v1/tts',{method:'POST',responseType:'response',...(speechInput?{headers:{'x-lifestream-voice-debug':'1'}}:{}),body:JSON.stringify({assistantId:targetAssistantId,...(savedMode?{voiceRef:job.voiceRef}:{expectedActiveRevision:draftMode?job.profileRevision:targetProfileRevision}),text:job.comparisonText,...(draftMode?{voiceSettings:job.voiceSettings}:{})}),signal:job.abort.signal});
    const custody=job.custody=previewPlayback(response,headers,()=>{if(pending===job)stop('Voice preview expired.');});
    if(!same(job)){await custody.finish('stopped');return false;}
    const reader=job.reader=response.body.getReader(),decoder=new TextDecoder(),frames=[];let buffered='',terminal,samples=0,events=0;const degraded=new Set();
@@ -54,7 +55,8 @@ function installVoicePreview({anchor,targetAssistantId,targetProfileRevision,api
      const f=value.frame;if(!f||f.sequence!==frames.length||f.sampleOffset!==samples||!Number.isSafeInteger(f.sampleCount)||f.sampleCount<1||f.sampleCount>4800||f.format?.encoding!=='pcm_s16le'||f.format.sampleRateHz!==48000||f.format.channels!==1||typeof f.dataBase64!=='string'||f.dataBase64.length>12800||samples+f.sampleCount>48000*60||terminal)throw Error('Invalid preview audio');
      const bytes=Uint8Array.from(atob(f.dataBase64),c=>c.charCodeAt(0));if(bytes.length!==f.sampleCount*2)throw Error('Invalid preview samples');custody.received(f.sampleCount);frames.push(bytes);samples+=f.sampleCount;
     }else if(value.kind==='terminal'){if(terminal)throw Error('Duplicate preview terminal');terminal=value;}
-    else if(value.kind!=='preAudio')throw Error('Unexpected preview event');
+    else if(value.kind==='preAudio'){if(!terminal&&same(job))speechInput?.(value.segmentId,value.voiceDebug);}
+    else throw Error('Unexpected preview event');
    };
    while(true){const {value,done}=await reader.read();if(!same(job)){if(pending===job)stop();return false;}buffered+=decoder.decode(value,{stream:!done});if(buffered.length>262144)throw Error('Preview stream limit');const lines=buffered.split('\n');buffered=lines.pop()??'';for(const line of lines)if(line.trim())consume(line);if(done){if(buffered.trim())consume(buffered);break;}}
    if(!same(job)||terminal?.outcome!=='succeeded'||terminal.outputSamples!==samples||terminal.frameCount!==frames.length||(savedMode? !uuid(terminal.voicePreview?.previewId)||terminal.voicePreview.voiceRef!==job.voiceRef||terminal.voicePreview.revision!==job.voiceRevision : !!terminal.voicePreview)||!samples)throw Error('Preview did not complete');

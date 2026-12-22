@@ -45,18 +45,69 @@ test('the first completed message replaces a cached empty page without clicking 
  }finally{await f.close();}
 });
 
-test('a completed text reply preserves an already populated history page',async()=>{
+test('a populated chat follows replies into saved history without a jump prompt',async()=>{
  const f=await fixture();try{
   f.setEntries(pair(id(29)));await f.page();await settle();
   f.setEntries([...pair(id(29)),...pair(id(30),52)]);
   await f.submit();
-  assert.equal(canonicalRows(f).length,2);
-  assert.deepEqual(visibleLocal(f).map(localText),[input,answer]);
-  const latest=f.room.timelineAnchor.querySelector('[data-history="latest"]');
-  assert.equal(latest.hidden,false);
-  await latest.onclick({preventDefault(){}});await settle();
   assert.equal(canonicalRows(f).length,4);
   assert.equal(visibleLocal(f).length,0);
+  assert.equal(f.anchor.querySelector('[data-history="latest"]').hidden,true);
+ }finally{await f.close();}
+});
+
+for(const method of ['jump','scroll'])test('reading back preserves the current page until returning to the latest reply by '+method,async()=>{
+ const f=await fixture();try{
+  const pane=f.anchor.querySelector('.room-scroll-body'),latest=f.anchor.querySelector('[data-history="latest"]');
+  pane.scrollHeight=1500;
+  f.setEntries(pair(id(29)));await f.page();await settle();
+  assert.equal(pane.scrollTop,1000);
+  pane.scrollTop=100;pane.dispatchEvent(new Event('scroll'));
+  assert.equal(latest.hidden,true,'latest bubble still in view');
+  pane.getBoundingClientRect=()=>({top:-520,bottom:-20});
+  pane.scrollTop=50;pane.dispatchEvent(new Event('scroll'));
+  assert.equal(latest.hidden,false);
+  f.setEntries([...pair(id(29)),...pair(id(30),52)]);
+  await f.submit();
+  assert.equal(pane.scrollTop,50);
+  assert.equal(canonicalRows(f).length,2);
+  assert.deepEqual(visibleLocal(f).map(localText),[input,answer]);
+  assert.equal(latest.hidden,false);
+  if(method==='jump')await latest.onclick({preventDefault(){}});
+  else{pane.scrollTop=1000;pane.dispatchEvent(new Event('scroll'));}
+  await settle();
+  assert.equal(canonicalRows(f).length,4);
+  assert.equal(visibleLocal(f).length,0);
+  assert.equal(pane.scrollTop,1000);
+  assert.equal(latest.hidden,true);
+ }finally{await f.close();}
+});
+
+test('a newer-page cursor alone never displays a jump prompt, and loading hides it',async()=>{
+ const f=await fixture();try{
+  const pane=f.anchor.querySelector('.room-scroll-body'),latest=f.anchor.querySelector('[data-history="latest"]');
+  const page=previousCursor=>f.wrap({conversationId:id(5),contextGeneration:1,eventSequence:1,entries:pair(id(29)),nextCursor:null,previousCursor});
+  pane.scrollHeight=1500;
+  f.setPageHook(()=>page('newer'));await f.page();await settle();
+  assert.equal(latest.hidden,true);
+  pane.scrollTop=10;pane.dispatchEvent(new Event('scroll'));
+  assert.equal(latest.hidden,false);
+  let finish;
+  f.setPageHook(()=>new Promise(resolve=>{finish=resolve;}));
+  const jump=latest.onclick({preventDefault(){}});await settle();
+  assert.equal(latest.hidden,true);
+  finish(page(null));await jump;await settle();
+  assert.equal(latest.hidden,true);
+  assert.equal(pane.scrollTop,1000);
+ }finally{await f.close();}
+});
+
+test('a mix of retained and unavailable entries needs no timeline banner',async()=>{
+ const f=await fixture();try{
+  const rows=pair(id(29));rows[0].content={state:'unavailable'};
+  f.setEntries(rows);await f.page();await settle();
+  assert.equal(canonicalRows(f).length,2);
+  assert.equal(f.room.timelineAnchor.querySelector('[data-history="timeline-status"]').textContent,'');
  }finally{await f.close();}
 });
 
