@@ -341,3 +341,5 @@ apps/server/test/email-signal-components.test.ts
 apps/server/test/email-signal-http.test.ts
 apps/server/test/email-imap-provider.test.ts
 apps/server/test/email-oauth-provider.test.ts
+apps/server/test/admin-access.test.ts
+apps/server/test/presentation-sharing.test.ts
