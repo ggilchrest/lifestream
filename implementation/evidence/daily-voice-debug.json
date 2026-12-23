@@ -1,0 +1,151 @@
+{
+  "scope": "Daily timeline, Assistant preview, speech inputs and continued ordinary chat after administrative access expires",
+  "testedRevision": "1d3108a47ba97c5b148133c1f4b8d8902e4d4d46",
+  "baseRevision": "04b5cf4b244c3ecdd436447e3667fb327f2651e5",
+  "specRevision": "d3f3f13dbc69c107bd674e949f53e07687ed9ce1",
+  "testRevision": "cda5cbcc26875d0bfb27de3b8bcc961948303d1b",
+  "recordedAt": "2026-12-23T00:02:13.665Z",
+  "status": "implementationCompleteVerificationPending",
+  "conditions": [
+    "Node 24.14.1 and pnpm 10.0.0 on macOS. Use umask 077, a canonical system temporary directory, and PLAYWRIGHT_MODULE for Chrome tests. Tests overlap.",
+    "Full suite and control browser suite ran during the initial Daily changes. Final checks reran the affected suites after the server follow-up. The final test-only amendment waits for saved messages before reloading."
+  ],
+  "checks": [
+    {
+      "command": "pnpm typecheck",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm build",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm lint",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm test",
+      "result": "fail",
+      "tests": 3653,
+      "pass": 3635,
+      "fail": 4,
+      "cancelled": 0,
+      "skipped": 14,
+      "note": "The same four failures were present before this work."
+    },
+    {
+      "command": "pnpm test:browser-surface",
+      "result": "pass",
+      "tests": 222,
+      "pass": 117,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 105,
+      "note": "Control UI. Daily Chrome results are separate."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{future-conversation-retention-http,personal-lists-http,audio,tts-playback,voice-response,preview-speech}.test.ts apps/server/test/voice-debug-audio.test.mjs packages/providers-voxcpm/test/provider.test.ts",
+      "result": "pass",
+      "tests": 88,
+      "pass": 88,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/{current-voice-preview,daily-voice-history,daily-voice-preparation,history-content-retirement,voice-candidates-optional,canonical-live-handoff,daily-text-stop-history}.test.mjs",
+      "result": "pass",
+      "tests": 108,
+      "pass": 108,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/{chat-access,voice-debug,chat-timeline,assistant-preview,member-chat-focus,first-chat,settings-tabs,personal-session-input,personal-session-presentation}.test.mjs",
+      "result": "pass",
+      "tests": 14,
+      "pass": 14,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test apps/daily-web/test/daily-text-currency.test.mjs",
+      "result": "fail",
+      "tests": 23,
+      "pass": 21,
+      "fail": 2,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Both failing cases were present in the prior Daily baseline."
+    },
+    {
+      "command": "node --test scripts/workspace.test.mjs",
+      "result": "pass",
+      "tests": 44,
+      "pass": 44,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm --prefix .private run validate",
+      "result": "pass"
+    },
+    {
+      "command": "node scripts/workspace.mjs check",
+      "result": "pass"
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    },
+    {
+      "command": "node scripts/workspace.mjs preflight LS-S069",
+      "result": "fail",
+      "note": "The pre-existing LS-S062 input change requires separate qualification."
+    }
+  ],
+  "comparison": {
+    "fullSuiteBaselineFailures": [
+      "expected device and stable provider service PID with GPU context are required",
+      "cancelled device probe fails closed without retry",
+      "deadline during a device query fails closed without retry",
+      "isolated authenticated mobile derive and draft preview retain source without exporting it"
+    ],
+    "separateDailyBaselineFailures": [
+      "heartbeat-expiry pauses private text and resumes the same admitted interaction after fresh original currency",
+      "explicit Stop cancels protected processing and a newer admitted turn receives no old chunks"
+    ]
+  },
+  "scenarios": [
+    "The floating shortcut stays hidden on a short chat, partial scroll and return to the latest bubble. The reader can follow a reply or remain on an older page. An explicit page read takes priority over automatic refresh.",
+    "The same presentation remains mounted through expansion and collapse. Voice Debug shows the latest accepted segments and clears on loss of private context.",
+    "Compared the displayed text and delivery controls to the provider request received by a synthetic HTTP service. Verified private web socket and preview paths, speech substitutions, and omission of unspoken material.",
+    "Reproduced rejection of list cards and saved playback in a returning manager account after 31 minutes. Verified that optional lists stay private, the timeline survives reload, a saved reply plays and a subsequent message completes. An unsaved voice audition remains denied."
+  ],
+  "installation": {
+    "source": "1d3108a47ba97c5b148133c1f4b8d8902e4d4d46",
+    "initialRevision": "5ce5ef852544a743ce79df640a420b8ea87ea759",
+    "priorRevision": "ae9677d4f715a590591df8b1a9d726dd3a0921ed",
+    "stagedChecks": {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{future-conversation-retention-http,personal-lists-http,audio,tts-playback,voice-response,preview-speech}.test.ts apps/server/test/voice-debug-audio.test.mjs packages/providers-voxcpm/test/provider.test.ts",
+      "result": "pass",
+      "tests": 88,
+      "pass": 88,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Isolated copy of the final Linux release with test fixtures, Node 24.21.0."
+    },
+    "checks": [
+      "Confirmed idle, stopped only the backend and verified a closed backup before each activation. Preserved the current appearance choice and history created after the previous update.",
+      "Checked source manifests, database integrity, ownership, account and chat access, unchanged migration ledger and provider processes, and backend readiness. Matched all 11 changed Daily assets on localhost.",
+      "In the signed-in desktop tab, the existing chat and reply returned. The composer, Send and Read aloud were available. The savings notice, completion text and jump button were absent. On a 1136 px page, the Assistant preview measured 379 px, expanded to 1020 px and returned to 379 px with Voice Debug visible."
+    ]
+  },
+  "limitations": [
+    "No live message, speech synthesis, audio playback or microphone test on the user account. No physical audio or Human acceptance claim. Reference audio, full voice definitions and IDs are excluded from the display."
+  ]
+}
