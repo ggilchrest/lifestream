@@ -83,7 +83,7 @@ test('a returning Assistant manager can start a chat and reply after focus retur
     assert.equal(await page.locator('#room-message').inputValue(),text);
     assert.equal(sent,index);
     await page.locator('#room-send').click();
-    await page.getByText('Fixture response: '+text,{exact:true}).first().waitFor();
+    await page.locator('#room-saved-timeline').getByText('Fixture response: '+text,{exact:true}).waitFor();
     await page.locator('#room-send:enabled').waitFor();
     assert.equal(sent,index+1);
   }
