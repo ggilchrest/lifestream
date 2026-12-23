@@ -1,3 +1,5 @@
+import {createAssistant} from '../../control-web/test/create-assistant.mjs';
+import {startPersonalDesktop} from './fixtures/personal-desktop.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -16,10 +18,9 @@ test('actual selected private review route supplies correction choices and persi
  const outside=[];await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/'))return route.continue();outside.push(route.request().url());return route.abort();});
  await page.goto(base+'/control/');await page.waitForFunction(()=>!!window.lifestreamUI);
  await page.locator('#auth-username').fill('synthetic-discovery-owner');await page.locator('#auth-password').fill(password);await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
- const setup=await page.evaluate(async()=>{const auth=window.lifestreamAuth;const context=await auth.request('/api/runtime/v1/session-context');return auth.request('/api/runtime/v1/session-context',{expectedRevision:context.revision,mode:'text',audienceScope:'authenticatedSession',endpointClass:'desktopCompanion',bindingKey:crypto.randomUUID()},true);});assert.ok(setup.revision>0);
- await page.locator('[data-audience-solo]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');
- await page.locator('[data-destination=profile]').click();await page.locator('#new-assistant').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Assistant created'));
- if(await page.locator('#activate').isEnabled()){await page.locator('#activate').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('now active'));}
+ await startPersonalDesktop(page);
+ await page.locator('[data-destination=profile]').click();await createAssistant(page);
+ assert.equal(await page.locator('#editor-status').textContent(),'active');
  await page.locator('[data-destination=relationship]').click();await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
  // Create and select a synthetic chat through the actual authenticated canonical HTTP owner before Daily mounts.
  await page.evaluate(async()=>{
@@ -64,6 +65,7 @@ test('actual selected private review route supplies correction choices and persi
  await page.waitForFunction(()=>window.lifestreamUserContext?.readScopeState()?.phase==='ready'&&document.documentElement.dataset.audienceProtected==='false'&&!!window.lifestreamShell?.history.readSelection(),null,{timeout:30000});
  await page.locator('#open-settings').click();
  assert.equal(requests.length,0);
+ await page.getByRole('tab',{name:'Library',exact:true}).click();
  await page.getByRole('button',{name:'Discovery review',exact:true}).click();
  assert.equal(requests.length,0);
  const panel=page.locator('#dialog-content'),inspect=panel.getByRole('button',{name:'Inspect current discovery review'});

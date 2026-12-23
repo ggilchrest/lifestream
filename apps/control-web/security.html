@@ -1,20 +1,61 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Permissions · Lifestream</title><link rel="stylesheet" href="styles.css"></head>
 <body class="security-page"><a class="skip-link" href="#security-heading">Skip to current view</a><main class="shell">
-<header class="security-header"><div><p class="eyebrow">LIFESTREAM · HUMAN CONTROL</p><h1>Permissions &amp; access</h1><p>Review the exact action. Decide its permission. See its result.</p></div><a href="/control/">Back to control room</a></header>
-<details id="security-context" class="card" open><summary>Sign-in &amp; session disclosure <span id="security-identity"></span></summary><div id="security-context-panels"></div></details>
-<section class="workspace security-layout">
-<aside class="security-rail card"><label for="security-assistant">Current Assistant</label><select id="security-assistant"><option value="">Choose an Assistant</option></select><p id="security-assistant-id" class="security-id"></p><button id="security-reload-assistants" class="secondary" type="button">Refresh Assistants</button><details id="security-navigation" open><summary>Navigate permissions</summary><nav aria-label="Permissions sections"><a href="#capabilities" data-security-view="capabilities" aria-current="page">Capabilities &amp; actions</a><a href="#people" data-security-view="people">People &amp; access</a><a href="#skills" data-security-view="skills">Skills</a><a href="#proposals" data-security-view="proposals">Proposed changes</a></nav></details><p class="muted security-nav-hint">Permission granted and action completed are separate results.</p></aside>
+<header class="security-header"><h1>Administration</h1><a id="security-back" href="/control/">Back to control room</a></header>
+<details id="security-context" class="card" open><summary>Sign in</summary><div id="security-context-panels"></div></details>
+<section class="workspace security-layout" hidden>
+<aside class="security-rail card">
+  <details id="security-navigation" open><summary>Administration menu</summary>
+    <nav aria-label="Administration">
+      <a href="#people" data-security-view="people">Users</a>
+      <a href="#capabilities" data-security-view="capabilities" aria-current="page">Capabilities &amp; actions</a>
+      <a href="#skills" data-security-view="skills">Skills</a>
+      <a href="#proposals" data-security-view="proposals">Proposed changes</a>
+    </nav>
+  </details>
+  <div id="security-tool-assistant">
+    <label for="security-assistant">Current Assistant</label>
+    <select id="security-assistant"><option value="">Choose an Assistant</option></select>
+    <button id="security-reload-assistants" class="secondary" type="button">Refresh Assistants</button>
+  </div>
+</aside>
 <div class="security-content"><h2 id="security-heading" tabindex="-1">Capabilities &amp; actions</h2><p id="security-status" role="status"></p>
 <section data-security-panel="capabilities">
-<p>Only the selected provider’s available capabilities appear here. Review targets, arguments and duration before granting permission.</p><button type="button" id="cap-disclosure" class="secondary">Review session disclosure</button>
+<p>Only the selected provider’s available capabilities appear here. Review targets, arguments and duration before granting permission.</p><button type="button" id="cap-disclosure" class="secondary">Conversation privacy</button>
 <nav class="security-tabs" aria-label="Capability workflow"><button type="button" data-cap-view="prepare" aria-pressed="true">Prepare an action</button><button type="button" data-cap-view="requests" aria-pressed="false">Approval requests</button><button type="button" data-cap-view="grants" aria-pressed="false">Grants &amp; history</button></nav>
 <p id="cap-status" role="status" aria-live="polite">Choose an Assistant to begin.</p>
 <section data-cap-panel="prepare" class="card"><div id="cap-pwce-entry"><h3>1. Choose and prepare</h3><button type="button" id="cap-refresh" class="secondary">Load available capabilities</button><p id="cap-provider"></p><form id="cap-form"><label>Capability<select id="cap-select" required><option value="">Load capabilities first</option></select></label><div id="cap-arguments"></div><div class="security-grid" id="cap-local-permission"><label>Permission duration<select id="cap-class"><option value="allowOnce">One use</option><option value="allowSession">This session, until expiry</option><option value="allowPersistent">Persistent, until expiry or revocation</option></select></label><label>Expires after (minutes)<input type="number" id="cap-duration" min="1" max="1440" value="30" required></label><label id="cap-review-label" hidden>Review required after (minutes)<input type="number" id="cap-review" min="1" max="1440" value="15"></label></div><p>Preparing retains the exact action for review. It does not grant permission or run the action.</p><button type="submit" id="cap-prepare" disabled>Prepare for review</button></form><button type="button" id="cap-prepare-retry" hidden>Retry the same preparation</button></div><section id="cap-pwce-workflow" class="security-outcome" hidden></section><section id="cap-pwce-recent"></section></section>
 <section data-cap-panel="requests" hidden><div class="actions"><button type="button" id="cap-requests-refresh">Refresh requests</button><button type="button" id="cap-requests-more" hidden>Load next requests</button></div><label>Request state<select id="cap-requests-state"><option value="">All states</option><option>pending</option><option>approved</option><option>denied</option><option>cancelled</option><option>expired</option></select></label><div id="cap-requests"></div><section id="cap-request-detail" class="card" hidden></section></section>
 <section data-cap-panel="grants" hidden><div class="actions"><button type="button" id="cap-grants-refresh">Refresh grants</button><button type="button" id="cap-grants-more" hidden>Load next grants</button></div><div class="security-grid" id="cap-grant-filters"><label>Grant state<select id="cap-grants-state"><option value="">All states</option><option>active</option><option>consumed</option><option>revoked</option><option>expired</option></select></label><label>Permission class (loaded records)<select id="cap-grants-class"><option value="">All classes</option><option value="allowOnce">One use</option><option value="allowSession">This session</option><option value="allowPersistent">Persistent</option></select></label></div><div id="cap-grants"></div><section id="cap-grant-detail" class="card" hidden></section></section>
 </section>
-<section data-security-panel="people" hidden><section class="card"><h3>Accounts</h3><p>New accounts have no Assistant permissions. Relationship content remains subject-owned.</p><div class="security-grid"><label>New account<input id="security-username" autocomplete="off"></label><label>Initial password<input id="security-password" type="password" autocomplete="new-password"></label></div><div class="actions"><button id="security-provision" type="button">Provision account</button><button id="security-accounts" type="button" class="secondary">Refresh accounts</button></div><div id="security-account-list"></div></section><section class="card"><h3>Assistant administration</h3><p>Applies to the Current Assistant selected in navigation. Administration access does not grant tool execution or another person’s relationship access.</p><label>Principal ID<input id="security-principal"></label><div class="actions"><button id="security-grant-scope" type="button">Assign administration</button><button id="security-revoke-scope" type="button" class="secondary">Remove administration</button></div></section></section>
+<section data-security-panel="people" hidden>
+  <div id="security-users-feedback" role="status" tabindex="-1"></div>
+  <button id="security-users-retry" class="secondary" type="button" hidden>Try again</button>
+  <div id="security-users" hidden>
+    <form id="security-user-form" class="card" novalidate>
+      <h3>New user</h3>
+      <label for="security-username">Username</label>
+      <input id="security-username" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="security-username-help security-username-error" required>
+      <small id="security-username-help">Use 3–64 letters, numbers, dots, underscores or hyphens. Start with a letter or number.</small>
+      <p class="user-error" id="security-username-error" role="alert"></p>
+      <label for="security-password">Password</label>
+      <input id="security-password" type="password" autocomplete="new-password" aria-describedby="security-password-help security-password-error" required>
+      <small id="security-password-help">Use 12 to 1,024 characters.</small>
+      <p class="user-error" id="security-password-error" role="alert"></p>
+      <div id="security-start">
+        <label for="security-start-assistant">Starting Assistant</label>
+        <select id="security-start-assistant" aria-describedby="security-start-help"></select>
+        <small id="security-start-help">The new user can chat with this Assistant. Their conversations stay separate.</small>
+      </div>
+      <p id="security-no-assistant" hidden>No active Assistants yet. You can create a user now, then <a href="/control/#profile">activate an Assistant</a> and give them access here.</p>
+      <button id="security-provision" type="submit">Create user</button>
+    </form>
+    <section class="card" aria-labelledby="security-directory-heading">
+      <h3 id="security-directory-heading">Assistant access</h3>
+      <div id="security-account-list"></div>
+    </section>
+  </div>
+</section>
 <section data-security-panel="skills" hidden><section class="card"><h3>Skill drafts</h3><p>Use the existing Skill schema. Saving a draft grants no tool authority.</p><label>Skill draft JSON<textarea id="security-skill" rows="8" spellcheck="false"></textarea></label><button id="security-save-skill" type="button">Save Skill draft</button></section><section class="card"><h3>Skill revisions</h3><button id="security-refresh-skills" type="button">Refresh Skills</button><div id="security-skills"></div></section></section>
 <section data-security-panel="proposals" hidden><section class="card"><h3>Review a proposed change</h3><p>Review the complete operation and expected revision. Changed, stale or expired proposals require a new review.</p><label>Proposal ID<input id="security-proposal-id"></label><button id="security-review-proposal" type="button">Load proposal for review</button><pre id="security-proposal"></pre><button id="security-approve-proposal" type="button" disabled>Approve exactly this change</button></section></section>
 </div></section></main><script src="auth.js"></script><script src="session-context.js"></script><script src="/daily/owners/authority-transport.js"></script><script src="audience.js"></script><script src="security.js"></script><script src="pwce-actions.js"></script><script src="capability-permissions.js"></script></body></html>

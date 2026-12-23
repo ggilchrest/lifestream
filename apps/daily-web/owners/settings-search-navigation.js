@@ -28,5 +28,5 @@ export function installDailySettingsNavigation({dialog,anchor,api,scope,owners,r
  const close=()=>invalidate();dialog.addEventListener('cancel',close);dialog.addEventListener('close',close);
  const dispose=()=>{if(disposed)return;disposed=true;generation++;dialog.removeEventListener('cancel',close);dialog.removeEventListener('close',close);win.removeEventListener('pagehide',dispose);search.dispose();};
  win.addEventListener('pagehide',dispose);
- return {destination(id,settingsFamily){return resolveDestination(id,{settingsFamily});},async open(){if(disposed)return false;invalidate();prepareOpen();if(!dialog.open)dialog.showModal();onOpen();return search.refresh();},invalidate,dispose,search};
+ return {destination(id,settingsFamily){return resolveDestination(id,{settingsFamily});},async open({refresh=true}={}){if(disposed)return false;invalidate();prepareOpen();if(!dialog.open)dialog.showModal();onOpen();return refresh?search.refresh():true;},invalidate,dispose,search};
 }

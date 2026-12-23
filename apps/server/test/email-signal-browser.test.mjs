@@ -35,13 +35,11 @@ test('real Control and Daily Email Signal flow uses a TLS mailbox and preserves 
       const context = await auth.request('/api/runtime/v1/session-context');
       await auth.request('/api/runtime/v1/session-context', {
         expectedRevision: context.revision, mode: 'text', audienceScope: 'authenticatedSession',
-        endpointClass: 'desktopCompanion', bindingKey: crypto.randomUUID(),
+        endpointClass: 'desktopCompanion', bindingKey: localStorage.getItem('lifestream.endpoint-key.v1'),
       }, true);
     });
-    if (await page.evaluate(() => document.documentElement.dataset.audienceProtected !== 'false')) {
-      await page.locator('[data-audience-solo]').click();
-      await page.waitForFunction(() => document.documentElement.dataset.audienceProtected === 'false');
-    }
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('lifestream-session-context')));
+    await page.waitForFunction(() => document.documentElement.dataset.audienceProtected === 'false');
     await page.locator('[data-destination=settings]').click();
     await page.getByText('Connections · Email', { exact: true }).click();
     const view = page.locator('.email-settings');

@@ -1,3 +1,4 @@
+import {createAssistant} from './create-assistant.mjs';
 import {startLocalAuthFixture} from '../../server/test/fixtures/local-auth-profile.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -7,7 +8,7 @@ test('Initiative comparison presents labeled counts and event reasons without ac
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);const {app,installerToken}=await startLocalAuthFixture(t,'initiative-lab-browser-');
  const browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1360,height:960}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${app.address().port}/control/`);await page.waitForFunction(()=>!!window.lifestreamUI);
  await page.locator('#auth-username').fill('owner');await page.locator('#auth-password').fill(randomBytes(32).toString('hex'));await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
- await page.locator('#new-assistant').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Assistant created'));const nav=async id=>{const link=page.locator(`[data-destination="${id}"]`);if(!await link.isVisible())await page.locator('.nav-toggle').click();await link.click();};await nav('relationship');await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
+ await createAssistant(page);const nav=async id=>{const link=page.locator(`[data-destination="${id}"]`);if(!await link.isVisible())await page.locator('.nav-toggle').click();await link.click();};await nav('relationship');await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
  await nav('initiative');const panel=page.locator('.relationship-initiative'),lab=panel.getByRole('region',{name:'Initiative comparison Lab',includeHidden:true});assert.equal(await lab.getByRole('button',{name:'Run comparison',exact:true}).isDisabled(),true);
  await panel.locator('[data-action=refresh]').click();await panel.locator('[data-role=status]').filter({hasText:'Settings loaded'}).waitFor();await panel.getByRole('button',{name:'Save review draft',exact:true}).click();await panel.locator('[data-role=status]').filter({hasText:'Draft saved'}).waitFor();
  await lab.getByRole('button',{name:'Run comparison',exact:true}).click();await lab.getByRole('button',{name:'Check results',exact:true}).waitFor();

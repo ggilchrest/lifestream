@@ -79,7 +79,7 @@ export function createContextBoundApi({authentication,context,contextRequired=()
     if(ticket!==key())throw withheld();
     if(!response.ok){
       const code=body.error?.code??body.code;
-      const message=code==='daily_private_scope_required'?'Your private conversation is protected. Review your session settings to continue.':code==='daily_private_audience_required'?'Unlock your private session to continue.':body.error?.message||body.message||'The request could not be completed.';
+      const message=code==='daily_private_scope_required'?'Private chats are hidden. Check Privacy in Settings.':code==='daily_private_audience_required'?'Private chats are paused. Open Privacy to resume.':body.error?.message||body.message||'The request could not be completed.';
       const error=Object.assign(new Error(message),{status:response.status,code,dispatched:true});
       if(response.status===401&&error.code!=='administration_freshness_required')onExpired(error);
       else if(['scopeChanged','effective_context_changed','effective_context_required','impersonation_revoked'].includes(error.code))onScopeRejected(error);

@@ -4,22 +4,36 @@
   panel.className = 'card'; panel.id = 'session-context-panel'; panel.hidden = true;
   const dailyView=document.body.hasAttribute('data-native-daily-product'),setupAuthentication=window.lifestreamAuth;
   let setupMetadata=null,setupController=null,setupRead=null,setupReadScopeState=null;
-  panel.innerHTML = dailyView?'<h2>Privacy and audio</h2><p>Save your privacy and audio choices for this browser. Returning sign-in restores your approved choice. Withhold and Lock keep private context protected. These settings never start the microphone or camera.</p><label for="session-mode">Mode<select id="session-mode" aria-describedby="session-mode-help" disabled><option value="text">Text</option><option value="audio">Text and voice</option></select></label><p id="session-mode-help">Your saved mode returns when you sign in on this browser. The microphone starts only when you choose Voice in the conversation.</p><label for="session-audience">Conversation context<select id="session-audience"><option value="" disabled>Choose for this sign-in</option><option value="unknown">Withhold private context</option><option value="authenticatedSession">Use my approved context</option></select></label><div class="actions"><button id="session-context-apply" type="button">Save session settings</button><button id="session-context-refresh" type="button">Check current settings</button></div><p id="session-context-status" role="status"></p>': '<h2>Session disclosure</h2><p>Choose whether this session may use your approved relationship context. The choice applies to this sign-in, including tabs sharing it. Other sign-ins on this device choose separately; saved Appearance defaults can still be shared. This does not identify nearby people, start a microphone, play audio or grant tools.</p><label for="session-audience">Audience<select id="session-audience"><option value="unknown">Unknown / shared — withhold private context</option><option value="authenticatedSession">My authenticated session — allow approved context</option></select></label><div class="actions"><button id="session-context-apply" type="button">Apply Session Disclosure</button><button id="session-context-refresh" type="button" class="secondary">Refresh Session State</button></div><p id="session-context-status" role="status"></p><details><summary>Runtime self-context and limitations</summary><pre id="session-context-details" class="context-inspector"></pre></details>';
+  panel.innerHTML = `
+    <h2>Privacy and audio</h2>
+    ${dailyView ? `<label for="session-mode">Chat mode<select id="session-mode" aria-describedby="session-mode-help" disabled><option value="text">Text</option><option value="audio">Text and voice</option></select></label>
+    <p id="session-mode-help"></p>` : ''}
+    <label for="session-audience">Private chats on this browser<select id="session-audience">
+      <option value="" disabled>Choose a setting</option>
+      <option value="authenticatedSession">Allow private chats</option>
+      <option value="unknown">Keep private chats hidden</option>
+    </select></label>
+    <div class="actions">
+      <button id="session-context-apply" type="button">Save</button>
+      <button id="session-context-refresh" type="button" hidden>Try again</button>
+    </div>
+    <p id="session-context-status" role="status"></p>
+    ${dailyView ? '' : '<details><summary>Details</summary><pre id="session-context-details" class="context-inspector"></pre></details>'}`;
   const dailySessionHost=document.querySelector('[data-daily-session-host]');if(dailySessionHost)dailySessionHost.append(panel);else document.querySelector('#authentication-panel')?.after(panel);
   const get = id => panel.querySelector('#' + id);
   const setupPrompt=dailyView?document.createElement('section'):null;
   if(setupPrompt){
     setupPrompt.id='daily-session-setup-prompt';setupPrompt.hidden=true;
-    setupPrompt.innerHTML='<p id="daily-session-setup-message" role="status"></p><button id="daily-session-setup-open" type="button" class="secondary">Set up this sign-in</button>';
+    setupPrompt.innerHTML='<p id="daily-session-setup-message" role="status"></p><button id="daily-session-setup-open" type="button" class="secondary">Open chat settings</button>';
     document.querySelector('[data-daily-privacy-host]')?.append(setupPrompt);
+    setupPrompt.querySelector('button').textContent='Open chat settings';
     setupPrompt.querySelector('button').onclick=()=>window.dispatchEvent(new CustomEvent('lifestream-open-session-settings'));
   }
   const renderSetupPrompt=value=>{
     if(!setupPrompt)return;
     const missing=value?.ended===false&&value.endpoint===null,withheld=value?.ended===false&&value.endpoint?.privacyClass==='public';
     setupPrompt.hidden=!missing&&!withheld;
-    setupPrompt.querySelector('p').textContent=missing?'This sign-in has no saved session settings. Choose your conversation context in Settings before using Unlock.':withheld?'This sign-in is set to withhold private context. Review session settings if you want to change that choice.':'';
-    setupPrompt.querySelector('button').textContent=missing?'Set up this sign-in':'Review session settings';
+    setupPrompt.querySelector('p').textContent=missing?'Choose how to chat on this browser.':withheld?'Private chats are hidden on this browser.':'';
   };
   // Content-free self metadata only. The private projection/checklist retain
   // their own admission gates; this reader cannot authorize private activity.
@@ -52,9 +66,9 @@
   const sameSessionDraft=base=>{const owner=sessionDraftOwner();return !!base&&!!owner&&['controller','session','envelope','epoch'].every(key=>owner[key]===base.owner[key]);};
   const draftMethodsCurrent=()=>!!draftCoordinator&&draftCoordinator.register===draftCoordinatorMethods.register&&draftCoordinator.requestNavigation===draftCoordinatorMethods.requestNavigation;
   const sessionDirty=()=>sameSessionDraft(sessionDraftBase)&&(!!pendingSave||get('session-mode').value!==sessionDraftBase.mode||get('session-audience').value!==sessionDraftBase.audienceScope);
-  const renderSpeechAvailability=()=>{if(!dailyView)return;get('session-mode').querySelector('[value="audio"]').disabled=speechTransportConfigured!==true;get('session-mode-help').textContent=speechTransportConfigured===true?'Speech transport is configured. Your saved mode returns when you sign in on this browser. This does not establish device permission or start the microphone.':speechTransportConfigured===false?'Text and voice is unavailable because speech transport is not configured. Choose Text to save changes. Your saved mode has not changed.':'Speech transport availability has not been checked. Choose Text or check current settings. Your saved mode has not changed.';};
+  const renderSpeechAvailability=()=>{if(!dailyView)return;get('session-mode').querySelector('[value="audio"]').disabled=speechTransportConfigured!==true;get('session-mode-help').textContent=speechTransportConfigured===true?'The microphone starts only when you choose Voice in a chat.':speechTransportConfigured===false?'Voice is unavailable. You can still use text.':'Checking voice availability…';};
   const renderSessionDraftControls=()=>{if(!dailyView)return;const editable=!pendingSave&&sameSessionDraft(sessionDraftBase);get('session-mode').disabled=!editable;get('session-audience').disabled=!editable;get('session-context-apply').disabled=!editable||revision===null||(get('session-mode').value==='audio'&&speechTransportConfigured!==true);renderSpeechAvailability();};
-  const renderSessionDraftStatus=()=>{if(dailyView&&!pendingSave&&sameSessionDraft(sessionDraftBase))get('session-context-status').textContent=sessionDirty()?'Unsaved session settings. Save them in this form, or keep editing or discard before leaving.':lastCheckedSessionStatus;};
+  const renderSessionDraftStatus=()=>{if(dailyView&&!pendingSave&&sameSessionDraft(sessionDraftBase))get('session-context-status').textContent=sessionDirty()?'You have unsaved changes.':lastCheckedSessionStatus;};
   if(dailyView)for(const name of ['session-mode','session-audience'])get(name).addEventListener('change',()=>{renderSessionDraftStatus();renderSessionDraftControls();});
   const retireSessionDraft=()=>{sessionDraftBase=null;pendingSave=null;speechTransportConfigured=null;if(dailyView){get('session-mode').value='text';get('session-audience').value='';get('session-mode').disabled=true;get('session-audience').disabled=true;get('session-context-apply').disabled=true;renderSpeechAvailability();}draftCoordinator?.invalidate();};
   const sessionDraft={id:'daily-session-settings',destination:'settings',scope(){if(!draftMethodsCurrent()||!sameSessionDraft(sessionDraftBase))return null;const b=sessionDraftBase,c=b.owner.envelope.context;return JSON.stringify([b.owner.session.principalId,b.owner.session.sessionId,b.owner.envelope.contextRef,c.effectiveUserId,c.installationId,c.generation,c.authorityRevision,b.revision,b.owner.epoch]);},isDirty:sessionDirty,discard(){if(pendingSave||!draftMethodsCurrent()||!sameSessionDraft(sessionDraftBase))return false;get('session-mode').value=sessionDraftBase.mode;get('session-audience').value=sessionDraftBase.audienceScope;renderSessionDraftStatus();renderSessionDraftControls();return true;},focus(){if(sameSessionDraft(sessionDraftBase))get('session-audience').focus();}};
@@ -78,7 +92,11 @@
     lastSettings={revision,mode,audienceScope:get('session-audience').value,authentication:authenticationIdentity()};
     const draftOwner=sessionDraftOwner();sessionDraftBase=draftOwner&&!value.ended?{owner:draftOwner,revision,mode,audienceScope:lastSettings.audienceScope}:null;
     if(local&&sessionDraftBase){get('session-mode').value=local.mode;get('session-audience').value=local.audienceScope;}
-    get('session-context-status').textContent = dailyView?(value.ended?'This conversation has ended. Sign in to continue.':!value.endpoint?'Session settings have not been saved for this sign-in. Choose a conversation context and save.':value.endpoint.privacyClass==='public'?'Private context is withheld for this sign-in. Your choice stays in effect until you change and save it.':mode==='audio'?'Text and voice are configured. Unlock only when this desktop is private. The microphone starts only when you choose Voice.':'Text is configured. Unlock only when this desktop is private.'):value.ended?'This conversation has ended. Sign in again to start a different conversation here.':`Session revision ${revision} · ${value.endpoint?.privacyClass === 'personal' ? 'Approved context allowed in this authenticated session' : 'Unknown audience: private context withheld'}. Physical speaker identity remains unverified.`;
+    get('session-context-refresh').hidden=true;
+    get('session-context-status').textContent = value.ended?'Sign in again to start a chat.':
+      !value.endpoint?'Choose whether to allow private chats on this browser.':
+      value.endpoint.privacyClass==='public'?'Private chats are hidden on this browser.':
+      '';
     lastCheckedSessionStatus=get('session-context-status').textContent;renderSessionDraftStatus();renderSessionDraftControls();
     if(!dailyView)get('session-context-details').textContent = JSON.stringify({ runtimeSelfContext: value.runtimeSelfContext, limitations: value.limitations }, null, 2);
   };
@@ -87,15 +105,15 @@
     try{const value = await window.lifestreamAuth.request('/api/runtime/v1/session-context');if (/*BEGIN_NATIVE_DAILY_SESSION_REFRESH1*/admitted()&&/*END_NATIVE_DAILY_SESSION_REFRESH1*/ticket === epoch&&ownerTicket===ownerRequestSequence&&(!projection||projection.accept(value,scopeTicket))){render(value);announceScope();}}
     catch(error){if(ticket===epoch)throw {error,scopeTicket,ownerTicket};}
   };
-  const run = fn => async () => { const ticket=epoch;try { await fn(); } catch (failure) {if(ticket!==epoch||(failure.ownerTicket!==undefined&&failure.ownerTicket!==ownerRequestSequence)||(failure.scopeTicket&&!projection?.reject(failure.scopeTicket)))return;const error=failure.error??failure;if(error.localInput===true){get('session-context-status').textContent=error.message;return;}revision = null;setupMetadata=captureSetupMetadata(null,'unavailable');renderSetupPrompt(null);if(!failure.scopeTicket)projection?.invalidate();announceScope(); get('session-context-status').textContent = `${error.message} Refresh session state before applying again.`;renderSessionDraftControls(); } };
+  const run = fn => async () => { const ticket=epoch;try { await fn(); } catch (failure) {if(ticket!==epoch||(failure.ownerTicket!==undefined&&failure.ownerTicket!==ownerRequestSequence)||(failure.scopeTicket&&!projection?.reject(failure.scopeTicket)))return;const error=failure.error??failure;if(error.localInput===true){get('session-context-status').textContent=error.message;return;}revision = null;setupMetadata=captureSetupMetadata(null,'unavailable');renderSetupPrompt(null);if(!failure.scopeTicket)projection?.invalidate();announceScope(); get('session-context-refresh').hidden=false;get('session-context-status').textContent = 'We couldn’t confirm your settings. Try again.';renderSessionDraftControls(); } };
   get('session-context-refresh').onclick = async()=>{if(!dailyView)return run(refresh)();await sessionDraftReady;if(!draftMethodsCurrent()||draftDisposed)return;let checked;const accepted=await draftCoordinator.requestNavigation({from:'settings',to:'session-settings-check',proceed:()=>{checked=run(refresh)();}});if(accepted)await checked;};
   get('session-context-apply').onclick = run(async () => {
     if(pendingSave||draftDisposed)return;
     if (revision === null) throw new Error('Current session state is unavailable.');
     const desiredMode=dailyView?get('session-mode').value:mode,audienceScope=get('session-audience').value;
     if(!['text','audio'].includes(desiredMode))throw Object.assign(new Error('Choose a supported session mode.'),{localInput:true});
-    if(dailyView&&desiredMode==='audio'&&speechTransportConfigured!==true)throw Object.assign(new Error(speechTransportConfigured===false?'Text and voice is unavailable because speech transport is not configured. Choose Text.':'Voice transport availability has not been checked. Check current settings or choose Text.'),{localInput:true});
-    if(!['unknown','authenticatedSession'].includes(audienceScope))throw Object.assign(new Error('Choose whether this sign-in should withhold or use approved context.'),{localInput:true});
+    if(dailyView&&desiredMode==='audio'&&speechTransportConfigured!==true)throw Object.assign(new Error(speechTransportConfigured===false?'Voice is unavailable. Choose Text.':'Voice is not ready. Choose Text.'),{localInput:true});
+    if(!['unknown','authenticatedSession'].includes(audienceScope))throw Object.assign(new Error('Choose whether to allow private chats on this browser.'),{localInput:true});
     if(dailyView&&lastSettings&&lastSettings.revision===revision&&lastSettings.authentication===authenticationIdentity()&&projection?.read()&&lastSettings.mode===desiredMode&&lastSettings.audienceScope===audienceScope){get('session-context-status').textContent='Your settings are already up to date.';return;}
     const previousRevision=revision, ticket = epoch,ownerTicket=++ownerRequestSequence;
     const saveRequest={ticket,ownerTicket};pendingSave=saveRequest;renderSessionDraftControls();try{
@@ -126,7 +144,7 @@
   };
   window.addEventListener('lifestream-auth', authChanged);
   window.addEventListener('lifestream-effective-subject',authChanged);
-  window.addEventListener('lifestream-user-context',event=>{if(event.detail?.phase==='ready'){void reconcileReady();return;}if(!['ready','loading'].includes(event.detail?.phase)){retireSessionDraft();epoch++;revision=null;setupMetadata=null;renderSetupPrompt(null);projection?.invalidate();announceScope();if(!dailyView)get('session-context-details').textContent='';get('session-context-status').textContent='User context is protected. Reconcile before changing disclosure.';}});
+  window.addEventListener('lifestream-user-context',event=>{if(event.detail?.phase==='ready'){void reconcileReady();return;}if(!['ready','loading'].includes(event.detail?.phase)){retireSessionDraft();epoch++;revision=null;setupMetadata=null;renderSetupPrompt(null);projection?.invalidate();announceScope();if(!dailyView)get('session-context-details').textContent='';get('session-context-status').textContent='Sign in again to change your settings.';}});
   /*BEGIN_NATIVE_DAILY_SESSION_REFRESH1*/
   // A saved-conversation selection changes native session CAS, not disclosure.
   // Retire stale metadata immediately and coalesce only actual selection events.

@@ -1,0 +1,148 @@
+{
+  "scope": "Personal chat after window focus changes, future chat saving across an account and sharing individual appearances",
+  "testedRevision": "ae9677d4f715a590591df8b1a9d726dd3a0921ed",
+  "baseRevision": "dcced0b1a651b6a3cd59b82611351814de9b41eb",
+  "specRevision": "82f4f4acd243cd97398767d54ca3c8e787ef687e",
+  "recordedAt": "2026-12-22T23:34:48.080Z",
+  "status": "implementationCompleteVerificationPending",
+  "conditions": [
+    "Local macOS, Node 24.14.1 and pnpm 10.0.0. Synthetic accounts and fixtures for interaction tests.",
+    "Use umask 077. Build before the tests and set PLAYWRIGHT_MODULE to the installed Playwright module for Chrome only. Some suites overlap.",
+    "The full test run used a temporary directory under the parent workspace. A separate run used the system temporary directory outside that tree for both offline reports."
+  ],
+  "checks": [
+    {
+      "command": "pnpm typecheck",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm build",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm lint",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm test",
+      "result": "fail",
+      "tests": 3652,
+      "pass": 3632,
+      "fail": 6,
+      "cancelled": 0,
+      "skipped": 14,
+      "note": "See the comparison and offline report reruns below."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/{game-lineage,visual-lineage}.test.ts",
+      "result": "pass",
+      "tests": 84,
+      "pass": 84,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Both offline qualifiers require a report directory outside the parent workspace."
+    },
+    {
+      "command": "pnpm test:browser-surface",
+      "result": "pass",
+      "tests": 222,
+      "pass": 117,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 105,
+      "note": "Chrome checks are separate."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{future-conversation-retention-http,canonical-retention-http,history-retention-composition,admin-access,local-auth*,security-administration,endpoint-configuration,presentation-*}.test.ts",
+      "result": "pass",
+      "tests": 82,
+      "pass": 82,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test apps/daily-web/test/saving-{status-focus,withdrawal}.test.mjs",
+      "result": "pass",
+      "tests": 8,
+      "pass": 8,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/{admin-journey,local-auth,canonical-permissions,presentation-transfer,presentation-preview}.test.mjs apps/daily-web/test/{member-chat-focus,first-chat,chat-access,settings-tabs,shared-appearance,presentation-selection,personal-session-presentation,personal-session-input}.test.mjs",
+      "result": "pass",
+      "tests": 35,
+      "pass": 35,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Chrome with a disposable environment. Includes the narrow Users page, granting and revoking one appearance, Settings, two replies after focus changes and the shared session guard."
+    },
+    {
+      "command": "node --test scripts/workspace.test.mjs",
+      "result": "pass",
+      "tests": 44,
+      "pass": 44,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm --prefix .private run validate",
+      "result": "pass"
+    },
+    {
+      "command": "node scripts/workspace.mjs check",
+      "result": "pass"
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    },
+    {
+      "command": "node scripts/workspace.mjs preflight LS-S069",
+      "result": "fail",
+      "note": "The pre-existing LS-S062 input change still requires separate qualification."
+    }
+  ],
+  "comparison": {
+    "previousRun": "implementation/evidence/admin-simplification.json",
+    "baselineFailures": [
+      "expected device and stable provider service PID with GPU context are required",
+      "cancelled device probe fails closed without retry",
+      "deadline during a device query fails closed without retry",
+      "isolated authenticated mobile derive and draft preview retain source without exporting it"
+    ],
+    "failuresRecheckedOutsideWorkspace": [
+      "offline local game file qualifier retains exact input/source hashes and redacted real SQLite lineage",
+      "offline file qualifier replays actual isolated host/SQLite lifecycle join with no scene or raw-ID export"
+    ]
+  },
+  "installation": {
+    "source": "ae9677d4f715a590591df8b1a9d726dd3a0921ed",
+    "stagedChecks": {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{admin-access,audience,endpoint-configuration,future-conversation-retention-http,presentation-packages,presentation-sharing}.test.ts",
+      "result": "pass",
+      "tests": 57,
+      "pass": 57,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Isolated copy of the staged Linux backend with synthetic fixtures. The first run was missing the extension-settings fixture. The complete run includes it."
+    },
+    "checks": [
+      "Verified release manifest and startup configuration, confirmed idle and backed up stopped state.",
+      "Verified database integrity, preserved ownership, existing Assistant access, unchanged migration ledger and provider processes, and a ready backend accepting interactions.",
+      "Matched all 11 changed web assets through the local desktop address.",
+      "Reloaded the empty Daily tab. Confirmed private session, enabled composer and send control, and the account saving switch under General. Closed Settings without edits."
+    ]
+  },
+  "limitations": [
+    "The first account saving change requires a version that understands the updated preference journal. Older versions refuse to load it.",
+    "Changes to saving leave earlier history in place. Archive does not delete a chat.",
+    "No live test message, grant, withdrawal, account or preference change. No human acceptance, physical media or external deployment claims. Earlier independent verification remains pending."
+  ]
+}

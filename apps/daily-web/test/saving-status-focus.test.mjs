@@ -4,7 +4,7 @@ const {scene,settle,id}=await import(process.env.DAILY_OWNERS_FIXTURE??new URL('
 
 const reads=f=>f.calls.filter(c=>c.path.startsWith('/api/runtime/v1/conversation-retention?'));
 const posts=f=>f.calls.filter(c=>c.path==='/api/runtime/v1/conversation-retention'&&c.options?.method==='POST');
-const notice=f=>f.anchor.querySelector('.daily-saving-choice [role="status"]').textContent;
+const notice=f=>f.doc.querySelector('#settings-advanced .daily-saving-choice [role="status"]').textContent;
 const projection=enabled=>({schemaVersion:'1.0.0',assistantId:id(4),mode:'localUserConsent',revision:2,enabled,retention:'untilDeletion',bodyScope:'textAndTranscripts'});
 
 test('returning focus rechecks Saving after a workspace event while unfocused, without consent writes',async()=>{

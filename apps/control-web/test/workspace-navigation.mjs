@@ -10,7 +10,7 @@ export function followWorkspace(page) {
         if(route&&!(await target.first().isVisible())){
           const nav=page.locator(`[data-destination="${route}"]`);
           if(await nav.count()&&await nav.getAttribute('aria-current')!=='page'){
-            if(!await nav.isVisible())await page.locator('.nav-toggle').click();
+            if(!await nav.isVisible()&&await page.locator('.nav-toggle').isVisible())await page.locator('.nav-toggle').click();if(!await nav.isVisible())await page.locator('.advanced-nav > summary').click();
             await nav.click();
           }
         }

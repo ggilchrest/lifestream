@@ -36,18 +36,18 @@ function fixture(){
  return f;
 }
 test('mounted directory routes only existing account, session and audio owners without a settings write',async t=>{
- const f=fixture();t.after(()=>f.nav.dispose());assert.equal(await f.nav.open(),true);f.nav.search.search('audience');await f.click('Open Session disclosure');assert.deepEqual(f.opened,['session']);assert.equal(f.dialog.open,true);
+ const f=fixture();t.after(()=>f.nav.dispose());assert.equal(await f.nav.open(),true);f.nav.search.search('audience');await f.click('Open Privacy & devices');assert.deepEqual(f.opened,['session']);assert.equal(f.dialog.open,true);
  f.nav.search.search('speech sensitivity');await f.click('Open Conversation');assert.deepEqual(f.opened,['session','conversation']);assert.equal(f.dialog.open,false);assert.equal(f.nav.search.snapshot().authenticated,false);
- await f.nav.open();f.nav.search.search('MFA');await f.click('Open Account & access');assert.deepEqual(f.opened,['session','conversation','account']);assert.equal(f.calls.every(x=>x.options.method==='GET'),true);
+ await f.nav.open();f.nav.search.search('MFA');await f.click('Open My account');assert.deepEqual(f.opened,['session','conversation','account']);assert.equal(f.calls.every(x=>x.options.method==='GET'),true);
 });
 test('shared Conversation and Session labels cannot turn unsupported families into navigation',async t=>{
  const f=fixture();t.after(()=>f.nav.dispose());await f.nav.open();for(const query of ['camera','automatic memory','JSON preview','another device']){f.nav.search.search(query);assert.equal(f.anchor.querySelectorAll('button').filter(n=>n.textContent.trim().startsWith('Open ')).length,0,query);assert.match(f.anchor.textContent,/Unavailable/);}
  f.nav.search.search('roles');assert.equal(f.nav.search.snapshot().results.length,0);
- f.owners.session.available=()=>false;f.nav.search.search('audience');assert.equal(f.button('Open Session disclosure'),undefined);assert.match(f.anchor.textContent,/Unavailable/);
+ f.owners.session.available=()=>false;f.nav.search.search('audience');assert.equal(f.button('Open Privacy & devices'),undefined);assert.match(f.anchor.textContent,/Unavailable/);
 });
 test('delayed original navigation cannot cross actor, target, role, endpoint or local protection changes',async t=>{
  for(const change of ['actor','target','role','endpoint','fence','ownerRemoved'])await t.test(change,async t=>{
-  const f=fixture();t.after(()=>f.nav.dispose());await f.nav.open();f.deferNavigation=true;f.nav.search.search('MFA');const pending=f.click('Open Account & access');await tick();assert.ok(f.waiting);
+  const f=fixture();t.after(()=>f.nav.dispose());await f.nav.open();f.deferNavigation=true;f.nav.search.search('MFA');const pending=f.click('Open My account');await tick();assert.ok(f.waiting);
   if(change==='actor')f.scope={...f.scope,principalId:'other'};
   if(change==='target')f.scope={...f.scope,userContext:{...f.scope.userContext,contextRef:'new-target',context:{...f.scope.userContext.context,effectiveUserId:'other',generation:2}}};
   if(change==='role')f.scope.userContext.context.authorityRevision++;
@@ -124,7 +124,7 @@ test('memory recovery navigation waits for the original dirty decision and refus
 });
 
 test('a new search cancels an original pending dirty-form decision before it can open the old owner',async t=>{
- const f=fixture();t.after(()=>f.nav.dispose());await f.nav.open();f.deferNavigation=true;f.nav.search.search('MFA');const pending=f.click('Open Account & access');await tick();assert.ok(f.waiting);
+ const f=fixture();t.after(()=>f.nav.dispose());await f.nav.open();f.deferNavigation=true;f.nav.search.search('MFA');const pending=f.click('Open My account');await tick();assert.ok(f.waiting);
  const query=f.anchor.querySelectorAll('input')[0];query.focus();query.value='audience';query.oninput();f.waiting.proceed();f.waiting.resolve(true);await pending;
  assert.deepEqual(f.opened,[]);assert.equal(f.dialog.open,true);assert.equal(f.doc.activeElement,query);assert.equal(f.nav.search.snapshot().query,'audience');assert.doesNotMatch(f.anchor.textContent,/This destination is unavailable|could not be opened/);
 });

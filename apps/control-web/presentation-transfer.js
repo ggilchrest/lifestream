@@ -21,3 +21,39 @@ export function createPresentationLoadDeadline(controller,items,{enabled=true,cu
  if(progressEnabled)overallTimer=setTimeout(expire,Math.min(300000,30000+Math.ceil(bytes/(1024*1024))*1000));
  return {get timedOut(){return timedOut;},progress:progressEnabled?(received,total)=>{if(controller.signal.aborted||!current()){controller.abort();return;}clearTimeout(timer);timer=setTimeout(expire,30000);onProgress(received,total);}:undefined,dispose(){clearTimeout(timer);clearTimeout(overallTimer);}};
 }
+
+// A shared package can be withdrawn while a tab is open, even while its
+// resources are loading. Recheck only the metadata. An unchanged catalog
+// must leave the renderer, the user's draft choice and playback alone.
+export function watchSharedAppearances({visible,read,retire,refresh,active}) {
+ let shared=null,timer=null,checking=false;
+ const missing=(next,old)=>!next?.packages?.some(item=>item.id===old.id&&item.digest===old.digest);
+ const revoked=next=>shared?.packages.some(old=>active(old)&&missing(next,old));
+ const check=async()=>{
+  if(!shared||checking||!visible())return;
+  const previous=shared;
+  checking=true;
+  try{
+   const next=await read();
+   if(previous!==shared)return;
+   if(revoked(next))retire();
+   else if(next.packages.length!==shared.packages.length||shared.packages.some(old=>missing(next,old)))refresh();
+  }catch(error){
+   if(previous===shared&&[401,403].includes(error?.status))retire();
+  }finally{checking=false;}
+ };
+ const clear=()=>{
+  clearInterval(timer);
+  timer=null;
+  shared=null;
+ };
+ const accept=value=>{
+  if(revoked(value)){retire();return false;}
+  if(value?.sharedCatalog===true){
+   shared=value;
+   timer??=setInterval(check,10000);
+  }else clear();
+  return true;
+ };
+ return {accept,clear};
+}

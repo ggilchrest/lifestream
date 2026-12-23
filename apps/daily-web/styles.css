@@ -26,7 +26,6 @@
 .daily-privacy{flex:none;padding:0 12px 12px}.daily-privacy>.audience-panel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:0;padding:0;background:none}
 .daily-privacy h2,.daily-privacy>.audience-panel>p:not([data-audience-status]){display:none}.daily-privacy [data-audience-status]{flex:1;font-size:12px;color:var(--muted);margin:0}.daily-privacy .actions{display:flex;gap:8px;flex-wrap:wrap}
 .daily-privacy button{border:1px solid var(--border);border-radius:9px;background:var(--canvas);padding:7px 10px;color:inherit}
-.daily-privacy [data-audience-shared],.daily-privacy [data-audience-refresh]{display:none}
 .daily-privacy>.user-context-check{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}.user-context-check>p{flex:1;margin:0;font-size:12px;color:var(--muted)}
 #native-daily-history>[data-history='new'],#native-daily-history>label,#native-daily-history>[data-history='search-form'],#native-daily-history>[data-history='refresh']{display:none}
 .chat-row-native{display:flex;gap:4px;align-items:flex-start;position:relative}.chat-row-native>button{flex:1;min-width:0;border:0;background:none;text-align:left;padding:10px 8px;border-radius:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit}
@@ -70,10 +69,18 @@ body[data-native-daily-product] :is([data-history='entries']>li>p,.room-turn-tex
 .daily-library-records li{padding:12px;border-bottom:1px solid var(--border)}
 .daily-library-records p{white-space:pre-wrap;margin:0 0 6px}
 
-.daily-saving-choice{font-size:12px;padding:8px 4px 0;color:var(--muted)}
-.daily-saving-choice label{display:inline-flex;gap:8px;align-items:center}
-.daily-saving-choice input{width:auto}
-.daily-saving-choice p{margin:4px 0}
+#settings-saving {margin-top:18px;padding-top:12px;border-top:1px solid var(--border)}
+#settings-saving label {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;font-size:16px;font-weight:600;cursor:pointer}
+#settings-saving input {appearance:none;width:42px;height:24px;margin:0;flex:none;border:1px solid var(--control);border-radius:14px;padding:3px;background:var(--surface);cursor:pointer}
+#settings-saving input::before {content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--muted)}
+#settings-saving input:checked {border-color:var(--primary);background:var(--primary)}
+#settings-saving input:checked::before {transform:translateX(18px);background:var(--on-primary)}
+#settings-saving input:disabled {opacity:.65;cursor:default}
+@media(forced-colors:active){#settings-saving input {appearance:auto}#settings-saving input::before {display:none}}
+#settings-saving p,.daily-saving-choice p {font-size:14px;line-height:1.45;margin:0;color:var(--muted)}
+#settings-saving p:empty {display:none}
+.daily-saving-choice {padding-bottom:12px}
+.daily-saving-choice button {margin:6px 6px 0 0}
 
 /* Account context stays outside Conversation/Activity layout switching. */
 body[data-native-daily-product]{display:flex;flex-direction:column;height:100dvh}
@@ -116,12 +123,72 @@ body[data-native-daily-product]>.daily-shell{flex:1;min-height:0}
 body[data-native-daily-product] button:not(.icon-button):not(.message-icon-button):not([data-icon]):not(.conversation-identity):not(.account):not(.chat-row-native>button){border:1px solid var(--border);background:var(--native-button-background,var(--surface));padding:6px 10px}
 body[data-native-daily-product] button:not(:disabled):hover{background:var(--native-button-background,var(--hover))}
 .navigation-bottom{border-top:1px solid var(--border);background:var(--navigation);margin-top:12px;padding-top:12px}
-.workspace-shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+/* The tab strip and dismissal control stay put. Only the active page scrolls. */
+#native-settings-dialog {
+ --settings-pad:24px;
+ width:min(636px,calc(100vw - 28px));height:min(618px,calc(100dvh - 40px));
+ padding:0;overflow:hidden;box-shadow:0 16px 64px #0002;
+}
+#native-settings-dialog[open] {display:flex;flex-direction:column}
+#native-settings-dialog>.dialog-header {flex:none;padding:18px var(--settings-pad) 12px;margin:0}
+#native-settings-dialog>.dialog-header h2 {font-size:21px;font-weight:650;letter-spacing:-.4px}
+#native-settings-dialog .settings-tabs {flex:none;display:flex;align-items:center;gap:3px;padding:4px;margin:0 var(--settings-pad) 4px;border-radius:13px;background:var(--surface)}
+#native-settings-dialog .settings-tabs button {flex:1;min-width:0;min-height:38px;margin:0;padding:6px 2px;justify-content:center;border:0;border-radius:10px;color:var(--muted);font-size:14px;font-weight:550;background:transparent}
+#native-settings-dialog .settings-tabs button:hover {color:var(--text);background:var(--hover)}
+#native-settings-dialog .settings-tabs button[aria-selected=true] {color:var(--text);background:var(--canvas);box-shadow:0 1px 3px #0002}
+#native-settings-dialog .settings-page {padding:18px var(--settings-pad) 24px;overflow:auto;overscroll-behavior:contain;min-height:0;overflow-wrap:anywhere}
+#native-settings-dialog #workspace-dialog {position:static;width:100%;max-width:none;max-height:none;overflow:visible;margin:0;border:0;padding:0;box-shadow:none}
+#native-settings-dialog #workspace-dialog>.dialog-header {display:none}
+#native-settings-dialog #dialog-status:empty {display:none}
+#settings-tab-status {color:var(--muted);margin:0 var(--settings-pad)}
+#native-settings-dialog .settings-appearance {display:flex;align-items:end;gap:14px}
+#settings-theme {flex:1;min-width:0}
+#native-settings-dialog #settings-theme label,#native-settings-dialog #session-context-panel label {display:grid;gap:6px;margin:0;font-size:14px;font-weight:600;min-width:0}
+#native-settings-dialog #settings-theme select,#native-settings-dialog #session-context-panel select {width:100%;min-width:0;min-height:44px;border:1px solid var(--control);border-radius:9px;background:var(--canvas);padding:8px 10px;margin:0;font-size:16px;font-weight:400}
+#native-settings-dialog #reset-layout {min-height:44px;padding:8px 16px;margin:0;font-weight:550;font-size:14px}
+#settings-general #session-context-panel {margin:20px 0 0;padding:18px 0 0;border:0;border-radius:0;border-top:1px solid var(--border);display:grid;gap:14px 16px;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+#session-context-panel :is(#session-mode-help,#session-context-status):empty {display:none}
+#settings-general #session-context-panel h2 {font-size:16px;line-height:1.4;margin:0;grid-column:1/-1}
+#settings-general #session-context-panel p {font-size:14px;line-height:1.45;color:var(--muted);margin:0;grid-column:1/-1}
+#settings-general #session-mode-help {grid-row:3}
+#settings-general #session-context-panel .actions {display:flex;gap:8px;grid-column:1/-1}
+#settings-general #session-context-panel .actions button {min-height:42px;min-width:94px;margin:0;font-weight:600}
+#settings-general #session-context-apply {--native-button-background:var(--primary);color:var(--on-primary)}
+#settings-general #settings-session-privacy {display:none}
+#settings-library .library-heading {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#settings-library .library-heading h3 {font-size:17px;line-height:1.35;margin:0}
+#settings-library #dialog-content>p {color:var(--muted);font-size:15px;margin:12px 0 24px}
+#settings-library .library-section {border-top:1px solid var(--border);font-size:14px;line-height:1.5}
+#settings-library .library-section[open] {padding-bottom:12px}
+#settings-library summary {cursor:pointer;font-weight:550;font-size:15px;padding:14px 0}
+#settings-library .library-section>section>h3:first-child {display:none}
+#settings-library .library-section p {margin:0 0 12px}
+#settings-library #dialog-content button {font-size:14px;margin:0 6px 6px 0}
+#settings-library #dialog-content .library-heading button {margin:0}
+#settings-library textarea {width:100%;max-width:100%;min-height:80px}
+#settings-library form {display:grid;gap:12px;margin:16px 0}
+#settings-library form label {display:grid;gap:6px;font-size:14px;font-weight:550}
+#settings-library form input {min-width:0;width:100%;padding:9px 10px;color:var(--text);background:var(--canvas);border:1px solid var(--control);border-radius:9px;font-size:16px}
+#settings-library form button {justify-self:start}
+#settings-resources:not([hidden]):has(button:not([hidden])) {display:flex;gap:10px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:18px}
+#settings-resources button {margin:0;font-size:14px}
+#settings-advanced {border-top:1px solid var(--border);margin-top:20px;line-height:1.5}
+#settings-advanced summary {cursor:pointer;font-weight:550;font-size:15px;padding:14px 0}
+#settings-advanced .settings-admin {display:inline-block;padding:4px 0 10px;color:var(--text);text-underline-offset:4px}
+#settings-advanced [data-daily-settings-host]>section {border-top:1px solid var(--border);padding:12px 0;font-size:14px}
+#settings-advanced :is(input,select,textarea) {max-width:100%}
+@media(max-width:560px){
+ #native-settings-dialog {--settings-pad:16px;height:min(685px,calc(100dvh - 28px))}
+ #settings-general #session-context-panel {grid-template-columns:minmax(0,1fr);gap:12px}
+ #settings-general #session-mode-help {grid-row:auto}
+ html[data-audience-protected='true'] #settings-general #settings-session-privacy,body:has(.daily-shell:is(.show-activity,.activity-expanded)) #settings-general #settings-session-privacy {display:inline-block;margin-top:10px}
+ #native-settings-dialog .settings-tabs button {min-height:40px;font-size:13px}
+}
 .session-menu{position:absolute;top:20px;left:20px;z-index:4;max-width:calc(100% - 80px)}
 .session-menu>.presence{position:static;cursor:pointer;list-style:none;display:block;min-height:40px;border:1px solid var(--border);box-shadow:0 1px 3px #0002}
 .session-menu>.presence::-webkit-details-marker{display:none}.session-menu>.presence:after{content:'⌄';margin-left:8px}.session-menu[open]>.presence:after{content:'⌃'}
 .session-popover{margin-top:8px;padding:14px;width:min(340px,calc(100vw - 64px));max-height:calc(100dvh - 220px);overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--canvas);color:var(--text);box-shadow:0 8px 24px #0003;font-size:13px}
-.session-popover .daily-privacy{padding:0 0 10px}.session-popover .daily-privacy [data-audience-shared],.session-popover .daily-privacy [data-audience-refresh]{display:inline-flex}.session-popover label{display:grid;gap:6px}.session-popover select{margin-bottom:8px}.session-popover [role='status']{font-size:12px;margin:8px 0 0}
+.session-popover .daily-privacy{padding:0 0 10px}.session-popover label{display:grid;gap:6px}.session-popover select{margin-bottom:8px}.session-popover [role='status']{font-size:12px;margin:8px 0 0}
 .appearance-gear{position:absolute;top:20px;right:20px;z-index:3;background:var(--canvas);color:var(--text);border:1px solid var(--border);border-radius:50%;box-shadow:0 1px 3px #0002}
 body[data-native-daily-product] .native-composer{margin-bottom:12px}
 .chat-thread-section>summary{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:13px;font-weight:400;cursor:pointer;list-style:none}.chat-thread-section>summary:after{content:'⌄';margin-left:auto}.chat-thread-section:not([open])>summary:after{content:'›'}.chat-thread-section>summary svg{width:14px;height:14px}.chat-thread-section :is([data-history='pinned'],[data-history='recent']){padding-left:32px}.chat-row-native>button{font-size:13px}
@@ -203,3 +270,160 @@ canvas[data-constellation-visible="false"]{opacity:0;}
 .email-signal-paging[hidden], .email-signal-paging button[hidden] { display: none; }
 .email-signal-paging p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .88em; }
 .email-signal-paging button { min-height: 44px; }
+
+/* Daily Assistant selection and profile form */
+.assistant-settings {display:grid;gap:14px;min-width:0;container-type:inline-size}
+.assistant-settings .assistant-picker {display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;overflow-wrap:anywhere}
+.assistant-settings .assistant-picker strong {font-size:18px;align-self:center}
+.assistant-settings .assistant-picker label {flex:1 1 210px}
+.assistant-settings label {display:grid;gap:7px;font-size:14px;font-weight:600;margin:0;min-width:0}
+.assistant-settings :is(input,select,textarea) {display:block;min-width:0;width:100%;font-size:16px;line-height:1.45;font-weight:400;border:1px solid var(--control);background:var(--canvas);border-radius:9px;padding:10px 12px;margin:0}
+.assistant-settings textarea {resize:vertical;min-height:72px}
+.assistant-settings .assistant-fields {display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.assistant-settings small,.assistant-settings p {font-size:14px;font-weight:400;color:var(--muted);line-height:1.45;margin:0;overflow-wrap:anywhere}
+.assistant-settings .assistant-save {display:flex;gap:14px;align-items:center;justify-content:space-between;padding-top:12px}
+.assistant-settings .assistant-save button {min-width:96px;min-height:44px;font-weight:600}
+.assistant-settings .assistant-save-button {--native-button-background:var(--primary);color:var(--on-primary)}
+.assistant-settings .assistant-voice {margin:12px 0 0;padding:0;border-top:1px solid var(--border)}
+.assistant-settings .assistant-voice summary {padding:10px 0;cursor:pointer;font-weight:600}
+.assistant-settings .assistant-voice :is(p,label,button) {margin:6px 0}
+.assistant-settings .assistant-voice button {margin-right:8px}
+.assistant-settings .assistant-voice p:empty,.assistant-settings .assistant-voice [data-current-voice-preview] button+button:disabled {display:none}
+.assistant-settings [hidden] {display:none!important}
+@container (min-width:500px) {
+ .assistant-settings .assistant-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .assistant-settings .assistant-fields label:has(textarea) {grid-column:1/-1}
+}
+@container (max-width:499px) {
+ .assistant-settings .assistant-fields {gap:10px}
+ .assistant-settings .assistant-fields label {gap:5px}
+}
+
+/* The Assistant preview shares the available height with its tools. The outer
+   activity controls still change the width or switch to a different activity. */
+#activity-panel:not([aria-labelledby="tab-assistant"]) #assistant-preview {display:contents}
+#activity-panel:not([aria-labelledby="tab-assistant"]) :is(#toggle-assistant-preview,#assistant-tools) {display:none}
+#activity #activity-panel[aria-labelledby="tab-assistant"] {
+  --preview-height:min(max(132px,100% - 128px),max(208px,100dvh / 3));
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:var(--preview-height) minmax(0,1fr);
+  gap:12px;
+  background-color:var(--navigation);
+  background-size:0 0;
+  border-radius:0;
+}
+#activity #activity-panel[aria-labelledby="tab-assistant"]:has(#toggle-assistant-preview[aria-expanded="true"]) {
+  grid-template-rows:minmax(0,1fr);
+  gap:0;
+}
+#activity-panel[aria-labelledby="tab-assistant"] #assistant-preview {
+  grid-area:1/1;
+  place-self:stretch;
+  min-height:0;
+  min-width:0;
+  position:relative;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  border-radius:18px;
+  background:#0d1e2f center/contain no-repeat;
+  background-image:inherit;
+}
+#activity-panel .session-menu[open] {width:min(340px,100% - 40px);max-width:none}
+#activity-panel .session-menu[open] .presence {width:fit-content;max-width:calc(100% - 52px)}
+#activity-panel .session-popover {width:100%}
+#activity-panel[aria-labelledby="tab-assistant"] #assistant-preview #appearance-fallback {position:relative;padding:12px 20px;max-width:100%;overflow-wrap:anywhere}
+#activity-panel[aria-labelledby="tab-assistant"] #appearance-fallback>span {display:none}
+#toggle-assistant-preview {
+  position:relative;
+  grid-area:1/1;
+  place-self:end center;
+  z-index:1;
+  margin:0 0 10px;
+  width:58px;
+  height:40px;
+  justify-content:center;
+  padding:0;
+  border-radius:24px;
+  color:#f7faff;
+  background:rgb(8 22 37 / 74%);
+  border:1px solid rgb(255 255 255 / 36%);
+}
+#toggle-assistant-preview:is(:hover,:focus-visible) {background:#253f5d;border-color:#fff}
+#toggle-assistant-preview:focus-visible {outline-color:white}
+#toggle-assistant-preview[aria-expanded="true"] svg {transform:rotate(180deg)}
+#assistant-tools {
+  grid-area:2/1;
+  place-self:stretch;
+  min-height:0;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  border:1px solid var(--border);
+  border-radius:16px;
+  background:var(--canvas);
+  overflow:hidden;
+}
+#assistant-tools [role="tablist"] {display:flex;flex:none;gap:10px;padding:0 16px;border-bottom:1px solid var(--border)}
+#assistant-tools [role="tab"] {
+  min-height:46px;
+  gap:8px;
+  padding:0 4px;
+  border-bottom:2px solid transparent;
+  border-radius:0;
+  color:var(--muted);
+  font-size:14px;
+  font-weight:600;
+}
+#assistant-tools [role="tab"][aria-selected="true"] {color:var(--text);border-color:currentColor}
+#assistant-tools [role="tab"] svg {width:18px;height:18px}
+#voice-debug-panel {flex:1;min-height:0;padding:16px;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+#assistant-tools :focus-visible {outline-offset:-3px}
+@media(max-height:540px) {
+  #activity #activity-panel[aria-labelledby="tab-assistant"] {gap:8px}
+  #activity-panel .session-menu {top:8px;left:8px}
+  #activity-panel .appearance-gear {top:8px;right:8px}
+  #toggle-assistant-preview {justify-self:end;margin:0 10px 6px 0}
+  #assistant-tools [role="tab"] {min-height:40px}
+  #voice-debug-panel {padding:10px 14px}
+}
+@media(forced-colors:active) {
+  #toggle-assistant-preview,#assistant-tools {border:1px solid ButtonText}
+  #assistant-tools [role="tab"][aria-selected="true"] {border-bottom-color:Highlight}
+}
+
+/* Keep the jump control in the conversation pane, outside the scroll flow. */
+.daily-dialogue>.composer-area{position:relative}
+.daily-dialogue .composer-area>[data-history='latest']{
+ position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);z-index:2;
+ display:grid;place-items:center;width:40px;height:40px;padding:0;
+ border:1px solid var(--border);border-radius:50%;background:var(--canvas);
+ color:var(--text);box-shadow:0 2px 8px #0002;
+}
+.daily-dialogue .composer-area>[data-history='latest']:hover{background:var(--hover)}
+.daily-dialogue [data-history='timeline-status']:empty{display:none}
+body[data-native-daily-product] .daily-local-turns>li.room-turn{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;
+ column-gap:8px;background:none;padding:0;
+}
+body[data-native-daily-product] #conversation .daily-local-turns>li.room-turn.user{background:none;padding:0}
+html[data-audience-protected='true'] .daily-dialogue [data-history='latest']{display:none}
+.daily-local-turns .room-message-bubble,.daily-local-turns .list-surface,.daily-local-turns [data-grounded-citations]{grid-column:1/-1}
+.daily-local-turns .room-turn-state:empty{display:none}
+.daily-local-turns .room-turn-time{grid-column:2;line-height:1.4;margin-top:4px}
+
+/* The speech pane contains only the current private request, in wire order. */
+#voice-debug {font-size:13px;color:var(--muted);min-width:0}
+#voice-debug .vox-empty {max-width:32ch;margin:clamp(20px,6vh,72px) auto 0;text-align:center;text-wrap:pretty}
+#voice-debug strong {font-size:14px;font-weight:600;color:var(--text)}
+#voice-debug p {line-height:1.55;margin:6px 0}
+#voice-debug .vox-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#voice-debug section {margin:14px 0 0}
+#voice-debug h3 {font:inherit;font-weight:500;margin:0 0 6px}
+#voice-debug pre {background:var(--canvas);color:var(--text);border:1px solid var(--border);border-radius:12px;margin:0;padding:13px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+#voice-debug code {font:12.5px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+#voice-debug .vox-key {color:light-dark(#164fa3,#94c6ff)}
+#voice-debug .vox-string {color:light-dark(#096848,#8eddb7)}
+#voice-debug .vox-number {color:light-dark(#914000,#ffc27b)}
+html[data-audience-protected="true"] #voice-debug {display:none}
+@media(max-height:540px){#voice-debug .vox-empty{margin-top:0;max-width:none}}

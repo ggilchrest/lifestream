@@ -5,7 +5,7 @@ export function installMobilePrivacyAccess({document:doc,window:win,loadDraftCoo
  if(!room||!doc.body.hasAttribute('data-native-daily-product'))return null;
  const panel=doc.createElement('section'),message=doc.createElement('p'),action=doc.createElement('button');
  panel.id='mobile-privacy-access';panel.className='context-notice';panel.setAttribute('aria-label','Session privacy');panel.hidden=true;
- message.setAttribute('role','status');action.type='button';action.textContent='Open Unlock controls';
+ message.setAttribute('role','status');action.type='button';action.textContent='Open privacy controls';
  panel.append(message,action);room.before(panel);
  const headerEntry=doc.getElementById('open-session-privacy'),settingsEntry=doc.getElementById('settings-session-privacy');
  const width=win.matchMedia('(max-width: 1023px)');let closed=false,failed=false,navigation=0,borrowed=null,opener=null;
@@ -13,8 +13,8 @@ export function installMobilePrivacyAccess({document:doc,window:win,loadDraftCoo
   if(closed)return;
   panel.hidden=!width.matches||!win.lifestreamAuth?.session||doc.documentElement.dataset.audienceProtected!=='true';
   if(panel.hidden)return;
-  const unlock=doc.querySelector('[data-audience-unlock]'),status=doc.querySelector('[data-audience-status]');
-  message.textContent=failed?'Privacy controls could not be opened. Reload this page to check again.':unlock?.disabled?'Private content remains protected. Unlock is currently unavailable. '+(status?.textContent||'Open the controls to check the current session.'):'Private content remains protected. Open the controls and choose Unlock personal session only when this device is private.';
+  const status=doc.querySelector('[data-audience-status]');
+  message.textContent=failed?'Privacy controls could not be opened. Reload this page to check again.':status?.textContent||'Private chats are hidden.';
  };
  // Borrow the original public control host. Keep its controller, listeners,
  // trusted-click checks and current authenticated binding; never duplicate it.
@@ -37,7 +37,8 @@ export function installMobilePrivacyAccess({document:doc,window:win,loadDraftCoo
   try {
    if(!borrowed){const marker=doc.createElement('span');marker.hidden=true;host.parentNode.insertBefore(marker,host);opener=doc.activeElement;borrowed={host,marker};content.append(host);}
    surface.hidden=false;failed=false;
-   (unlock.disabled?host.querySelector('[data-audience-refresh]'):unlock)?.focus();
+   const target=[unlock,host.querySelector('[data-audience-lock]'),host.querySelector('[data-audience-refresh]'),host.querySelector('#daily-session-setup-open')].find(node=>node&&!node.disabled&&!node.hidden);
+   (target??dismiss).focus();
   } catch {failed=true;closeControls(false);}
   refresh();return !failed;
  };

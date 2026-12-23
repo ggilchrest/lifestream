@@ -3,7 +3,7 @@ import type {Database} from '@lifestream/storage-sqlite';
 
 type Actor={principalId:string;sessionId:string;effectiveContext?:{effectiveUserId:string}};
 type Preference={principal_id:string;binding_key:string;endpoint_id:string;account_epoch:number;revision:number;authority_epoch:number;state:'enabled'|'withheld'|'locked'|'revoked';mode:'text'|'audio';audience_scope:'unknown'|'authenticatedSession';endpoint_revision:number;privacy_profile:string;assistant_id:string|null;conversation_id:string|null;provenance:string;source_session_id:string};
-type Ports={assertCurrent:(actor:Actor)=>void;canUseAssistant:(actor:Actor,id:string)=>boolean;invalidate:(principalId:string,endpointId:string,withdraw:boolean)=>void};
+type Ports={assertCurrent:(actor:Actor)=>void;canUseAssistant:(actor:Actor,id:string)=>boolean;hasConversationGrant?:(actor:Actor,id:string)=>boolean;invalidate:(principalId:string,endpointId:string,withdraw:boolean)=>void};
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 export function returningBrowserInput(value:unknown):{bindingKey:string|null;pendingLock:boolean}{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!=='bindingKey,pendingLock')return {bindingKey:null,pendingLock:true};
@@ -43,14 +43,14 @@ export class ReturningBrowserPreferences{
   return p.endpointId===binding.endpoint_id&&p.configurationRevision===binding.configuration_revision&&p.endpointClass==='desktopCompanion'&&p.ownership==='personal'&&p.health==='healthy';
  }
  read(actor:Actor,key:string):Preference|null{this.actor(actor);return this.database.connection.prepare('SELECT * FROM returning_browser_preferences WHERE principal_id=? AND binding_key=?').get(actor.principalId,key) as Preference|undefined??null;}
- private selection(actor:Actor,conversationId:string|null){
+ private selection(actor:Actor,conversationId:string|null,conversationGrant?:(id:string)=>boolean){
   if(!conversationId||!uuid(conversationId))return null;
   const row=this.database.connection.prepare('SELECT assistant_id,conversation_id FROM conversation_catalog WHERE conversation_id=? AND actor_id=? AND effective_user_id=? AND archived=0').get(conversationId,actor.principalId,actor.principalId) as {assistant_id:string;conversation_id:string}|undefined;
-  return row&&this.ports.canUseAssistant(actor,row.assistant_id)&&this.database.connection.prepare("SELECT 1 FROM assistant_profiles WHERE assistant_id=? AND status='active'").get(row.assistant_id)?row:null;
+  return row&&(this.ports.canUseAssistant(actor,row.assistant_id)||conversationGrant?.(row.assistant_id))&&this.database.connection.prepare("SELECT 1 FROM assistant_profiles WHERE assistant_id=? AND status='active'").get(row.assistant_id)?row:null;
  }
  /** Called after a successful authenticated Session disclosure Save, or explicit
   * Unlock. Save alone cannot remove a previous durable Lock or revocation. */
- save(actor:Actor,key:string,explicitUnlock=false):Preference{
+ save(actor:Actor,key:string,explicitUnlock=false,preserveDesktop=false):Preference{
   const accountEpoch=this.actor(actor);let endpoint='';
   const saved=this.database.durableTransaction(tx=>{
    const binding=this.binding(actor,key);if(!this.suitable(binding))throw Error('returning_personal_endpoint_required');endpoint=binding!.endpoint_id;
@@ -60,18 +60,23 @@ export class ReturningBrowserPreferences{
    const privacyProfile=this.privacyProfile(binding!);
    const state=session.audience_scope==='unknown'?'withheld':explicitUnlock?'enabled':old?.state==='enabled'&&old.privacy_profile===privacyProfile?'enabled':old?.state==='revoked'?'revoked':'locked';
    if(explicitUnlock&&(session.audience_scope!=='authenticatedSession'||JSON.parse(binding!.profile_json).privacyClass!=='personal'))throw Error('returning_unlock_requires_personal_settings');
-   const choice=this.selection(actor,session.conversation_id);
+   const choice=this.selection(actor,session.conversation_id,preserveDesktop?id=>this.ports.hasConversationGrant?.(actor,id)===true:undefined);
    const next:Preference={principal_id:actor.principalId,binding_key:key,endpoint_id:endpoint,account_epoch:accountEpoch,revision:(old?.revision??0)+1,authority_epoch:(old?.authority_epoch??0)+(state!=='enabled'||old?.state!=='enabled'?1:0),state,mode:session.mode,audience_scope:session.audience_scope,endpoint_revision:binding!.configuration_revision,privacy_profile:privacyProfile,assistant_id:choice?.assistant_id??old?.assistant_id??null,conversation_id:choice?.conversation_id??null,provenance:explicitUnlock?'explicitUnlock':state==='enabled'&&old?old.provenance:state==='withheld'?'withhold':old&&old.state!=='enabled'?old.provenance:'savedContext',source_session_id:state==='enabled'&&!explicitUnlock&&old?old.source_session_id:actor.sessionId};
    this.put(tx,next);this.actor(actor);return next;
   });
-  this.ports.invalidate(actor.principalId,endpoint,saved.state!=='enabled');return saved;
+  const retained=preserveDesktop&&saved.state==='locked'&&saved.provenance==='savedContext'&&
+   actor.effectiveContext?.effectiveUserId===actor.principalId&&this.defaultPersonalDesktop(actor,key);
+  this.ports.invalidate(actor.principalId,endpoint,saved.state!=='enabled'&&!retained);return saved;
  }
  /** A successful canonical conversation CAS changes metadata, not disclosure.
   * Preserve an already admitted runtime-only default, never create durable
   * enabled authority or renew an existing declaration. All other Saves use
   * the original policy owner and withdrawal path. */
- saveCanonicalSelection(actor:Actor&{owner:boolean},key:string,conversationId:string,sessionRevision:number,defaultCurrent:()=>boolean):boolean{
-  if(!actor.owner||actor.effectiveContext?.effectiveUserId!==actor.principalId||!defaultCurrent()||!this.defaultPersonalDesktop(actor,key))return false;
+ saveCanonicalSelection(actor:Actor&{owner:boolean},key:string,conversationId:string,sessionRevision:number,
+   defaultCurrent:()=>false|'savedPreference'|'desktopDefault',conversationGrant:(id:string)=>boolean):boolean{
+  if(actor.effectiveContext?.effectiveUserId!==actor.principalId)return false;
+  const basis=defaultCurrent();
+  if(!basis||(!actor.owner&&basis!=='desktopDefault')||!this.defaultPersonalDesktop(actor,key))return false;
   const accountEpoch=this.actor(actor);
   const saved=this.database.durableTransaction(tx=>{
    const binding=this.binding(actor,key);if(!this.suitable(binding)||JSON.parse(binding!.profile_json).privacyClass!=='personal')return null;
@@ -79,12 +84,15 @@ export class ReturningBrowserPreferences{
    if(!session||session.revision!==sessionRevision||session.conversation_id!==conversationId||session.endpoint_id!==binding!.endpoint_id||session.configuration_revision!==binding!.configuration_revision||session.audience_scope!=='authenticatedSession')return null;
    const old=tx.get<Preference>('SELECT * FROM returning_browser_preferences WHERE principal_id=? AND binding_key=?',actor.principalId,key),privacyProfile=this.privacyProfile(binding!);
    if(old&&(old.state!=='locked'||old.provenance!=='savedContext'||old.account_epoch!==accountEpoch||old.endpoint_id!==binding!.endpoint_id||old.endpoint_revision!==binding!.configuration_revision||old.privacy_profile!==privacyProfile||old.mode!==session.mode||old.audience_scope!==session.audience_scope))return null;
-   const choice=this.selection(actor,conversationId);if(!choice||this.actor(actor)!==accountEpoch)return null;
+   // Conversation-only access can preserve selection metadata for this
+   // default, never authorize sign-in restoration or an explicit Unlock.
+   const choice=this.selection(actor,conversationId,basis==='desktopDefault'?conversationGrant:undefined);
+   if(!choice||this.actor(actor)!==accountEpoch)return null;
    const next:Preference={principal_id:actor.principalId,binding_key:key,endpoint_id:binding!.endpoint_id,account_epoch:accountEpoch,revision:(old?.revision??0)+1,authority_epoch:old?.authority_epoch??1,state:'locked',mode:session.mode,audience_scope:session.audience_scope,endpoint_revision:binding!.configuration_revision,privacy_profile:privacyProfile,assistant_id:choice.assistant_id,conversation_id:choice.conversation_id,provenance:'savedContext',source_session_id:old?.source_session_id??actor.sessionId};
    this.put(tx,next);this.actor(actor);return next;
   });
   if(!saved)return false;
-  let preserve=false;try{preserve=defaultCurrent()&&this.defaultPersonalDesktop(actor,key);}catch{/* Retire the original live declaration if post-commit validation is unavailable. */}
+  let preserve=false;try{preserve=defaultCurrent()===basis&&this.defaultPersonalDesktop(actor,key);}catch{/* Retire the original live declaration if post-commit validation is unavailable. */}
   this.ports.invalidate(actor.principalId,saved.endpoint_id,!preserve);
   if(!preserve)throw Error('returning_selection_scope_changed');
   return true;
@@ -139,7 +147,9 @@ export class ReturningBrowserPreferences{
    const policy=tx.get<Preference>('SELECT * FROM returning_browser_preferences WHERE principal_id=? AND binding_key=?',actor.principalId,parsed.bindingKey!);
    if(!policy||policy.endpoint_id!==binding!.endpoint_id||policy.account_epoch!==accountEpoch||policy.state==='revoked'||policy.endpoint_revision!==binding!.configuration_revision||policy.privacy_profile!==this.privacyProfile(binding!))return {status:'protected' as const,reason:'no_current_saved_policy'};
    if(tx.get('SELECT 1 FROM sessions WHERE id=?',actor.sessionId))return {status:'protected' as const,reason:'runtime_already_established'};
-   const choice=this.selection(actor,policy.conversation_id),mode=policy.mode==='audio'&&!audioConfigured?'text':policy.mode;
+   // Restore only a self-owned, active chat with a current read grant.
+   // This never establishes permission to disclose or administer it.
+   const choice=this.selection(actor,policy.conversation_id,id=>this.ports.hasConversationGrant?.(actor,id)===true),mode=policy.mode==='audio'&&!audioConfigured?'text':policy.mode;
    tx.run("INSERT INTO sessions(id,conversation_id,revision,status,endpoint_id,interaction_id) VALUES(?,?,1,'active',?,?)",actor.sessionId,choice?.conversation_id??randomUUID(),binding!.endpoint_id,randomUUID());
    tx.run('INSERT INTO session_endpoint_settings VALUES(?,?,?,?,?)',actor.sessionId,binding!.endpoint_id,mode,policy.audience_scope,binding!.configuration_revision);
    this.actor(actor);

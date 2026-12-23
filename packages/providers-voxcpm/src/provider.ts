@@ -24,6 +24,10 @@ function validatePcm(encoded: string, samples: number): void {
   if (Buffer.from(encoded, "base64").byteLength !== samples * 2) throw new Error("protocol PCM length invalid");
 }
 type Delivery = { interactionId: string; segmentId: string; decisionId: string; decisionRevision: number; deliveryMode: string; urgency: string; pace: number; energy: number };
+// Only these fields from the accepted POST may be shown in a private client.
+// Audio, reference transcripts, voice design, bundle keys and correlation data
+// never enter this callback. It belongs to one call, never the shared provider.
+export type VoxSpeechInput = { text: string; delivery: Pick<Delivery, "deliveryMode" | "urgency" | "pace" | "energy"> };
 type TtsRequest = { contractVersion: "2.0.0"; text: string; segmentId: string; format: { encoding: "pcm_s16le"; sampleRateHz: 16000 | 24000 | 48000; channels: 1 | 2 }; voiceProfile: { voiceRef: string; revision: number }; decision: { decisionId: string; revision: number }; delivery: Delivery; deadlineAt: string };
 type TtsEvent = { kind: "preAudio"; sequence: number; segmentId: string; decisionId: string; decisionRevision: number; delivery: Record<string, unknown>; disposition: "fullyApplied" | "partiallyApplied"; degradedDimensions: string[]; mappingRevision: string } | { kind: "data"; sequence: number; segmentId: string; frame: { frameId: string; sequence: number; format: TtsRequest["format"]; sampleOffset: number; sampleCount: number; dataBase64: string }; mappingRevision: string } | { kind: "terminal"; sequence: number; segmentId: string; outcome: "succeeded" | "cancelled" | "timedOut" | "failed"; outputSamples: number; frameCount: number; disposition: "fullyApplied" | "partiallyApplied" | "providerFailure" | "cancelled" | "timedOut"; degradedDimensions: string[]; mappingRevision: string };
 type TtsCapabilities = { contractVersion: "2.0.0"; supportedDimensions: readonly string[]; degradableDimensions: readonly string[]; supportsStreaming: true; maxOutputSamples: number };
@@ -75,13 +79,13 @@ export class VoxCpmProvider implements TextToSpeechProvider {
   async supportsVoiceDesign(): Promise<boolean> { return (await this.voiceControls()).description; }
   capabilities(): TtsCapabilities { return { contractVersion: "2.0.0", supportedDimensions: this.options.mappingRevision === "voxcpm2-map-3" && !this.options.voiceDesign?.reference?.transcript ? ["deliveryMode", "pace", "energy"] : [], degradableDimensions: ["affect", "urgency", "deliveryMode", "pace", "energy"], supportsStreaming: true, maxOutputSamples: 48_000 * 60 }; }
 
-  async *synthesize(request: TtsRequest, signal?: AbortSignal): AsyncIterable<TtsEvent> {
-    yield* this.synthesizeAttempt(request,signal,0);
+  async *synthesize(request: TtsRequest, signal?: AbortSignal, observeInput?: (input: VoxSpeechInput) => void): AsyncIterable<TtsEvent> {
+    yield* this.synthesizeAttempt(request,signal,0,false,observeInput);
   }
   async *synthesizeAcknowledgment(request: TtsRequest, signal: AbortSignal): AsyncIterable<TtsEvent> {
     yield* this.synthesizeAttempt(request,signal,0,true);
   }
-  private async *synthesizeAttempt(request: TtsRequest, signal: AbortSignal | undefined, attempt: number, background=false): AsyncIterable<TtsEvent> {
+  private async *synthesizeAttempt(request: TtsRequest, signal: AbortSignal | undefined, attempt: number, background=false, observeInput?: (input: VoxSpeechInput) => void): AsyncIterable<TtsEvent> {
     const body: ProtocolRequest = { protocolVersion: background ? ACKNOWLEDGMENT_PROTOCOL : PROTOCOL_VERSION, requestId: `${request.delivery.interactionId}:${request.segmentId}`, correlationId: request.decision.decisionId, interactionId: request.delivery.interactionId, deadlineAt: request.deadlineAt, voiceBundleKey: this.options.voiceBundleKey, voiceBundleRevision: this.options.voiceBundleRevision, text: request.text, delivery: request.delivery, format: { encoding: "pcm_s16le", sampleRateHz: 48000, channels: 1 } };
     let nextSequence = 0, nextOffset = 0, frames = 0;
     const lifecycle=(()=>{try{return lifecycleObservation()?.begin(body.requestId);}catch{return undefined;}})();
@@ -110,6 +114,8 @@ export class VoxCpmProvider implements TextToSpeechProvider {
       httpStartedAt=Date.now();if(observation)httpActivity=httpActivitySnapshot();observation?.emit('http_begin',body.requestId);
       // requestBodyBytes counts encoded bytes supplied to fetch, not proof of dispatch/receipt.
       const serializedBody=JSON.stringify({ ...body, ...(design ? { voiceDesign: { version: "voxcpm.voice-design.v1", description: design.description, seed: design.seed } } : {}), ...(reference ? { voiceReference: { version: "voxcpm.voice-reference.v1", sampleRateHz: reference.sampleRateHz, dataBase64: reference.dataBase64, transcript: reference.transcript } } : {}) });
+      const {deliveryMode, urgency, pace, energy} = request.delivery;
+      const speechInput = observeInput ? {text: body.text, delivery: {deliveryMode, urgency, pace, energy}} : undefined;
       if(lifecycle){lifecycleBytes=Buffer.byteLength(serializedBody);lifecycleStart=performance.now();}
       const url = new URL(this.options.baseUrl + "/v1/tts/synthesize");
       const connect = background ? this.options.connectPrivateSpeech : undefined;
@@ -147,6 +153,11 @@ export class VoxCpmProvider implements TextToSpeechProvider {
             if (reference && event.effectiveSynthesis.conditioningMode !== (reference.transcript ? "continuation" : "reference")) throw new Error("provider did not apply the reference conditioning mode");
             if (background) backgroundBackend=event.effectiveSynthesis.backend;
             preAudioSeen = true;
+            // Wait for this exact request's validated acknowledgment. An
+            // admission retry has not begun speaking and must not duplicate it.
+            if (speechInput && !controller.signal.aborted) {
+              try { observeInput?.(speechInput); } catch { /* optional display must never interrupt speech */ }
+            }
             degraded = [...event.degradedDimensions];
             disposition = degraded.length ? "partiallyApplied" : "fullyApplied";
           } else if (event.kind === "data") {
@@ -176,7 +187,7 @@ export class VoxCpmProvider implements TextToSpeechProvider {
               await reader!.cancel();reader!.releaseLock();reader=undefined;
               lifecycleOutcome="providerRejected";finishLifecycle();
               await delay(100,undefined,{signal:controller.signal});
-              yield* this.synthesizeAttempt(request,signal,attempt+1);return;
+              yield* this.synthesizeAttempt(request,signal,attempt+1,false,observeInput);return;
             }
             if(lifecycleStart!==undefined)lifecycleEnd=performance.now();
             lifecycleOutcome=event.outcome==="completed"?"completed":"providerRejected";

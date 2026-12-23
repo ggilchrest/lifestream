@@ -6,7 +6,7 @@ test("joined relationship surface exposes the complete review path and boundarie
   const js = await readFile(new URL("../app.js", import.meta.url), "utf8");
   assert.match(js, /Start relationship review/);
   const tuning=await readFile(new URL("../relationship-tuning.js",import.meta.url),"utf8");
-  assert.match(tuning, /Save Draft/);
+  assert.match(tuning, /Review changes/);
   const insights=await readFile(new URL("../relationship-insights.js",import.meta.url),"utf8"); assert.match(insights, /Run insight lenses/);
   const lab=await readFile(new URL("../relationship-lab.js",import.meta.url),"utf8"); assert.match(lab, /Prepare Lab/);
   assert.match(lab, /Run comparison/);

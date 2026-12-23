@@ -12,7 +12,7 @@
     "test": "node --test --test-concurrency=4 --experimental-transform-types tests/**/*.test.ts packages/**/*.test.ts apps/**/*.test.ts",
     "runtime:check:mac": "node --experimental-transform-types scripts/check-mac-local-profile.mjs",
     "typecheck": "tsc -b --pretty false apps/server packages/contracts packages/runtime packages/providers-fixture packages/providers-voxcpm packages/providers-nemo-speech packages/providers-moonshine packages/providers-ollama packages/providers-pwce packages/providers-sglang packages/storage-sqlite packages/providers-bizhawk",
-    "test:browser-surface": "node --test apps/control-web/test/*.test.mjs",
+    "test:browser-surface": "node --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/*.test.mjs",
     "candidate": "node --experimental-transform-types scripts/start-candidate.mjs",
     "desktop": "electron apps/desktop/main.cjs",
     "desktop:package": "node scripts/package-desktop.mjs",

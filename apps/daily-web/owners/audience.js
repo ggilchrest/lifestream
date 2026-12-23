@@ -7,10 +7,17 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
  let operation=null,operationSequence=0,userLocked=false,highestRevision=-1,refreshPromise=null,revisionOwnerKey=null,refreshAgain=false;
  const dailyView=document.body.hasAttribute('data-native-daily-product');
  const panel=document.createElement('section');panel.className='card audience-panel';panel.setAttribute('aria-label','Audience privacy');
- panel.innerHTML='<h2>Private session</h2><p data-audience-status role="status">Checking the current privacy state. Private displays are protected until confirmed.</p><p>Unlock opens this authenticated personal session; it does not verify who is in a room. It stays unlocked until you lock it or its authenticated ownership or permitted audience changes. Backgrounding this tab does not lock it. Use Lock before another person can see or use this session.</p><div class="actions"><button type="button" data-audience-lock>Lock</button><button type="button" data-audience-unlock>Unlock personal session</button><button type="button" data-audience-shared class="secondary">Shared audience</button><button type="button" data-audience-clear class="secondary">Clear declaration</button><button type="button" data-audience-refresh class="secondary">Refresh privacy state</button></div>';
- if(dailyView){panel.querySelector('[data-audience-status]').textContent='Checking privacy…';panel.querySelectorAll('p')[1].textContent='Your personal session starts private. Choose Shared audience when someone joins you.';}
- (document.querySelector('[data-daily-privacy-host]')??document.querySelector('main'))?.prepend(panel);const status=panel.querySelector('[data-audience-status]'),unlockButton=panel.querySelector('[data-audience-unlock]'),lockButton=panel.querySelector('[data-audience-lock]');
- for(const name of ['clear']){const node=panel.querySelector(`[data-audience-${name}]`);node.hidden=true;node.disabled=true;}
+ panel.innerHTML=`<p data-audience-status role="status">Checking privacy…</p>
+  <div class="actions">
+   <button type="button" data-audience-lock hidden>Lock</button>
+   <button type="button" data-audience-shared hidden>Someone joined me</button>
+   <button type="button" data-audience-unlock hidden disabled>Resume private session</button>
+   <button type="button" data-audience-refresh hidden>Try again</button>
+  </div>`;
+ (document.querySelector('[data-daily-privacy-host]')??document.querySelector('main'))?.prepend(panel);
+ const status=panel.querySelector('[data-audience-status]'),unlockButton=panel.querySelector('[data-audience-unlock]'),lockButton=panel.querySelector('[data-audience-lock]'),shareButton=panel.querySelector('[data-audience-shared]');
+ const retryButton=panel.querySelector('[data-audience-refresh]');
+ let changingDesktop=false;
  const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
  const denyKey='lifestream.personal-session.pending-locks.v1',denyRecords=new Map();let denyStoreFailed=false,lastAcceptedOwner=null,lastPersonalEpoch=null;
  const denyFields=['actorId','authenticatedSessionId','endpointId','operationId','declarationId','expectedAudienceRevision','expectedSessionRevision','expectedEndpointRevision','expectedPersonalSessionEpoch'];
@@ -45,19 +52,33 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
  // otherwise current explicit declaration.
  const personalDeviceCurrent=()=>!closed&&snapshot?.personalSessionPolicy==='personalDevice'&&snapshot.personalSessionState==='unlocked'&&snapshot.privateAllowed===true&&!!personalDeviceOwner&&exactOwner(personalDeviceOwner);
  const channelCurrent=()=>personalDeviceCurrent()||!closed&&channelVerified&&events!==null&&heartbeat!==null&&!!channelOwner&&exactOwner(channelOwner);
- const controls=()=>{if(dailyView)unlockButton.hidden=!userLocked&&!pendingDeny()&&channelCurrent()&&snapshot?.personalSessionState==='unlocked';unlockButton.disabled=closed||!!operation&&operation.state!=='active'||!capture()||!channelCurrent()||(!userLocked&&snapshot?.personalSessionState==='unlocked')||pendingDeny();lockButton.disabled=closed;};
+ const controls=()=>{
+  const phone=snapshot?.personalSessionPolicy==='personalDevice';
+  const pending=pendingDeny()||denyStoreFailed,active=root.dataset.audienceProtected==='false';
+  const current=channelCurrent(),automatic=snapshot?.basis==='automatic'&&!snapshot.privateAllowed;
+  const canResume=current&&!pending&&!changingDesktop&&!automatic&&snapshot?.personalSessionState==='locked';
+  unlockButton.hidden=!canResume;
+  unlockButton.disabled=!canResume||!!operation&&operation.state!=='active';
+  unlockButton.textContent=phone?'Unlock personal session':'Resume private session';
+  lockButton.hidden=!active&&!pending&&!changingDesktop&&!operation&&!(userLocked&&snapshot?.privateAllowed);
+  lockButton.disabled=closed;
+  shareButton.hidden=phone||!active||!dailyView||!current;
+  shareButton.disabled=shareButton.hidden||changingDesktop;
+ };
  const protect=(value,reason,cause='authoritative',source='audience_snapshot')=>{
-  const owner=capture(),allowed=!!value?.privateAllowed&&(channelVerified||personalDeviceCurrent())&&!userLocked&&!denyStoreFailed&&!pendingDeny()&&!!owner;
+  const owner=capture(),allowed=!!value?.privateAllowed&&(channelVerified||personalDeviceCurrent())&&!userLocked&&!changingDesktop&&!denyStoreFailed&&!pendingDeny()&&!!owner;
   if(!allowed&&root.dataset.audienceProtected==='false')try{const t=window.lifestreamAuthorityTransport?.readStatus?.(),codes=['unavailable','protocol','bounds','owner_changed','invalid_authority','capacity'];console.warn(JSON.stringify({event:'daily-privacy-protected',cause,source,nativeOwnerCurrent:!!owner,sourcePrivateAllowed:value?.privateAllowed===true,heartbeatAgeMs:heartbeat===null?null:Math.max(0,Math.round(performance.now()-heartbeat)),transportPhase:['connecting','waiting','bound','unavailable'].includes(t?.phase)?t.phase:null,transportFailure:codes.includes(t?.lastControl)?t.lastControl:null}));}catch{/* Closed metadata diagnostics do not change privacy. */}
   root.dataset.audienceProtected=String(!allowed);const key=JSON.stringify([allowed,value?.privateAllowed===true]);
   if(key!==lastKey||cause==='manualLock'){
    lastKey=key;window.dispatchEvent(new CustomEvent('lifestream-audience',{detail:{privateAllowed:allowed,sourcePrivateAllowed:value?.privateAllowed===true,classification:value?.classification??'unknown',cause,personalIntentPreserved:cause==='temporaryUnavailable'||cause==='temporaryRestored'}}));
    if(!allowed&&cause!=='temporaryUnavailable')for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   }
-  status.textContent=reason??(dailyView?(allowed?'Private session unlocked.':'Private conversation is protected.'):`${value?.classification??'unknown'} · ${value?.basis??'unavailable'}${value?.expiresAt?' · expires '+new Date(value.expiresAt).toLocaleTimeString():''}. ${allowed?'Private display permitted. Session disclosure still controls context. Lock this session when needed.':'Private context and displays protected.'}`);
+  status.hidden=allowed&&!reason;
+  status.textContent=reason??(allowed?'Private session.':value?.classification==='shared'?'Private chats are paused while someone else is here.':value?.personalSessionState==='locked'?'Private chats are locked.':'Private chats are hidden.');
   controls();
  };
  const unknown=(reason,source='unspecified')=>{channelVerified=false;
+  retryButton.hidden=closed||!window.lifestreamAuth?.session||!['audience_refresh_failed','audience_snapshot_parse','audience_stream_error'].includes(source);
   if(personalDeviceCurrent()&&!userLocked&&!pendingDeny()&&source!=='audience_owner_changed'){
    protect(snapshot,'Connection unavailable. Your personal session and conversation remain open. Retry when connected.','temporaryUnavailable',source);return;
   }
@@ -76,7 +97,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
   const record={actorId:op.owner?.actorId??null,authenticatedSessionId:op.owner?.session?.sessionId??null,endpointId:op.owner?.endpointId??null,operationId:op.lockOperationId,declarationId:op.id,expectedAudienceRevision:Number.isSafeInteger(op.revision)?op.revision:null,expectedSessionRevision:Number.isSafeInteger(op.owner?.sessionRevision)?op.owner.sessionRevision:null,expectedEndpointRevision:Number.isSafeInteger(op.endpointRevision)?op.endpointRevision:null,expectedPersonalSessionEpoch:uuid(op.personalEpoch)?op.personalEpoch:null};
   if(denyRecords.size<16||denyRecords.has(record.operationId)){denyRecords.set(record.operationId,record);saveDeny();}else denyStoreFailed=true;return record;
  };
- const localLock=(reason='Locked. Choose Unlock personal session explicitly to continue.')=>{
+ const localLock=(reason='Private chats are locked.')=>{
   const op=operation;operation=null;operationSequence++;userLocked=true;if(op)op.retired=true;
   protect(null,reason,'manualLock');return op;
  };
@@ -107,12 +128,12 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
    if(!validSnapshot(result)||result.personalSessionEpoch!==record.expectedPersonalSessionEpoch||result.personalSessionEpoch!==lastPersonalEpoch)throw Error('unconfirmed');
    if(matchesDeny(record)&&userLocked&&record.endpointId===owner.endpointId&&revisionOwnerKey===currencyKey(owner,result.personalSessionEpoch))receive(result,result.personalSessionEpoch);
    const original=lockOwners.get(record.operationId);if(original)original.lockConfirmed=true;lockOwners.delete(record.operationId);if(denyRecords.get(record.operationId)===record){denyRecords.delete(record.operationId);saveDeny();}
-   if(userLocked)status.textContent=denyStoreFailed?'The server acknowledged the Lock request, but local deny storage could not be reconciled. This page remains protected.':result.privateAllowed===false?'Locked. The server confirmed withdrawal. Unlock requires your explicit choice.':'Lock request acknowledged. This page stays protected. The current session is unlocked; choose Lock again to lock it.';
-  }catch{if(!closed&&userLocked)status.textContent=denyStoreFailed?'Locked here; server confirmation and durable deny storage are unavailable. Keep this page open until confirmed.':'Locked here; server confirmation is pending. Reconnection retries only this requested Lock.';}
+   if(userLocked)status.textContent=denyStoreFailed?'Locked here. This browser couldn’t save your lock.':result.privateAllowed===false?'Private chats are locked.':'This page is covered. Choose Lock to lock all tabs.';
+  }catch{if(!closed&&userLocked)status.textContent=denyStoreFailed?'Keep this page open until your lock is confirmed.':'Locked here. Waiting for confirmation.';}
   finally{locksInFlight.delete(record.operationId);controls();}
  };
  const retryPending=()=>{for(const record of [...denyRecords.values()])if(matchesDeny(record))void retryRecord(record);};
- const cleanup=op=>{if(op&&!op.documentRetired){const record=recordLock(op);if(record){status.textContent=denyStoreFailed?'Locked here; server confirmation is pending and durable deny storage is unavailable. Keep this page open.':record.actorId===null?'Locked here; no previous authenticated owner was proven. This unresolved deny will not be sent under a later login.':'Locked here; server confirmation is pending. Reconnection retries only this requested Lock.';void retryRecord(record);}}};
+ const cleanup=op=>{if(op&&!op.documentRetired){const record=recordLock(op);if(record){status.textContent=denyStoreFailed?'Keep this page open until your lock is confirmed.':record.actorId===null?'Locked here. Sign in again to continue.':'Locked here. Waiting for confirmation.';void retryRecord(record);}}};
  const lock=()=>{
   const active=operation;localLock();const known=capture()??lastAcceptedOwner,auth=window.lifestreamAuth,session=auth?.session;
   // Every explicit Lock is a new command. Automatic retries keep the prior ID.
@@ -129,16 +150,16 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
   if(value.personalSessionPolicy==='personalDevice')personalDeviceOwner=capture();
   else if(snapshot?.personalSessionPolicy==='personalDevice'&&!Object.hasOwn(value,'personalSessionPolicy'))value={...value,personalSessionPolicy:'personalDevice'};
   snapshot=value;if(uuid(value.personalSessionEpoch))lastPersonalEpoch=value.personalSessionEpoch;
-  const op=operation,wasUnknown=!channelVerified;channelVerified=true;
+  const op=operation,wasUnknown=!channelVerified;channelVerified=true;retryButton.hidden=true;
   // Personal sessions never manufacture a timed room declaration.
-  if(pendingDeny()||value.personalSessionBasis==='savedPreference'&&denyRecords.size>0){userLocked=true;protect(null,'Locked here. A requested Lock must be confirmed before this session can unlock.','manualLock');retryPending();return;}
+  if(pendingDeny()||['savedPreference','desktopDefault'].includes(value.personalSessionBasis)&&denyRecords.size>0){userLocked=true;protect(null,'Locked here. Waiting for confirmation.','manualLock');retryPending();return;}
   // A fresh sign-in may restore the server's saved browser permission. The
   // server proves its provenance and currency; no browser Unlock is invented.
-  if(!operation&&!denyStoreFailed&&capture()&&value.privateAllowed===true&&value.personalSessionState==='unlocked'&&value.personalSessionBasis==='savedPreference')userLocked=false;
+  if(!operation&&!denyStoreFailed&&capture()&&value.privateAllowed===true&&value.personalSessionState==='unlocked'&&['savedPreference','desktopDefault'].includes(value.personalSessionBasis))userLocked=false;
   // A new process may re-admit the SAME durable owner from its already-current
   // saved policy. Retire only the old completed operation; do not invent Unlock
   // or turn server-confirmed continuity into a manual restriction.
-  if(op?.state==='active'&&value.personalSessionEpoch!==op.personalEpoch&&!denyStoreFailed&&value.privateAllowed===true&&value.personalSessionState==='unlocked'&&value.personalSessionBasis==='savedPreference'){
+  if(op?.state==='active'&&value.personalSessionEpoch!==op.personalEpoch&&!denyStoreFailed&&value.privateAllowed===true&&value.personalSessionState==='unlocked'&&['savedPreference','desktopDefault'].includes(value.personalSessionBasis)){
    const current=capture();
    if(current&&!identityLost(op.owner)&&current.session===op.owner.session&&['auth','uc','projection','actorId','effectiveUserId','installationId','contextRef','generation','authorityRevision','endpointId','sessionRevision'].every(key=>current[key]===op.owner[key])){
     operation=null;operationSequence++;op.retired=true;op.superseded=true;userLocked=false;protect(value,undefined,'temporaryRestored');return;
@@ -146,13 +167,13 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
   }
   if(op?.state==='active'){
    if(identityLost(op.owner)||value.personalSessionEpoch!==op.personalEpoch||!value.privateAllowed||value.personalSessionState!=='unlocked'){
-    operation=null;operationSequence++;op.retired=true;userLocked=true;protect(null,'Private ownership or audience changed. The prior declaration is unavailable.','scopeRestricted');return;
+    operation=null;operationSequence++;op.retired=true;userLocked=true;protect(null,'Private chats are paused.','scopeRestricted');return;
    }
    if(value.personalSessionId!==op.id){operation=null;operationSequence++;op.retired=true;}else op.revision=value.revision;
   }else if(op&&value.personalSessionState==='unlocked'&&value.personalSessionId!==op.id&&value.revision>op.revision){
    operation=null;operationSequence++;op.retired=true;op.superseded=true;userLocked=false;
   }else if(op&&value.classification==='shared'){
-   operation=null;operationSequence++;op.retired=true;userLocked=true;protect(null,'A shared audience prevents this declaration.','scopeRestricted');return;
+   operation=null;operationSequence++;op.retired=true;userLocked=true;protect(null,'Private chats are paused.','scopeRestricted');return;
   }
   protect(value,undefined,wasUnknown?'temporaryRestored':'authoritative');
  };
@@ -163,7 +184,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
   refreshPromise=(async()=>{
    const source=['lifestream-auth','lifestream-user-context','lifestream-effective-subject','lifestream-shell-scope','lifestream-session-projection-invalidated','lifestream-session-context'].includes(trigger)?'refresh:'+trigger:'refresh:initial_or_requested';stop();unknown(undefined,source);if(!window.lifestreamAuth?.session||closed)return;
    const auth=window.lifestreamAuth,session=auth.session,ticket=epoch,owner=capture();let value;
-   if(owner){try{value=await readPersonal(owner);}catch(error){if(error?.status===401||error?.status===403&&snapshot?.personalSessionPolicy==='personalDevice'){personalDeviceOwner=null;userLocked=true;protect(null,'Your personal session is no longer authorized. Sign in or unlock the current session.','scopeRestricted');throw error;}if(error?.status!==403)throw error;value=await auth.request('/api/runtime/v1/audience');}}else value=await auth.request('/api/runtime/v1/audience');
+   if(owner){try{value=await readPersonal(owner);}catch(error){if(error?.status===401||error?.status===403&&snapshot?.personalSessionPolicy==='personalDevice'){personalDeviceOwner=null;userLocked=true;protect(null,'Sign in again to resume private chats.','scopeRestricted');throw error;}if(error?.status!==403)throw error;value=await auth.request('/api/runtime/v1/audience');}}else value=await auth.request('/api/runtime/v1/audience');
    if(ticket!==epoch||auth!==window.lifestreamAuth||auth.session!==session||closed)return;const streamSourceEpoch=value.personalSessionEpoch??null,ownerKey=currencyKey(owner,streamSourceEpoch);if(ownerKey!==revisionOwnerKey){revisionOwnerKey=ownerKey;highestRevision=-1;snapshot=null;}heartbeat=performance.now();
    channelOwner=owner;
    events=window.lifestreamAuthorityTransport.openAudience(owner);
@@ -172,11 +193,42 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
    retryPending();
   })().catch(()=>unknown(undefined,'audience_refresh_failed')).finally(()=>{refreshPromise=null;controls();if(refreshAgain&&!closed){refreshAgain=false;void refresh();}});return refreshPromise;
  };
+ // Sharing is a temporary restriction on this sign-in. It must not write
+ // a durable browser preference, and it must cover the page immediately.
+ const desktopAction=async(event,kind)=>{
+  const sharing=kind==='share',owner=capture();
+  if(event?.isTrusted!==true||closed||changingDesktop||!owner||owner.actorId!==owner.effectiveUserId||
+    !channelCurrent()||snapshot?.personalSessionPolicy==='personalDevice'||!uuid(snapshot?.personalSessionEpoch))return;
+  if(sharing&&root.dataset.audienceProtected!=='false')return;
+  const personalEpoch=snapshot.personalSessionEpoch;
+  changingDesktop=true;
+  localLock(sharing?'Pausing private chats…':'Resuming private chats…');
+  const sequence=operationSequence,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+  try{
+   const key=window.localStorage?.getItem('lifestream.endpoint-key.v1');
+   const browser={bindingKey:uuid(key)?key:null,pendingLock:denyStoreFailed||denyRecords.size>0};
+   if(!sharing&&(!browser.bindingKey||browser.pendingLock))throw Error('unavailable');
+   const value=await owner.auth.request('/api/runtime/v1/audience/desktop',{operation:kind,browser},true,
+    {headers:{'x-lifestream-user-context':owner.contextRef},signal:controller.signal});
+   if(sequence!==operationSequence||!exactOwner(owner)||!channelCurrent())return;
+   if(!validSnapshot(value)||value.personalSessionEpoch!==personalEpoch||value.revision<highestRevision||
+    (sharing?value.classification!=='shared'||value.privateAllowed:value.personalSessionState!=='unlocked'||!value.privateAllowed))throw Error('changed');
+   changingDesktop=false;userLocked=sharing;
+   receive(value,personalEpoch);
+  }catch{
+   if(sequence!==operationSequence||!exactOwner(owner))return;
+   // An unconfirmed withdrawal falls back to the existing offline Lock queue.
+   if(sharing)lock();
+   else protect(null,'Private chats are still paused. Try again when you’re alone.','scopeRestricted');
+  }finally{clearTimeout(timer);changingDesktop=false;controls();}
+ };
  const unlock=async event=>{
-  if(pendingDeny()||denyStoreFailed||denyRecords.size>=16){userLocked=true;status.textContent='The prior requested Lock must be confirmed first. Reconnection retries Lock only.';retryPending();return;}
+  if(pendingDeny()||denyStoreFailed||denyRecords.size>=16){userLocked=true;status.textContent='Waiting for your lock to be confirmed.';retryPending();return;}
   if(event?.isTrusted!==true||document.hidden||(!document.hasFocus()&&!isPersonalDailyPersistentSession(window.lifestreamAuth?.session))||operation&&operation.state!=='active'||!channelCurrent())return;
+  if(changingDesktop||snapshot?.basis==='automatic'&&!snapshot.privateAllowed)return;
+  if(snapshot?.classification==='shared'&&snapshot.personalSessionPolicy!=='personalDevice')return desktopAction(event,'resume');
   const owner=capture();if(!owner||!Number.isSafeInteger(snapshot?.revision)||!uuid(snapshot?.personalSessionEpoch))return;
-  const op={id:crypto.randomUUID(),unlockOperationId:crypto.randomUUID(),personalEpoch:snapshot.personalSessionEpoch,owner,revision:snapshot.revision,state:'preparing',sequence:++operationSequence,retired:false};operation=op;userLocked=true;protect(null,'Confirming your explicit private declaration…','temporaryUnavailable');
+  const op={id:crypto.randomUUID(),unlockOperationId:crypto.randomUUID(),personalEpoch:snapshot.personalSessionEpoch,owner,revision:snapshot.revision,state:'preparing',sequence:++operationSequence,retired:false};operation=op;userLocked=true;protect(null,'Resuming private chats…','temporaryUnavailable');
   try{
    const endpoint=await readEndpoint(owner);op.endpointRevision=endpoint.configurationRevision;
    if(operation!==op||op.retired||op.sequence!==operationSequence||!exactOwner(owner)){if(op.retired&&!op.superseded)cleanup(op);return;}
@@ -184,15 +236,16 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
    op.state='unlocking';const value=await personalRequest(op,'unlock');
    if(operation!==op||op.retired||op.sequence!==operationSequence||!exactOwner(owner)){if(!op.superseded)cleanup(op);return;}
    if(!validSnapshot(value)||value.revision<highestRevision||value.personalSessionState!=='unlocked'||value.personalSessionId!==op.id||value.personalSessionEpoch!==op.personalEpoch||value.privateAllowed!==true||value.expiresAt!==null||value.leaseId!==null)throw Error('unavailable');
-   op.state='active';userLocked=false;receive(value,op.personalEpoch);status.textContent=value.personalSessionPolicy==='personalDevice'?'Personal session unlocked. Use Lock or sign out when needed.':'Personal session unlocked by your declaration. It does not expire because this tab is backgrounded. Use Lock when needed; ownership and shared-audience restrictions still apply.';
-  }catch{if(operation===op){localLock('Unlock was not confirmed. The page stays locked; nothing will unlock automatically.');cleanup(op);}}
+   op.state='active';userLocked=false;receive(value,op.personalEpoch);status.textContent=value.personalSessionPolicy==='personalDevice'?'Personal session unlocked. Use Lock or sign out when needed.':'Private session.';
+  }catch{if(operation===op){localLock('We couldn’t resume private chats. This page stays locked.');cleanup(op);}}
   finally{if(op.retired&&!op.superseded)cleanup(op);controls();}
  };
- const run=fn=>()=>void fn().catch(()=>unknown());
- unlockButton.onclick=event=>void unlock(event);lockButton.onclick=()=>void lock();
- panel.querySelector('[data-audience-shared]').onclick=()=>void lock();panel.querySelector('[data-audience-clear]').onclick=()=>{};panel.querySelector('[data-audience-refresh]').onclick=run(refresh);
+ unlockButton.onclick=event=>void unlock(event);
+ lockButton.onclick=()=>void lock();
+ shareButton.onclick=event=>void desktopAction(event,'share');
+ retryButton.onclick=()=>refresh();
  const onScope=()=>{
-  if(operation&&identityLost(operation.owner)){const op=operation;operation=null;operationSequence++;op.retired=true;userLocked=true;protect(null,'Authenticated ownership changed. Unlock requires the new current personal session.','scopeRestricted');}
+  if(operation&&identityLost(operation.owner)){const op=operation;operation=null;operationSequence++;op.retired=true;userLocked=true;protect(null,'Sign in again to resume private chats.','scopeRestricted');}
   controls();
  };
  // Re-announcing the identical native owner does not disconnect a current
@@ -203,7 +256,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
  const timer=setInterval(()=>{if(!closed&&channelVerified&&channelOwner&&!exactOwner(channelOwner))unknown(undefined,'audience_owner_changed');if(snapshot?.expiresAt&&Date.parse(snapshot.expiresAt)<=Date.now())unknown(undefined,'audience_permission_expired');controls();},100);
  // Visibility affects only the borrowed display, never this declaration.
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!channelCurrent())void refresh();});
- window.addEventListener('storage',event=>{if(event.key!==denyKey)return;loadDeny();if(pendingDeny()||denyStoreFailed||snapshot?.personalSessionBasis==='savedPreference'&&denyRecords.size>0){localLock('A requested Lock protects this page until confirmed.');retryPending();}});
+ window.addEventListener('storage',event=>{if(event.key!==denyKey)return;loadDeny();if(pendingDeny()||denyStoreFailed||['savedPreference','desktopDefault'].includes(snapshot?.personalSessionBasis)&&denyRecords.size>0){localLock('A requested Lock protects this page until confirmed.');retryPending();}});
  window.addEventListener('lifestream-browser-resumed',()=>{if(!closed)void refresh();});
  window.addEventListener('online',()=>{retryPending();void refresh();});window.addEventListener('offline',()=>unknown(undefined,'browser_offline'));
  window.addEventListener('pagehide',()=>{closed=true;operationSequence++;if(operation){operation.retired=true;operation.documentRetired=true;}unknown('This document is retired. Private displays are protected; your manual choice has not changed.');stop();clearInterval(timer);});

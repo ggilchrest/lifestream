@@ -23,7 +23,7 @@ test('expired acknowledgment polling skips optional cues without expiring the co
  await page.addInitScript(()=>{window.audienceMessages=0;const NativeSharedWorker=SharedWorker;window.SharedWorker=class extends NativeSharedWorker{constructor(...args){super(...args);this.port.addEventListener('message',event=>{const v=event.data;if(v?.op==='event'&&v.type==='message'){try{const d=JSON.parse(v.data);if(typeof d.privateAllowed==='boolean'&&typeof d.classification==='string')window.audienceMessages++;}catch{}}});}};navigator.mediaDevices.getUserMedia=async()=>{const audio=new AudioContext();await audio.resume();const source=audio.createMediaStreamDestination();window.syntheticCapture=source.stream;return source.stream;};});
  const base=`http://127.0.0.1:${app.address().port}`;await page.goto(base+'/control/');await page.waitForFunction(()=>window.lifestreamUI);await page.locator('#auth-username').fill('synthetic-owner');await page.locator('#auth-password').fill(password);await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>window.lifestreamAuth.session);
  const assistantId=await page.evaluate(async()=>{const r=(p,b)=>window.lifestreamAuth.request(p,b,b!==undefined),a=await r('/api/admin/v1/assistants',{displayName:'Synthetic idle conversation'});await r(`/api/admin/v1/assistants/${a.assistantId}/activate`,{profileId:a.profile.profileId,expectedActiveRevision:null});await r('/api/runtime/v1/session-context',{expectedRevision:0,bindingKey:(localStorage.getItem('lifestream.endpoint-key.v1')||(localStorage.setItem('lifestream.endpoint-key.v1',crypto.randomUUID()),localStorage.getItem('lifestream.endpoint-key.v1'))),mode:'audio',audienceScope:'authenticatedSession'});return a.assistantId;});
- await page.reload();await page.waitForFunction(()=>window.lifestreamUI);await page.locator('[data-audience-solo]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');await page.locator('[data-destination=conversation]').click();const beforeStart=await page.evaluate(()=>window.audienceMessages);await page.waitForFunction(before=>window.audienceMessages>=before+2&&document.documentElement.dataset.audienceProtected==='false',beforeStart);await page.locator('#room-mic-start').click();await page.waitForFunction(()=>document.querySelector('#room-mic-status').textContent.startsWith('Microphone on'));
+ await page.reload();await page.waitForFunction(()=>window.lifestreamUI);await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');await page.locator('[data-destination=conversation]').click();const beforeStart=await page.evaluate(()=>window.audienceMessages);await page.waitForFunction(before=>window.audienceMessages>=before+2&&document.documentElement.dataset.audienceProtected==='false',beforeStart);await page.locator('#room-mic-start').click();await page.waitForFunction(()=>document.querySelector('#room-mic-status').textContent.startsWith('Microphone on'));
  const sessionId=await page.evaluate(()=>window.lifestreamAuth.session.sessionId),activity=()=>app.database.connection.prepare('SELECT admin_last_activity FROM local_sessions WHERE session_id=?').get(sessionId).admin_last_activity,originalActivity=activity();
  const audienceMessages=await page.evaluate(()=>window.audienceMessages);now+=1_800_000;
  const ordinaryCatalog=page.waitForResponse(r=>r.url()===base+`/api/runtime/v1/assistants/${assistantId}/acknowledgments`);
@@ -34,7 +34,7 @@ test('expired acknowledgment polling skips optional cues without expiring the co
  const protectedEdit=await page.evaluate(async id=>{const r=await fetch(`/api/admin/v1/assistants/${id}/revisions`,{method:'POST',headers:{'content-type':'application/json','x-lifestream-csrf':window.lifestreamAuth.session.csrfToken},body:JSON.stringify({expectedRevision:1,displayName:'Expired edit must fail'})});return r.status;},assistantId);assert.equal(protectedEdit,403);assert.equal(activity(),originalActivity);
  await page.locator('#room-message').fill('Continue this synthetic conversation after administration expiry.');await page.locator('#room-send').click();await page.locator('#room-status').filter({hasText:'Reply completed'}).waitFor();assert.match(await page.locator('.room-turn.assistant').textContent(),/Fixture response/);assert.equal(activity(),originalActivity);
  await page.locator('[data-audience-shared]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='true');assert.equal(await page.evaluate(()=>window.syntheticCapture.getAudioTracks()[0].readyState),'ended');
- await page.locator('[data-audience-solo]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');await page.locator('#room-mic-start').click();await page.waitForFunction(()=>document.querySelector('#room-mic-status').textContent.startsWith('Microphone on'));assert.equal(activity(),originalActivity);assert.equal(await page.evaluate(()=>window.lifestreamAuth.session?.sessionId),sessionId);
+ await page.locator('[data-audience-resume]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');await page.locator('#room-mic-start').click();await page.waitForFunction(()=>document.querySelector('#room-mic-status').textContent.startsWith('Microphone on'));assert.equal(activity(),originalActivity);assert.equal(await page.evaluate(()=>window.lifestreamAuth.session?.sessionId),sessionId);
  await page.locator('[data-destination=account]').click();await page.locator('#auth-sign-out').click();await page.waitForFunction(()=>!window.lifestreamAuth.session);assert.equal(await page.evaluate(()=>window.syntheticCapture.getAudioTracks()[0].readyState),'ended');assert.deepEqual(errors,[]);
 });
 
@@ -125,7 +125,7 @@ async function interruptedMicrophone(t, {captureLifecycle=false}={}){
   await request('/api/runtime/v1/session-context',{expectedRevision:0,bindingKey:key,mode:'audio',audienceScope:'authenticatedSession'});
  });
  await page.reload();await page.waitForFunction(()=>window.lifestreamUI);
- await page.locator('[data-audience-solo]').click();
+
  await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');
  await page.locator('[data-destination=conversation]').click();
  const waitForAudience=async()=>{
@@ -149,7 +149,7 @@ async function interruptedMicrophone(t, {captureLifecycle=false}={}){
  assert.equal(await page.evaluate(()=>interruptedMic.audioStarts),0);
  assert.equal(recognition,0);assert.equal(synthesis,0);assert.deepEqual(errors,[]);
  const restore=async()=>{
- await page.locator('[data-audience-solo]').click();
+ await page.locator('[data-audience-resume]').click();
  await waitForAudience();
  assert.equal(await page.evaluate(()=>interruptedMic.attempts),1);
  assert.equal(await page.locator('#room-mic-status').textContent(),'Microphone off');

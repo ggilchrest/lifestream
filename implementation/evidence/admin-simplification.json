@@ -1,0 +1,159 @@
+{
+  "scope": "Local web administration, personal desktop sign-in, first message and Settings",
+  "testedRevision": "55e0e8108852b5f4421670f5d84ee45b2d7b4641",
+  "baseRevision": "12771898e14e8d7e9abc87d42fb63defcb477691",
+  "specRevision": "13e1a0764c9f0cad247223f93bad660a7519e003",
+  "recordedAt": "2026-12-22T22:58:44.233Z",
+  "status": "implementationCompleteVerificationPending",
+  "conditions": [
+    "Local macOS, Node 24.14.1 and pnpm 10.0.0. Disposable loopback fixtures and synthetic data only.",
+    "Run from the project root in zsh with umask 077 and TMPDIR resolved to a physical directory. Run build before tests. Set PLAYWRIGHT_MODULE to the installed Playwright module for Chrome cases only.",
+    "The broader suites ran during development. Focused checks cover subsequent web changes. Some browser cases overlap."
+  ],
+  "checks": [
+    {
+      "command": "pnpm typecheck",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm build",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm lint",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm test",
+      "result": "fail",
+      "tests": 3646,
+      "pass": 3628,
+      "fail": 4,
+      "cancelled": 0,
+      "skipped": 14,
+      "note": "Three GPU readiness checks and one Swift voice preview fixture also failed on the original revision."
+    },
+    {
+      "command": "pnpm test:browser-surface",
+      "result": "pass",
+      "tests": 221,
+      "pass": 117,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 104,
+      "note": "Static and in-process checks. Chrome is exercised separately."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=4 apps/daily-web/test/*.test.mjs",
+      "result": "fail",
+      "tests": 1061,
+      "pass": 989,
+      "fail": 56,
+      "cancelled": 0,
+      "skipped": 16,
+      "note": "Earlier failures remain in initiative, presentation camera, temporary context, shell navigation and text currency."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{admin-access.test.ts,audience.test.ts,desktop-audience-http.test.mjs,local-auth*.test.ts,security-administration.test.ts}",
+      "result": "pass",
+      "tests": 58,
+      "pass": 58,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 $(rg -l 'import \\{createAssistant\\}' apps/{control-web,daily-web,server}/test -g '*.test.mjs') apps/control-web/test/{admin-journey,experience}.test.mjs",
+      "result": "pass",
+      "tests": 31,
+      "pass": 31,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Chrome. Includes cancelling before Assistant creation and saving a named active Assistant."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/{first-chat,chat-access,assistant-settings,settings-tabs}.test.mjs apps/control-web/test/{admin-journey,audience-privacy,auth-feedback,canonical-permissions,session-definition,session-handoff,acknowledgments,saved-voices}.test.mjs apps/server/test/email-signal-browser.test.mjs",
+      "result": "fail",
+      "tests": 25,
+      "pass": 24,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Chrome. The first reply, Settings and profile checks passed. The advanced session settings read timed out once. See the follow-up run after making loading automatic."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/{session-definition,session-handoff,endpoint-configuration,workspace-design,audience-privacy}.test.mjs",
+      "result": "pass",
+      "tests": 8,
+      "pass": 8,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Chrome after the session settings change."
+    },
+    {
+      "command": "node --test scripts/workspace.test.mjs",
+      "result": "pass",
+      "tests": 44,
+      "pass": 44,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm --prefix .private run validate",
+      "result": "pass",
+      "tests": 365,
+      "pass": 365,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "note": "Specification checks only."
+    },
+    {
+      "command": "node scripts/workspace.mjs check",
+      "result": "pass"
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    },
+    {
+      "command": "node scripts/workspace.mjs preflight LS-S069",
+      "result": "fail",
+      "note": "LS-S062 already reported changed inputs on the original revision. Prior qualification was not renewed."
+    }
+  ],
+  "comparisons": [
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=4 apps/daily-web/test/*.test.mjs",
+      "baseline": {
+        "tests": 1050,
+        "pass": 971,
+        "fail": 69,
+        "cancelled": 0,
+        "skipped": 10
+      },
+      "matchingFailureNames": 56,
+      "newFailureNames": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/gpu-readiness.test.ts apps/server/test/voice-derive-mobile.test.ts",
+      "baseline": {
+        "tests": 12,
+        "pass": 8,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      "matchingFailureNames": 4,
+      "newFailureNames": 0
+    }
+  ],
+  "exclusions": [
+    "No running installation or existing account was changed.",
+    "No real microphone, camera, presence source, live service, physical phone, deployment or human acceptance was exercised.",
+    "No end-to-end requalification of earlier slices. Earlier independent verification remains pending."
+  ]
+}

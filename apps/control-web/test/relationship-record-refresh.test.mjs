@@ -165,7 +165,7 @@ test('auth and Assistant changes clear the old view and fence pending responses'
     assert.equal(cleared.records, '');
     assert.equal(cleared.overview, '');
     assert.equal(cleared.scope, 'Select an Assistant and your relationship.');
-    assert.match(f.view().scope, /next-user · Revision 2/u);
+    assert.match(f.view().scope, /Your records · Revision 2/u);
     assert.doesNotMatch(f.view().records, /Old scope record/u);
     assert.deepEqual(f.messages, []);
   }
@@ -183,7 +183,7 @@ test('relationship selection still refreshes automatically without resurfacing t
   f.requests[1].resolve(records(2, 'New relationship record', 'next-user'));
   f.requests[0].resolve(records(99, 'Old relationship record'));
   await older;
-  assert.match(f.view().scope, /next-user · Revision 2/u);
+  assert.match(f.view().scope, /Your records · Revision 2/u);
   assert.match(f.view().records, /New relationship record/u);
   assert.doesNotMatch(f.view().records, /Old relationship record/u);
   assert.deepEqual(f.messages, []);

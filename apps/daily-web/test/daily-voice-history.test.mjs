@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scene,settle,id,loaderRuns} from './fixtures/bootstrap-context-draft-owner-join.mjs';
 
-async function fixture({retentionEnabled=true}={}){
+async function fixture({retentionEnabled=true,voiceDebug}={}){
  const previous=new Map(),ports={contexts:[],processors:[],sources:[],sockets:[],probability:.9,modelFetches:0,permissionCalls:0,trackStops:0};
  class Node extends EventTarget{connect(node){return node;}disconnect(){}start(){}stop(){}}
  class Audio extends EventTarget{
@@ -23,7 +23,7 @@ async function fixture({retentionEnabled=true}={}){
  const track=Object.assign(new EventTarget(),{stop(){ports.trackStops++;}});
  const bindings={AudioContext:Audio,WebSocket:Socket,navigator:{mediaDevices:{async getUserMedia(){ports.permissionCalls++;return {getTracks:()=>[track]};}}},ort:{env:{wasm:{}},Tensor,InferenceSession:{async create(){return {async run(input){return {output:{data:[ports.probability]},stateN:input.state};},async release(){}};}}},fetch:async url=>{assert.match(String(url),/silero_vad_v5\.onnx$/);ports.modelFetches++;return new Response(new Uint8Array(1));}};
  for(const [key,value]of Object.entries(bindings)){previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
- const f=await scene({retentionEnabled});let saved=[];
+ const f=await scene({retentionEnabled,voiceDebug});let saved=[];
  f.setRequestHook((path,options)=>{
   if(path==='/api/runtime/v1/session-context'){const value=f.readSessionDTO();value.endpoint.inputModalities=['text','audio'];value.endpoint.outputModalities=['text','audio'];return {handled:true,value};}
   if(path==='/api/runtime/v1/conversations'&&JSON.parse(options.body).request.operation==='page'){const conversationId=JSON.parse(options.body).request.payload.conversationId;return {handled:true,value:{producerPin:f.pins['conversation-history'],result:{schemaVersion:'1.0.0',conversationId,contextGeneration:f.originalUC.read().context.generation,eventSequence:1,entries:saved.filter(row=>row.conversationId===conversationId),nextCursor:null,previousCursor:null},limitations:[]}};}
@@ -42,8 +42,9 @@ async function reply(h,saved){
 const visible=f=>{const local=f.doc.getElementById('room-turns'),canonical=f.room.timelineAnchor.querySelector('[data-history="entries"]');return {local:local.children.filter(n=>!n.hidden&&!local.hidden),canonical:canonical.children.filter(n=>!n.hidden&&!canonical.hidden)};};
 for(const mode of ['same-turn-canonical','no-canonical','different-turn-canonical'])test('original Room voice canonical display handoff: '+mode,async t=>{
  const h=await fixture();try{
-  await h.start();await h.commit();await reply(h,mode==='no-canonical'?[]:rows(mode==='different-turn-canonical'?id(99):trace));assert.match(h.f.doc.getElementById('room-status').textContent,/Voice reply completed/);const latest=h.f.room.timelineAnchor.querySelector('[data-history="latest"]');assert.equal(latest.hidden,false);await latest.onclick({preventDefault(){}});await settle();
-  const shown=visible(h.f);t.diagnostic(JSON.stringify({mode,visibleLocal:shown.local.length,visibleCanonical:shown.canonical.length,canonicalOwnerEntries:h.f.shell.history.snapshot().entries.length,permissionCalls:h.ports.permissionCalls,modelRequests:'one controlled one-byte boundary response; no model body read',originalLoader:loaderRuns.at(-1)}));
+  await h.start();await h.commit();await reply(h,mode==='no-canonical'?[]:rows(mode==='different-turn-canonical'?id(99):trace));assert.match(h.f.doc.getElementById('room-status').textContent,/Voice reply completed/);
+  assert.equal(h.f.anchor.querySelector('[data-history="latest"]').hidden,true);
+  const shown=visible(h.f);assert.equal(shown.canonical.length,mode==='no-canonical'?0:2);t.diagnostic(JSON.stringify({mode,visibleLocal:shown.local.length,visibleCanonical:shown.canonical.length,canonicalOwnerEntries:h.f.shell.history.snapshot().entries.length,permissionCalls:h.ports.permissionCalls,modelRequests:'one controlled one-byte boundary response; no model body read',originalLoader:loaderRuns.at(-1)}));
   assert.equal(shown.local.length+shown.canonical.length,mode==='different-turn-canonical'?4:2,'One completed voice pair must not render twice after its exact retained canonical rows arrive');
  }finally{await h.close();}
 });
@@ -171,5 +172,19 @@ test('fast speech synthesis queues a full reply while live text and microphone s
   assert.equal(h.ports.sources.length,60);
   assert.equal(h.ports.trackStops,0);
   assert.ok(socket.sent.some(m=>m.type==='playbackSettled'&&m.outcome==='completed'&&m.receivedSamples===288000));
+ }finally{await h.close();}
+});
+
+test('Voice Debug accepts only the active private voice turn and never fills from display deltas',async()=>{
+ const received=[];
+ const h=await fixture({voiceDebug:{begin:source=>(segment,input)=>received.push({source,segment,input}),clear(){}}});
+ try{
+  await h.start();await h.commit();const socket=beginReply(h);
+  const input={text:'Speech only',delivery:{pace:0.4,energy:0.6,deliveryMode:'neutral',urgency:'normal'}};
+  const incoming=interactionTraceId=>socket.incoming({type:'voiceDebug',interactionTraceId,segmentId:'part-1',input});
+  incoming(id(60));assert.deepEqual(received,[]);
+  incoming(trace);assert.deepEqual(received,[{source:'Voice reply',segment:'part-1',input}]);
+  h.f.doc.documentElement.dataset.audienceProtected='true';
+  incoming(trace);assert.equal(received.length,1);
  }finally{await h.close();}
 });

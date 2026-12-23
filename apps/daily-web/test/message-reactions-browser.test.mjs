@@ -1,3 +1,5 @@
+import {createAssistant} from '../../control-web/test/create-assistant.mjs';
+import {startPersonalDesktop} from './fixtures/personal-desktop.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -13,10 +15,9 @@ test('real private Daily browser history reacts, corrects and reopens retained o
  const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(12000);const base=`http://127.0.0.1:${app.address().port}`;await page.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
  await page.goto(base+'/control/');await page.waitForFunction(()=>!!window.lifestreamUI);
  await page.locator('#auth-username').fill('synthetic-reaction-owner');await page.locator('#auth-password').fill(password);await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
- const setup=await page.evaluate(async()=>{const auth=window.lifestreamAuth;const context=await auth.request('/api/runtime/v1/session-context');return auth.request('/api/runtime/v1/session-context',{expectedRevision:context.revision,mode:'text',audienceScope:'authenticatedSession',endpointClass:'desktopCompanion',bindingKey:crypto.randomUUID()},true);});assert.ok(setup.revision>0);
- await page.locator('[data-audience-solo]').click();await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');
- await page.locator('[data-destination=profile]').click();await page.locator('#new-assistant').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('Assistant created'));
- if(await page.locator('#activate').isEnabled()){await page.locator('#activate').click();await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('now active'));}
+ await startPersonalDesktop(page);
+ await page.locator('[data-destination=profile]').click();await createAssistant(page);
+ assert.equal(await page.locator('#editor-status').textContent(),'active');
  await page.locator('[data-destination=relationship]').click();await page.locator('#relationship-create').click();await page.waitForFunction(()=>document.querySelector('#relationship-results').textContent.includes('revision 1'));
  await page.evaluate(async()=>{
   const auth=window.lifestreamAuth,{unifiedDesktopConsumerPins:pins}=await import('/daily/owners/unified-desktop-contracts.js'),{contextRef}=await auth.request('/api/auth/v1/user-context'),{assistants}=await auth.request('/api/admin/v1/assistants'),assistantId=assistants[0].assistantId,producerPin=pins['conversation-history'];

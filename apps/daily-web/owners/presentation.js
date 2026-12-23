@@ -1,4 +1,4 @@
-import {createPresentationLoadDeadline} from '/control/presentation-transfer.js';
+import {createPresentationLoadDeadline,watchSharedAppearances} from '/control/presentation-transfer.js';
 import {personalDailySessionCurrent,personalDailySessionKey} from './personal-session-policy.js';
 /*BEGIN_NATIVE_MEDIA1*/const nativePresentationPublishers=new WeakMap();
 export function readNativePresentationProjection(owner){try{return nativePresentationPublishers.get(owner)?.()??null;}catch{return null;}}
@@ -115,11 +115,21 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
   if(dailyView){selectionStatus.textContent=snapshot.selection?.override?`This sign-in: ${label(snapshot.selection.override)}. Device default: ${label(snapshot.selection.default)}.`:`Using device default: ${label(snapshot.selection?.default)}.`;return;}
   selectionStatus.textContent=snapshot.selection?.override?`Session override: ${label(snapshot.selection.override)}. Endpoint default: ${label(snapshot.selection.default)}. Saving an endpoint default keeps this session override.`:`Using endpoint default: ${label(snapshot.selection?.default)}. No session override.`;
  };
+ const refreshShared=()=>void refresh().catch(()=>say('Could not check shared appearances.'));
+ const shared=watchSharedAppearances({
+  active:item=>!!pending||item.id===effective&&item.digest===effectiveDigest,
+  visible:()=>isDisplayVisible()&&choiceCurrent(),
+  read:()=>api('/api/runtime/v1/presentation'),
+  refresh:refreshShared,
+  retire:()=>{clear();refreshShared();}
+ });
  const refresh=async()=>{
   if(!win.lifestreamAuth.session||win.lifestreamUserContext&&!win.lifestreamUserContext.read())return;const ticket=epoch,key=ownerKey(),sequence=++refreshSequence,/*BEGIN_NATIVE_MEDIA1*/nativeLoadOwner=nativeCaptureMediaOwner(identity?.(),anchor,win,doc),/*END_NATIVE_MEDIA1*/value=await (async()=>{const started=performance.now();try{return await api('/api/runtime/v1/presentation');}catch(error){if(ticket===epoch&&key===ownerKey()){const status=Number.isInteger(error?.status)&&error.status>=100&&error.status<=599?error.status:null;diagnostic('fetch',error?.bodyDecodeCode==='responseJsonInvalid'?'responseJsonInvalid':status&&status>=400?'http_'+status:'fetch_failed',{durationMs:performance.now()-started,...(status?{httpStatus:status}:{})});}throw error;}})();if(ticket!==epoch||key!==ownerKey()||sequence!==refreshSequence)return;
+  if(!shared.accept(value))return;
   const old=select.value,dirty=!!snapshot&&old!==(savedItem()?.id??'neutral');snapshot=value;runtime?.setMouthSettings?.(snapshot.mouthSettings);/*BEGIN_NATIVE_MEDIA1*/nativePresentationLoadedOwner=nativeSameMediaOwner(nativeLoadOwner,nativeCaptureMediaOwner(identity?.(),anchor,win,doc))?nativeLoadOwner:null;/*END_NATIVE_MEDIA1*/{select.replaceChildren();for(const item of [value.neutral,...value.packages]){const option=doc.createElement('option');option.value=item.id;option.textContent=item.id==='neutral'?'Constellation':item.label;select.add(option);}
   const selected=value.selection?.override??value.selection?.default;if(dirty&&!([value.neutral,...value.packages].some(item=>item.id===old))){const option=doc.createElement('option');option.value=old;option.textContent='Unavailable draft appearance — choose an available appearance';select.add(option);}select.value=dirty?old:[value.neutral,...value.packages].some(p=>p.id===selected?.id)?selected.id:'neutral';if(!select.value)select.value='neutral';button.disabled=!value.endpointId;selectionSummary();}
   if(!isDisplayVisible())return;await initialize();if(ticket!==epoch||key!==ownerKey()||sequence!==refreshSequence)return;const item=savedItem();
+  if(canvas.hidden&&isDisplayVisible()&&!displayError)canvas.hidden=false;
   if(!item){say('Saved appearance changed or is unavailable. The current display is retained; choose and apply an available appearance explicitly.');return;}
   if(runtime?.current?.id==='neutral')runtime.current.selected=item.id==='neutral';
   if(item.id!==effective||item.digest!==effectiveDigest){if(busy()){restoreDeferred=true;say('Saved appearance will return when the current turn or microphone setup finishes.');}else await apply(false);}
@@ -150,7 +160,7 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
    const endpointId=snapshot?.endpointId,body=clearOverride?{operation:'clearSessionOverride',expectedRevision:revision}:{scope:chosenScope,id:requested.id,digest:requested.digest,expectedRevision:revision};
    selectionWriteUnconfirmed=true;let next;try{next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});}catch(error){if(Number.isInteger(error?.status)&&error.status>=400&&error.status<500&&error.status!==408)selectionWriteUnconfirmed=false;throw error;}
    if(ticket!==epoch||key!==ownerKey()||!choiceCurrent()||next?.endpointId!==endpointId)throw Error('The session changed before the appearance could be applied.');
-   snapshot=next;runtime?.setMouthSettings?.(snapshot.mouthSettings);const accepted=savedItem();
+   if(!shared.accept(next))throw Error('Appearance access changed.');snapshot=next;runtime?.setMouthSettings?.(snapshot.mouthSettings);const accepted=savedItem();
    if(!accepted||accepted.id!==target.id||accepted.digest!==target.digest)throw Error('The effective selection changed during the save. Current display retained; refresh appearances before continuing.');
    savedResponse=next;selectionWriteUnconfirmed=false;selectionSummary();
   };
@@ -173,7 +183,7 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
    if(save&&!savedResponse){
     if(!choiceCurrent())throw Error('Private appearance is protected.');
     const body=clearOverride?{operation:'clearSessionOverride',expectedRevision:revision}:{scope:chosenScope,id:requested.id,digest:requested.digest,expectedRevision:revision};
-    const next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});if(ticket!==epoch||key!==ownerKey()||!choiceCurrent())throw new Error('The session changed before the appearance could be applied.');snapshot=next;runtime?.setMouthSettings?.(snapshot.mouthSettings);if(busy())throw new Error('Selection saved; wait until the turn finishes, then refresh appearances.');
+    const next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});if(ticket!==epoch||key!==ownerKey()||!choiceCurrent())throw new Error('The session changed before the appearance could be applied.');if(!shared.accept(next))throw Error('Appearance access changed.');snapshot=next;runtime?.setMouthSettings?.(snapshot.mouthSettings);if(busy())throw new Error('Selection saved; wait until the turn finishes, then refresh appearances.');
     const accepted=savedItem();if(!accepted||accepted.id!==target.id||accepted.digest!==target.digest)throw new Error('The effective selection changed during the save. Current display retained; refresh appearances before continuing.');
    }
    if(candidate){loadingStage='commit';commitStarted=performance.now();renderer.commit(candidate);diagnostic('commit','ok',{durationMs:performance.now()-commitStarted,timings:renderer.readPreparationDiagnostic?.()?.timings});prepared.delete(candidate);effective=target.id;effectiveDigest=target.digest;}
@@ -205,7 +215,7 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
  section.querySelector('[data-end-preview]').onclick=()=>{runtime?.endPreview();previewStatus.textContent='Preview ended. Following the conversation again.';};
  }
  draftCoordinator.register({id:'appearance-selection',destination:'appearance',scope:()=>dailyView&&!choiceCurrent()?null:JSON.stringify([win.lifestreamUserContext?.read?.()?.contextRef,currentContext,snapshot?.endpointId]),isDirty:()=>!!snapshot&&(!!pending||selectionWriteUnconfirmed||select.value!==(savedItem()?.id??'neutral')||dailyView&&scope.value!=='default'),discard:()=>{if(pending||selectionWriteUnconfirmed||dailyView&&!choiceCurrent())return false;select.value=savedItem()?.id??'neutral';if(dailyView)scope.value='default';selectionSummary();return true;},focus:()=>select.focus()});
- const clear=()=>{selectionWriteUnconfirmed=false;physicsControls?.clear();/*BEGIN_NATIVE_MEDIA1*/nativePresentationLoadedOwner=null;/*END_NATIVE_MEDIA1*/if(!dailyView){motionStatus.textContent='';previewStatus.textContent='No preview running.';}epoch++;refreshSequence++;restoreDeferred=false;pending?.abort();pending=null;snapshot=null;effective='neutral';effectiveDigest='neutral-v1';runtime?.dispose();runtime=null;acknowledgmentOwnerKey=null;rendererOwner=null;initializing=null;displayError=null;reportedState='idle';lastDiagnostic=null;canvas.hidden=true;stage.querySelector('.presentation-state').textContent='Display unavailable';{button.disabled=true;selectionSummary();const option=doc.createElement('option');option.textContent='Constellation';option.value='neutral';select.replaceChildren(option);select.value='neutral';}say(dailyView?(doc.documentElement.dataset.audienceProtected==='true'?'Private appearance is protected.':!win.lifestreamAuth.session?'Sign in to view your saved appearance.':'Checking your saved appearance.'):'Sign in and apply a session endpoint to choose an appearance.');};
+ const clear=()=>{shared.clear();selectionWriteUnconfirmed=false;physicsControls?.clear();/*BEGIN_NATIVE_MEDIA1*/nativePresentationLoadedOwner=null;/*END_NATIVE_MEDIA1*/if(!dailyView){motionStatus.textContent='';previewStatus.textContent='No preview running.';}epoch++;refreshSequence++;restoreDeferred=false;pending?.abort();pending=null;snapshot=null;effective='neutral';effectiveDigest='neutral-v1';runtime?.dispose();runtime=null;acknowledgmentOwnerKey=null;rendererOwner=null;initializing=null;displayError=null;reportedState='idle';lastDiagnostic=null;canvas.hidden=true;stage.querySelector('.presentation-state').textContent='Display unavailable';{button.disabled=true;selectionSummary();const option=doc.createElement('option');option.textContent='Constellation';option.value='neutral';select.replaceChildren(option);select.value='neutral';}say(dailyView?(doc.documentElement.dataset.audienceProtected==='true'?'Private appearance is protected.':!win.lifestreamAuth.session?'Sign in to view your saved appearance.':'Checking your saved appearance.'):'Sign in and apply a session endpoint to choose an appearance.');};
  const contextKey=()=>{const value=identity?.();return JSON.stringify([value?.assistantId??null,value?.relationshipId??null,value?.profileId??null,value?.profileRevision??null]);};
  let currentContext=contextKey(),currentOwner=ownerKey();
  for(const event of ['lifestream-assistant','lifestream-relationship'])win.addEventListener(event,()=>{const next=contextKey();if(next===currentContext)return;currentContext=next;currentOwner=ownerKey();clear();refreshQuietly();});
@@ -225,7 +235,11 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
   }
   clear();if(event.detail?.privateAllowed&&isDisplayVisible())refreshQuietly();
  });
- doc.addEventListener('visibilitychange',()=>{runtime?.setVisible(isDisplayVisible());publish();if(isDisplayVisible())refreshQuietly();});
+ doc.addEventListener('visibilitychange',()=>{
+  // Keep a shared model covered until the next visible catalog read.
+  if(doc.hidden&&snapshot?.sharedCatalog)canvas.hidden=true;
+  runtime?.setVisible(isDisplayVisible());publish();if(isDisplayVisible())refreshQuietly();
+ });
  win.addEventListener('pagehide',()=>{clear();release();});
 /*BEGIN_NATIVE_MEDIA1*/
 
@@ -250,7 +264,7 @@ const registerNativePresentationOwner=owner=>{
 /*END_NATIVE_MEDIA1*/ return /*BEGIN_NATIVE_MEDIA1*/registerNativePresentationOwner(/*END_NATIVE_MEDIA1*/{refresh:run(refresh),clear,settle,preserveForConversation,
   mountChoices(host){if(!dailyView||!host||typeof host.append!=='function'||!choiceCurrent())return false;host.append(choices);physicsControls?.refresh();selectionSummary();button.disabled=!snapshot?.endpointId||!!pending;void refreshQuietly();return true;},
   mountDisplay(host){if(!host||typeof host.append!=='function')throw Error('An Assistant display host is required.');host.append(stage);stage.hidden=!displayVisible;runtime?.setVisible(isDisplayVisible());publish();return stage;},
-  setDisplayVisible(value){const changed=displayVisible!==(value===true);displayVisible=value===true;stage.hidden=!displayVisible;runtime?.setVisible(isDisplayVisible());publish();if(isDisplayVisible()&&(changed||!runtime&&!initializing)&&!displayError)refreshQuietly();return isDisplayVisible();},
+  setDisplayVisible(value){if(value!==true&&snapshot?.sharedCatalog)canvas.hidden=true;const changed=displayVisible!==(value===true);displayVisible=value===true;stage.hidden=!displayVisible;runtime?.setVisible(isDisplayVisible());publish();if(isDisplayVisible()&&(changed||!runtime&&!initializing)&&!displayError)refreshQuietly();return isDisplayVisible();},
   adjustDisplay(change){if(!isDisplayVisible()||!runtime||displayError)return false;return runtime.adjustView(change);},
   fitDisplay(){if(!runtime||!isDisplayVisible()||displayError)return false;const result=runtime.fitDisplay();publish();return result!==false;},
   resetDisplay(){if(!runtime||!isDisplayVisible()||displayError)return false;const result=runtime.resetDisplay();publish();return result!==false;},

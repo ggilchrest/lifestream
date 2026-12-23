@@ -2,11 +2,21 @@
 
 An appearance changes presentation independently of Assistant identity, memory and voice. Packages remain separately supplied through the authenticated, digest-checked resource catalog. They contain bounded data and declared assets, never scripts or remote resource URLs.
 
+## Share an appearance
+
+1. Sign in as the installation owner and open **Users** in the control room. Under **Assistant access**, open the person’s **Edit access** row if needed.
+2. Under **Appearances**, choose **Share** beside the look you want to offer. Everyone already has **Constellation**. Assistant access and appearance access are separate.
+3. In Daily, the recipient opens the gear on the Assistant panel, chooses an **Appearance**, selects **This device** or **This sign-in only**, then chooses **Use appearance**. Reopen the gear if it was already open when the look was shared.
+
+**Remove access** stops further downloads and selection. The display returns to Constellation when it detects that a shared appearance is no longer available. This preserves the saved preference. A replacement package needs a new share, even if it has the same name.
+
+## Preview in the control room
+
 In **Conversation**, select an **Appearance** and **Apply to** scope, then click **Apply appearance** between turns. A failed replacement retains the current display. **Restart display** recovers a failed renderer without replaying speech.
 
 A **This session only** choice overrides **This endpoint**. Saving a new endpoint default keeps the current session override; the status identifies both selections. Click **Use endpoint default** between turns to remove the session override. The default is checked and loaded before the override is cleared. If it is unavailable or invalid, the current appearance and override remain.
 
-Saved choices pin the package digest. Refreshing or reopening the page never adopts changed package bytes merely because the package ID is the same. A changed or missing package reports the limitation and retains the loaded display (or the neutral reference on a fresh page). Select and apply an available appearance explicitly to accept its current revision. This does not change the Assistant identity, voice, memory or other endpoints.
+Saved choices pin the package digest. Refreshing or reopening the page never adopts changed package bytes merely because the package ID is the same. For the owner, a changed or missing package reports the limitation and retains the loaded display (or the neutral reference on a fresh page). Select and apply an available appearance explicitly to accept its current revision. This does not change the Assistant identity, voice, memory or other endpoints.
 
 Expand **Preview animations** to inspect the applied appearance. Select an **Animation state** and click **Preview animation**. The preview lasts five seconds; **End preview** returns to the conversation immediately. Starting a real turn, changing the audience, leaving the page or replacing the appearance ends the preview. Preview does not save a selection, alter the Assistant, write memory or synthesize speech. **Speaking motion only** is a visual animation preview, not an audible-speaking claim or a lip-sync test.
 
@@ -28,8 +38,12 @@ Schema `1.3.0` adds optional `speech` data for cached acknowledgment cues: a `cu
 
 The shared `presentation-speech.js` overlay follows the same `AudioContext.currentTime` sample offset and playback-segment identity as the cached audio. It restores its previous overlay before evaluating the next body and ordinary-speech pose. Stop, silence, an incompatible cue, a new segment or a rewound sample clock drops prior transitions. When answer audio preempts a cue, its amplitude pose takes control in the same frame. Reduced motion does not suppress speech-driven mouth movement. A compatible mapping is required for synchronized cues; without one the cue is skipped unless the user explicitly allows audio-only fallback. No catalog download, alignment or asset preparation is performed on turn acceptance. Avatar-specific pose names and calibration stay in the separately supplied package; fixture verification does not establish perceptual synchronization.
 
+## Package access
+
+The owner can share individual packages with enabled accounts. Each grant binds the recipient, package ID and exact manifest digest. The server checks these permissions when listing packages, selecting an appearance and serving resources or trusted adapters. The owner’s local authentication directory holds `presentation-sharing.json` separately from saved display choices. Restoring a saved choice alone cannot restore access.
+
 ## Remote selection with endpoint-local assets
 
-A host may explicitly configure `presentationPackages.catalogOnly: true` with a directory containing only `index.json` and the corresponding package manifests. This mode validates manifest schemas, identity, paths and size bounds, and preserves the existing owner-only catalog and canonical endpoint/default/session selections. It does not validate model bytes or prove that a renderer has observed the appearance. Runtime self-context remains `configuredNotObserved`. The default mode still validates every resource and model.
+A host may explicitly configure `presentationPackages.catalogOnly: true` with a directory containing only `index.json` and the corresponding package manifests. This mode validates manifest schemas, identity, paths and size bounds, and uses the same account permissions and saved choices as a full installation. It does not validate model bytes or prove that a renderer has observed the appearance. Runtime self-context remains `configuredNotObserved`. The default mode still validates every resource and model.
 
 A catalog-only server never serves resource bytes, even if files are present. A local endpoint adapter must fully validate its own packages, authorize every resource request against the server's current authenticated and audience-filtered catalog, and require an exact manifest digest match. Recheck authorization before returning bytes, reject unavailable/revoked access, and disable caching. Do not create a second selection database or bypass canonical selection, revision, CSRF, busy-turn or audience checks. Package manifests and assets remain deployment-local; no private package enters source control or publishable archives.

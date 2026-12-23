@@ -90,15 +90,30 @@ test('retirement inside original owner capture or currentness cannot dispatch ev
 test('late failed-job metadata cannot populate a changed relationship or protected view',async t=>{
  for(const change of ['relationship','protected'])await t.test(change,async t=>{const f=own(t),gate=held();f.hook=()=>gate.promise;const pending=inspect(f);await tick();if(change==='relationship')f.owner.relationship={...f.owner.relationship,id:id(80)};else{f.document.documentElement.dataset.audienceProtected='true';f.window.dispatchEvent(new Event('lifestream-audience'));}gate.resolve(dto());assert.equal(await pending,false);assert.equal(f.anchor.find('button').filter(b=>b.textContent==='Review extraction retry').length,0);assert.doesNotMatch(f.text,/Failed work queued/);assert.equal(posts(f).length,0);});
 });
-test('actual App Escape preserves unsent review for the original Keep editing or Discard decision',async t=>{
+test('actual Settings tabs preserve an unsent review for Keep editing or Discard',async t=>{
+ const f=fixture({realCoordinator:true});t.after(()=>{f.view.dispose();f.coordinator.dispose();});
+ const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const route=source.slice(source.indexOf('async function changeSettingsTab('),source.indexOf('\nfor(const tab of settingsTabs)'));
+ let selected='general';
+ const navigate=new Function('getSettingsDraftCoordinator','selectSettingsTab','settingsDialog','$','closeDialog','privateDisplayBinding',
+   'let settingsTab="general",settingsTabRevision=0;'+route+';return changeSettingsTab;')(
+    ()=>f.coordinator,name=>{selected=name;},{open:true},()=>f.anchor,()=>{},()=>null);
+ await prepare(f);
+ const first=navigate('library');
+ const keep=f.document.body.find('button').find(b=>b.dataset.settingsDraftAction==='keep');assert.ok(keep);keep.dispatchEvent(new Event('click'));
+ assert.equal(await first,false);assert.equal(selected,'general');assert.equal(f.registered.isDirty(),true);assert.equal(posts(f).length,0);
+ const second=navigate('library');
+ const discard=f.document.body.find('button').find(b=>b.dataset.settingsDraftAction==='discard');assert.ok(discard);discard.dispatchEvent(new Event('click'));
+ assert.equal(await second,true);assert.equal(selected,'library');assert.equal(f.registered.isDirty(),false);assert.equal(posts(f).length,0);
+});
+test('actual Settings Escape discards an unsent review without retrying the job',async t=>{
  const f=fixture({realCoordinator:true});t.after(()=>{f.view.dispose();f.coordinator.dispose();});const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
- const closeSource=app.slice(app.indexOf('function requestCloseSettings(){'),app.indexOf('async function readCheckedSetupFacts('));
+ const closeSource=app.slice(app.indexOf('async function requestCloseSettings(){'),app.indexOf('async function readCheckedSetupFacts('));
  const registration=app.split('\n').filter(line=>/settingsDialog\.addEventListener\('(close|cancel)',\(\)=>memoryJobRetry\?\.invalidate\(\)\);/.test(line)).join('\n');assert.ok(registration.includes("'close'"));
- const settingsDialog=Object.assign(new EventTarget(),{open:true,close(){this.open=false;this.dispatchEvent(new Event('close'));}});
- new Function('settingsDialog','memoryJobRetry','getSettingsDraftCoordinator',registration+'\n'+closeSource)(settingsDialog,f.view,()=>f.coordinator);
- await prepare(f);const escape=new Event('cancel',{cancelable:true});settingsDialog.dispatchEvent(escape);assert.equal(escape.defaultPrevented,true);assert.equal(f.registered.isDirty(),true);assert.equal(settingsDialog.open,true);
- const keep=f.document.body.find('button').find(b=>b.dataset.settingsDraftAction==='keep');assert.ok(keep);keep.dispatchEvent(new Event('click'));await tick();assert.equal(settingsDialog.open,true);assert.equal(f.registered.isDirty(),true);assert.equal(posts(f).length,0);
- settingsDialog.dispatchEvent(new Event('cancel',{cancelable:true}));const discard=f.document.body.find('button').find(b=>b.dataset.settingsDraftAction==='discard');assert.ok(discard);discard.dispatchEvent(new Event('click'));await tick();assert.equal(settingsDialog.open,false);assert.equal(f.registered.isDirty(),false);assert.equal(posts(f).length,0);
+ const settingsDialog=Object.assign(new EventTarget(),{open:true,contains:()=>false,close(){this.open=false;this.dispatchEvent(new Event('close'));}});
+ new Function('settingsDialog','memoryJobRetry','getSettingsDraftCoordinator','$',registration+'\n'+closeSource)(settingsDialog,f.view,()=>f.coordinator,()=>null);
+ await prepare(f);const escape=new Event('cancel',{cancelable:true});settingsDialog.dispatchEvent(escape);assert.equal(escape.defaultPrevented,true);await tick();
+ assert.equal(settingsDialog.open,false);assert.equal(f.registered.isDirty(),false);assert.equal(posts(f).length,0);
 });
 
 function replaceSession(f){

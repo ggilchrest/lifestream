@@ -1,5 +1,5 @@
 import { SpeechSafeSegmenter } from "@lifestream/runtime/voice/segmenter";
-import type { VoxCpmProvider } from "@lifestream/providers-voxcpm";
+import type { VoxCpmProvider, VoxSpeechInput } from "@lifestream/providers-voxcpm";
 import {validateAudioFrame} from "@lifestream/runtime/voice";
 
 type Request = Parameters<VoxCpmProvider["synthesize"]>[0];
@@ -9,7 +9,7 @@ type Terminal = Extract<Event, { kind: "terminal" }>;
 // A preview is an operation containing canonical speech segments, not one
 // arbitrarily long model prompt. Preserve each segment identity, but expose
 // one ordered preview stream and one aggregate terminal to the browser.
-export async function* synthesizeSpeech(provider: Pick<VoxCpmProvider, "synthesize">, request: Request, signal?: AbortSignal): AsyncGenerator<Event> {
+export async function* synthesizeSpeech(provider: Pick<VoxCpmProvider, "synthesize">, request: Request, signal?: AbortSignal, includeInput = false): AsyncGenerator<Event & {voiceDebug?: VoxSpeechInput}> {
   const segmenter = new SpeechSafeSegmenter(360);
   const segments = segmenter.push(request.text);
   segments.push(...segmenter.flush());
@@ -23,7 +23,8 @@ export async function* synthesizeSpeech(provider: Pick<VoxCpmProvider, "synthesi
       const segmentId = `${request.segmentId}:${index}`;
       let succeeded = false, segmentSamples = 0, segmentFrames = 0, terminalSeen = false;
       const input = { ...request, text: segment.text, segmentId, delivery: { ...request.delivery, segmentId }, deadlineAt: new Date(Math.min(Date.parse(request.deadlineAt), Date.now() + 45_000)).toISOString() };
-      for await (const event of provider.synthesize(input, signal)) {
+      let voiceDebug: VoxSpeechInput | undefined;
+      for await (const event of provider.synthesize(input, signal, includeInput ? value=>{voiceDebug=value;} : undefined)) {
         if(terminalSeen)throw new Error("speech emitted after terminal");
         if (mappingRevision !== "unknown" && mappingRevision !== event.mappingRevision) throw new Error("preview mapping changed");
         mappingRevision = event.mappingRevision;
@@ -31,7 +32,7 @@ export async function* synthesizeSpeech(provider: Pick<VoxCpmProvider, "synthesi
           for(const dimension of event.degradedDimensions)degraded.add(dimension);
           partiallyApplied ||= event.disposition==="partiallyApplied";
         }
-        if (event.kind === "preAudio") { for (const dimension of event.degradedDimensions) degraded.add(dimension); yield { ...event, sequence: sequence++ }; }
+        if (event.kind === "preAudio") { for (const dimension of event.degradedDimensions) degraded.add(dimension); yield { ...event, sequence: sequence++, ...(voiceDebug ? {voiceDebug} : {}) }; }
         else if (event.kind === "data") {
           validateAudioFrame(event.frame,request.format);
           if(event.frame.sequence!==segmentFrames||event.frame.sampleOffset!==segmentSamples||Buffer.from(event.frame.dataBase64,"base64").length!==event.frame.sampleCount*2)throw new Error("speech frame accounting invalid");

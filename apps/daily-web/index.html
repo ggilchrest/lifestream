@@ -40,7 +40,7 @@
         <button class="icon-button" id="conversation-menu" aria-label="Conversation options" data-icon="dots"></button>
       </header>
       <aside id="candidate-lifetime" class="candidate-lifetime" aria-label="Preview lifetime" role="note" hidden></aside>
-      <section id="context-action" class="context-notice" hidden aria-label="Conversation access"><p id="context-explanation"></p><button id="context-continue">Use approved context</button><button id="context-refresh">Check again</button></section>
+      <section id="context-action" class="context-notice" hidden aria-label="Conversation access"><p id="context-explanation"></p><button id="context-continue">Use private chats</button><button id="context-refresh">Check again</button></section>
       <section id="native-daily-room" aria-label="Conversation" class="native-daily-room"></section>
     </main>
     <div id="activity-resize" aria-controls="activity" aria-describedby="pane-resize-help" class="pane-resize" role="separator" aria-label="Activity width" aria-orientation="vertical" tabindex="0"></div>
@@ -57,17 +57,66 @@
       </header>
       <div class="activity-stage" id="activity-panel" role="tabpanel" aria-labelledby="tab-assistant">
         <div id="daily-ct-activity" hidden></div>
-        <details class="session-menu" id="session-menu"><summary class="presence" id="presence" aria-label="Session privacy options">Presence unverified</summary><div class="session-popover"><div data-daily-privacy-host class="daily-privacy"></div><label for="quick-session-audience">Conversation context<select id="quick-session-audience"><option value="unknown">Withhold private context</option><option value="authenticatedSession">Use my approved context</option></select></label><button id="quick-session-apply" type="button">Save session choice</button><p id="quick-session-status" role="status"></p></div></details>
+        <details class="session-menu" id="session-menu"><summary class="presence" id="presence" aria-label="Session privacy options">Privacy</summary><div class="session-popover"><div data-daily-privacy-host class="daily-privacy"></div></div></details>
         <button id="appearance-settings" class="icon-button appearance-gear" data-icon="settings" aria-label="Appearance settings" title="Appearance settings"></button>
-        <div id="native-daily-display" class="native-daily-display"></div>
-        <div class="appearance-fallback" id="appearance-fallback"><span id="appearance-initial">A</span><h2 id="appearance-name">Your Assistant</h2><p id="appearance-description">Checking your existing appearance.</p></div>
+        <div id="assistant-preview">
+          <div id="native-daily-display" class="native-daily-display"></div>
+          <div class="appearance-fallback" id="appearance-fallback"><span id="appearance-initial">A</span><h2 id="appearance-name">Your Assistant</h2><p id="appearance-description">Checking your existing appearance.</p></div>
+        </div>
+        <button id="toggle-assistant-preview" type="button" aria-controls="assistant-preview" aria-expanded="false"
+          aria-label="Expand Assistant preview" title="Expand Assistant preview" data-icon="previewHeight"></button>
+        <div id="assistant-tools">
+          <div role="tablist" aria-label="Assistant tools">
+            <button id="tab-voice-debug" type="button" role="tab" aria-controls="voice-debug-panel" aria-selected="true" data-icon="waveform">Voice Debug</button>
+          </div>
+          <div id="voice-debug-panel" role="tabpanel" aria-labelledby="tab-voice-debug" tabindex="0">
+            <div id="voice-debug"></div>
+          </div>
+        </div>
       </div>
     </section>
   </div>
   <button id="nav-backdrop" class="backdrop" aria-label="Close navigation" hidden></button>
   <dialog id="workspace-dialog"><div class="dialog-header"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" aria-label="Close" data-icon="close"></button></div><div id="dialog-content"></div><p id="dialog-status" role="status" aria-live="polite"></p></dialog>
   <dialog id="native-account-dialog" aria-labelledby="native-account-title"><div class="dialog-header"><h2 id="native-account-title">Your account</h2><button type="button" data-close-account aria-label="Close account">Close</button></div><div data-daily-auth-host></div></dialog>
-  <dialog id="native-settings-dialog" aria-labelledby="native-settings-title"><div class="dialog-header"><h2 id="native-settings-title">Settings</h2><button type="button" data-close-settings aria-label="Close settings">Close</button></div><div class="workspace-shortcuts"><button id="settings-session-privacy" type="button">Session privacy</button><button id="open-assistants" data-icon="grid">Assistants</button><button id="open-library" data-icon="book">Library</button></div><div data-daily-session-host></div><div data-daily-settings-host></div><button id="reset-layout" type="button">Reset layout</button><a href="/control/">Testing and administration</a></dialog>
+  <dialog id="native-settings-dialog" aria-labelledby="native-settings-title">
+    <header class="dialog-header">
+      <h2 id="native-settings-title">Settings</h2>
+      <button type="button" class="icon-button" data-icon="close" data-close-settings aria-label="Close settings"></button>
+    </header>
+    <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+      <button id="open-general" type="button" role="tab" aria-selected="true" aria-controls="settings-general">General</button>
+      <button id="open-assistants" type="button" role="tab" aria-selected="false" aria-controls="settings-assistants" tabindex="-1">Assistants</button>
+      <button id="open-library" type="button" role="tab" aria-selected="false" aria-controls="settings-library" tabindex="-1">Library</button>
+    </div>
+    <section id="settings-general" class="settings-page" role="tabpanel" aria-labelledby="open-general">
+      <div class="settings-appearance">
+        <div id="settings-theme"></div>
+        <button id="reset-layout" type="button">Reset layout</button>
+      </div>
+      <div id="settings-saving" hidden>
+        <label>Save chat history<input type="checkbox" role="switch" aria-describedby="saving-description" disabled></label>
+        <p id="saving-description">Save new messages and voice transcripts across all chats. Turning this off keeps your existing history.</p>
+        <p role="status"></p>
+      </div>
+      <div data-daily-session-host></div>
+      <button id="settings-session-privacy" type="button">Session privacy</button>
+      <details id="settings-advanced">
+        <summary>Advanced settings</summary>
+        <a class="settings-admin" href="/control/">Open administration</a>
+        <details id="settings-withdrawal">
+          <summary>Delete saved text for this Assistant</summary>
+          <div class="daily-saving-choice"></div>
+        </details>
+        <div data-daily-settings-host></div>
+      </details>
+    </section>
+    <section id="settings-assistants" class="settings-page" role="tabpanel" aria-labelledby="open-assistants" hidden></section>
+    <section id="settings-library" class="settings-page" role="tabpanel" aria-labelledby="open-library" hidden>
+      <div id="settings-resources" hidden></div>
+    </section>
+    <p id="settings-tab-status" role="status" hidden></p>
+  </dialog>
   <script src="/daily/owners/auth.js"></script>
   <script src="/daily/owners/session-context.js"></script>
   <script src="/daily/owners/authority-transport.js"></script><script type="module" src="/daily/owners/audience.js"></script>
