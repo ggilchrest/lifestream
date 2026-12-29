@@ -39,3 +39,25 @@ export class VoiceEvidence {
     return report;
   }
 }
+
+// Count every started phrase. A terminal response on a different turn cannot
+// cover an input lost at the end of the run or during a reconnect.
+export function accountForVoiceInputs(metrics,expectedTranscript) {
+  const seen=new Set(),ids=new Set(),ends=new Set(metrics.inputs.map(x=>x.endMs));
+  let unexpected=0,duplicates=0,unfinished=0,missingOutput=0,gaps=0,mismatch=0;
+  for(const turn of metrics.turns) {
+    if(!ends.has(turn.referenceSpeechEndMs))unexpected++;
+    if(ids.has(turn.id)||seen.has(turn.referenceSpeechEndMs))duplicates++;
+    ids.add(turn.id);seen.add(turn.referenceSpeechEndMs);
+    const stopped=turn.state==='interrupted'&&metrics.interrupts.some(event=>event.id===turn.id);
+    if(turn.state!=='completed'&&!stopped)unfinished++;
+    if(!(turn.audioFrames>0)||!Number.isFinite(turn.firstScheduledMs))missingOutput++;
+    if((turn.maxGapSeconds??0)>0)gaps++;
+    if(expectedTranscript&&(!turn.transcript||!expectedTranscript.test(turn.transcript)))mismatch++;
+  }
+  const missing=metrics.inputs.filter(x=>!seen.has(x.endMs)).length;
+  return {started:metrics.inputs.length,turns:metrics.turns.length,unexpected,missing,duplicates,unfinished,missingOutput,
+    gaps,mismatch,lateScheduled:metrics.lateScheduled,
+    complete:metrics.inputs.length>0&&ends.size===metrics.inputs.length&&metrics.turns.length===metrics.inputs.length&&
+      !unexpected&&!missing&&!duplicates&&!unfinished&&!missingOutput&&!gaps&&!mismatch&&metrics.lateScheduled===0};
+}

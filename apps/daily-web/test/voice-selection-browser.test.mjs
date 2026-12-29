@@ -1,0 +1,96 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {workspaceBrowser} from './fixtures/workspace-browser.mjs';
+import {savedVoiceFixture} from '../../server/test/saved-voice-fixture.ts';
+import {VoiceReferenceLibrary} from '../../server/src/admin/voice-reference-library.ts';
+
+const options={skip:!process.env.PLAYWRIGHT_MODULE,timeout:95000};
+async function setup(t) {
+ const voice=await savedVoiceFixture();t.after(voice.close);
+ voice.profile.mappingRevision='voxcpm2-map-3';
+ const f=await workspaceBrowser(t,{voiceFixture:voice});
+ await f.enter();
+ const {page,assistantId}=f,principalId=await page.evaluate(()=>window.lifestreamAuth.session.principalId);
+ const source=new VoiceReferenceLibrary(f.app.database);
+ source.ingest({assistantId,principalId:f.principalId},
+  {label:'Different person',pcm:Buffer.alloc(64000,7),transcript:'Unrelated',consent:true,provenanceKey:'other:sample'});
+ const sample=source.ingest({assistantId,principalId},
+  {label:'Studio clip',pcm:Buffer.alloc(64000,3),transcript:'Private reference transcript',consent:true,provenanceKey:'local:sample'});
+ const route='/api/admin/v1/assistants/'+assistantId+'/voices';
+ const path=f.origin+'/daily/?settings=voice&family=family-2';
+ const panel=page.locator('[data-daily-voice-candidates]:visible').first();
+ const show=async()=>{
+  await page.goto(path);
+  await panel.getByRole('button',{name:'Save inactive voice candidate'}).waitFor();
+  return panel;
+ };
+ return {...f,show,voice,route,sample};
+}
+test('a private reference stays at its owner through comparison, inactive save, failed playback, activation and explicit rollback',options,async t=>{
+ const f=await setup(t),{page,voice,route,sample}=f;
+ const panel=await f.show();
+ assert.doesNotMatch(await panel.innerText(),/Different person|Private reference transcript/);
+ const key=panel.locator('[name=referenceId]');
+ await key.selectOption(sample.id);
+ await panel.getByLabel('Candidate label').fill('Studio version');
+ await panel.locator('[name=description]').fill('Warmer');
+ await panel.locator('[data-voice-comparison]').fill('The shared comparison sentence.');
+ const preview=panel.getByRole('button',{name:'Preview unsaved candidate'});
+ await page.setViewportSize({width:390,height:844});
+ await key.scrollIntoViewIfNeeded();
+ assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+2));
+ await f.capture('voice-selection');
+ await page.setViewportSize({width:1240,height:860});
+ const drafts=[];
+ page.on('request',req=>{if(req.method()==='POST'&&/\/(tts|voices)$/.test(req.url()))drafts.push(req.postDataJSON());});
+ await preview.click();
+ await panel.getByText(/Unsaved candidate preview finished/).waitFor();
+ assert.equal(voice.requests.at(-1).text,'The shared comparison sentence.');
+ assert.equal(voice.requests.at(-1).voiceDesign.description,'Warmer');
+ assert.equal(voice.requests.at(-1).voiceReference.transcript,'');
+ assert.equal((await f.post(route)).voices.length,0);
+ await panel.getByRole('button',{name:'Save inactive voice candidate'}).click();
+ await panel.getByText('Studio version',{exact:true}).waitFor();
+ const saved=await f.post(route);
+ assert.equal(saved.activeVoiceRef,null);
+ assert.equal(saved.voices.length,1);
+ assert.doesNotMatch(JSON.stringify([drafts,saved]),/dataBase64|Private reference transcript/);
+ assert.equal(drafts[0].voiceDraft.referenceId,sample.id);
+ assert.equal(drafts[1].referenceId,sample.id);
+ assert.equal(Object.hasOwn(drafts[1],'text'),false);
+ voice.state.fail=true;
+ await panel.getByRole('button',{name:'Preview saved candidate'}).click();
+ await panel.locator('[data-saved-voice-preview] [role=status]').filter({hasText:/unavailable|failed|could not/i}).waitFor();
+ assert.equal((await f.post(route)).activeVoiceRef,null);
+ voice.state.fail=false;
+ const activation=page.waitForResponse(r=>r.url().endsWith(route+'/activate'));
+ await panel.getByRole('button',{name:'Activate saved voice'}).click();
+ assert.equal((await activation).status(),200);
+ await f.show();
+ await f.capture('voice-rollback');
+ const undo=page.waitForResponse(r=>r.url().endsWith(route+'/rollback'));
+ await panel.getByRole('button',{name:'Restore previous voice · Configured default'}).click();
+ assert.equal((await undo).status(),200);
+ await f.show();
+ await panel.getByText(/Configured default voice remains active/).waitFor();
+ assert.equal((await f.post(route)).voices.length,1);
+ assert.equal((await f.post(route)).activeVoiceRef,null);
+ assert.deepEqual(f.errors,[]);
+});
+test('a provider missing combined support keeps reference and continuation separate and refuses an unsent instruction',options,async t=>{
+ const f=await setup(t);f.voice.state.combined=false;
+ const panel=await f.show();
+ await panel.getByLabel('Candidate label').fill('Reference only');
+ await panel.locator('[name=description]').fill('Keep this unsaved instruction');
+ await panel.locator('[name=referenceId]').selectOption(f.sample.id);
+ const save=panel.getByRole('button',{name:'Save inactive voice candidate'});
+ assert.ok(await save.isDisabled());
+ await panel.locator('[name=description]').fill('');
+ await panel.locator('[name=conditioningMode]').selectOption('continuation');
+ assert.ok(await save.isEnabled());
+ await save.click();
+ await panel.getByText('Reference only',{exact:true}).waitFor();
+ const saved=await f.post(f.route);
+ assert.equal(saved.voices[0].settings.conditioningMode,'continuation');
+ assert.equal(saved.activeVoiceRef,null);assert.equal(f.voice.requests.length,0);
+});

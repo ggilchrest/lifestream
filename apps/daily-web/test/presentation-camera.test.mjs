@@ -18,15 +18,27 @@ function fixture({yaw=0,pitch=0,manifestYaw=0,aspect=1}={}){
 const near=(actual,expected,label)=>assert.ok(Math.abs(actual-expected)<1e-10,`${label}: ${actual} versus ${expected}`);
 for(const {name,yaw,pitch,manifestYaw} of [{name:'front',yaw:0,pitch:0},{name:'quarter-turn',yaw:Math.PI/2,pitch:0},{name:'back',yaw:Math.PI,pitch:0},{name:'negative-side',yaw:-Math.PI/2,pitch:0},{name:'tilted-side',yaw:Math.PI/2,pitch:.6},{name:'tilted-front',yaw:0,pitch:-.6},{name:'authored-yaw',yaw:.4,pitch:.5,manifestYaw:1.1}]){
  test(`camera-plane pan preserves horizontal/vertical projection at ${name}`,()=>{
-  const f=fixture({yaw,pitch,manifestYaw}),reference=fixture();try{
-   const before=f.project(),start=f.runtime.camera.position.clone(),viewDirection=f.runtime.camera.getWorldDirection(new THREE.Vector3());
-   assert.equal(f.runtime.adjustView({panX:.2}),true);assert.equal(reference.runtime.adjustView({panX:.2}),true);
-   const horizontal=f.project(),expectedHorizontal=reference.project();
-   near(horizontal.x-before.x,expectedHorizontal.x,'horizontal screen displacement');near(horizontal.y-before.y,0,'no vertical drift');near(f.runtime.camera.position.clone().sub(start).dot(viewDirection),0,'pan must not move along view depth');
-   f.runtime.view.panX=0;f.runtime.frame(f.value);reference.runtime.view.panX=0;reference.runtime.frame(reference.value);
-   assert.equal(f.runtime.adjustView({panY:.2}),true);assert.equal(reference.runtime.adjustView({panY:.2}),true);
-   const vertical=f.project(),expectedVertical=reference.project();near(vertical.x-before.x,0,'no horizontal drift');near(vertical.y-before.y,expectedVertical.y,'vertical screen displacement');
-  }finally{f.close();reference.close();}
+  const f=fixture({yaw,pitch,manifestYaw});try{
+   const {camera}=f.runtime;
+   const before=f.project(),start=camera.position.clone(),viewDirection=camera.getWorldDirection(new THREE.Vector3());
+   // The upper-body framing places the origin below the viewport center and
+   // recomputes the fit distance for each orbit. Project the known pan length
+   // at the original model depth instead of assuming a centered, front view.
+   const depth=start.clone().negate().dot(viewDirection);
+   const scale=.2*2/(depth*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
+   assert.ok(depth>0);
+   assert.equal(f.runtime.adjustView({panX:.2}),true);
+   const horizontal=f.project();
+   near(horizontal.x-before.x,-scale/camera.aspect,'horizontal screen displacement');
+   near(horizontal.y-before.y,0,'no vertical drift');
+   near(camera.position.clone().sub(start).dot(viewDirection),0,'pan must not move along view depth');
+   f.runtime.view.panX=0;f.runtime.frame(f.value);
+   assert.equal(f.runtime.adjustView({panY:.2}),true);
+   const vertical=f.project();
+   near(vertical.x-before.x,0,'no horizontal drift');
+   near(vertical.y-before.y,-scale,'vertical screen displacement');
+   near(camera.position.clone().sub(start).dot(viewDirection),0,'vertical pan does not change depth');
+  }finally{f.close();}
  });
 }
 test('combined orbit pan and zoom remain finite, bounded and reset through the original methods',()=>{

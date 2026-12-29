@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0.0",
+  "producer": "PWCE",
+  "producerRevision": "ad64f389db061ea32da11a130022e2cee0481ab2",
+  "bundleId": "pwce-incident-review.bundle.v1",
+  "bundleVersion": "1.0.0",
+  "bundleDigest": "72d3985da33041982d868d817ea28a8fc084942f8cda40c80e0b353c549f06f7",
+  "requires": {
+    "bundleId": "pwce-incident-evidence.bundle.v1",
+    "bundleDigest": "04a53ca17bcfa9b37d6863c0612675cb590ea48e1c5b2228b498a716cb54cfc4"
+  },
+  "generatedBoundary": "src/incident-review-bundle.ts",
+  "generatedBoundarySha256": "70e5d5c341671fcf83ac6e234569c67ba2ffe28897688624168a60e5dd6ee867"
+}

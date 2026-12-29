@@ -22,7 +22,9 @@ test('actual NativeTransport drives connection light from current authenticated 
  assert.equal(digest(await readFile(fileURLToPath(import.meta.url))),coreReceipt.consumerFixture.sha256,'receipt belongs to this corrected fixture');
  await verifyFile(packageRoot,'Package.swift',coreReceipt.package);
  const prefix='Sources/AssistantCore/',resourcePrefix=prefix+'Resources/',targetFiles=(await files(join(packageRoot,prefix))).map(x=>prefix+x),sourcePaths=targetFiles.filter(x=>x.endsWith('.swift')&&!x.startsWith(resourcePrefix)),resourcePaths=targetFiles.filter(x=>x.startsWith(resourcePrefix));
- assert.equal(sourcePaths.length,59);assert.equal(resourcePaths.length,2);assert.deepEqual(Object.keys(coreReceipt.sourceFiles).sort(),sourcePaths);assert.deepEqual(Object.keys(coreReceipt.resourceFiles).sort(),resourcePaths);
+ assert.equal(sourcePaths.length,68);
+ assert.ok(sourcePaths.includes(prefix+'PlaybackTimeline.swift'),'the native playback clock is part of the reviewed target');
+ assert.equal(resourcePaths.length,2);assert.deepEqual(Object.keys(coreReceipt.sourceFiles).sort(),sourcePaths);assert.deepEqual(Object.keys(coreReceipt.resourceFiles).sort(),resourcePaths);
  for(const path of sourcePaths)await verifyFile(packageRoot,path,coreReceipt.sourceFiles[path]);for(const path of resourcePaths)await verifyFile(packageRoot,path,coreReceipt.resourceFiles[path]);
  assert.equal(coreReceipt.module.path,'out/Products/Debug/AssistantCore.swiftmodule/arm64-apple-macos.swiftmodule');assert.equal(coreReceipt.moduleSearchPath,'out/Products/Debug');await verifyFile(products,coreReceipt.module.path,coreReceipt.module);
  const objectRoot='out/Intermediates.noindex/AssistantCore.build/Debug/AssistantCore-t.build/Objects-normal/arm64';assert.equal(coreReceipt.objectRoot,objectRoot);
@@ -31,13 +33,17 @@ test('actual NativeTransport drives connection light from current authenticated 
  const expectedSources=[...sourcePaths.map(x=>join(packageRoot,x)),join(products,accessor.path)].sort();
  const listed=(await readFile(join(products,coreReceipt.metadata.fileList.path),'utf8')).trimEnd().split(/\r?\n/).map(line=>{const value=line.replaceAll('\\ ',' ');assert.equal(value.includes('\\'),false,'only verified space escaping in original SwiftFileList');return value});assert.deepEqual([...listed].sort(),expectedSources);
  const outputMap=JSON.parse(await readFile(join(products,coreReceipt.metadata.outputFileMap.path),'utf8'));assert.deepEqual(Object.keys(outputMap).filter(Boolean).sort(),expectedSources);
- const mapped=expectedSources.map(path=>outputMap[path]?.object);assert.ok(mapped.every(path=>typeof path==='string'&&path.startsWith(join(products,objectRoot)+'/')));assert.equal(new Set(mapped).size,60);
+ const mapped=expectedSources.map(path=>outputMap[path]?.object);assert.ok(mapped.every(path=>typeof path==='string'&&path.startsWith(join(products,objectRoot)+'/')));assert.equal(new Set(mapped).size,sourcePaths.length+1);
  const linked=(await readFile(join(products,coreReceipt.metadata.linkFileList.path),'utf8')).trimEnd().split(/\r?\n/);assert.deepEqual([...linked].sort(),[...mapped].sort());
- const objectPaths=(await files(join(products,objectRoot))).filter(x=>x.endsWith('.o')).map(x=>objectRoot+'/'+x);assert.equal(objectPaths.length,60);assert.deepEqual([...objectPaths].sort(),mapped.map(x=>relative(products,x)).sort());assert.deepEqual(Object.keys(coreReceipt.objects).sort(),[...objectPaths].sort());assert.ok(objectPaths.includes(objectRoot+'/resource_bundle_accessor.o'));
+ const objectPaths=(await files(join(products,objectRoot))).filter(x=>x.endsWith('.o')).map(x=>objectRoot+'/'+x);assert.equal(objectPaths.length,sourcePaths.length+1);assert.deepEqual([...objectPaths].sort(),mapped.map(x=>relative(products,x)).sort());assert.deepEqual(Object.keys(coreReceipt.objects).sort(),[...objectPaths].sort());assert.ok(objectPaths.includes(objectRoot+'/resource_bundle_accessor.o'));
  const coreObjects=[];for(const path of objectPaths)coreObjects.push(await verifyFile(products,path,coreReceipt.objects[path]));assert.equal(coreObjects.includes(join(products,'out/Products/Debug/AssistantCore.o')),false,'aggregate and members must never both be linked');
+ const resourceFiles=resourcePaths.map(path=>'out/Products/Debug/AssistantCore_AssistantCore.bundle/Contents/Resources/'+path.slice(resourcePrefix.length));
+ assert.deepEqual(Object.values(coreReceipt.processedResources).map(pin=>pin.path).sort(),resourceFiles.sort());
+ assert.deepEqual(Object.keys(coreReceipt.nativeInputs).sort(),['ios/App/CapApp-SPM/Sources/CapApp-SPM/ConnectionStore.swift','ios/App/CapApp-SPM/Sources/CapApp-SPM/NativeTransport.swift','test/connection-status-probe.swift']);
+ assert.match(coreReceipt.build.actualCompilerArgvSHA256,/^[0-9a-f]{64}$/);
  for(const pin of Object.values(coreReceipt.processedResources))await verifyFile(products,pin.path,pin);
  for(const [path,pin] of Object.entries(coreReceipt.nativeInputs))await verifyFile(ios,path,pin);
- const verifiedCore={receiptSHA256:digest(receiptBytes),packageRoot,productRoot:products,sourceCount:59,resourceCount:2,objectCount:60,target:'AssistantCore',completeOriginalTarget:true,priorBuildKnownClosed:true,actualCompilerArgvSHA256:coreReceipt.build.actualCompilerArgvSHA256};
+ const verifiedCore={receiptSHA256:digest(receiptBytes),packageRoot,productRoot:products,sourceCount:sourcePaths.length,resourceCount:resourcePaths.length,objectCount:objectPaths.length,target:'AssistantCore',completeOriginalTarget:true,priorBuildKnownClosed:true,actualCompilerArgvSHA256:coreReceipt.build.actualCompilerArgvSHA256};
  if(evidence)await writeFile(join(evidence,'CORE-PRODUCTS-VERIFIED.json'),JSON.stringify(verifiedCore,null,2)+'\n');
  async function run(name,executable,argv,timeout){
   const startedAtUTC=new Date().toISOString(),start=performance.now();

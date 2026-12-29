@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {createContractValidator} from '@lifestream/contracts';
 import {isDeepStrictEqual} from 'node:util';
 import {validateVisualEpisode,validateVisualMemoryProjection,type VisualMemoryProjection,type VisualTransformationConfidence,type VisualMemoryOwner,type VisualMemoryScope,type VisualObservationEpisode} from '@lifestream/contracts/visual-memory';
+import {retainVisualAppearance,validVisualAppearance,type VisualAppearanceAssessment} from './visual-appearance.ts';
 import type {Database,Transaction} from './database.ts';
 
 export type VisualMemoryPolicy={enabled:boolean;revision:number;retentionMs:number|null;retentionPolicyRef:string|null};
@@ -10,6 +11,7 @@ export type VisualMemoryAdmission={
  scope:VisualMemoryScope;policyRevision:number;current:boolean;
  reason:'meaningfulEvent'|'meaningfulChange'|'conversationRelevance'|'appearanceContinuity';
  verifiedSubjectRef:string;
+ appearance?:VisualAppearanceAssessment;
 };
 export type VisualMemoryDisposition='retained'|'policyDenied'|'scopeChanged'|'invalidEpisode'|'unattributedSubject'|'sourceExpired'|'duplicateSource'|'appearanceBound'|'sessionBound'|'capacityExceeded';
 export type VisualMemoryReceipt={state:VisualMemoryDisposition;episodeId?:string};
@@ -197,6 +199,14 @@ export class VisualMemoryRepository{
   // Snapshot caller objects before validating or inspecting them.
   const episode=JSON.parse(bytes!) as VisualObservationEpisode;
   if(!validateVisualEpisode(episode).valid)return {state:'invalidEpisode'};
+  let appearance:VisualAppearanceAssessment|undefined;
+  if(admission.appearance!==undefined){
+   try{
+    appearance=structuredClone(admission.appearance);
+    if(!validVisualAppearance(episode,appearance)||!this.db.readGet("SELECT 1 FROM schema_migrations WHERE id=101 AND name='visual_appearance'"))
+     return {state:'invalidEpisode'};
+   }catch{return {state:'invalidEpisode'};}
+  }
   const policy=this.policy(owner),now=this.now(),scopeKey=key(owner);
   if(!policy.enabled||policy.revision!==admission.policyRevision||policy.revision!==episode.processingPolicyRevision||episode.retentionPolicyRef!==policy.retentionPolicyRef)return {state:'policyDenied'};
   if(admission.current!==true||!ownerValid(owner)||!isDeepStrictEqual(episode.scope,admission.scope)||['principalId','assistantId','relationshipId'].some(field=>episode.scope[field as keyof VisualMemoryOwner]!==owner[field as keyof VisualMemoryOwner]))return {state:'scopeChanged'};
@@ -227,6 +237,7 @@ export class VisualMemoryRepository{
    if(Number(tx.get<{n:number}>('SELECT count(*) AS n FROM visual_observation_episodes WHERE scope_key=?',scopeKey)!.n)>=10000)return {state:'capacityExceeded'};
    tx.run('INSERT INTO visual_observation_episodes VALUES (?,?,?,?,?,?,?,?,?)',episode.episodeId,scopeKey,sessionKey,appearanceKey,1,'retained',now,expires,JSON.stringify(retained));
    for(const source of sources)tx.run('INSERT INTO visual_episode_sources VALUES (?,?,?)',scopeKey,source,episode.episodeId);
+   if(appearance)retainVisualAppearance(tx,retained,appearance);
    return {state:'retained',episodeId:episode.episodeId};
   });
  }

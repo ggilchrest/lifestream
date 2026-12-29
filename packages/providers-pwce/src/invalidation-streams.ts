@@ -17,6 +17,8 @@ export type PwceInvalidationOptions = Pick<PwceCapabilityCatalogOptions,'provide
   catalog: PwceCapabilityCatalog; queueCapacity?: number; maximumSiteStreams?: number; watchDurationMs?: number; evidenceCapacity?: number;
   /** All scoped HTTP streams are connected; a host may now request fresh state. */
   onReady?(scope:M.CallScope,signal:AbortSignal):void;
+  /** Only a hint for an existing owner registration. Never a dispatch grant. */
+  onActionUpdated?(scope:M.CallScope,actionRef:string):void;
 };
 export type PwceInvalidationEvidence = { eventId:string; scope:M.CallScope; binding:PwceCapabilityBinding; siteRef:string; source:Record<string,unknown> };
 const validator=createContractValidator(), base='https://lifestream.dev/contracts/provider-messages/1.0.0#/$defs/';
@@ -140,6 +142,10 @@ export class PwceInvalidationStreams {
           cursorIdentities.set(raw.cursor as string,fingerprint);if(cursorIdentities.size>128)cursorIdentities.delete(cursorIdentities.keys().next().value!);
           const retained=this.evidence.get(hash([request.scope,raw.eventId]));
           if(retained&&(hash(retained.source)!==fingerprint||hash(retained.binding)!==hash(binding)))fail('event_identity_changed');
+          if(frame.event==='action.updated'&&typeof raw.affectedRef==='string'&&raw.affectedRef.length<=128){
+            current();
+            this.options.onActionUpdated?.(structuredClone(request.scope),raw.affectedRef);
+          }
           const reason=frame.event==='capabilities.invalidated'?'catalogChanged':frame.event==='authority.invalidated'?'authorityChanged':frame.event==='provider.degraded'?'providerChanged':undefined;
           if(reason)await emit(reason,raw.eventId as string,raw.occurredAt,siteRef,raw);
           if(accepted==='closed')fail('authority_unavailable');

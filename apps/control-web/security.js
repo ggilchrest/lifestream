@@ -1,24 +1,6 @@
-(() => {
-  const $ = id => document.getElementById(id), auth = window.lifestreamAuth;
-  const status = text => { $('security-status').textContent = text; };
-  let epoch = 0, editingSkill = null, review = null;
+// One set of account, assignment and skill controls for both product surfaces.
+export function securityElements(){
   const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
-  const request = async (path, body) => {
-    const ticket = epoch; await auth.ready;
-    if (ticket !== epoch) throw new Error('Context changed. Review again.');
-    const result = await auth.request(path, body, body !== undefined);
-    if (ticket !== epoch) throw new Error('Context changed. Previous response discarded.');
-    return result;
-  };
-  const assistant = () => { const id = $('security-assistant').value; if (!id) throw new Error('Choose a Current Assistant first.'); return id; };
-  const base = () => `/api/authority/v1/assistants/${encodeURIComponent(assistant())}`;
-  const run = fn => async event => {
-    event?.preventDefault(); const ticket = epoch, control = event?.currentTarget;
-    if (control?.tagName === 'BUTTON') control.disabled = true;
-    try { await fn(); } catch (error) { if (ticket === epoch) status(error.message); }
-    finally { if (control?.tagName === 'BUTTON' && control.id !== 'security-approve-proposal') control.disabled = false; }
-  };
-  const button = (parent, text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = run(fn); parent.append(b); return b; };
   const display = (value, formatDate = false) => {
     if (value === null || value === undefined || Array.isArray(value) && value.length === 0) return 'None';
     if (Array.isArray(value) && value.every(v => typeof v !== 'object')) return value.join('\n');
@@ -27,21 +9,10 @@
   };
   const fields = (values, formatDates = false) => { const dl = el('dl',undefined,'security-fields'); for (const [name,value] of Object.entries(values)) { const dd=el('dd',display(value,formatDates)); if(typeof value==='string') dd.title=value; dl.append(el('dt',name),dd); } return dl; };
   const table = (headers, rows) => { const table = el('table', undefined, 'security-table'), head = el('thead'), tr = el('tr'), body = el('tbody'); headers.forEach(name => { const th = el('th', name); th.scope = 'col'; tr.append(th); }); head.append(tr); table.append(head, body); for (const row of rows) { const r = el('tr'); row.forEach((value, i) => { const td = el('td'); td.dataset.label = headers[i]; if (value instanceof Node) td.append(value); else { td.textContent = display(value,headers[i]==='Expiry'); if(typeof value==='string') td.title=value; } r.append(td); }); body.append(r); } return table; };
-  const clear = () => {
-    epoch++; editingSkill = null; review = null;
-    for (const id of ['security-proposal','security-skills']) $(id).replaceChildren();
-    for (const id of ['security-skill','security-proposal-id']) $(id).value = '';
-    $('security-approve-proposal').disabled = true; status('');
-    window.dispatchEvent(new CustomEvent('lifestream-security-context'));
-  };
+  return {el,fields,table};
+}
 
-  const from = new URLSearchParams(location.search).get('from');
-  if (from === 'daily') {
-    $('security-back').href = '/daily/';
-    $('security-back').textContent = 'Back to Daily';
-  } else if (['conversation','profile','voice','person','relationship','intake','records','settings','initiative','discovery','insights','lab','readiness','privacy','session','account','memory','adaptations'].includes(from)) {
-    $('security-back').href = '/control/#' + from;
-  }
+function assistantChoices(request){
   const listAssistants = async () => {
     const {assistants} = await request('/api/admin/v1/assistants');
     return assistants.map(item => {
@@ -50,15 +21,11 @@
       return {id:item.assistantId, name, active:!!active};
     }).sort((a,b) => a.name.localeCompare(b.name));
   };
-  const loadAssistants = async () => {
-    const select = $('security-assistant'), previous = select.value, assistants = await listAssistants();
-    select.replaceChildren(new Option('Choose an Assistant',''), ...assistants.map(a => new Option(a.name,a.id)));
-    if (assistants.some(a => a.id === previous)) select.value = previous;
-    else if (previous) clear();
-  };
-  $('security-assistant').onchange = clear;
-  $('security-reload-assistants').onclick = run(loadAssistants);
+  return listAssistants();
+}
 
+export function installUserDirectory({$,auth,request,el,visible}){
+  const listAssistants=()=>assistantChoices(request);
   const users = $('security-users'), form = $('security-user-form'), username = $('security-username');
   const password = $('security-password'), starting = $('security-start-assistant'), retry = $('security-users-retry');
   const feedback = $('security-users-feedback'), directory = $('security-account-list');
@@ -73,7 +40,7 @@
   };
   for (const field of [username,password]) field.oninput = () => fieldError(field,'');
   let usersVersion = 0, busy = false;
-  const canShowUsers = () => !!auth.session && location.hash === '#people' && document.documentElement.dataset.audienceProtected !== 'true';
+  const canShowUsers = () => !!auth.session && visible() && document.documentElement.dataset.audienceProtected !== 'true';
   const current = ticket => ticket === usersVersion && canShowUsers();
   const resetUsers = () => {
     ++usersVersion;
@@ -262,8 +229,87 @@
         : result.username + ' can now sign in. Add Assistant access to start chatting.');
   };
 
+  return {refresh:loadUsers,clear:resetUsers};
+}
+
+export function installSkillDirectory({$,base,request,el,fields,button,status,run}){
+  let editingSkill=null;
+  const refreshSkills = async () => {
+    const result = await request(`${base()}/skills`); $('security-skills').replaceChildren();
+    if (!result.skills.length) $('security-skills').append(el('p','No Skill revisions. Save a draft to begin.'));
+    for (const skill of result.skills) { const row = el('section', undefined, 'card'); row.append(el('h4', `${skill.name} · revision ${skill.revision} · ${skill.status}`), fields({ 'Skill ID': skill.skillId, Version: skill.version, Description: skill.description }));
+      button(row,'Edit as new draft',async () => { editingSkill = { id: skill.skillId, revision: skill.revision }; $('security-skill').value = JSON.stringify({ ...skill, status: 'draft', activationRef: null }, null, 2); $('security-skill').focus(); status('Editing an inert draft. The active Skill remains unchanged until activation.'); });
+      if (skill.status === 'draft') button(row,'Activate reviewed Skill', async () => { await request(`${base()}/skills/${skill.skillId}/activate`, { expectedRevision: skill.revision }); await refreshSkills(); });
+      button(row,'Show revision history',async () => { const pre = el('pre', JSON.stringify(await request(`${base()}/skills/${skill.skillId}/history`), null, 2)); row.append(pre); }); $('security-skills').append(row);
+    }
+  };
+  $('security-save-skill').onclick = run(async () => { const draft = JSON.parse($('security-skill').value); await request(editingSkill ? `${base()}/skills/${editingSkill.id}/revisions` : `${base()}/skills`, { skill: draft, ...(editingSkill ? { expectedRevision: editingSkill.revision } : {}) }); editingSkill = null; await refreshSkills(); status('Inert Skill draft saved; activation and tool authority are separate.'); });
+  $('security-refresh-skills').onclick = run(refreshSkills);
+  return {refresh:refreshSkills,clear(){editingSkill=null;}};
+}
+
+if(document.body.classList.contains('security-page')) {
+  const $ = id => document.getElementById(id), auth = window.lifestreamAuth;
+  const status = text => { $('security-status').textContent = text; };
+  let epoch = 0, review = null;
+  const {el,fields,table}=securityElements();
+  const request = async (path, body) => {
+    const ticket = epoch; await auth.ready;
+    if (ticket !== epoch) throw new Error('Context changed. Review again.');
+    const result = await auth.request(path, body, body !== undefined);
+    if (ticket !== epoch) throw new Error('Context changed. Previous response discarded.');
+    return result;
+  };
+  const assistant = () => { const id = $('security-assistant').value; if (!id) throw new Error('Choose a Current Assistant first.'); return id; };
+  const base = () => `/api/authority/v1/assistants/${encodeURIComponent(assistant())}`;
+  const run = fn => async event => {
+    event?.preventDefault(); const ticket = epoch, control = event?.currentTarget;
+    if (control?.tagName === 'BUTTON') control.disabled = true;
+    try { await fn(); } catch (error) { if (ticket === epoch) status(error.message); }
+    finally { if (control?.tagName === 'BUTTON' && control.id !== 'security-approve-proposal') control.disabled = false; }
+  };
+  const button = (parent, text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = run(fn); parent.append(b); return b; };
+  const clear = () => {
+    epoch++; skillDirectory.clear(); review = null;
+    for (const id of ['security-proposal','security-skills']) $(id).replaceChildren();
+    for (const id of ['security-skill','security-proposal-id']) $(id).value = '';
+    $('security-approve-proposal').disabled = true; status('');
+    window.dispatchEvent(new CustomEvent('lifestream-security-context'));
+  };
+
+  const from = new URLSearchParams(location.search).get('from');
+  if (from === 'daily') {
+    $('security-back').href = '/daily/';
+    $('security-back').textContent = 'Back to Daily';
+  } else if (['conversation','profile','voice','person','relationship','intake','records','settings','initiative','discovery','insights','lab','readiness','privacy','session','account','memory','adaptations'].includes(from)) {
+    $('security-back').href = '/control/#' + from;
+  }
+  const listAssistants=()=>assistantChoices(request);
+  const loadAssistants = async () => {
+    const select = $('security-assistant'), previous = select.value, assistants = await listAssistants();
+    select.replaceChildren(new Option('Choose an Assistant',''), ...assistants.map(a => new Option(a.name,a.id)));
+    if (assistants.some(a => a.id === previous)) select.value = previous;
+    else if (previous) clear();
+  };
+  $('security-assistant').onchange = clear;
+  $('security-reload-assistants').onclick = run(loadAssistants);
+
+  const {refresh:loadUsers,clear:resetUsers}=installUserDirectory({
+    $,auth,request,el,visible:()=>location.hash==='#people'
+  });
+
   const view = () => {
     const key = location.hash.slice(1), active = ['capabilities','people','skills','proposals'].includes(key) ? key : 'capabilities';
+    if(from==='daily'){
+      const query=new URLSearchParams({settings:active});
+      const reviewId=new URLSearchParams(location.search).get('requestId');
+      if(['capabilities','proposals'].includes(active)&&reviewId&&/^[a-zA-Z0-9_-]{1,128}$/.test(reviewId))query.set('requestId',reviewId);
+      // Back to Daily always restores the original landing view. A separate
+      // link opens the matching section without mutating the saved selection.
+      let same=$('security-daily-section');
+      if(!same){same=el('a');same.id='security-daily-section';$('security-navigation').append(same);}
+      same.href='/daily/?'+query;same.textContent='Open this section in Daily';
+    }
     for (const p of document.querySelectorAll('[data-security-panel]')) p.hidden = p.dataset.securityPanel !== active;
     for (const a of document.querySelectorAll('[data-security-view]')) {
       if (a.dataset.securityView === active) {
@@ -285,17 +331,7 @@
   window.addEventListener('lifestream-audience', () => void loadUsers());
   window.addEventListener('pagehide',resetUsers);
   window.addEventListener('pageshow',event => { if (event.persisted) void loadUsers(); });
-  const refreshSkills = async () => {
-    const result = await request(`${base()}/skills`); $('security-skills').replaceChildren();
-    if (!result.skills.length) $('security-skills').append(el('p','No Skill revisions. Save a draft to begin.'));
-    for (const skill of result.skills) { const row = el('section', undefined, 'card'); row.append(el('h4', `${skill.name} · revision ${skill.revision} · ${skill.status}`), fields({ 'Skill ID': skill.skillId, Version: skill.version, Description: skill.description }));
-      button(row,'Edit as new draft',async () => { editingSkill = { id: skill.skillId, revision: skill.revision }; $('security-skill').value = JSON.stringify({ ...skill, status: 'draft', activationRef: null }, null, 2); $('security-skill').focus(); status('Editing an inert draft. The active Skill remains unchanged until activation.'); });
-      if (skill.status === 'draft') button(row,'Activate reviewed Skill', async () => { await request(`${base()}/skills/${skill.skillId}/activate`, { expectedRevision: skill.revision }); await refreshSkills(); });
-      button(row,'Show revision history',async () => { const pre = el('pre', JSON.stringify(await request(`${base()}/skills/${skill.skillId}/history`), null, 2)); row.append(pre); }); $('security-skills').append(row);
-    }
-  };
-  $('security-save-skill').onclick = run(async () => { const draft = JSON.parse($('security-skill').value); await request(editingSkill ? `${base()}/skills/${editingSkill.id}/revisions` : `${base()}/skills`, { skill: draft, ...(editingSkill ? { expectedRevision: editingSkill.revision } : {}) }); editingSkill = null; await refreshSkills(); status('Inert Skill draft saved; activation and tool authority are separate.'); });
-  $('security-refresh-skills').onclick = run(refreshSkills);
+  const skillDirectory=installSkillDirectory({$,base,request,el,fields,button,status,run});
   $('security-review-proposal').onclick = run(async () => { review = null; $('security-approve-proposal').disabled = true; const id = $('security-proposal-id').value, result = await request(`/api/auth/v1/proposals/${encodeURIComponent(id)}`); review = { id, digest: result.digest }; $('security-proposal').textContent = JSON.stringify(result.operation, null, 2); $('security-approve-proposal').disabled = result.status !== 'proposed'; });
   $('security-approve-proposal').onclick = run(async () => { if (!review) return; const selected = review; review = null; $('security-approve-proposal').disabled = true; await request(`/api/auth/v1/proposals/${encodeURIComponent(selected.id)}/approve`, { reviewedDigest: selected.digest, humanConfirmed: true }); status('The reviewed operation was submitted once through its normal validation and scope checks.'); });
   $('security-context-panels').append($('authentication-panel'), $('session-context-panel'));
@@ -316,4 +352,4 @@
   window.addEventListener('lifestream-auth',authChanged);
   window.addEventListener('lifestream-session-context',() => { clear(); void loadUsers(); });
   if (auth.mode !== 'unknown') authChanged();
-})();
+}

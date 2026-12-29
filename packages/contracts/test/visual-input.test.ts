@@ -75,3 +75,28 @@ test('validation returns redacted independent errors and never mutates caller ob
   assert.notEqual(validateVisualInput('batchRequest',value).errors[0]!.message,'caller changed');
   assert.equal(validateVisualInput('toString' as VisualInputKind,{}).valid,false);
 });
+test('the browser offer binds the original negotiation without adding device data to older clients',()=>{
+ const source={profile:'lifestream.conversational-vision.browser.v1',endpointId:randomUUID(),sessionRevision:3,sourceRevision:1,
+  deviceDigest:'a'.repeat(64),bindingDigest:'7'.repeat(64),label:'Desk camera',permission:'granted',interpretation:'localOnly'};
+ assertValid('browserOffer',{capabilities,source});
+ assertValid('browserOffer',{capabilities,source:null});
+ assertInvalid('capabilitiesResponse',{...capabilities,source});
+ for(const patch of [{deviceId:'outside browser'},{deviceDigest:'unknown'},{bindingDigest:''},{label:'one\nline'},{label:'a'.repeat(81)},{interpretation:'unspecified'},{endpointId:'unknown'},{permission:true},{sessionRevision:-1}]){
+  assertInvalid('browserOffer',{capabilities,source:{...source,...patch}});
+ }
+});
+test('the owner confirms a particular review, never an identity, observation description or assessment from the client',()=>{
+ const key={reviewId:randomUUID(),observationId:randomUUID(),sourceRevision:3};
+ const review={...base,operation:'review'},confirmed={...base,operation:'confirm',...key};
+ assertValid('subjectRequest',review);
+ assertValid('subjectRequest',confirmed);
+ for(const patch of [{observationId:''},{sourceRevision:-1},{reviewId:'other'},{subjectRef:assistantId},{hat:'present'},{appearance:'injected'},{binding:'authenticatedParticipant'}]){
+  assertInvalid('subjectRequest',{...confirmed,...patch});
+ }
+ assertInvalid('subjectRequest',{...review,...key});
+ const profile='lifestream.conversational-vision.subject.v1';
+ assertValid('subjectResponse',{profile,status:'review',...key,capturedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+5000).toISOString(),description:'An object appears in view.'});
+ assertValid('subjectResponse',{profile,status:'queued'});
+ assertValid('subjectResponse',{profile,status:'unavailable'});
+ assertInvalid('subjectResponse',{profile,status:'queued',description:'not disclosed'});
+});

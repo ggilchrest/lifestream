@@ -1,6 +1,6 @@
 export type InferenceSection = { kind: string; content: string; trusted: boolean; sourceRevision: string; sourceRef: string; contentDigest: string; redaction: "none" | "redacted"; tokenCount: number };
 export type InferenceResponseFormat = { type: "json_schema"; json_schema: { name: string; schema: Record<string, unknown> } };
-export type AssistantUiToolName = "browse_document" | "use_virtual_computer";
+export type AssistantUiToolName = "browse_document" | "use_virtual_computer" | "use_assistant_browser" | "use_assistant_computer";
 export type AssistantUiToolCall = {name:AssistantUiToolName; id:string; args:Record<string,unknown>};
 export type AssistantUiToolResult = AssistantUiToolCall & {result:string};
 export type InferenceRequest = { assistantUiTools?:readonly AssistantUiToolName[]; assistantUiHistory?:readonly AssistantUiToolResult[]; personalListTool?:true|"required"; responseFormat?: InferenceResponseFormat; maximumOutputTokens?: number; sections: readonly InferenceSection[]; manifest: InputManifest; deadlineAt: string; executionMode: "live" | "replay"; scope: { assistantId: string; sessionId: string; interactionId: string; endpointId: string | null } };

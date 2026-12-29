@@ -415,7 +415,7 @@ final class NativeHealthHost {
                       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let endpoint = object["endpoint"] as? [String: Any], let raw = endpoint["endpointId"] as? String,
                       let endpointId = UUID(uuidString: raw) else { completion(.failure(Failure.unavailable)); return }
-                inventory.fetch(expectedEndpoint: endpointId) { result in
+                self.inventory.fetch(expectedEndpoint: endpointId) { result in
                     guard current() else { completion(.failure(Failure.currentness)); return }
                     switch result {
                     case .failure(let error): completion(.failure(error))
@@ -1097,7 +1097,7 @@ extension NativeHealthHost {
         inventory.fetch(expectedEndpoint:record.descriptor.configuration.endpoint){[self] result in
             // Follows the complete original inventory callback before publishing
             // this activation or releasing its Host exclusion claim.
-            DispatchQueue.main.async{[self] in
+            DispatchQueue.main.async{[self,original] in
                 guard observationJob === job else{return}
                 var accepted=false
                 if !job.cancelled,catalogCurrent(catalog),observationBindingCurrent(catalog,record,original),
@@ -1164,7 +1164,7 @@ extension NativeHealthHost {
         guard !choiceBusy,!calendarChoiceBusy,!healthEntering,!calendarEntering,original.choiceAdmissionAvailable,NativeCalendarContext.bool(input["humanConfirmed"],true),(NativeCalendarContext.bool(input["updatesEnabled"],true) || NativeCalendarContext.bool(input["updatesEnabled"],false)),let enabled=input["updatesEnabled"] as? Bool else{unavailable("explicit_confirmation_or_idle_required");return}
         let job=SavedChoiceJob(catalog,record,original);savedChoiceJob=job
         original.rememberHealthSelection(configuration:record.descriptor.configuration,namespace:record.descriptor.namespace,revision:record.descriptor.revision,enabled:enabled,current:{[weak self,weak original] in guard let self,let original else{return false};return self.savedChoiceJob === job && !job.cancelled && self.observationBindingCurrent(catalog,record,original)}){[self] result in
-            DispatchQueue.main.async{[self] in
+            DispatchQueue.main.async{[self,original] in
                 guard savedChoiceJob === job else{return};savedChoiceJob=nil
                 DispatchQueue.main.async{[self] in publishConfiguredHealthRetirement();publishSavedHealthRetirement()}
                 guard observationBindingCurrent(catalog,record,original) else{unavailable("context_changed");return}

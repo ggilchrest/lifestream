@@ -1,0 +1,35 @@
+{
+  "slice": "LS-S100",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-201",
+    "LS-TEST-202",
+    "LS-TEST-203",
+    "LS-TEST-204",
+    "LS-TEST-205",
+    "LS-TEST-206",
+    "LS-TEST-207"
+  ],
+  "revision": "263b9a4842344b7d50458f7a1d6745e812085841",
+  "specificationRevision": "0b60aed51c380409877154773a52da35c5089df4",
+  "qualificationScope": "Authenticated administrator enrollment, role revision, discovery, context change, attributed repair, setup, chat and grant decisions using real loopback handlers. Private-screen and return tests use Chrome and synthetic users.",
+  "checks": [
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=3 apps/daily-web/test/memory-job-retry-contract.test.mjs apps/server/test/{administrator-*,effective-subject-http,impersonation*,memory-effective-subject,automatic-memory,personal-audience-session}.test.ts",
+      "result": "pass",
+      "evidence": "Build, types, lint and 69 cases passed. Includes role withdrawal, target disable, conflict handling, actor provenance, explicit dispatch, policy revision, failed jobs and audience withdrawal."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/administrator-workspace-browser.test.mjs",
+      "result": "pass",
+      "evidence": "Five browser cases passed with local accounts. Confirmed two tabs, separate sign-in, narrow Return, shared-screen withdrawal by button and chat, and a delayed profile request rejected after another tab switched."
+    }
+  ],
+  "exclusions": [
+    "LS-S102 supplies the independent desktop resource lease, viewer and hardware-bound input paths. No joined takeover is claimed here.",
+    "No transfer of credentials, sensor consent, live physical effects, personal data migration, live external provider or Human acceptance.",
+    "The historical memory-job fixture failure required adding two authenticated owner methods to the controlled port. The expanded Daily and release suites remain separate."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending"
+}

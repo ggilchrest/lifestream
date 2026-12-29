@@ -12,7 +12,7 @@ test('phone renderer separates visible receipts and human disposition, retaining
     await page.addScriptTag({type:'module',content:source+'\nwindow.installReminderView = installReminderNotifications;'});
     await page.waitForFunction(()=>window.installReminderView);
     await page.evaluate(()=>{
-      window.calls=[];
+      window.calls=[];document.querySelector('#conversation').style.visibility='hidden';
       window.owner={key:'first-session',principalId:'example-owner',sessionId:'example-session',assistantId:'example-assistant',endpointId:'example-endpoint'};
       const key='30303030-3030-4030-8030-303030303030/1';
       window.data={permission:'notDetermined',enabled:false,provider:'unavailable',pushCapable:false,activeKeys:[key],cards:[{key,delivered:false}]};
@@ -31,9 +31,22 @@ test('phone renderer separates visible receipts and human disposition, retaining
       window.view.sync();
     });
     const dismiss=page.getByRole('button',{name:'Dismiss reminder'});
+    await page.locator('#cards article').waitFor({state:'attached'});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));
+    assert.deepEqual(await page.evaluate(()=>calls.map(x=>x.operation)),['poll'],'invisible row is not a display receipt');
+    await page.evaluate(()=>{document.querySelector('#conversation').style.visibility='visible';window.view.wake()});
     await dismiss.waitFor();
     await page.waitForFunction(()=>calls.some(x=>x.operation==='shown'));
-    assert.deepEqual(await page.evaluate(()=>calls.map(x=>x.operation)),['poll','shown']);
+    assert.deepEqual(await page.evaluate(()=>calls.map(x=>x.operation)),['poll','poll','shown']);
+    for(const bad of [{activeKeys:[]},{activeKeys:['invalid']},{activeKeys:['same','same']},{activeKeys:[],cards:[{key:'missing',delivered:false}]}]){
+      const previous=await page.evaluate(invalid=>{
+        const previous=window.data;window.data={...previous,...invalid};window.view.wake();return previous;
+      },bad);
+      await page.waitForFunction(()=>document.querySelector('#permission').textContent.includes('unavailable'));
+      assert.equal(await dismiss.count(),1,'a malformed snapshot cannot retire a visible reminder');
+      await page.evaluate(previous=>{window.data=previous;window.view.wake()},previous);
+      await page.waitForFunction(()=>document.querySelector('#permission').textContent.includes('Not requested'));
+    }
     await page.evaluate(()=>{window.data.cards=[];window.fail=true;window.view.wake()});
     await page.waitForFunction(()=>document.querySelector('#permission').textContent.includes('unavailable'));
     assert.equal(await dismiss.count(),1);

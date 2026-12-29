@@ -1,10 +1,11 @@
 import {createHash} from 'node:crypto';
 import {types} from 'node:util';
+import {appearanceComparisonCurrent,type AppearanceComparison} from '../visual-memory/comparison.ts';
 import type {VisualObservation, VisualScope} from './port.ts';
 import type {VisualAdmissionProvenance} from './admission.ts';
 
 // Runtime projection only. This is not an exported copy of the private machine contract.
-export const visualContextLimits = Object.freeze({sessions:4,observations:32,cacheBytes:32_768,freshnessMs:6_000,retentionMs:60_000,selectedObservations:8,selectedBytes:2_048,conversationBytes:65_536,asideIntervalMs:30_000,usedScenes:32});
+export const visualContextLimits = Object.freeze({sessions:4,observations:32,cacheBytes:32_768,freshnessMs:6_000,retentionMs:60_000,selectedObservations:8,selectedBytes:8_192,selectedTokens:2_048,conversationBytes:65_536,asideIntervalMs:30_000,usedScenes:32});
 export type VisualObservationBatch = Readonly<{
   scope:VisualScope; leaseId:string; sequence:number; requestId:string;
   capturedAtEarliestMs:number; capturedAtLatestMs:number; receivedAtMs:number; interpretedAtMs:number;
@@ -26,15 +27,16 @@ export type VisualContextSelection = Readonly<{
 export function unavailableVisualSelection(reason:Exclude<VisualSelectionReason,'selected'>):VisualContextSelection {
   return Object.freeze({view:null,reason,considered:0,omissions:Object.freeze([])});
 }
-type VisualPreparation = {scope:VisualScope;leaseId:string;viewId:string;revision:number;invalidationKey:string;conversation:string;explicitQuestion:boolean;allowAside:boolean;topic?:string};
+type VisualPreparation = {scope:VisualScope;leaseId:string;viewId:string;revision:number;invalidationKey:string;conversation:string;explicitQuestion:boolean;allowAside:boolean;topic?:string;history?:AppearanceComparison|null};
 // A conservative, bounded relevance heuristic, not semantic understanding or a
 // privacy/identity decision. Missing overlap permits deliberate no-mention.
 const topicStopWords=new Set('the and that this with for are was were you your yours they their them what which when where how why can could would should does have has had been will just some from about please explain tell help look see visible scene image picture frame camera observation synthetic fixture'.split(' '));
 function topicTerms(text:string):Set<string> {
   return new Set((text.slice(0,8000).normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{3,48}/gu)??[]).filter(term=>!topicStopWords.has(term)).slice(0,128));
 }
-type Entry = {batch:VisualObservationBatch;scopeKey:string;generation:number;expiresAt:number;retainedUntil:number;selectable:boolean;used:Set<string>;lastAside:number};
-type Selection = {entry:Entry;generation:number;scene:string;used:boolean};
+type Exposure={used:Set<string>;lastAside:number};
+type Entry = {batch:VisualObservationBatch;scopeKey:string;generation:number;expiresAt:number;retainedUntil:number;selectable:boolean;exposure:Exposure;changes:Map<string,number>};
+type Selection = {entry:Entry;generation:number;families:string[];used:boolean;history?:AppearanceComparison};
 const knownViews = new WeakMap<object,()=>boolean>();
 const hash = (value:string) => createHash('sha256').update(value).digest('hex');
 const size = (value:unknown) => Buffer.byteLength(JSON.stringify(value));
@@ -90,11 +92,45 @@ function copyProvenance(value:unknown):VisualAdmissionProvenance|null {
   if(!scope||!provider||!identifier(provider.id)||!identifier(provider.version)||!frameIds?.length||frameIds.some(id=>!identifier(id))||new Set(frameIds).size!==frameIds.length||['requestId','correlationId','leaseId','clockMappingId'].some(key=>!identifier(data[key]))||!revision(data.hostSequence)||!revision(data.leaseRevision)||['capturedAtEarliestMs','capturedAtLatestMs','receivedAtMs','deadlineAtMs'].some(key=>!timestamp(data[key])))return null;
   return {requestId:data.requestId as string,correlationId:data.correlationId as string,leaseId:data.leaseId as string,scope,frameIds:frameIds as string[],hostSequence:data.hostSequence as number,provider:{id:provider.id,version:provider.version},capturedAtEarliestMs:data.capturedAtEarliestMs as number,capturedAtLatestMs:data.capturedAtLatestMs as number,receivedAtMs:data.receivedAtMs as number,deadlineAtMs:data.deadlineAtMs as number,clockMappingId:data.clockMappingId as string,leaseRevision:data.leaseRevision as number};
 }
-const sceneKey = (observations:readonly VisualObservation[]) => hash(JSON.stringify(observations.map(item=>[item.appearance.trim().toLowerCase().replace(/\s+/gu,' '),item.inference?.trim().toLowerCase().replace(/\s+/gu,' ')??null]).sort((left,right)=>JSON.stringify(left).localeCompare(JSON.stringify(right)))));
+// Only keyed digests, counts and time survive a lease change. The frame and
+// its description expire independently of these session-level suppression facts.
+const familyKey=(item:VisualObservation)=>hash(item.appearance.normalize('NFKC').toLowerCase()
+ .replace(/[\p{P}\p{Z}\s]+/gu,' ').trim());
+const episodeOwner=(scope:VisualScope)=>hash(JSON.stringify([scope.environmentId,scope.sessionId,scope.principalId,scope.assistantId,scope.relationshipId]));
+const refusesCommentary=/\b(?:(?:do not|don't|don’t|stop|avoid|never) (?:mention(?:ing)?|discuss(?:ing)?|talk(?:ing)? about|comment(?:ing)?|describ(?:e|ing)|narrat(?:e|ing))|no (?:visual )?(?:asides?|commentary|interruption[s]?))\b/iu;
+const quietRequest=/\b(?:urgent|emergency|immediately|hurry|stay quiet|be quiet|keep quiet|no (?:asides?|commentary|interruptions?)|(?:do not|don['’]t|stop) (?:talk|mention|discuss|comment|describe|interrupt)|just (?:answer|give|show|send|the)|focus (?:on|only)|only (?:answer|respond|give))\b/iu;
+// A narrow unsolicited opportunity, never a claim of motion, identity or
+// motive. Require a distinct fresh baseline plus a directly described change
+// at the participant, not a guess in inference, a caption or a light change.
+function nearParticipant(item:VisualObservation):boolean{
+ const value=item.appearance.normalize('NFKC').toLowerCase();
+ if(item.confidence!==null&&item.confidence<.6)return false;
+ if(/\b(?:no|not|none|without|uncertain|obscured|unclear|occluded|might|possibly|maybe|could|seems?|appears? to|caption|wording|text|sign|poster|reads?|screen|photo|reflection|mirror|lighting|shadow|glare|brightness|camera)\b|["“”]/u.test(value))return false;
+ if(item.limitations.some(note=>/\b(?:obscured|occluded|unclear|unreliable|uncertain contact)\b/iu.test(note)))return false;
+ return /\b(?:on|onto|against|across|in|into)\s+(?:(?:the|a|an|their|her|his|your)\s+)?(?:(?:seated|standing|nearby|visible|outstretched|open|left|right)\s+){0,2}(?:(?:person|participant|individual|figure|user|someone)['’]s\s+)?(?:lap|knees?|arms?|forearms?|hands?|shoulders?|feet)\b/u.test(value);
+}
+function changedForeground(previous:Entry|undefined,batch:VisualObservationBatch,now:number,expiresAt:number){
+ const eligible=new Map<string,number>();
+ if(!previous?.selectable||previous.expiresAt<=now||previous.batch.capturedAtEarliestMs>=batch.capturedAtEarliestMs||
+    !previous.batch.observations.length||!sameProvider(previous.batch,batch))return eligible;
+ const hadContact=previous.batch.observations.some(nearParticipant);
+ for(const item of batch.observations){
+  if(!nearParticipant(item))continue;
+  const key=familyKey(item),until=previous.changes.get(key);
+  if(until!==undefined&&until>now)eligible.set(key,until);
+  else if(!hadContact)eligible.set(key,expiresAt);
+ }
+ return eligible;
+}
+function sameProvider(a:VisualObservationBatch,b:VisualObservationBatch){
+ return a.provider.id===b.provider.id&&a.provider.version===b.provider.version;
+}
 
 /** Ephemeral derived text only. Caller supplies admitted host metadata, never a provider-owned scope. */
 export class VisualObservationStore {
   private readonly entries=new Map<string,Entry>();
+  private readonly exposures=new Map<string,Exposure>();
+  private readonly countTokens:(text:string)=>number;
   private readonly selections=new WeakMap<PreparedVisualContext,Selection>();
   private clock=-Infinity;
   private generation=0;
@@ -102,10 +138,13 @@ export class VisualObservationStore {
   private readonly now:()=>number;
   private readonly current:(scope:VisualScope,leaseId:string)=>boolean;
   private readonly freshnessMs:number;
-  constructor(options:{now?:()=>number;freshnessMs?:number;current:(scope:VisualScope,leaseId:string)=>boolean}){
+  constructor(options:{now?:()=>number;freshnessMs?:number;countTokens?:(text:string)=>number;current:(scope:VisualScope,leaseId:string)=>boolean}){
     const freshness=options.freshnessMs??visualContextLimits.freshnessMs;
     if(!Number.isSafeInteger(freshness)||freshness<1||freshness>visualContextLimits.freshnessMs)throw Error('Invalid visual context freshness');
     this.freshnessMs=freshness;this.now=options.now??Date.now;this.current=options.current;
+    // Keep the existing byte-based prompt accounting unless the effective
+    // local tokenizer supplies a stricter count. Never start a model call.
+    this.countTokens=options.countTokens??(text=>Buffer.byteLength(text));
   }
   private time():number {
     const now=this.now();
@@ -136,8 +175,19 @@ export class VisualObservationStore {
     if(!previous&&this.entries.size>=visualContextLimits.sessions)return false;
     // Keep the lifecycle object stable so a newer ordinary scene never rewrites
     // or cancels a view already admitted to an in-flight response.
-    const entry=previous??{batch,scopeKey:key,generation:++this.generation,expiresAt,retainedUntil:now+visualContextLimits.retentionMs,selectable:true,used:new Set<string>(),lastAside:-Infinity};
-    entry.batch=batch;entry.expiresAt=expiresAt;entry.retainedUntil=now+visualContextLimits.retentionMs;entry.selectable=true;this.entries.set(scope.sessionId,entry);this.schedule(now);return true;
+    const owner=episodeOwner(scope);
+    let exposure=this.exposures.get(owner);
+    if(!exposure){
+      if(this.exposures.size>=64){
+        const retired=[...this.exposures.keys()].find(key=>![...this.entries.values()].some(e=>episodeOwner(e.batch.scope)===key));
+        if(retired)this.exposures.delete(retired);
+      }
+      exposure={used:new Set<string>(),lastAside:-Infinity};this.exposures.set(owner,exposure);
+    }
+    const changes=changedForeground(previous,batch,now,expiresAt);
+    const retainedUntil=batch.capturedAtEarliestMs+visualContextLimits.retentionMs;
+    const entry=previous??{batch,scopeKey:key,generation:++this.generation,expiresAt,retainedUntil,selectable:true,exposure,changes};
+    entry.changes=changes;entry.batch=batch;entry.expiresAt=expiresAt;entry.retainedUntil=retainedUntil;entry.selectable=true;this.entries.set(scope.sessionId,entry);this.schedule(now);return true;
   }
   /**
    * Caller first authenticates both proofs through the admission rebase. Only
@@ -155,7 +205,7 @@ export class VisualObservationStore {
     // Old selected views retain their text for inspection but lose eligibility.
     // A rebuilt view receives the identical scene and original expiry.
     const generation=++this.generation;entry.generation=generation;
-    const replacement:Entry={...entry,batch:freeze({...batch,scope:after.scope}),scopeKey:scopeKey(after.scope),generation,used:new Set(entry.used)};
+    const replacement:Entry={...entry,batch:freeze({...batch,scope:after.scope}),scopeKey:scopeKey(after.scope),generation,changes:new Map()};
     this.entries.set(after.scope.sessionId,replacement);this.schedule(now);return true;
   }
   availability(scope:VisualScope,leaseId:string):Readonly<{sourceRevision:number;expiresAtMs:number}>|null {
@@ -176,10 +226,11 @@ export class VisualObservationStore {
     if(!entry.selectable)return unavailableVisualSelection('withdrawn');
     if(!entry.batch.observations.length)return unavailableVisualSelection('no_observations');
     const omit=(reason:Exclude<VisualSelectionReason,'selected'>):VisualContextSelection=>freeze({view:null,reason,considered:entry.batch.observations.length,omissions:entry.batch.observations.map(item=>({observationId:item.observationId,reason}))});
+    if(refusesCommentary.test(input.topic??''))return omit('unengaged');
     if(!input.explicitQuestion){
-      if(!input.allowAside)return omit('unengaged');
-      if(now-entry.lastAside<visualContextLimits.asideIntervalMs)return omit('aside_interval');
-      if(entry.used.size>=visualContextLimits.usedScenes)return omit('exposure_capacity');
+      if(!input.allowAside||quietRequest.test(input.topic??''))return omit('unengaged');
+      if(now-entry.exposure.lastAside<visualContextLimits.asideIntervalMs)return omit('aside_interval');
+      if(entry.exposure.used.size>=visualContextLimits.usedScenes)return omit('exposure_capacity');
     }
     const batch=entry.batch,selected:VisualObservation[]=[];
     // Preserve the existing conversation bound; optional visual text cannot
@@ -190,26 +241,76 @@ export class VisualObservationStore {
     const format=(observations:readonly VisualObservation[])=>description+JSON.stringify({capturedAtEarliestMs:batch.capturedAtEarliestMs,capturedAtLatestMs:batch.capturedAtLatestMs,observations});
     const omissions:Array<{observationId:string;reason:VisualSelectionReason|'item_limit'}>=[];
     const terms=topicTerms(input.topic??'');
-    const ranked=batch.observations.map((observation,index)=>({observation,index,score:input.explicitQuestion?1:[...topicTerms(observation.appearance+' '+(observation.inference??''))].filter(term=>terms.has(term)).length}));
+    const seen=new Set<string>();
+    const ranked=batch.observations.map((observation,index)=>{
+      const key=familyKey(observation);
+      const overlap=[...topicTerms(observation.appearance+' '+(observation.inference??''))].filter(term=>terms.has(term)).length;
+      const nearby=terms.size>0&&(entry.changes.get(key)??0)>now;
+      return {observation,index,key,score:input.explicitQuestion?1:overlap||Number(nearby)*.5};
+    });
     const eligible=ranked.filter(item=>item.score>0).sort((a,b)=>b.score-a.score||a.index-b.index);
     for(const item of ranked)if(!item.score)omissions.push({observationId:item.observation.observationId,reason:'no_topic_relevance'});
     if(!eligible.length)return freeze({view:null,reason:'no_topic_relevance',considered:batch.observations.length,omissions});
-    for(const {observation} of eligible){
+    for(const {observation,key} of eligible){
+      if((!input.explicitQuestion&&entry.exposure.used.has(key))||seen.has(key)){
+        omissions.push({observationId:observation.observationId,reason:'unchanged_scene'});continue;
+      }
       if(selected.length===visualContextLimits.selectedObservations){omissions.push({observationId:observation.observationId,reason:'item_limit'});continue;}
-      const candidate=[...selected,observation];
-      if(Buffer.byteLength(format(candidate))<=remaining)selected.push(observation);
-      else omissions.push({observationId:observation.observationId,reason:'budget'});
+      const candidate=format([...selected,observation]);
+      let tokens=NaN;
+      if(Buffer.byteLength(candidate)<=remaining){
+        try{tokens=this.countTokens(candidate);}catch{/* Optional enrichment stays absent. */}
+      }
+      if(Number.isSafeInteger(tokens)&&tokens>0&&tokens<=visualContextLimits.selectedTokens){
+        selected.push(observation);seen.add(key);
+      }else omissions.push({observationId:observation.observationId,reason:'budget'});
     }
-    if(!selected.length)return freeze({view:null,reason:'budget',considered:batch.observations.length,omissions});
-    const scene=sceneKey(selected);if(!input.explicitQuestion&&entry.used.has(scene))return freeze({view:null,reason:'unchanged_scene',considered:batch.observations.length,omissions:[...omissions,...selected.map(item=>({observationId:item.observationId,reason:'unchanged_scene' as const}))]});
-    const selectedText=format(selected);
+    if(!selected.length)return freeze({view:null,reason:omissions.some(item=>item.reason==='budget')?'budget':'unchanged_scene',considered:batch.observations.length,omissions});
+    let history:AppearanceComparison|undefined;
+    let selectedText=format(selected);
+    // Only an authentic, precomputed host decision can carry history. Never
+    // expose other sessions, raw bindings or counterexample descriptions here.
+    const comparison=input.history;
+    if(comparison&&appearanceComparisonCurrent(comparison,now)&&comparison.current&&comparison.scope&&
+       comparison.scope.assistantId===scope.assistantId&&comparison.scope.principalId===scope.principalId&&
+       comparison.scope.relationshipId===scope.relationshipId&&comparison.current.sessionId===scope.sessionId&&
+       comparison.current.capturedAtMs===batch.capturedAtEarliestMs&&selected.some(o=>o.observationId===comparison.current!.observationId)&&
+       /\b(?:hats?|headwear|head|wear(?:ing)?|appearance|look different|different today|look today|what changed)\b/iu.test(input.topic??'')){
+      const extended=selectedText+'\n'+JSON.stringify({
+        observedAppearanceHistory:{
+          attribute:'hat',current:'head visible, hat not visible',source:'unverified visual interpretations',
+          support:comparison.numerator,usableOpportunities:comparison.denominator,contrary:comparison.counterexamples.length,
+          supportingSessions:comparison.supportingSessions,supportingDates:comparison.supportingDates,
+          fromMs:comparison.window?.fromMs,toMs:comparison.window?.toMs,
+          limitation:'Only these observed sessions. No claim about habits, identity, absence outside the view or unseen dates.'
+        }
+      });
+      if(Buffer.byteLength(extended)<=remaining){
+        try{
+          const tokens=this.countTokens(extended);
+          if(Number.isSafeInteger(tokens)&&tokens>0&&tokens<=visualContextLimits.selectedTokens){
+            history=comparison;selectedText=extended;
+          }
+        }catch{/* Keep the eligible current appearance without history. */}
+      }
+    }
+    // The configured counter and authority owner are synchronous extension
+    // points. Neither can replace a batch or extend its original lifetime.
+    if(!this.allowed(scope,input.leaseId))return unavailableVisualSelection('scope_unavailable');
+    const at=this.time();
+    if(!Number.isFinite(at))return unavailableVisualSelection('clock_unavailable');
+    if(this.entries.get(scope.sessionId)!==entry||entry.batch!==batch||!entry.selectable)return unavailableVisualSelection('withdrawn');
+    if(at>=entry.expiresAt)return unavailableVisualSelection('expired');
+    if(history&&!appearanceComparisonCurrent(history,at)){
+      history=undefined;selectedText=format(selected);
+    }
     const content=input.conversation+'\n'+selectedText;
-    const view:PreparedVisualContext=freeze({viewId:input.viewId,revision:input.revision,invalidationKey:input.invalidationKey,scope:{...scope},leaseId:input.leaseId,sourceRevision:batch.sequence,requestId:batch.requestId,provider:{...batch.provider},capturedAtEarliestMs:batch.capturedAtEarliestMs,capturedAtLatestMs:batch.capturedAtLatestMs,selectedAtMs:now,expiresAtMs:entry.expiresAt,observations:selected.map(item=>({...item,frameIds:[...item.frameIds],limitations:[...item.limitations]})),mode:input.explicitQuestion?'explicitQuestion':'aside',baseConversationDigest:hash(input.conversation),conversationContent:content,conversationSectionDigest:hash(content),selectedTextBytes:Buffer.byteLength(selectedText)});
-    this.selections.set(view,{entry,generation:entry.generation,scene,used:false});knownViews.set(view,()=>this.isCurrent(view));return freeze({view,reason:'selected',considered:batch.observations.length,omissions});
+    const view:PreparedVisualContext=freeze({viewId:input.viewId,revision:input.revision,invalidationKey:input.invalidationKey,scope:{...scope},leaseId:input.leaseId,sourceRevision:batch.sequence,requestId:batch.requestId,provider:{...batch.provider},capturedAtEarliestMs:batch.capturedAtEarliestMs,capturedAtLatestMs:batch.capturedAtLatestMs,selectedAtMs:at,expiresAtMs:Math.min(entry.expiresAt,history?.freshUntilMs??Infinity),observations:selected.map(item=>({...item,frameIds:[...item.frameIds],limitations:[...item.limitations]})),mode:input.explicitQuestion?'explicitQuestion':'aside',baseConversationDigest:hash(input.conversation),conversationContent:content,conversationSectionDigest:hash(content),selectedTextBytes:Buffer.byteLength(selectedText)});
+    this.selections.set(view,{entry,generation:entry.generation,families:selected.map(familyKey),used:false,...(history?{history}:{})});knownViews.set(view,()=>this.isCurrent(view));return freeze({view,reason:'selected',considered:batch.observations.length,omissions});
   }
   isCurrent(view:PreparedVisualContext):boolean {
     const now=this.time(),selection=this.selections.get(view);
-    return Number.isFinite(now)&&!!selection&&selection.generation===selection.entry.generation&&this.entries.get(view.scope.sessionId)===selection.entry&&view.expiresAtMs>now&&this.allowed(view.scope,view.leaseId);
+    return Number.isFinite(now)&&!!selection&&selection.generation===selection.entry.generation&&this.entries.get(view.scope.sessionId)===selection.entry&&view.expiresAtMs>now&&this.allowed(view.scope,view.leaseId)&&(!selection.history||appearanceComparisonCurrent(selection.history,now));
   }
   /**
    * Evidence supplied to a completed reply, not proof the reply mentioned it.
@@ -218,8 +319,9 @@ export class VisualObservationStore {
    */
   markUsed(view:PreparedVisualContext):void {
     if(!this.isCurrent(view))return;const selection=this.selections.get(view)!;if(selection.used)return;selection.used=true;
-    if(selection.entry.used.size<visualContextLimits.usedScenes)selection.entry.used.add(selection.scene);
-    if(view.mode==='aside')selection.entry.lastAside=this.clock;
+    const exposure=selection.entry.exposure;
+    for(const key of selection.families)if(exposure.used.size<visualContextLimits.usedScenes)exposure.used.add(key);
+    if(view.mode==='aside')exposure.lastAside=this.clock;
   }
   /** Benign empty/deferred work withdraws future selection, not an admitted snapshot. */
   withdrawCurrent(sessionId:string):void{const entry=this.entries.get(sessionId);if(entry)entry.selectable=false;}
@@ -229,7 +331,7 @@ export class VisualObservationStore {
     for(const [sessionId,entry] of this.entries)if(entry.batch.scope.principalId===owner.principalId&&entry.batch.scope.assistantId===owner.assistantId&&entry.batch.scope.relationshipId===owner.relationshipId&&entry.batch.observations.some(o=>ids.includes(o.observationId)))this.invalidate(sessionId);
   }
   invalidate(sessionId:string):void{const entry=this.entries.get(sessionId);if(entry)entry.generation=++this.generation;this.entries.delete(sessionId);}
-  clear():void{clearTimeout(this.expiryTimer);this.expiryTimer=undefined;for(const id of this.entries.keys())this.invalidate(id);}
+  clear():void{this.exposures.clear();clearTimeout(this.expiryTimer);this.expiryTimer=undefined;for(const id of this.entries.keys())this.invalidate(id);}
   diagnostics(){const now=this.time();if(Number.isFinite(now))this.prune(now);return {sessions:this.entries.size,observations:[...this.entries.values()].reduce((sum,entry)=>sum+entry.batch.observations.length,0),bytes:[...this.entries.values()].reduce((sum,entry)=>sum+size(entry.batch),0)};}
 }
 

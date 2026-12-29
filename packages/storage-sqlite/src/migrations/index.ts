@@ -154,3 +154,69 @@ export function loadEmailSignalMigrations(existing: readonly Migration[]): Migra
     (index > 0 && base[index - 1]!.id >= migration.id))) throw Error('email_migration_cohort_not_selected');
   return [...base, next];
 }
+
+/** Selected only for a local host offering durable submission lookup. */
+export function loadConversationDeliveryMigrations(existing:readonly Migration[]): Migration[] {
+  const sql=readFileSync(join(migrationDirectory,'0100_conversation_delivery.sql'),'utf8');
+  const row={id:100,name:'conversation_delivery',sql,digest:migrationDigest(sql)};
+  const base=existing.filter(item=>item.id!==row.id);
+  if(existing.length-base.length>1 || existing.some((item,index)=>item.id>100 ||
+    index>0&&existing[index-1]!.id>=item.id || item.id===100&&(item.name!==row.name||item.digest!==row.digest||item.sql!==sql)))
+    throw Error('conversation_delivery_inventory');
+  const core=loadCoreMigrations();
+  for(const expected of core){
+    const actual=base.find(item=>item.id===expected.id);
+    if(!actual||actual.name!==expected.name||actual.digest!==expected.digest||actual.sql!==expected.sql)
+      throw Error('conversation_delivery_predecessor');
+  }
+  return [...base,row];
+}
+/** Add the optional structured appearance assessment without changing a
+ * default, a mobile cohort or the source-episode format. */
+export function loadVisualAppearanceMigrations(existing:readonly Migration[]):Migration[]{
+  const sql=readFileSync(join(migrationDirectory,'0101_visual_appearance.sql'),'utf8');
+  const row={id:101,name:'visual_appearance',sql,digest:migrationDigest(sql)};
+  const base=existing.filter(item=>item.id!==row.id);
+  if(existing.length-base.length>1||existing.some((item,index)=>item.id>row.id||
+     index>0&&existing[index-1]!.id>=item.id||item.id===row.id&&(item.name!==row.name||item.digest!==row.digest||item.sql!==sql)))
+    throw Error('visual_appearance_inventory');
+  for(const source of loadCoreMigrations()){
+    const actual=base.find(item=>item.id===source.id);
+    if(!actual||source.name!==actual.name||source.digest!==actual.digest||source.sql!==actual.sql)throw Error('visual_appearance_predecessor');
+  }
+  return [...base,row];
+}
+
+/** Check the optional tail before handing the original bytes back to an
+ * existing cohort verifier. Unselected or changed inventory still fails. */
+export function beforeVisualAppearance<T extends {id:unknown;name:unknown;digest:unknown}>(actual:T[],selected:boolean,objectAssistance=false):T[]{
+  if(objectAssistance&&actual.some(r=>r.id===102)){
+    const known=loadObjectAssistanceMigrations(loadCoreMigrations()).at(-1)!;
+    const last=actual.at(-1);
+    if(!last||last.id!==known.id||last.name!==known.name||last.digest!==known.digest||actual.filter(r=>r.id===known.id).length!==1)
+      throw Error('object_assistance_inventory');
+    actual=actual.slice(0,-1);
+  }
+  if(!selected||!actual.some(item=>item.id===101))return actual;
+  const known=loadVisualAppearanceMigrations(loadCoreMigrations()).at(-1)!;
+  const last=actual.at(-1);
+  if(!last||last.id!==known.id||last.name!==known.name||last.digest!==known.digest||actual.filter(item=>item.id===known.id).length!==1)
+    throw Error('visual_appearance_inventory');
+  return actual.slice(0,-1);
+}
+
+/** Add only the approved optional operation journal. Older plans remain
+ * explicit. No version in a predecessor cohort is renumbered. */
+export function loadObjectAssistanceMigrations(existing:readonly Migration[]):Migration[]{
+ const sql=readFileSync(join(migrationDirectory,'0102_object_assistance.sql'),'utf8');
+ const row={id:102,name:'object_assistance',sql,digest:migrationDigest(sql)};
+ if(existing.some((m,i)=>m.id>row.id||i>0&&existing[i-1]!.id>=m.id||
+    m.id===row.id&&(m.sql!==row.sql||m.name!==row.name||m.digest!==row.digest)))
+  throw Error('object_assistance_inventory');
+ for(const required of loadCoreMigrations()){
+  const prior=existing.find(r=>r.id===required.id);
+  if(!prior||prior.name!==required.name||prior.digest!==required.digest||prior.sql!==required.sql)
+   throw Error('object_assistance_predecessor');
+ }
+ return [...existing.filter(m=>m.id!==row.id),row];
+}

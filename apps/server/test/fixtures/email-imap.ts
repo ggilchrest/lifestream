@@ -35,6 +35,11 @@ export async function startSyntheticImap(messages: FixtureMail[], hostname = "ma
   const state = {
     generation: 100, password: "synthetic-password", interruptFetch: false,
     uidNext: Math.max(0, ...messages.map(message => message.uid)) + 1,
+    replaceSource(uid:number,source:Buffer) {
+      const item=messages.find(message=>message.uid===uid);
+      if(!item)throw Error('Fixture message missing');
+      item.source=Buffer.from(source);
+    },
     append(message: FixtureMail) {
       if (message.uid < state.uidNext) throw new Error("Fixture UIDs must increase");
       messages.push(message);

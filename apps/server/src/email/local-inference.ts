@@ -29,14 +29,16 @@ export function createEmailInference(input: {
     preemptionBoundMs: input.preemptionBoundMs,
     slotReleaseBoundMs: input.slotReleaseBoundMs,
     current: input.current,
-    async classify(excerpt, signal) {
+    async classify(excerpt, signal, deadlineAt=Date.now()+10_000) {
+      if(excerpt.length>4096 || !Number.isSafeInteger(deadlineAt) || Date.now()>=deadlineAt)
+        throw Error('email_inference_outside_bound');
       signal.throwIfAborted();
       if (!input.current()) throw Error('email_inference_retired');
       const id = randomUUID();
       const request = buildCanonicalPrompt({
         assistantId: input.assistantId, sessionId: id, interactionId: id, endpointId: null,
         userInput: instructions + '\n' + JSON.stringify({ excerpt }), memory: '',
-        conversation: '', capabilities: '', deadlineAt: new Date(Date.now() + 10_000).toISOString(),
+        conversation: '', capabilities: '', deadlineAt: new Date(Math.min(deadlineAt,Date.now()+10_000)).toISOString(),
         maximumOutputTokens: 160,
       });
       request.responseFormat = {

@@ -1,0 +1,1480 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lifestream.dev/contracts/desktop-workspace/1.0.0",
+  "title": "Desktop host custody, bounded tasks and viewer cursors",
+  "description": "Pin this companion separately from desktop-session 1.0.0. Grants and task content remain ephemeral. A binding or observation conveys no input authority.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WorkspaceBinding"
+    },
+    {
+      "$ref": "#/$defs/HostSnapshot"
+    },
+    {
+      "$ref": "#/$defs/HostFence"
+    },
+    {
+      "$ref": "#/$defs/HostAuthority"
+    },
+    {
+      "$ref": "#/$defs/HostRenewal"
+    },
+    {
+      "$ref": "#/$defs/HostInput"
+    },
+    {
+      "$ref": "#/$defs/TaskAdmission"
+    },
+    {
+      "$ref": "#/$defs/TaskAction"
+    },
+    {
+      "$ref": "#/$defs/TaskApproval"
+    },
+    {
+      "$ref": "#/$defs/TaskExecution"
+    },
+    {
+      "$ref": "#/$defs/SessionDirectory"
+    },
+    {
+      "$ref": "#/$defs/EventPage"
+    },
+    {
+      "$ref": "#/$defs/ViewerConnection"
+    },
+    {
+      "$ref": "#/$defs/ClientIdentity"
+    }
+  ],
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "SurfaceBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "surfaceId",
+        "kind",
+        "sourceBindingId",
+        "view",
+        "control",
+        "audio",
+        "assistant"
+      ],
+      "properties": {
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "browser",
+            "desktop"
+          ]
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "view": {
+          "type": "boolean"
+        },
+        "control": {
+          "type": "boolean"
+        },
+        "audio": {
+          "type": "boolean"
+        },
+        "assistant": {
+          "type": "boolean"
+        }
+      }
+    },
+    "HostSurface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "width",
+        "height",
+        "kind",
+        "ready",
+        "isolated",
+        "audioReady",
+        "streamReady",
+        "adapterReady",
+        "reasonCode"
+      ],
+      "properties": {
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "kind": {
+          "enum": [
+            "browser",
+            "desktop"
+          ]
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "isolated": {
+          "type": "boolean"
+        },
+        "audioReady": {
+          "type": "boolean"
+        },
+        "streamReady": {
+          "type": "boolean"
+        },
+        "adapterReady": {
+          "type": "boolean"
+        },
+        "reasonCode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[a-zA-Z0-9_.-]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SessionPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "conversationId",
+        "eventSequence",
+        "sessionEpoch"
+      ],
+      "properties": {
+        "sessionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "eventSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Input": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "keyDown",
+                "keyUp"
+              ]
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[a-zA-Z0-9_.-]+$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "properties": {
+            "kind": {
+              "const": "move"
+            },
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "x",
+            "y",
+            "button"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "down",
+                "up"
+              ]
+            },
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "button": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "x",
+            "y",
+            "deltaX",
+            "deltaY"
+          ],
+          "properties": {
+            "kind": {
+              "const": "wheel"
+            },
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "deltaX": {
+              "type": "integer",
+              "minimum": -2500,
+              "maximum": 2500
+            },
+            "deltaY": {
+              "type": "integer",
+              "minimum": -2500,
+              "maximum": 2500
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "releaseAll"
+            }
+          }
+        }
+      ]
+    },
+    "Action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation"
+          ],
+          "properties": {
+            "operation": {
+              "const": "observe"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "url"
+          ],
+          "properties": {
+            "operation": {
+              "const": "openTab"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "tabId"
+          ],
+          "properties": {
+            "operation": {
+              "const": "selectTab"
+            },
+            "tabId": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "tabId"
+          ],
+          "properties": {
+            "operation": {
+              "const": "closeTab"
+            },
+            "tabId": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "url"
+          ],
+          "properties": {
+            "operation": {
+              "const": "navigate"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation"
+          ],
+          "properties": {
+            "operation": {
+              "const": "back"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "deltaX",
+            "deltaY"
+          ],
+          "properties": {
+            "operation": {
+              "const": "scroll"
+            },
+            "deltaX": {
+              "type": "integer",
+              "minimum": -2500,
+              "maximum": 2500
+            },
+            "deltaY": {
+              "type": "integer",
+              "minimum": -2500,
+              "maximum": 2500
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "targetId"
+          ],
+          "properties": {
+            "operation": {
+              "const": "focus"
+            },
+            "targetId": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "targetId",
+            "text"
+          ],
+          "properties": {
+            "operation": {
+              "const": "fill"
+            },
+            "targetId": {
+              "$ref": "#/$defs/Id"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 2048
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "targetId"
+          ],
+          "properties": {
+            "operation": {
+              "const": "activate"
+            },
+            "targetId": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "application"
+          ],
+          "properties": {
+            "operation": {
+              "const": "launch"
+            },
+            "application": {
+              "const": "editor"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "x",
+            "y",
+            "button"
+          ],
+          "properties": {
+            "operation": {
+              "const": "pointer"
+            },
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8191
+            },
+            "button": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "keys"
+          ],
+          "properties": {
+            "operation": {
+              "const": "key"
+            },
+            "keys": {
+              "type": "array",
+              "maxItems": 4,
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[a-zA-Z0-9_.-]+$"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "text"
+          ],
+          "properties": {
+            "operation": {
+              "const": "type"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "file"
+          ],
+          "properties": {
+            "operation": {
+              "const": "save"
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,70}[.]txt$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "targetId"
+          ],
+          "properties": {
+            "operation": {
+              "const": "close"
+            },
+            "targetId": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation",
+            "file"
+          ],
+          "properties": {
+            "operation": {
+              "const": "openFile"
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,70}[.]txt$"
+            }
+          }
+        }
+      ]
+    },
+    "WorkspaceBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "installationId",
+        "effectiveUserId",
+        "assistantId",
+        "workspaceId",
+        "resourceGroupId",
+        "endpointRef",
+        "surfaces",
+        "transferPolicy"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "installationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "effectiveUserId": {
+          "$ref": "#/$defs/Id"
+        },
+        "assistantId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "endpointRef": {
+          "$ref": "#/$defs/Id"
+        },
+        "surfaces": {
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SurfaceBinding"
+          }
+        },
+        "transferPolicy": {
+          "const": "disabled"
+        }
+      }
+    },
+    "HostSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "resourceGroupId",
+        "sessionEpoch",
+        "processInstanceId",
+        "runId",
+        "ownershipRevision",
+        "controlEpoch",
+        "observedAt",
+        "lastTransitionId",
+        "leaseId",
+        "neutral",
+        "recoveryRequired",
+        "health",
+        "surfaces"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "processInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "observedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "maxLength": 40
+        },
+        "lastTransitionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "leaseId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "neutral": {
+          "type": "boolean"
+        },
+        "recoveryRequired": {
+          "type": "boolean"
+        },
+        "health": {
+          "$ref": "https://lifestream.dev/contracts/desktop-session/1.0.0#/$defs/Health"
+        },
+        "surfaces": {
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/HostSurface"
+          }
+        }
+      }
+    },
+    "HostFence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "resourceGroupId",
+        "sessionEpoch",
+        "processInstanceId",
+        "runId",
+        "ownershipRevision",
+        "controlEpoch",
+        "transitionId"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "processInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "transitionId": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "HostAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "resourceGroupId",
+        "sessionEpoch",
+        "processInstanceId",
+        "runId",
+        "ownershipRevision",
+        "controlEpoch",
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "leaseId",
+        "actorId",
+        "authenticatedSessionId",
+        "contextRef",
+        "authorityRevision",
+        "generation",
+        "conversationId",
+        "sessionId",
+        "kind",
+        "clientInstanceId",
+        "taskId"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "processInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "leaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "actorId": {
+          "$ref": "#/$defs/Id"
+        },
+        "authenticatedSessionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "contextRef": {
+          "$ref": "#/$defs/Id"
+        },
+        "authorityRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "assistant",
+            "human"
+          ]
+        },
+        "clientInstanceId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "taskId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "HostRenewal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "resourceGroupId",
+        "sessionEpoch",
+        "processInstanceId",
+        "runId",
+        "ownershipRevision",
+        "controlEpoch",
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "leaseId",
+        "sequence"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "processInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "leaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "HostInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "resourceGroupId",
+        "sessionEpoch",
+        "processInstanceId",
+        "runId",
+        "ownershipRevision",
+        "controlEpoch",
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "leaseId",
+        "sequence",
+        "width",
+        "height",
+        "input"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "processInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "leaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "input": {
+          "$ref": "#/$defs/Input"
+        }
+      }
+    },
+    "TaskAdmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "taskId",
+        "surfaceId",
+        "conversationId",
+        "allowedOrigins",
+        "operations",
+        "maxSteps",
+        "expiresAt"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "taskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "allowedOrigins": {
+          "type": "array",
+          "maxItems": 8,
+          "minItems": 0,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^https?://[^/?#@\\\\\\s]+$"
+          },
+          "uniqueItems": true
+        },
+        "operations": {
+          "type": "array",
+          "maxItems": 16,
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "observe",
+              "openTab",
+              "selectTab",
+              "closeTab",
+              "navigate",
+              "back",
+              "scroll",
+              "focus",
+              "fill",
+              "activate",
+              "launch",
+              "pointer",
+              "key",
+              "type",
+              "save",
+              "close",
+              "openFile"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "maxLength": 40
+        }
+      }
+    },
+    "TaskAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "taskId",
+        "operationId",
+        "expectedRevision",
+        "action"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "taskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        }
+      }
+    },
+    "TaskApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "taskId",
+        "operationId",
+        "expectedRevision",
+        "effectId",
+        "humanConfirmed"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "taskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "effectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "humanConfirmed": {
+          "const": true
+        }
+      }
+    },
+    "TaskExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "resourceGroupId",
+        "sessionEpoch",
+        "processInstanceId",
+        "runId",
+        "ownershipRevision",
+        "controlEpoch",
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "leaseId",
+        "sequence",
+        "step",
+        "approval"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "resourceGroupId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "processInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "leaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "step": {
+          "$ref": "#/$defs/TaskAction"
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskApproval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SessionDirectory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "sessions",
+        "positions"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "sessions": {
+          "type": "array",
+          "maxItems": 64,
+          "minItems": 0,
+          "items": {
+            "$ref": "https://lifestream.dev/contracts/desktop-session/1.0.0#/$defs/DesktopSession"
+          }
+        },
+        "positions": {
+          "type": "array",
+          "maxItems": 64,
+          "minItems": 0,
+          "items": {
+            "$ref": "#/$defs/SessionPosition"
+          }
+        }
+      }
+    },
+    "EventPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "sessionId",
+        "after",
+        "sequence",
+        "gap",
+        "events"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "gap": {
+          "type": "boolean"
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 64,
+          "minItems": 0,
+          "items": {
+            "$ref": "https://lifestream.dev/contracts/desktop-session/1.0.0#/$defs/SessionEvent"
+          }
+        }
+      }
+    },
+    "ViewerConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "viewerId",
+        "connectPath",
+        "clientPath",
+        "expiresAt",
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "width",
+        "height",
+        "sessionEpoch"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "viewerId": {
+          "$ref": "#/$defs/Id"
+        },
+        "connectPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "clientPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "maxLength": 40
+        },
+        "surfaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "ClientIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "clientInstanceId"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "clientInstanceId": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    }
+  }
+}

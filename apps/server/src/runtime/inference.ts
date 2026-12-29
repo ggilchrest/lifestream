@@ -1,3 +1,5 @@
+import {attachWorldGuards,hostAdmissionCurrent} from './turn-world.ts';
+export {hostAdmissionCurrent} from './turn-world.ts';
 import type {GroundedTurn,GroundedTurnPort} from './grounded-turn.ts';
 import {generateAssistantUiReply,AssistantUiScopeChangedError,type AssistantUiTurn} from './assistant-ui-turn.ts';
 import {ListItemsNotSavedError} from './natural-list-tool.ts';
@@ -21,7 +23,7 @@ export type CurrentnessComponent = 'warmth'|'persona_revision'|'relationship_con
 export type CurrentnessRuntimeField = 'audienceRevision'|'configurationRevision'|'presentationRevision'|'modalityFacts'|'runtimeStatus'|'inputModalities'|'outputModalities'|'endpointScope'|'audienceScope'|'sessionRevision'|'endpointId'|'endpointRevision'|'permissionState'|'limitations'|'sourceRevision';
 export type CurrentnessVersionField = 'audienceRevision'|'presentationRevision'|'sessionRevision'|'endpointRevision';
 export type HostCurrentnessDiagnostic = Readonly<{predicate:CurrentnessPredicate;result:'false'|'unavailable';checkedAtMs?:number;deadlineMs?:number;components?:readonly CurrentnessComponent[];runtimeFields?:readonly CurrentnessRuntimeField[];versions?:readonly Readonly<{field:CurrentnessVersionField;before:number;after:number}>[]}>;
-export type HostRuntimeInput = { groundedTurn?:GroundedTurnPort; assistantUiTurn?:AssistantUiTurn; assistantUiUsed?:boolean; personalListMode?:'required'; personalList?: (input:unknown)=>ListReply; personalListReplay?:()=>ListReply|undefined; persistListSurface?:(interactionId:string,list:string,presentation?:ListReply["listPresentation"])=>void; healthContextTokens?:number; prepareHealth?:(signal:AbortSignal)=>Promise<void>; visualTurnEvidence?:VisualTurnEvidenceFactory; visualSelection?:VisualContextSelection; preparedTurnBinding?:PreparedTurnBinding; preparedVisualContext?:PreparedVisualContext; onCompleted?:(interactionId:string)=>void; onReplyCompleted?:(reply:{interactionId:string;userText:string;assistantText:string;deadlineAt:string;signal?:AbortSignal})=>Promise<void>; experienceSelection?:{id:string;topic:string;statement:string;nextStep:string}; prepareMemory?:(signal:AbortSignal)=>Promise<void>;admitMemory?:()=>boolean;memoryRecall?:ConversationMemoryRecallDiagnostics;prepareWorld?: WorldContextPreparation; preparedWorldContext?: PreparedWorldContext; admitWorld?: () => boolean; capabilityContext?: string; conversation?:ConversationPort; onInferenceRequest?: (request:InferenceRequest)=>void; inspection?: { fullPromptPreview: boolean }; endpointId?: string | null; assistantId: string; runtimeSelfContext: RuntimeSelfContext; profileProjection?: AssistantPersonaProjection; preparedRelationshipContext?: NonNullable<Parameters<typeof buildCanonicalPrompt>[0]["preparedRelationshipContext"]>; readCurrentnessDiagnostic?:()=>HostCurrentnessDiagnostic|undefined; admitActiveTurn?:()=>boolean; isCurrent: () => boolean };
+export type HostRuntimeInput = { issueListSurface?:(turnId:string,messages:unknown)=>void; textProgress?:import('./text-progress.ts').TextProgressPort; delivery?:import('./conversation-delivery.ts').TurnDelivery; groundedTurn?:GroundedTurnPort; assistantUiTurn?:AssistantUiTurn; assistantUiUsed?:boolean; personalListMode?:'required'; personalList?: (input:unknown)=>ListReply; personalListReplay?:()=>ListReply|undefined; persistListSurface?:(interactionId:string,list:string,presentation?:ListReply["listPresentation"])=>void; healthContextTokens?:number; prepareHealth?:(signal:AbortSignal)=>Promise<void>; visualTurnEvidence?:VisualTurnEvidenceFactory; visualSelection?:VisualContextSelection; preparedTurnBinding?:PreparedTurnBinding; preparedVisualContext?:PreparedVisualContext; onCompleted?:(interactionId:string)=>void; onReplyCompleted?:(reply:{interactionId:string;userText:string;assistantText:string;deadlineAt:string;signal?:AbortSignal})=>Promise<void>; experienceSelection?:{id:string;topic:string;statement:string;nextStep:string}; prepareMemory?:(signal:AbortSignal)=>Promise<void>;admitMemory?:()=>boolean;memoryRecall?:ConversationMemoryRecallDiagnostics;prepareWorld?: WorldContextPreparation; releaseWorld?:()=>void; preparedWorldContext?: PreparedWorldContext; admitWorld?: () => boolean; capabilityContext?: string; conversation?:ConversationPort; onInferenceRequest?: (request:InferenceRequest)=>void; inspection?: { fullPromptPreview: boolean }; endpointId?: string | null; assistantId: string; runtimeSelfContext: RuntimeSelfContext; profileProjection?: AssistantPersonaProjection; preparedRelationshipContext?: NonNullable<Parameters<typeof buildCanonicalPrompt>[0]["preparedRelationshipContext"]>; readCurrentnessDiagnostic?:()=>HostCurrentnessDiagnostic|undefined; admitActiveTurn?:()=>boolean; isCurrent: () => boolean };
 export async function prepareHostMemory(input:HostRuntimeInput|undefined,signal:AbortSignal):Promise<void>{
  if(!input?.prepareMemory)return;
  if(signal.aborted||!input.isCurrent())throw Error('Runtime memory scope is unavailable');
@@ -38,9 +40,8 @@ export async function prepareHostWorld(input: HostRuntimeInput | undefined, sign
   try {
     const lease = await Promise.race([input.prepareWorld(combined), new Promise<never>((_resolve, reject) => { onAbort = () => reject(new Error("World preparation cancelled")); combined.addEventListener("abort", onAbort, { once: true }); if (combined.aborted) onAbort(); })]);
     if (combined.aborted || !input.isCurrent() || !lease.isCurrent()) throw new Error("Runtime world scope changed");
-    const current = input.isCurrent;
-    input.preparedWorldContext = lease.context; input.admitWorld = lease.isCurrent;
-    input.isCurrent = () => current() && lease.isSnapshotCurrent();
+    input.preparedWorldContext = lease.context;
+    attachWorldGuards(input,lease);
   } finally { clearTimeout(timer); combined.removeEventListener("abort", onAbort); }
 }
 const writeEvent = (response: ServerResponse, event: string, data: unknown) => response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -70,7 +71,7 @@ export function currentnessError(input:HostRuntimeInput) {
 }
 
 export async function streamMessage(response: ServerResponse, provider: InferenceProvider | undefined, body: Body, sessionId: string, aborted: AbortSignal, providerIdentity?: InferenceRuntimeIdentity, runtimeSelfContext?: RuntimeSelfContext, hostInput?: HostRuntimeInput): Promise<void> {
-  const interactionId = randomUUID(), evidence=startVisualTurnEvidence(hostInput?.visualTurnEvidence,interactionId,'text');
+  const interactionId = hostInput?.delivery?.turnId??randomUUID(), evidence=startVisualTurnEvidence(hostInput?.visualTurnEvidence,interactionId,'text');
   if (!provider) { evidence.rejected('provider_unavailable'); response.writeHead(503, { "content-type": "application/json" }); response.end(JSON.stringify({ code: "inference_unavailable", message: "inference provider is unavailable" })); return; }
   if (typeof body.userInput !== "string" || !body.userInput.trim()) { response.writeHead(422, { "content-type": "application/json" }); response.end(JSON.stringify({ code: "invalid_request", message: "userInput is required" })); return; }
   if(hostInput?.conversation)body.conversation=hostInput.conversation.read();
@@ -98,7 +99,7 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
   catch { groundingController.abort();void groundedPending?.catch(()=>{});evidence.rejected(aborted.aborted?'cancelled':'context_unavailable');response.writeHead(409, { "content-type": "application/json" }); response.end(JSON.stringify({ code: "runtime_context_changed", message: "Current world context is unavailable." })); return; }
   if (aborted.aborted || hostInput && !hostInput.isCurrent()) { evidence.rejected(aborted.aborted?'cancelled':'context_unavailable');response.writeHead(409, { "content-type": "application/json" }); response.end(JSON.stringify({ code: "runtime_context_changed", message: "Current interaction context is unavailable." })); return; }
   const assistantId = typeof body.assistantId === "string" && body.assistantId ? body.assistantId : "assistant-neutral"; let request:InferenceRequest,finalized:FinalizedTurn;
-  const admissionCurrent=()=>Date.now()<Date.parse(deadlineAt)&&!aborted.aborted&&(!hostInput||hostInput.isCurrent())&&(!hostInput?.admitWorld||hostInput.admitWorld());
+  const admissionCurrent=()=>Date.now()<Date.parse(deadlineAt)&&!aborted.aborted&&hostAdmissionCurrent(hostInput);
   try { finalized = finalizePreparedTurn({ deadlineAt,...(hostInput?.prepareHealth?{maximumOutputTokens:640}:{}), ...(hostInput?.visualSelection?{visualOmissions:hostInput.visualSelection.omissions}:{}), ...(hostInput?.preparedTurnBinding?{preparedTurnBinding:hostInput.preparedTurnBinding}:{}), ...(hostInput?.preparedVisualContext?{preparedVisualContext:hostInput.preparedVisualContext}:{}), ...(hostInput?.experienceSelection?{experienceSelection:hostInput.experienceSelection}:{}), ...(hostInput?.preparedWorldContext ? { preparedWorldContext: hostInput.preparedWorldContext } : {}), assistantId, sessionId, interactionId, endpointId: typeof body.endpointId === "string" ? body.endpointId : null, userInput: body.userInput, ...(typeof body.conversation === "string" ? { conversation: body.conversation } : {}), ...(typeof body.memory === "string" ? { memory: body.memory } : {}), ...(typeof body.world === "string" ? { world: body.world } : {}), ...(hostInput?.capabilityContext ? { capabilities: hostInput.capabilityContext } : typeof body.capabilities === "string" ? { capabilities: body.capabilities } : {}), ...(body.preparedRelationshipContext && typeof body.preparedRelationshipContext === "object" ? { preparedRelationshipContext: body.preparedRelationshipContext as NonNullable<Parameters<typeof buildCanonicalPrompt>[0]["preparedRelationshipContext"]> } : {}), executionMode: body.executionMode === "replay" ? "replay" : "live", ...(runtimeSelfContext ? { runtimeSelfContext } : {}), ...(hostInput?.profileProjection ? { profileProjection: hostInput.profileProjection } : {}) },admissionCurrent);request=requestForFinalizedTurn(finalized,hostInput?.preparedTurnBinding,admissionCurrent); }
   catch { evidence.rejected('context_unavailable');response.writeHead(409, { "content-type": "application/json" }); response.end(JSON.stringify({ code: "runtime_context_changed", message: "Current interaction context is unavailable." })); return; }
 
@@ -111,7 +112,7 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
   const controller = new AbortController(); const onAbort = () => {controller.abort(aborted.reason);trace('abort-forwarded');}; aborted.addEventListener("abort", onAbort, { once: true }); if (aborted.aborted) controller.abort(aborted.reason); const deadline = setTimeout(() => controller.abort(new Error("deadline")), Math.max(1, Date.parse(request.deadlineAt) - Date.now()));
   const progressWindow=textProgressWindow(controller);
   response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
-  writeEvent(response, "interaction.started", { interactionId, sessionId, assistantId, textDeliveryVersion: 1, ...(providerIdentity ? { provider: providerIdentity } : {}) });
+  writeEvent(response, "interaction.started", { interactionId, sessionId, assistantId, textDeliveryVersion: 1, ...(hostInput?.textProgress?{receiptVersion:1}:{}), ...(providerIdentity ? { provider: providerIdentity } : {}) });
   writeEvent(response, "input.manifest", request.manifest);
   if (hostInput?.inspection && hostInput.isCurrent()) {
     const view=hostInput.preparedRelationshipContext as import("@lifestream/runtime/context").CompiledRelationshipContext | undefined;
@@ -124,6 +125,15 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
   const abortCode = () => controller.signal.reason instanceof Error && controller.signal.reason.message === "deadline" ? "deadline_exceeded" : controller.signal.reason instanceof Error && controller.signal.reason.message === "inference_stalled" ? "inference_stalled" : "cancelled";
   const timedOut=()=>abortCode()!=="cancelled";
   let terminal = false,answer="",durableAnswer="",durableOverflow=false,lifecycleTerminalObserved=false,completionWritten=false,invoked=false,readyToInvoke=false;
+  const progress=hostInput?.textProgress;
+  let retainedThrough=0;
+  const publish=(length:number)=>{
+    if(durableOverflow||length<=retainedThrough||length>durableAnswer.length||controller.signal.aborted||response.destroyed)return;
+    retainedThrough=length;
+    const text=durableAnswer.slice(0,length);
+    hostInput?.conversation?.remember({interactionId,role:'assistant',text:text.slice(0,16001),observation:'emitted'});
+    observeConversation(hostInput?.conversation,{interactionId,role:'assistant',modality:'text',state:'generating',text});
+  };
   let outcome:VisualTurnOutcome='failed';
   let listInput:unknown,listRequested=false,completedList:string|null=null,completedListPresentation:ListReply["listPresentation"];
   const observeTerminal = () => {
@@ -139,6 +149,7 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
     hostInput?.conversation?.remember({interactionId,role:"user",text:body.userInput});
     observeConversation(hostInput?.conversation,{interactionId,role:'user',modality:'text',state:'completed',...(body.userInput.length <= 32768 ? {text:body.userInput} : {})});
     observeConversation(hostInput?.conversation,{interactionId,role:'assistant',modality:'text',state:'accepted'});
+    progress?.start(interactionId,publish);
     try{hostInput?.onInferenceRequest?.(request);}catch{/* Optional repetition bookkeeping cannot block an ordinary reply. */}
     if(!admissionCurrent()){terminal=true;const expired=Date.now()>=Date.parse(deadlineAt);outcome=expired?'deadline':aborted.aborted?'cancelled':'invalidated';evidence.rejected(expired?'deadline':aborted.aborted?'cancelled':'context_unavailable');controller.abort(expired?new Error('deadline'):undefined);writeEvent(response,'interaction.error',{code:expired?'deadline_exceeded':'runtime_input_stale',message:'The interaction context changed or expired before provider admission.'});return;}
     request=requestForFinalizedTurn(finalized,hostInput?.preparedTurnBinding,()=>!controller.signal.aborted&&admissionCurrent());
@@ -189,12 +200,13 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
         writeEvent(response, "message.delta", { interactionId, text, ...(incremental ? { delivery: "incrementalText" } : {}) });
         if (text && writable && !response.destroyed) {evidence.emitted('text');const citation=grounded?.citationFor?.(text);if(citation)writeEvent(response,'message.citation',{interactionId,...citation});}
         answer = (answer + text).slice(0,16001);
-        hostInput?.conversation?.remember({interactionId,role:"assistant",text:answer,observation:"emitted"});
+        if(!progress)hostInput?.conversation?.remember({interactionId,role:"assistant",text:answer,observation:"emitted"});
         if(writable&&!response.destroyed){
           // This complete durable buffer is independent of the original volatile
           // dialogue prefix. Overflow never publishes a retained complete prefix.
           if(!durableOverflow){const part=chunk.text??"";if(durableAnswer.length+part.length>32768){durableOverflow=true;durableAnswer="";}else durableAnswer+=part;}
-          observeConversation(hostInput?.conversation,{interactionId,role:'assistant',modality:'text',state:'generating',...(durableOverflow?{}:{text:durableAnswer})});
+          if(progress&&!durableOverflow)progress.offer(durableAnswer.length);
+          else observeConversation(hostInput?.conversation,{interactionId,role:'assistant',modality:'text',state:'generating',...(durableOverflow?{}:{text:durableAnswer})});
         }
       }
       else if (chunk.kind === "capabilityRequest") {toolOutputObserved=true;writeEvent(response, "capability.read-only", chunk.capability);}
@@ -214,9 +226,18 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
           completedListPresentation=reply.listPresentation?{intro:answer.trim()?'':reply.listPresentation.intro,fallbackText:committedText}:undefined;
           answer=(answer+committedText).slice(0,16001);durableAnswer+=committedText;
           writeEvent(response,'message.delta',{interactionId,text:committedText,...(completedListPresentation?{listPresentation:completedListPresentation}:{})});evidence.emitted('text');
+          hostInput?.issueListSurface?.(interactionId,reply.messages);
           writeEvent(response,'message.surface',{interactionId,messages:reply.messages});trace('list-surface-written');
           hostInput?.conversation?.remember({interactionId,role:'assistant',text:answer,observation:'emitted'});
           observeConversation(hostInput?.conversation,{interactionId,role:'assistant',modality:'text',state:'generating',...(durableAnswer.length<=32768?{text:durableAnswer}:{})});
+        }
+        if(progress&&!reply&&!durableOverflow){
+          if(!await progress.settle(controller.signal)||response.destroyed||controller.signal.aborted||!hostInput?.isCurrent()){
+            outcome='cancelled';terminal=true;controller.abort();
+            if(!response.destroyed)writeEvent(response,'interaction.error',{code:'cancelled',message:'Reply delivery interrupted.'});
+            break;
+          }
+          publish(durableAnswer.length);
         }
         outcome='completed';try{hostInput?.onCompleted?.(interactionId);}catch{/* Optional learning receipt must not interrupt an ordinary reply. */} terminal = true; writeEvent(response, "interaction.completed", { interactionId, ...(providerIdentity ? { provider: providerIdentity } : {}) }); completionWritten=!response.destroyed&&!response.writableEnded;break; }
     }
@@ -238,5 +259,5 @@ export async function streamMessage(response: ServerResponse, provider: Inferenc
     const uiInvalidated=error instanceof AssistantUiScopeChangedError&&!controller.signal.aborted&&!!hostInput;
     outcome=response.destroyed?'disconnected':controller.signal.aborted?(timedOut()?'deadline':'cancelled'):uiInvalidated?'invalidated':'failed';
     if (!terminal && !response.destroyed) writeEvent(response, "interaction.error", uiInvalidated?currentnessError(hostInput!):{ code: controller.signal.aborted ? abortCode() : "inference_unavailable", message: "Inference could not complete." });
-  } finally { observeTerminal();if(invoked)evidence.generationEnded(outcome);else evidence.rejected(readyToInvoke?'provider_unavailable':outcome==='deadline'?'deadline':outcome==='cancelled'?'cancelled':'context_unavailable');evidence.ended(response.destroyed||response.writableEnded?'disconnected':outcome);clearTimeout(deadline);progressWindow.close(); groundingController.abort(); controller.abort(); aborted.removeEventListener("abort", onAbort); response.end();trace('stream-finished',outcome); }
+  } finally { progress?.retire();observeTerminal();if(invoked)evidence.generationEnded(outcome);else evidence.rejected(readyToInvoke?'provider_unavailable':outcome==='deadline'?'deadline':outcome==='cancelled'?'cancelled':'context_unavailable');evidence.ended(response.destroyed||response.writableEnded?'disconnected':outcome);clearTimeout(deadline);progressWindow.close(); groundingController.abort(); controller.abort(); aborted.removeEventListener("abort", onAbort); response.end();trace('stream-finished',outcome); }
 }

@@ -8,7 +8,7 @@ export const conversationCatalogLimitations=[
  'No volatile transcript backfill, raw audio retention or memory admission. Authenticated voice transport does not identify its physical speaker.',
  'Authenticated actor and effective account are recorded separately; administrative text is not attributed to the target speaker.',
  'Retained text is bounded to 32768 characters per entry; overflow is unavailable, never a completed retained prefix.',
- 'Timeline pages use an authenticated ordinal snapshot with bounded older/newer navigation; appended entries join an explicit latest refresh. Event streaming and durable submission reconciliation remain unavailable.'
+ 'Timeline pages use an authenticated ordinal snapshot with bounded older/newer navigation; appended entries join an explicit latest refresh. Use bounded history changes and submission lookup only when the host offers the matching delivery contract.'
 ] as const;
 
 /** One producer binding uses the actual Session conversation ID. Lost authority

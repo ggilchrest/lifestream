@@ -8,7 +8,7 @@ export const nativeSpeechClock='AVAudioPlayerNode.playerTime';
 export class SpeechMotion {
  constructor(root,clips,{cueSet,poses,transitionSeconds=.04}={}) {
   if(typeof cueSet!=='string'||!cueSet||cueSet.length>128||!poses||Array.isArray(poses)||typeof poses!=='object'||!Object.keys(poses).length||Object.keys(poses).length>32||!Number.isFinite(transitionSeconds)||transitionSeconds<0||transitionSeconds>.1)throw Error('Invalid speech mapping.');
-  this.cueSet=cueSet;this.transitionSamples=transitionSeconds*48000;this.targets=new Map();this.poses=new Map();this.restCues=new Set();
+  this.cueSet=cueSet;this.transitionSeconds=transitionSeconds;this.targets=new Map();this.poses=new Map();this.restCues=new Set();
   this.scope=null;this.previousOffset=null;this.cue=null;this.overlayApplied=false;
   const nodes=new Map();root.traverse(node=>{const values=nodes.get(node.name)??[];values.push(node);nodes.set(node.name,values);});
   for(const [cue,name] of Object.entries(poses)) {
@@ -51,18 +51,31 @@ export class SpeechMotion {
  reset(){this.restore();this.scope=null;this.previousOffset=null;this.cue=null;}
  apply(sample,strength=1,settings,expectedClock=webSpeechClock){
   if(this.overlayApplied)throw Error('Speech motion requires beginFrame before another application.');
-  if(!sample?.playing||(expectedClock!==webSpeechClock&&expectedClock!==nativeSpeechClock)||sample.clock!==expectedClock||sample.cueSet!==this.cueSet||!this.poses.has(sample.viseme)||!Number.isSafeInteger(sample.sampleOffset)||sample.sampleOffset<0||typeof sample.trace!=='string'||!sample.trace||typeof sample.segmentId!=='string'||!sample.segmentId){this.reset();return false;}
-  const fresh=this.scope!==sample.trace||this.segment!==sample.segmentId||sample.sampleOffset<this.previousOffset;
+  // Existing PCM/1 samples without an explicit rate use their fixed wire
+  // rate. An explicitly incompatible clock is never inferred from the mixer.
+  const rate=sample?.sampleRateHz===undefined?48000:sample.sampleRateHz;
+  const epoch=sample?.playbackEpoch??0;
+  if(!sample?.playing||sample.muted||![16000,24000,48000].includes(rate)||
+     !Number.isSafeInteger(epoch)||epoch<0||!Number.isFinite(strength)||strength<0||strength>1||(expectedClock!==webSpeechClock&&expectedClock!==nativeSpeechClock)||sample.clock!==expectedClock||sample.cueSet!==this.cueSet||!this.poses.has(sample.viseme)||!Number.isSafeInteger(sample.sampleOffset)||sample.sampleOffset<0||typeof sample.trace!=='string'||!sample.trace||typeof sample.segmentId!=='string'||!sample.segmentId){this.reset();return false;}
+  const sameOutput=this.clockTrace===sample.trace&&this.outputOwner===sample.outputOwner;
+  if(sameOutput&&epoch<this.playbackEpoch)return false;
+  const fresh=!sameOutput||epoch!==this.playbackEpoch||this.rate!==rate||
+    this.scope!==sample.trace||this.segment!==sample.segmentId||sample.sampleOffset<this.previousOffset;
+  this.clockTrace=sample.trace;this.outputOwner=sample.outputOwner;
+  this.rate=rate;this.playbackEpoch=epoch;
   if(fresh||this.cue!==sample.viseme){
    for(const target of this.targets.values()){
     const start=fresh?(settings?target.neutral:target.node[target.property]):target.raw;
     target.from.copy(start);
    }
-   this.scope=sample.trace;this.segment=sample.segmentId;this.cue=sample.viseme;this.startedOffset=sample.sampleOffset;
+   this.scope=sample.trace;this.segment=sample.segmentId;this.cue=sample.viseme;this.startedOffset=Number.isSafeInteger(sample.cueStartSample)&&sample.cueStartSample>=0&&sample.cueStartSample<=sample.sampleOffset
+    ? sample.cueStartSample:sample.sampleOffset;
   }
   this.previousOffset=sample.sampleOffset;
   const responseMs=settings?(this.restCues.has(this.cue)?settings.releaseMs:settings.attackMs):0;
-  const duration=Math.max(this.transitionSamples,responseMs*48);
+  // Amplitude smoothing can be longer. Schema 1.3 pose transitions have
+  // their own upper bound, evaluated on the current segment's sample clock.
+  const duration=Math.round(rate*Math.min(.1,Math.max(this.transitionSeconds,responseMs/1000)));
   const weight=duration?Math.min(1,(sample.sampleOffset-this.startedOffset)/duration):1,pose=this.poses.get(this.cue);
   for(const [name,{node,property,neutral,saved,from,raw}] of this.targets){
    const transform=node[property];saved.copy(transform);raw.copy(from);transform.copy(neutral);

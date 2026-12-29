@@ -1,0 +1,52 @@
+{
+  "slice": "LS-S068",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-086"
+  ],
+  "revision": "8401cfc7522698dd2f7e540558cbc7d21f81162b",
+  "specificationRevision": "0811ab93869ab0bd71f903c9657594dd798cb3ab",
+  "qualificationScope": "AS-04. Shared effective settings and an independently authorized move from a visual session to a private audio-only endpoint. Verified technical scope with the original browser, HTTP and WebSocket transports plus fixture providers.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{endpoint-configuration,endpoint-bindings,session-handoff,session-handoff-retention,session-definition}.test.ts packages/runtime/test/{endpoints,endpoints-handoff}.test.ts",
+      "result": "pass",
+      "evidence": "27 passed. A fresh audio-only receiver continued the original dialogue over WebSocket. Confirmed a single playback lease, old callbacks, lost receipt, rollback, busy receiver, destination loss, changed route revision, unavailable speech, restart and explicit privacy."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{audience-lease-http,audience-lease,audience,personal-audience-http,personal-audience-session,audio-playback,audio-output}.test.ts apps/server/test/desktop-audience-http.test.mjs",
+      "result": "pass",
+      "evidence": "78 passed. Private scope, user statements, consent, playback, cancellation and ownership."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{endpoint-configuration,session-handoff,session-definition}.test.mjs",
+      "result": "pass",
+      "evidence": "4/4 real rendered workflows. Initial unavailability is recoverable. Reviewed narrow audio-only and handoff screens. A separate five-minute private choice enables listening scope without opening a microphone. Shared mode clears details."
+    },
+    {
+      "command": "node scripts/workspace.mjs preflight LS-S068",
+      "result": "pass",
+      "evidence": "Current technical prerequisites and scope accepted after retesting shared administration inputs."
+    }
+  ],
+  "exclusions": [
+    "No physical microphone, physical speaker or hardware handoff, live voice provider or Human confirmation.",
+    "Logical and session revisions do not establish a physical binding. Transfer requires no pre-existing audio lease."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "initialFailures": [
+    "The voiceOnly class was rejected. A reviewed receiver becoming unavailable could take the conversation. The configuration projection lacked structured compatibility and provenance.",
+    "An unconfirmed handoff write allowed immediate output. Both sides now wait for the authorized durable read-back.",
+    "The first UI test attempted a hidden menu link and then the host withheld private settings as required. Explicit menu navigation and a bounded private audience action are now exercised."
+  ],
+  "profile": "Local-password loopback server, SQLite, fixture synthesis and recognition, original Control application in Chrome on macOS arm64.",
+  "earlierMobileRegression": {
+    "revision": "bae915dcdcea53e729498b312f6cd75cade7a41f",
+    "swiftPassed": 435,
+    "currentChecksPassed": 265,
+    "currentChecksSkipped": 23,
+    "errors": 0,
+    "scope": "npm --prefix apps/ios run test:native and test:current. Fifteen retained release checks and eight external inputs remain separate."
+  }
+}

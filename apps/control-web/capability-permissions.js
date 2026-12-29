@@ -1,6 +1,6 @@
 /* Canonical authority only. Browser input never becomes a grant or dispatch receipt. */
-(() => {
-  const PWCE=window.lifestreamPwceActions, S = window.lifestreamSecurity, { el, fields, table } = S, $ = id => document.getElementById(id);
+export function installCapabilityPermissions(S,PWCE,{surface=document,get:idLookup=id=>document.getElementById(id),listen=(target,...args)=>target.addEventListener(...args)}={}){
+  const {el,fields,table}=S,$=idLookup;
   const root = '/api/authority/v1', classes = { allowOnce: 'One use', allowSession: 'This session, until expiry', allowPersistent: 'Persistent, until expiry or revocation' };
   let catalogExpiresAt = 0, tools = [], readers = [], pending = null, version = 0, timer = null;
   const lists = { requests: { rows: [], cursor: null }, grants: { rows: [], cursor: null } };
@@ -17,24 +17,61 @@
     return value;
   };
   const envelope = payload => ({ schemaVersion: '1.0.0', requestId: crypto.randomUUID(), correlationId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), payload });
-  const show = key => { if(key!=="prepare")$("cap-status").hidden=false; for (const p of document.querySelectorAll('[data-cap-panel]')) p.hidden = p.dataset.capPanel !== key; for (const b of document.querySelectorAll('[data-cap-view]')) b.setAttribute('aria-pressed', String(b.dataset.capView === key)); };
-  for (const b of document.querySelectorAll('[data-cap-view]')) b.onclick = () => show(b.dataset.capView);
+  const show = key => { if(key!=="prepare")$("cap-status").hidden=false; for (const p of surface.querySelectorAll('[data-cap-panel]')) p.hidden = p.dataset.capPanel !== key; for (const b of surface.querySelectorAll('[data-cap-view]')) b.setAttribute('aria-pressed', String(b.dataset.capView === key)); };
+  for (const b of surface.querySelectorAll('[data-cap-view]')) b.onclick = () => show(b.dataset.capView);
   $('cap-disclosure').onclick = () => { $('security-context').open = true; $('session-audience').focus(); };
   const run = fn => async event => { event?.preventDefault(); const ticket = S.epoch(); try { await fn(); } catch (error) { if (ticket === S.epoch()) status(error.message); } };
   const button = (parent, label, fn) => { const b = el('button', label, 'secondary'); b.type = 'button'; b.onclick = run(fn); parent.append(b); return b; };
   const disclosure = (parent, title, value) => { const d = el('details'); d.append(el('summary',title), fields(value)); parent.append(d); };
   const heading = (parent, title) => { const h = el('h3',title); h.tabIndex = -1; parent.append(h); return h; };
   const resetDetails = () => { version++; clearTimeout(timer); for(const kind of ['requests','grants']) { $('cap-'+kind).hidden=false; $('cap-'+kind+'-more').hidden=!lists[kind].cursor; } for (const id of ['cap-request-detail','cap-grant-detail']) { $(id).hidden = true; $(id).replaceChildren(); } };
+  let worldCheck=0,expiry;
+  const clearWorld=()=>{
+    ++worldCheck;
+    clearTimeout(expiry);
+    $('cap-world-state').replaceChildren();
+    $('cap-world-check').disabled=false;
+  };
+  listen(window,'blur',clearWorld);
+  listen(window,'pagehide',clearWorld);
+  if(document.addEventListener)listen(document,'visibilitychange',()=>{if(document.hidden)clearWorld();});
+  $('cap-world-check').onclick=async()=>{
+    clearWorld();
+    const run=worldCheck,ticket=S.epoch(),region=$('cap-world-state');
+    const current=()=>run===worldCheck&&ticket===S.epoch()&&!document.hidden&&region.isConnected;
+    $('cap-world-check').disabled=true;
+    region.textContent='Checking the current sources…';
+    try{
+      const data=await S.request(S.base()+'/tools/world-readiness');
+      if(!current())return;
+      if(!Array.isArray(data.sources)||!data.sources.length)throw Error();
+      const summary=data.status==='healthy'?'Sources connected.':'Some world readings are unavailable or limited.';
+      region.replaceChildren(el('p',summary+' A current location needs a fresh check. Each action needs its own permission.'));
+      const transport={offline:'offline',connecting:'reconnecting',subscribed:'live updates',snapshot:'one-time reading',reported:'updates unconfirmed'};
+      const quality={notChecked:'reading not checked',unavailable:'reading unavailable',uncertain:'uncertain',stale:'last known',current:'current'};
+      for(const row of data.sources){
+        const when=row.lastObservationAt?'Last observation '+new Date(row.lastObservationAt).toISOString():'No observation time';
+        region.append(el('p',[row.siteRef,row.sourceRef,transport[row.transport]??'unavailable',
+          quality[row.observation]??'uncertain',when].join(' · ')));
+      }
+      expiry=setTimeout(clearWorld,15000);
+    }catch{
+      if(current())region.textContent='World context unavailable.';
+    }finally{
+      if(run===worldCheck)$('cap-world-check').disabled=false;
+    }
+  };
   const clear = () => {
+    clearWorld();
     resetDetails(); catalogExpiresAt = 0; tools = []; readers = []; pending = null;
     for (const kind of ['requests','grants']) { lists[kind] = { rows: [], cursor: null }; $('cap-' + kind).replaceChildren(); $('cap-' + kind + '-more').hidden = true; $('cap-'+kind+'-state').value=''; }
-    $('cap-grants-class').value='';$('cap-grants').classList.remove('card');$('cap-grants-refresh').textContent='Refresh grants';$('cap-grant-filters').hidden=false;document.querySelector('[data-cap-view=grants]').textContent='Grants';
+    $('cap-grants-class').value='';$('cap-grants').classList.remove('card');$('cap-grants-refresh').textContent='Refresh grants';$('cap-grant-filters').hidden=false;surface.querySelector('[data-cap-view=grants]').textContent='Grants';
     $('cap-select').replaceChildren(new Option('Load capabilities first','')); $('cap-arguments').replaceChildren(); $('cap-provider').textContent = '';
     $('cap-form').inert = false; $('cap-prepare').disabled = true; $('cap-prepare-retry').hidden = true; $('cap-class').value = 'allowOnce'; $('cap-review-label').hidden = true;
-    $('cap-local-permission').hidden=false;for(const b of document.querySelectorAll('[data-cap-view]'))b.hidden=false;
+    $('cap-local-permission').hidden=false;for(const b of surface.querySelectorAll('[data-cap-view]'))b.hidden=false;
     status('Context changed. Load capabilities or refresh records for the Current Assistant.');
   };
-  window.addEventListener('lifestream-security-context',clear);
+  listen(window,'lifestream-security-context',clear);
   const argumentsForm = () => {
     PWCE.clear();pending = null; $('cap-form').inert = false; $('cap-prepare-retry').hidden = true; readers = []; $('cap-arguments').replaceChildren();
     const tool = tools[Number($('cap-select').value)]; $('cap-prepare').disabled = !tool;
@@ -70,14 +107,19 @@
   $('cap-select').onchange = argumentsForm;
   $('cap-class').onchange = () => { $('cap-review-label').hidden = $('cap-class').value !== 'allowPersistent'; };
   $('cap-refresh').onclick = run(async () => {
+    const epoch=S.epoch();
     $('cap-refresh').disabled = true; tools = []; argumentsForm(); status('Loading the selected provider’s capabilities…');
-    try { const result = await S.request(`${S.base()}/tools`); if (result.protocol !== 'canonical' || result.status !== 'available') throw new Error('Canonical capabilities are unavailable for this selected provider.');
+    try { const result = await S.request(`${S.base()}/tools`); if(epoch!==S.epoch())return; if (result.protocol !== 'canonical' || result.status !== 'available') throw new Error('Canonical capabilities are unavailable for this selected provider.');
       tools = result.tools.map(tool => ({ ...tool, providerRef:result.providerRef, administrationAvailable: result.actionAdministration !== 'unavailable' })); catalogExpiresAt = Date.parse(result.expiresAt); $('cap-provider').textContent = `Provider: ${result.providerRef} · Environment: ${result.environmentId}`;
       $('cap-select').replaceChildren(new Option('Choose a capability','')); tools.forEach((t,i) => $('cap-select').append(new Option(`${t.capabilityId} · ${t.version}`,String(i))));
-      for(const b of document.querySelectorAll('[data-cap-view]'))b.hidden=result.providerRef==='pwce'&&b.dataset.capView==='requests';
-      $('cap-grant-filters').hidden=result.providerRef==='pwce';$('cap-grants-refresh').textContent=result.providerRef==='pwce'?'Refresh permissions':'Refresh grants';document.querySelector('[data-cap-view=grants]').textContent=result.providerRef==='pwce'?'PWCE permissions':'Grants';
+      for(const b of surface.querySelectorAll('[data-cap-view]'))b.hidden=result.providerRef==='pwce'&&b.dataset.capView==='requests';
+      $('cap-grant-filters').hidden=result.providerRef==='pwce';$('cap-grants-refresh').textContent=result.providerRef==='pwce'?'Refresh permissions':'Refresh grants';surface.querySelector('[data-cap-view=grants]').textContent=result.providerRef==='pwce'?'PWCE permissions':'Grants';
       if(result.providerRef==='pwce'){PWCE.renderRecent();$('cap-grants-state').value='';$('cap-grants-class').value='';lists.grants={rows:[],cursor:null};$('cap-grants').replaceChildren(el('p','Refresh permissions to read the current PWCE summary.'));$('cap-grants-more').hidden=true;}
       status(result.actionAdministration === 'unavailable' ? 'PWCE capability discovery is available. Select a capability to inspect its schema; review and execution controls are not yet connected.' : tools.length ? 'Choose a capability and enter the exact action arguments.' : 'No capabilities are available in this scope.');
+    } catch(error){
+      // Only scoped reference IDs are retained during a transport outage.
+      if(epoch===S.epoch()&&(!error.status||error.status>=500))PWCE.renderRecent();
+      throw error;
     } finally { $('cap-refresh').disabled = false; }
   });
   const prepare = async () => {
@@ -241,4 +283,6 @@
     if (!['succeeded','failed'].includes(result.status)) action(panel,'Check original result with provider',target+'/reconcile',{},async next => renderResult(parent,next,target));
     h.focus();
   }
-})();
+  return {clear,show,selectRequest};
+}
+if(window.lifestreamSecurity)installCapabilityPermissions(window.lifestreamSecurity,window.lifestreamPwceActions);

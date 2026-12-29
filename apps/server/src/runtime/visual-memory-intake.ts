@@ -8,6 +8,7 @@ import type {VisualObservationBatch} from '@lifestream/runtime/perception/observ
 export type VisualMemorySelection={
  reason:VisualMemoryAdmission['reason'];independenceKey:string;
  transformationConfidence?:VisualTransformationConfidence;
+ appearance?:NonNullable<VisualMemoryAdmission['appearance']>;
  observations:readonly {observationId:string;subject:VisualMemoryObservation['subject'];visibility:VisualMemoryObservation['visibility']}[];
 };
 export type VisualMemoryPublication={batch:VisualObservationBatch;freshUntilMs:number;isCurrent:()=>boolean};
@@ -36,6 +37,7 @@ export function visualPublicationEpisode(batch:VisualObservationBatch,selection:
   summary:'Unverified sampled visual appearance: '+observations.map(o=>o.description).join(' '),sourceObservationIds:observations.map(o=>o.observationId),independenceKeys:[selection.independenceKey],sourceDigest:'',occurredAt:iso(batch.capturedAtEarliestMs),retainedAt:iso(now),
   retentionPolicyRef:policy.retentionPolicyRef,processingPolicyRevision:policy.revision,expiresAt:iso(batch.capturedAtEarliestMs+policy.retentionMs),state:'candidate',correctionRefs:[],memoryRecordId:null,rawMediaRetained:false,memoryFactuality:'unverified',memorySourceType:'interaction'};
  episode.sourceDigest=visualEpisodeSourceDigest(episode);
- const admission:VisualMemoryAdmission={scope,policyRevision:policy.revision,current:true,reason:selection.reason,verifiedSubjectRef:subjectRef};
+ const admission:VisualMemoryAdmission={scope,policyRevision:policy.revision,current:true,reason:selection.reason,verifiedSubjectRef:subjectRef,
+  ...(selection.appearance?{appearance:structuredClone(selection.appearance)}:{})};
  return {episode,admission};
 }

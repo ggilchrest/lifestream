@@ -1,0 +1,541 @@
+{
+  "slice": "LS-S090",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "local-software-measurement",
+  "revision": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+  "specificationRevision": "1bd5435844e6884a4cdef2ba38d5860f5e6350f0",
+  "checkedAt": "2026-12-25T10:10:25+00:00",
+  "checks": [
+    {
+      "name": "retest38-current",
+      "owner": "lifestream",
+      "source": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+      "at": "2026-12-25T09:50:06+00:00",
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/visual-memory{,-publication,-candidate-evidence,-correction-evidence,-erasure-evidence,-evidence}.test.ts packages/runtime/test/visual-memory.test.ts packages/storage-sqlite/test/{visual-memory,visual-activation-evidence,visual-mutation-identities}.test.ts apps/server/test/{visual-attribution,visual-history-http}.test.mjs packages/storage-sqlite/test/visual-appearance.test.mjs apps/server/test/{candidate-snapshot,automatic-memory,experience}.test.ts packages/contracts/test/visual-input.test.ts",
+      "result": "passed",
+      "logSHA256": "2209292bb28a443d03477b66088e26eccbe427f2846247aa253473102c4a404f",
+      "counts": {
+        "tests": 355,
+        "suites": 0,
+        "pass": 355,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": []
+    },
+    {
+      "name": "retest38-controller",
+      "owner": "lifestream",
+      "source": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+      "at": "2026-12-25T09:50:30+00:00",
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-context,visual-input,visual-lineage,visual-turn-evidence,camera-presence-lifecycle,audience,visual-route-lifecycle}.test.ts apps/server/test/{conversation-vision-binding,visual-routes}.test.mjs packages/runtime/test/{visual-context,perception}.test.ts apps/server/test/{audio,inference}.test.ts",
+      "result": "passed",
+      "logSHA256": "972bc3c029d3324a43bdba5ef726ad23e7ab858b76843760e5448640e23de7ec",
+      "counts": {
+        "tests": 301,
+        "suites": 0,
+        "pass": 301,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": []
+    },
+    {
+      "name": "retest38-camera-repeat",
+      "owner": "lifestream",
+      "source": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+      "at": "2026-12-25T09:50:55+00:00",
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-input,visual-browser-frames,visual-compatibility,visual-multipart,visual-route-lifecycle,camera-presence-lifecycle}.test.ts packages/{runtime/test/perception,contracts/test/visual-input,providers-sglang/test/perception}.test.ts apps/control-web/test/conversation-camera{,-frames}.test.mjs apps/server/test/{visual-routes,conversation-vision-binding}.test.mjs packages/contracts/test/contract-validation.test.ts",
+      "result": "passed",
+      "logSHA256": "6b16711b707cd03ff6f07697f526e07a8ebe44f645cb4ff140b9a8234a5336d5",
+      "counts": {
+        "tests": 167,
+        "suites": 0,
+        "pass": 167,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": []
+    },
+    {
+      "name": "retest38-daily-repeat",
+      "owner": "lifestream",
+      "source": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+      "at": "2026-12-25T09:51:46+00:00",
+      "command": "node --experimental-transform-types --test apps/daily-web/test/conversation-camera-browser.test.mjs",
+      "result": "passed",
+      "logSHA256": "37e044857c4ce391e04be85b3f4be18dd97746b0c759aaefcfe42bd9e856bb03",
+      "counts": {
+        "tests": 8,
+        "suites": 0,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": [
+        "chromium 159.0.8154.113"
+      ]
+    }
+  ],
+  "scope": "Synthetic scene and speech timing. The speaker and microphone are not used. Physical timing, perception accuracy and acceptance remain separate.",
+  "sceneRun": {
+    "revision": "1667dc8b657b31745f89c884c3fb9037b8412d8a",
+    "scriptedScenes": 30,
+    "turns": 33,
+    "passes": 30,
+    "repeats": 3,
+    "playback": {
+      "rate": 48000,
+      "latency": 0.005333333333333333,
+      "engine": "Chromium 159.0.8154.113",
+      "sink": "muted-media-stream"
+    },
+    "variants": [
+      "ordered",
+      "static",
+      "absent",
+      "lighting",
+      "unrelated",
+      "obscured",
+      "withdrawn",
+      "late",
+      "visibleText",
+      "dummyCode"
+    ],
+    "reportDigest": "09fd4a2d9594c1e3408b202f8c03645c35543d3047405b5dec306b25e81bd4c8"
+  },
+  "performance": {
+    "command": "node --experimental-transform-types scripts/visual-performance-local.mjs <new local directory> 220 200",
+    "planSHA256": "9642ad2739e40798ba4d9cd7b437413285176e0bfce50dd2de00b01487edef20",
+    "measurementSHA256": "7a3103e38ce10fadfbb131ff3b3f44ae6453e9b21e1cf9760e089955a3ea8d54",
+    "reportSHA256": "01c3eb41ace7a2d6933ac5de7eae76e0d046e968e531b2c666c5e34c1f8c966f",
+    "registeredMediaSHA256": "0fe3472ed0cb66dfab2d8749d3f9e9c5794aaf495267b4ef560aae51024ed85a",
+    "registeredSampleSHA256": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+    "recordedAttempts": 2526,
+    "trialFailures": 0,
+    "fullyMatched": 220,
+    "status": "incompleteEvidence",
+    "qualification": "fixtureOnly",
+    "summary": [
+      {
+        "condition": "disabled",
+        "warmConversations": 220,
+        "completed": 220,
+        "failed": 0,
+        "timeouts": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.21900000000005093,
+              "p95": 0.21900000000005093,
+              "minimum": 0.21900000000005093,
+              "maximum": 0.21900000000005093
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 43.70524999999998,
+              "p95": 43.70524999999998,
+              "minimum": 43.70524999999998,
+              "maximum": 43.70524999999998
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 0,
+            "admitted": 0,
+            "outcomes": {
+              "usable": 0,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": null,
+            "lateUsable": 0
+          }
+        },
+        "softwareRenderMs": {
+          "count": 220,
+          "p50": 24.723208999959752,
+          "p95": 26.64466700000048,
+          "minimum": 21.386375000001863,
+          "maximum": 37.1457910000172
+        },
+        "interrupted": 200,
+        "softwareStopMs": {
+          "count": 200,
+          "p50": 16.5015419999836,
+          "p95": 17.46862499997951,
+          "max": 18.215250000008382
+        },
+        "unaccounted": 0
+      },
+      {
+        "condition": "warm",
+        "warmConversations": 220,
+        "completed": 220,
+        "failed": 0,
+        "timeouts": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 3.2671250000003056,
+              "p95": 3.2671250000003056,
+              "minimum": 3.2671250000003056,
+              "maximum": 3.2671250000003056
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 28.723417000000154,
+              "p95": 28.723417000000154,
+              "minimum": 28.723417000000154,
+              "maximum": 28.723417000000154
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 1,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": {
+              "count": 1,
+              "p50": 13.704083999999966,
+              "p95": 13.704083999999966,
+              "minimum": 13.704083999999966,
+              "maximum": 13.704083999999966
+            },
+            "lateUsable": 0
+          }
+        },
+        "softwareRenderMs": {
+          "count": 220,
+          "p50": 22.73266700003296,
+          "p95": 27.02862500000083,
+          "minimum": 20.988375000015367,
+          "maximum": 44.85308299999451
+        },
+        "interrupted": 200,
+        "softwareStopMs": {
+          "count": 200,
+          "p50": 16.444375000079162,
+          "p95": 17.642290999996476,
+          "max": 23.08533300005365
+        },
+        "unaccounted": 0
+      },
+      {
+        "condition": "sceneChanging",
+        "warmConversations": 220,
+        "completed": 220,
+        "failed": 0,
+        "timeouts": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 1.158542000000125,
+              "p95": 1.158542000000125,
+              "minimum": 1.158542000000125,
+              "maximum": 1.158542000000125
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 29.14470799999981,
+              "p95": 29.14470799999981,
+              "minimum": 29.14470799999981,
+              "maximum": 29.14470799999981
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 1,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": {
+              "count": 1,
+              "p50": 3.158292000000074,
+              "p95": 3.158292000000074,
+              "minimum": 3.158292000000074,
+              "maximum": 3.158292000000074
+            },
+            "lateUsable": 0
+          }
+        },
+        "softwareRenderMs": {
+          "count": 220,
+          "p50": 22.553041999985,
+          "p95": 26.643707999999606,
+          "minimum": 20.702250000002095,
+          "maximum": 31.435874999966472
+        },
+        "interrupted": 200,
+        "softwareStopMs": {
+          "count": 200,
+          "p50": 16.4458750000922,
+          "p95": 17.40700000000652,
+          "max": 23.808624999946915
+        },
+        "unaccounted": 0
+      },
+      {
+        "condition": "saturated",
+        "warmConversations": 220,
+        "completed": 220,
+        "failed": 0,
+        "timeouts": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.06750000000010914,
+              "p95": 0.06750000000010914,
+              "minimum": 0.06750000000010914,
+              "maximum": 0.06750000000010914
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 23.939374999999927,
+              "p95": 23.939374999999927,
+              "minimum": 23.939374999999927,
+              "maximum": 23.939374999999927
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 0,
+            "outcomes": {
+              "usable": 0,
+              "deferred": 1,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": null,
+            "lateUsable": 0
+          }
+        },
+        "softwareRenderMs": {
+          "count": 220,
+          "p50": 24.818499999993946,
+          "p95": 25.316875000018626,
+          "minimum": 22.629625000001397,
+          "maximum": 29.665333000011742
+        },
+        "interrupted": 200,
+        "softwareStopMs": {
+          "count": 200,
+          "p50": 16.530665999976918,
+          "p95": 17.47091699996963,
+          "max": 18.839833999983966
+        },
+        "unaccounted": 0
+      },
+      {
+        "condition": "hung",
+        "warmConversations": 220,
+        "completed": 220,
+        "failed": 0,
+        "timeouts": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.10829199999989214,
+              "p95": 0.10829199999989214,
+              "minimum": 0.10829199999989214,
+              "maximum": 0.10829199999989214
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 28.64733399999932,
+              "p95": 28.64733399999932,
+              "minimum": 28.64733399999932,
+              "maximum": 28.64733399999932
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 0,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 1,
+              "expired": 0
+            },
+            "captureToUsable": null,
+            "lateUsable": 0
+          }
+        },
+        "softwareRenderMs": {
+          "count": 220,
+          "p50": 24.616125000000466,
+          "p95": 25.224792000022717,
+          "minimum": 21.69879100000253,
+          "maximum": 40.35245899995789
+        },
+        "interrupted": 200,
+        "softwareStopMs": {
+          "count": 200,
+          "p50": 16.2898330000462,
+          "p95": 17.748874999932013,
+          "max": 20.364457999938168
+        },
+        "unaccounted": 0
+      },
+      {
+        "condition": "optionalMemory",
+        "warmConversations": 220,
+        "completed": 220,
+        "failed": 0,
+        "timeouts": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.2385839999997188,
+              "p95": 0.2385839999997188,
+              "minimum": 0.2385839999997188,
+              "maximum": 0.2385839999997188
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 27.629791999999725,
+              "p95": 27.629791999999725,
+              "minimum": 27.629791999999725,
+              "maximum": 27.629791999999725
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 1,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": {
+              "count": 1,
+              "p50": 8.272082999999839,
+              "p95": 8.272082999999839,
+              "minimum": 8.272082999999839,
+              "maximum": 8.272082999999839
+            },
+            "lateUsable": 0
+          }
+        },
+        "softwareRenderMs": {
+          "count": 220,
+          "p50": 24.919833999942057,
+          "p95": 25.882207999995444,
+          "minimum": 22.328332999954,
+          "maximum": 43.30320799999754
+        },
+        "interrupted": 200,
+        "softwareStopMs": {
+          "count": 200,
+          "p50": 16.317000000039116,
+          "p95": 17.133750000037253,
+          "max": 18.17429200001061
+        },
+        "unaccounted": 0
+      }
+    ],
+    "unobservedMetrics": {
+      "captureToUsable": 2
+    },
+    "failedObjectives": []
+  },
+  "notes": [
+    "Enabled and disabled variants use the same generated assets and the same planned order as the earlier software trial. A software render is a muted Web Audio signal, never a listening decision.",
+    "Keep the first case of each condition separate. These are paired software trials including separate interruptions. The groups of ordinary tests overlap. No statistical inference about user or provider benefit.",
+    "The operator must still select the camera, provider, target hardware, final detection quality limits and acoustic validation."
+  ]
+}

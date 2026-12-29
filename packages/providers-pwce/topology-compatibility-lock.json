@@ -1,0 +1,15 @@
+{
+  "producer": "PWCE",
+  "producerRevision": "ce477dace7f22f849ef4a1abddf73a8cbef9ae8c",
+  "schemaVersion": "1.0.0",
+  "bundleId": "pwce-device-topology.bundle.v1",
+  "bundleVersion": "1.0.0",
+  "bundleDigest": "248d02d4c372a32cdab8ed097cc6190500bc291ceadcb828311cc51083fec97d",
+  "requires": {
+    "bundleId": "pwce-agent-gateway.bundle.v1",
+    "bundleVersion": "1.0.0",
+    "bundleDigest": "32c555ba675b61b4c1ec82245e314a8f6ca537484defbeb48b9fe1b6bdf4e2e2"
+  },
+  "generatedBoundary": "src/topology-bundle.ts",
+  "generatedBoundarySha256": "99f356a32ff66cc6ddb391b6724d15485dce6c331e757de617c028321cadc625"
+}

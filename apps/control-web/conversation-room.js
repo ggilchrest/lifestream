@@ -1,4 +1,5 @@
-import {renderChatSurface} from './chat-surface.js';
+import {installReminderWall} from './reminder-wall.js';
+import {renderChatSurface,chatAction,cardPrompt,readSavedCard} from './chat-surface.js';
 import {AcknowledgmentCache} from './acknowledgments.js';
 import {installIncidentReview} from './incidents.js';
 import { installAutomaticMemory } from "./automatic-memory.js";
@@ -22,6 +23,18 @@ export function installConversationRoom({anchor,api,context}){
  const deliveries=new Map();
  const automaticMemory=installAutomaticMemory({anchor,api,context});
  installIncidentReview({anchor,api,context});
+ const itemSection=document.createElement('section'),itemButton=document.createElement('button');
+ itemButton.type='button';itemButton.className='secondary';itemButton.textContent='Find or remember an item';
+ itemSection.append(itemButton);anchor.append(itemSection);
+ itemButton.onclick=async()=>{
+  const holder=document.createElement('section');itemSection.replaceChildren(itemButton,holder);
+  const active=()=>holder.isConnected&&location.hash==='#conversation';
+  holder.textContent='Checking item access…';
+  try{
+   const {openObjectPanel}=await import('./objects.js');
+   if(active())openObjectPanel({holder,api,context,active});
+  }catch{if(active())holder.textContent='Item controls are unavailable. Try again.';}
+ };
  const presentation=installPresentation({anchor,api,identity:()=>({assistantId:context()?.assistantId,relationshipId:context()?.relationship?.relationshipId??null}),busy:()=>busy||!!output?.turn||!!capture?.pending||!!capture?.speaking,playback:()=>output?.playbackSample()});
  const scope=()=>{const c=context(),s=auth().session;if(auth().mode!=='local-password'||!s||!c?.assistantId)throw new Error('Sign in and select an Assistant first.');return {assistantId:c.assistantId,relationshipId:c.relationship?.relationshipId??null,sessionId:s.sessionId,principalId:s.principalId};};
  const camera=installConversationCamera({anchor:anchor.querySelector('.room-dialogue'),api,scope:()=>{if(session?.ended||Date.parse(auth().session?.expiresAt??'')<=Date.now())throw Error('This conversation has ended.');return {...scope(),endpointId:session?.endpoint?.endpointId??null,sessionRevision:session?.revision??null};}});
@@ -127,20 +140,51 @@ export function installConversationRoom({anchor,api,context}){
    entry.acceptance=(mode==='speech'?output.accept(delivery):Promise.resolve()).then(()=>acknowledge(entry,'endpointAccepted'));await entry.acceptance;if(!same(s,ticket))return;
    if(!entry.stopped)mark(entry,mode==='speech'?'Endpoint accepted · playback pending':'Endpoint accepted');status('Synthetic opening received in this conversation. Human reception is not inferred.');
   }catch(error){if(epoch===ticket)output.stop(error.message);if(!controller.signal.aborted)throw error;}finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();}}});
- let buttonRevision,buttonSource;
- function renderList(messages,entry,s,ticket){
-  renderChatSurface(entry.node.querySelector('.room-turn-text'),messages,(name,item,revision)=>{
-   if(busy||!same(s,ticket))return;
-   buttonSource=entry;buttonRevision=revision;$('message').value=name==='chat'?item:name+' '+item+(name==='snooze'?' for 10 minutes':'');
-   $('message-form').requestSubmit();buttonRevision=undefined;buttonSource=undefined;
-  });
+ async function reconcileCard(source,payload,s,ticket) {
+  const current=()=>source?.node.isConnected&&same(s,ticket)&&!document.hidden;
+  if(!current())return false;
+  let latest;
+  try{
+   latest=await readSavedCard(payload,(body,signal)=>fetch('/api/runtime/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-lifestream-csrf':auth().session.csrfToken},body:JSON.stringify(body),signal}),current);
+  }catch{/* No state proof. An explicit new list read is still available. */}
+  if(!current())return false;
+  if(latest&&renderList(latest.messages,source,s,ticket)){
+    status(latest.confirmed?'Saved. The list has been refreshed.':'The card changed. Review the refreshed list before trying again.',!latest.confirmed);
+    return true;
+  }
+  const target=source.node.querySelector('.room-turn-text');
+  if(target)target.textContent=latest?.text??'Open the saved list to check the result.';
+  return false;
  }
- $('message-form').onsubmit=run(async()=>{const s=scope(),ticket=epoch,source=buttonSource,itemRevision=buttonRevision,text=$('message').value.trim();if(!text||busy)return;busy=true;renderBusy();let entry,controller;try{capture.stop();await suspend();if(!same(s,ticket))return;addTurn('user',text);$('message').value='';entry=addTurn('assistant','');mark(entry,'Responding');status('Responding…');presentation.state('preparing');controller=request=new AbortController();
-  const response=await fetch('/api/runtime/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-lifestream-csrf':auth().session.csrfToken},body:JSON.stringify({assistantId:s.assistantId,...(s.relationshipId?{relationshipId:s.relationshipId}:{}),userInput:text,itemRevision,requestId:crypto.randomUUID(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}),signal:controller.signal});if(!response.ok){const error=await response.json().catch(()=>null);if(error?.code==='list_operation_failed')throw Error(error.message);throw new Error(`Conversation request failed (${response.status}).`);}const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',completed=false;
+ function renderList(messages,entry,s,ticket){
+  return renderChatSurface(entry.node.querySelector('.room-turn-text'),messages,(name,item,revision)=>{
+   if(busy||!same(s,ticket))return;
+   return run(()=>sendMessage({source:entry,payload:chatAction(messages,name,item,revision)}))();
+  },anchor);
+ }
+ $('message-form').onsubmit=run(()=>sendMessage());
+ async function sendMessage(action){const s=scope(),ticket=epoch,source=action?.source,text=action?.payload.userInput??$('message').value.trim();if(!text||busy)return;busy=true;renderBusy();let entry,controller,payload;try{capture.stop();await suspend();if(!same(s,ticket)||source&&!source.node.isConnected)return;addTurn('user',cardPrompt(action?.payload,text));if(!action)$('message').value='';entry=addTurn('assistant','');mark(entry,'Responding');status('Responding…');presentation.state('preparing');controller=request=new AbortController();
+  payload={assistantId:s.assistantId,...(s.relationshipId?{relationshipId:s.relationshipId}:{}),
+   userInput:text,...action?.payload,requestId:crypto.randomUUID(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone};
+  const response=await fetch('/api/runtime/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-lifestream-csrf':auth().session.csrfToken},body:JSON.stringify(payload),signal:controller.signal});if(!response.ok){const error=await response.json().catch(()=>null);if(response.status===403&&error?.code==='list_scope_unavailable'){
+     if(!action&&!$('message').value&&same(s,ticket))$('message').value=text;
+     if(same(s,ticket)){
+      for(const card of anchor.querySelectorAll('.a2ui-card'))card.remove();
+      clearWall();mark(entry,'List unavailable');status('Private lists are unavailable. You can keep chatting.',true);
+      presentation.state('idle');
+     }
+     return;
+    }
+    if(error?.code==='list_operation_failed'||error?.code==='list_card_stale')throw Error(error.message);throw new Error(`Conversation request failed (${response.status}).`);}const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',completed=false;
    while(true){const {done,value}=await reader.read();if(done)break;if(!same(s,ticket))throw new Error('Conversation scope changed.');buffer+=decoder.decode(value,{stream:true});if(buffer.length>262144)throw new Error('Response exceeded its stream limit.');const chunks=buffer.split('\n\n');buffer=chunks.pop()||'';for(const chunk of chunks){const event=chunk.match(/^event: (.+)$/m)?.[1],raw=chunk.match(/^data: (.+)$/m)?.[1];if(!raw)continue;const data=JSON.parse(raw);if(event==='message.delta'){entry.text+=data.text||'';if(entry.text.length>64000)throw new Error('Response exceeded its display limit.');entry.node.querySelector('.room-turn-text').textContent=entry.text;}if(event==='message.surface'){renderList(data.messages,entry,s,ticket);if(source?.node.isConnected)renderList(data.messages,source,s,ticket);}if(event==='interaction.error')throw new Error(data.message||'Response failed.');if(event==='interaction.completed')completed=true;}}
    if(!same(s,ticket))return;if(!completed)throw new Error('Response ended without a successful completion.');mark(entry,'Completed');$('timing').textContent='No pending timing adjustment.';status('Reply completed. Openings remain off until you enable them.');presentation.state('idle');
-  }catch(error){if(entry)mark(entry,controller?.signal.aborted?'Stopped':'Failed');if(!controller?.signal.aborted)throw error;}finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();}}
- });
+  }catch(error){
+   if(entry)mark(entry,controller?.signal.aborted?'Stopped':'Failed');
+   if(same(s,ticket))presentation.state('idle');
+   if(payload&&source&&await reconcileCard(source,payload,s,ticket))return;
+   if(!controller?.signal.aborted)throw error;
+  }finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();}}
+ }
  urgent=installUrgentAttention({anchor,api,scope,output,alertAnchor:$('turns'),stopCurrent:async()=>{epoch++;request?.abort();request=null;capture.stop(false);busy=false;await suspend();renderBusy();},prepareOutput:async mode=>{
   const s=scope(),ticket=epoch;
   // Preserve the direct click gesture for the one shared Web Audio owner.
@@ -150,68 +194,16 @@ export function installConversationRoom({anchor,api,context}){
   if(mode==='speech'&&!value.endpoint.outputModalities.includes('audio'))value=await api('/api/runtime/v1/session-context',{method:'POST',body:JSON.stringify({expectedRevision:value.revision,mode:'audio',audienceScope:value.endpoint.privacyClass==='personal'?'authenticatedSession':'unknown'})});
   if(!same(s,ticket))throw Error('Conversation changed during urgent output setup.');session=value;renderDisclosure();renderBusy();
  }});
- const wall=document.createElement('section');wall.setAttribute('aria-label','Reminders');$('turns').before(wall);
- const reminderClient=crypto.randomUUID();
- let polling=false,expires,wallEpoch=0;
- const cards=new Map();
- function clearWall(){wallEpoch++;clearTimeout(expires);cards.clear();wall.replaceChildren();}
- const audienceCovered=()=>session?.reminderPrivateOnly&&document.documentElement.dataset.audienceProtected==='true';
- const reminderAudience=new MutationObserver(()=>{if(audienceCovered())clearWall();});
- reminderAudience.observe(document.documentElement,{attributes:true,attributeFilter:['data-audience-protected']});
- function wallVisible(){return !audienceCovered()&&!document.hidden&&!wall.closest('[hidden],[inert]')&&!!wall.getClientRects().length&&location.hash==='#conversation';}
-
- async function pollWall(){
-  if(!session?.reminderDisplay||!wallVisible()){if(cards.size)clearWall();return;}
-  if(polling)return;
-  const s=scope(),ticket=epoch,generation=wallEpoch;
-  const current=()=>wallEpoch===generation&&same(s,ticket)&&wallVisible();
-  const poll=action=>api('/api/runtime/v1/reminder-display',{method:'POST',body:JSON.stringify({assistantId:s.assistantId,clientId:reminderClient,...action})});
-  polling=true;
-  try{
-   const sent=performance.now(),result=await poll();
-   if(!current())return;
-   const remaining=5700-(performance.now()-sent);if(remaining<=0){clearWall();return;}
-   clearTimeout(expires);expires=setTimeout(clearWall,remaining);
-   const visible=new Set();
-   for(const card of result.cards){
-    if(!current())return;
-    visible.add(card.key);
-    if(cards.has(card.key)&&cards.get(card.key).dataset.disclosure!==card.disclosure){cards.get(card.key).remove();cards.delete(card.key);}
-    if(!cards.has(card.key)){
-     const section=document.createElement('article');section.dataset.disclosure=card.disclosure;
-     if(!renderChatSurface(section,card.surface,(name,item,revision)=>{
-      if(!same(s,ticket)||busy)return;
-      buttonRevision=revision;$('message').value=name==='chat'?item:name+' '+item+(name==='snooze'?' for 10 minutes':'');
-      $('message-form').requestSubmit();buttonRevision=undefined;
-     }))continue;
-     if(card.disclosure==='private'){
-      const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss';
-      dismiss.onclick=async()=>{if(!current())return;dismiss.disabled=true;
-       try{const result=await poll({dismiss:card.key});if(current()&&!result.activeKeys.includes(card.key))clearWall();}
-       catch{if(current())dismiss.disabled=false;}
-      };
-      section.append(dismiss);
-     }
-     cards.set(card.key,section);wall.append(section);
-    }
-    const buttons=cards.get(card.key).querySelectorAll('button');
-    for(const button of buttons)button.disabled=!card.delivered;
-    if(!card.delivered){
-     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-     if(!current()||!cards.get(card.key)?.isConnected)return;
-     const receipt=await poll({shown:card.key});
-     if(!current())return;
-     if(!receipt.activeKeys.includes(card.key)){cards.get(card.key)?.remove();cards.delete(card.key);continue;}
-     if(receipt.cards.some(x=>x.key===card.key&&x.delivered&&x.disclosure===card.disclosure))for(const button of buttons)button.disabled=false;
-    }
-   }
-   for(const [key,section] of cards)if(!visible.has(key)){section.remove();cards.delete(key);}
-  }catch{clearWall();}finally{polling=false;}
- }
- const wallTimer=setInterval(()=>void pollWall().catch(clearWall),1500);
- for(const event of ['lifestream-audience','lifestream-auth','lifestream-assistant','lifestream-session-context','hashchange'])window.addEventListener(event,clearWall);
- document.addEventListener('visibilitychange',clearWall);
- window.addEventListener('pagehide',()=>{reminderAudience.disconnect();clearInterval(wallTimer);clearWall();});
+ const clearWall=installReminderWall({
+  before:$('turns'),api,session:()=>session,viewActive:()=>location.hash==='#conversation',render:renderChatSurface,
+  capture(){
+   const s=scope(),ticket=epoch,id=session.endpoint?.endpointId,revision=session.revision;
+   return {assistantId:s.assistantId,current:()=>same(s,ticket)&&session?.revision===revision&&session?.endpoint?.endpointId===id};
+  },
+  act:(messages,name,item,revision,clientId)=>{
+   if(!busy)return run(()=>sendMessage({payload:chatAction(messages,name,item,revision,clientId)}))();
+  }
+ });
  const scopeChanged=()=>{let next='';try{next=JSON.stringify(scope());}catch{}if(next===scopeKey)return;clear();scopeKey=next;$('scope').textContent=next?'Refresh to read this Assistant’s session.':'Sign in and select an Assistant.';if(next){presentation.refresh();automaticMemory.refresh();}if(next)void refresh().catch(error=>status(error.message,true));};
  for(const event of ['lifestream-auth','lifestream-assistant','lifestream-relationship'])window.addEventListener(event,scopeChanged);
  // Presentation owns these event resets and refreshes. A second reset here

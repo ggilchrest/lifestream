@@ -12,7 +12,10 @@ function fixture({preparedExpiry=false}={}){
   database:{connection:{prepare(statement){if(statement.startsWith('SELECT s.revision,'))return{get:()=>read('session.endpoint',{revision:control.sessionRevision,profile:JSON.stringify(endpoint),mode:'text',audience:'authenticatedSession',endpointRevision:1})};if(statement.startsWith('SELECT conversation_id AS id FROM sessions'))return{get:()=>read('session.conversation',{id:id(5)})};throw Error('Unapproved fixture metadata surface');}}},
   admin:{conversationRelationshipId:()=>undefined,getActivePersona:()=>read('persona',control.persona),getPreparedRelationshipContext:()=>relation,contextBoundary:()=>read('relationship.context',control.context),initiativeOwner:()=>undefined,noteDiscoveryRequest(){}},
   automaticMemory:{preempt(){}},initiativeHost:{expressionWarmth:()=>read('warmth',undefined)},presentationSelection:{runtimeState:()=>read('presentation',{state:'unavailable',revision:1})},presentationPackages:{},providers:{providers:{}},
-  audiencePermits:()=>read('audience.permits',true),audienceFor:()=>({snapshot:()=>read('audience.revision',{revision:control.audienceRevision})}),audienceIdentity:()=>({}),conversationPolicyBoundary:()=>read('retention.policy',control.policy),
+  readAudience:LifestreamServer.prototype.readAudience,audiencePermits:LifestreamServer.prototype.audiencePermits,
+  personalAudienceSessions:new Set(),personalAudienceKey:LifestreamServer.prototype.personalAudienceKey,
+  audienceFor:()=>({snapshot:()=>read('audience.revision',{revision:control.audienceRevision,privateAllowed:true})}),audienceIdentity:()=>({}),
+  conversationRetentionOwner:{boundary:()=>read('retention.policy',control.policy)},
   conversationPort:()=>({read:()=> '[]',remember(){},observe:event=>events.push(event)}),
   visualInput:{contextAvailability:()=>null,cameraAudienceConfigured:()=>false,selectContext:()=>({reason:'scope_unavailable',view:null}),turnEvidence:()=>undefined},runtimeSelfContext:LifestreamServer.prototype.runtimeSelfContext
  };
@@ -20,7 +23,11 @@ function fixture({preparedExpiry=false}={}){
  // fixture's same strict SQL surface, retaining every original predicate.
  owner.database.readGet=(statement,...args)=>owner.database.connection.prepare(statement).get(...args);
  Object.defineProperty(owner,'state',{get:()=>read('lifecycle',control.state)});owner.health={get status(){return read('runtime.health',control.health);}};
- const context={principalId:id(1),sessionId:id(2),expiresAt:'2099-01-01T00:00:00Z'},history={conversationId:id(5),access:{ordinarySelf:()=>true,scope:{actorId:id(1),effectiveUserId:id(1)},repository:{contentBoundary:()=>read('conversation.content',secret)}}};
+ const context={principalId:id(1),sessionId:id(2),expiresAt:'2099-01-01T00:00:00Z'},history={conversationId:id(5),access:{
+   // Match the current history owner. Other subjects and Assistants have
+   // no access, even though this fixture never enables external reads.
+   auth:{canUseAssistant:(actor,assistant)=>actor===context&&assistant===id(4)&&control.authorized},
+   ordinarySelf:()=>true,current:()=>read('history.authority',control.authorized),scope:{actorId:id(1),effectiveUserId:id(1)},repository:{contentBoundary:()=>read('conversation.content',secret)}}};
  const authorized=()=>{reads.push('authorization');if(control.authorizationThrows)throw Error(secret);return control.authorized;};
  const prepared=Reflect.apply(LifestreamServer.prototype.prepareRuntimeInput,owner,[{assistantId:id(4),conversationId:id(5),userInput:'Controlled predicate check'},context,'inactive','none',authorized,'userTurn',history]);
  reads.length=0;return{prepared,reads,events,control};

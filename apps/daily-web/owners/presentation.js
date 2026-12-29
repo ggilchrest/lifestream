@@ -28,11 +28,13 @@ const nativeSameMediaOwner=(a,b)=>!!a&&!!b&&a.authentication===b.authentication&
 // Presentation is optional. A package or GPU failure never disables conversation controls.
 export function installPresentation({anchor,api,busy,playback,identity,dailyView=false,draftCoordinator=getSettingsDraftCoordinator(),loadRuntime=()=>import('/daily/owners/presentation-runtime.js'),loadMotionControls=()=>import('/daily/owners/presentation-physics-controls.js'),document:doc=document,window:win=window}) {/*BEGIN_NATIVE_MEDIA1*/let nativePresentationLoadedOwner=null,nativePresentationRetired=false,nativePresentationReading=false;/*END_NATIVE_MEDIA1*/
  const section=doc.createElement('section');section.className='presentation-panel';section.setAttribute('aria-label','Assistant appearance');
- section.innerHTML=dailyView?'<div class="presentation-stage"><canvas aria-label="Assistant presentation"></canvas><span class="presentation-state">Idle</span></div><p role="status" class="muted">Checking your saved appearance.</p><div class="daily-appearance-choices"><label>Appearance<select aria-label="Appearance"></select></label><label>Save for<select aria-label="Appearance scope"><option value="default">This device</option><option value="session">This sign-in only</option></select></label><button type="button" data-apply disabled>Use appearance</button><button type="button" data-inherit disabled>Use device default</button><p data-selection-status></p></div>':'<div class="presentation-stage"><canvas aria-label="Assistant presentation"></canvas><span class="presentation-state">Idle</span></div><div class="presentation-controls"><label>Appearance<select aria-label="Appearance"><option value="neutral">Constellation</option></select></label><label>Apply to<select aria-label="Appearance scope"><option value="default">This endpoint</option><option value="session">This session only</option></select></label><div class="actions"><button type="button" data-apply>Apply appearance</button><button type="button" class="secondary" data-refresh>Refresh appearances</button><button type="button" class="secondary" data-restart>Restart display</button><button type="button" class="secondary" data-inherit disabled>Use endpoint default</button></div><p role="status" class="muted">Constellation · appearance does not change identity or voice.</p><p class="muted" data-selection-status></p><p class="muted" data-motion-status></p><details class="presentation-preview"><summary>Preview animations</summary><p class="muted">Preview the applied appearance for five seconds. No speech is generated and no settings are saved.</p><label>Animation state<select aria-label="Animation preview state"><option value="idle">Idle</option><option value="listening">Listening</option><option value="preparing">Preparing</option><option value="speaking">Speaking motion only</option><option value="interrupted">Interrupted</option><option value="working">Working</option><option value="waiting">Waiting</option><option value="failure">Failure</option></select></label><div class="actions"><button type="button" class="secondary" data-preview>Preview animation</button><button type="button" class="secondary" data-end-preview>End preview</button></div><p role="status" data-preview-status>No preview running. Phoneme alignment is not provided.</p><label>Face motion<select aria-label="Face preview motion"><option value="blink">Blink</option><option value="left">Look left</option><option value="right">Look right</option><option value="up">Look up</option><option value="down">Look down</option><option value="center">Look forward</option></select></label><button type="button" class="secondary" data-face-preview>Preview face motion</button><p class="muted">Uses declared blink/gaze mappings. End preview stops either preview. Ambient motion respects reduced-motion preferences; no camera or gaze sensing is used.</p></details></div>';
+ const motionPreview='<details class="presentation-preview"><summary>Preview animations</summary><p class="muted">Preview the applied appearance for five seconds. No speech is generated and no settings are saved.</p><label>Animation state<select aria-label="Animation preview state"><option value="idle">Idle</option><option value="listening">Listening</option><option value="preparing">Preparing</option><option value="speaking">Speaking motion only</option><option value="interrupted">Interrupted</option><option value="working">Working</option><option value="waiting">Waiting</option><option value="failure">Failure</option></select></label><div class="actions"><button type="button" class="secondary" data-preview>Preview animation</button><button type="button" class="secondary" data-end-preview>End preview</button></div><p role="status" data-preview-status>Preview is off.</p><label>Face motion<select aria-label="Face preview motion"><option value="blink">Blink</option><option value="left">Look left</option><option value="right">Look right</option><option value="up">Look up</option><option value="down">Look down</option><option value="center">Look forward</option></select></label><button type="button" class="secondary" data-face-preview>Preview face motion</button><p class="muted">Preview uses only the available motion mappings. Camera access stays off.</p></details>';
+ section.innerHTML=dailyView?'<div class="presentation-stage"><canvas aria-label="Assistant presentation"></canvas><span class="presentation-state">Idle</span></div><p role="status" class="muted">Checking your saved appearance.</p><div class="daily-appearance-choices"><label>Appearance<select aria-label="Appearance"></select></label><label>Save for<select aria-label="Appearance scope"><option value="default">This device</option><option value="session">This sign-in only</option></select></label><button type="button" data-apply disabled>Use appearance</button><button type="button" data-inherit disabled>Use device default</button><p data-selection-status></p><p data-applied-status role="status"></p><button type="button" data-restart>Restart display</button><p data-motion-status class="muted"></p>'+motionPreview+'</div>':'<div class="presentation-stage"><canvas aria-label="Assistant presentation"></canvas><span class="presentation-state">Idle</span></div><div class="presentation-controls"><label>Appearance<select aria-label="Appearance"><option value="neutral">Constellation</option></select></label><label>Apply to<select aria-label="Appearance scope"><option value="default">This endpoint</option><option value="session">This session only</option></select></label><div class="actions"><button type="button" data-apply>Apply appearance</button><button type="button" class="secondary" data-refresh>Refresh appearances</button><button type="button" class="secondary" data-restart>Restart display</button><button type="button" class="secondary" data-inherit disabled>Use endpoint default</button></div><p role="status" class="muted">Constellation · appearance does not change identity or voice.</p><p class="muted" data-selection-status></p><p class="muted" data-motion-status></p>'+motionPreview+'</div>';
  anchor.querySelector('.room-layout').prepend(section);
  const stage=section.querySelector('.presentation-stage');let canvas=stage.querySelector('canvas');stage.hidden=true;
  const select=section.querySelector('[aria-label="Appearance"]'),scope=section.querySelector('[aria-label="Appearance scope"]'),status=section.querySelector('[role="status"]'),button=section.querySelector('[data-apply]');
  const choices=dailyView?section.querySelector('.daily-appearance-choices'):null;
+ const appliedStatus=section.querySelector('[data-applied-status]');
  const previewStatus=section.querySelector('[data-preview-status]'),inherit=section.querySelector('[data-inherit]'),selectionStatus=section.querySelector('[data-selection-status]'),motionStatus=section.querySelector('[data-motion-status]');
  if(choices)choices.remove();
  const describe=mapping=>mapping.degraded?(mapping.effective==='idle'?'uses the idle animation fallback':'has no mapped animation'):'uses its declared animation';
@@ -79,7 +81,14 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
  };
  const isDisplayVisible=()=>displayVisible&&!doc.hidden&&(!dailyView||doc.documentElement.dataset.audienceProtected!=='true')&&stage.isConnected!==false&&!stage.closest('[hidden],[inert]');
  const readDisplayState=()=>({scope:ownerBinding(),visible:isDisplayVisible(),initialized:!!runtime&&!runtime.disposed,pending:!!pending,state:displayError?'failed':runtime&&!runtime.disposed?(isDisplayVisible()?reportedState:'paused'):'unavailable',label:runtime?.current?.label??'Neutral display unavailable',reducedMotion:runtime?.reducedMotion?.matches??null,contextLost:runtime?.renderer?.getContext?.().isContextLost?.()??false,message:status.textContent,diagnostic:lastDiagnostic?structuredClone(lastDiagnostic):null});
- const publish=()=>{if(dailyView)stage.querySelector('.presentation-state').hidden=!!displayError||!runtime||runtime.disposed;const value=readDisplayState(),signature=JSON.stringify(value);if(signature===lastReport)return;lastReport=signature;for(const listener of listeners)listener(structuredClone(value));};
+ const publish=()=>{if(dailyView)stage.querySelector('.presentation-state').hidden=!!displayError||!runtime||runtime.disposed;const value=readDisplayState(),signature=JSON.stringify(value);if(signature===lastReport)return;lastReport=signature;
+  if(appliedStatus){
+   const label=!choiceCurrent()?'':displayError||value.contextLost?'Display unavailable. Restart the display or continue in chat.':
+    !value.initialized?'Display has not started.':!value.visible?'Display paused.':
+    'Showing '+value.label+(value.pending?' while the new appearance loads.':'.');
+   if(appliedStatus.textContent!==label)appliedStatus.textContent=label;
+  }
+  for(const listener of listeners)listener(structuredClone(value));};
  const say=text=>{status.textContent=dailyView&&displayError?'':text;publish();};
  const initialize=()=>{
   if(runtime&&!runtime.disposed)return Promise.resolve(runtime);
@@ -91,11 +100,11 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
    const created=new PresentationRuntime(canvas,{visible:isDisplayVisible(),playback,onDiagnostic:detail=>{if(current())diagnostic(detail.stage,detail.code,detail);},retrieveResource:(route,signal,resourceProgress)=>api(route,{responseType:'arrayBuffer',signal,cache:'no-store',...(resourceProgress?{resourceProgress}:{})}),identity:()=>({assistantId:identity?.()?.assistantId,endpointId:snapshot?.endpointId}),onFailure:text=>{if(!current())return;displayError=text;canvas.hidden=true;say(text);},onState:(state,_semantic,mapping)=>{
     if(!current())return;reportedState=state;physicsControls?.refresh();
     const motion=mapping?.reducedMotion?(mapping?.preview||mapping?.facePreview?'Reduced motion on · explicit five-second preview. End preview stops it.':'Reduced motion on · automatic body and face motion paused. Playback-driven mouth movement remains available.'):'Standard motion · using this display’s accessibility preference.';
-    if(!dailyView&&motionStatus.textContent!==motion)motionStatus.textContent=motion;
+    if(motionStatus&&motionStatus.textContent!==motion)motionStatus.textContent=motion;
     stage.querySelector('.presentation-state').textContent=mapping?.facePreview?'Face preview: '+mapping.facePreview:(mapping?.preview?'Preview: ':'')+state;
-    if(!dailyView&&mapping?.facePreview)previewStatus.textContent=`Face preview ${mapping.facePreview}: uses its declared mapping. No speech is generated.`;
-    else if(!dailyView&&mapping?.preview)previewStatus.textContent=`Preview ${state}: ${describe(mapping)}. No speech is generated.`;
-    else if(!dailyView&&(previewStatus.textContent.startsWith('Preview ')||previewStatus.textContent.startsWith('Face preview ')))previewStatus.textContent='Preview ended. Following the conversation again.';
+    if(previewStatus&&mapping?.facePreview)previewStatus.textContent=`Face preview ${mapping.facePreview}: uses its declared mapping. No speech is generated.`;
+    else if(previewStatus&&mapping?.preview)previewStatus.textContent=`Preview ${state}: ${describe(mapping)}. No speech is generated.`;
+    else if(previewStatus&&(previewStatus.textContent.startsWith('Preview ')||previewStatus.textContent.startsWith('Face preview ')))previewStatus.textContent='Preview ended. Following the conversation again.';
     publish();
    }});
    if(!current()){created.dispose();throw new Error('Display scope is no longer current.');}
@@ -119,7 +128,7 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
  const shared=watchSharedAppearances({
   active:item=>!!pending||item.id===effective&&item.digest===effectiveDigest,
   visible:()=>isDisplayVisible()&&choiceCurrent(),
-  read:()=>api('/api/runtime/v1/presentation'),
+  read:signal=>api('/api/runtime/v1/presentation',{signal}),
   refresh:refreshShared,
   retire:()=>{clear();refreshShared();}
  });
@@ -186,6 +195,9 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
     const next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});if(ticket!==epoch||key!==ownerKey()||!choiceCurrent())throw new Error('The session changed before the appearance could be applied.');if(!shared.accept(next))throw Error('Appearance access changed.');snapshot=next;runtime?.setMouthSettings?.(snapshot.mouthSettings);if(busy())throw new Error('Selection saved; wait until the turn finishes, then refresh appearances.');
     const accepted=savedItem();if(!accepted||accepted.id!==target.id||accepted.digest!==target.digest)throw new Error('The effective selection changed during the save. Current display retained; refresh appearances before continuing.');
    }
+   if(candidate&&snapshot?.sharedCatalog&&(!await shared.confirm(target,snapshot.endpointId,controller.signal)||
+    controller.signal.aborted||ticket!==epoch||renderer!==runtime||key!==ownerKey()||!choiceCurrent()||busy()))
+    throw Error('Appearance access changed.');
    if(candidate){loadingStage='commit';commitStarted=performance.now();renderer.commit(candidate);diagnostic('commit','ok',{durationMs:performance.now()-commitStarted,timings:renderer.readPreparationDiagnostic?.()?.timings});prepared.delete(candidate);effective=target.id;effectiveDigest=target.digest;}
    say(dailyView?target.label:`${target.label} · ${target.manifest?.speech?'Timed mouth cues for compatible acknowledgments; ':''}${target.manifest?.capabilities.lipSync==='amplitude'||target.id==='neutral'?'Amplitude-driven mouth; no phoneme timing':'No live mouth mapping'}.`);
    if(clearOverride)select.value=target.id;
@@ -209,20 +221,50 @@ export function installPresentation({anchor,api,busy,playback,identity,dailyView
   const ticket=epoch;quietOwner=key;
   quietRead=Promise.resolve().then(refresh).catch(()=>{if(ticket===epoch)say(lastDiagnostic?diagnosticNotice(lastDiagnostic):'Appearances could not be refreshed. Check your private session access.');}).finally(()=>{quietRead=null;if(quietAgain){quietAgain=false;void refreshQuietly();}});
   return quietRead;
- };button.onclick=run(()=>apply());inherit.onclick=run(()=>apply(true,true));if(!dailyView){section.querySelector('[data-refresh]').onclick=run(refresh);
- section.querySelector('[data-preview]').onclick=run(async()=>{if(busy()||pending)throw new Error('Wait until the turn and appearance loading finish before previewing.');await initialize();if(busy()||pending)throw new Error('The conversation changed; preview was not started.');const state=section.querySelector('[aria-label="Animation preview state"]').value,mapping=runtime.preview(state);say(`${runtime.current.label} · appearance does not change identity or voice.`);previewStatus.textContent=`Preview ${state}: ${describe(mapping)}. No speech is generated.`;});
- section.querySelector('[data-face-preview]').onclick=run(async()=>{if(busy()||pending)throw new Error('Wait until the turn and appearance loading finish before previewing.');await initialize();if(busy()||pending)throw new Error('The conversation changed; preview was not started.');runtime.previewFace(section.querySelector('[aria-label="Face preview motion"]').value);say(`${runtime.current.label} · appearance does not change identity or voice.`);});
- section.querySelector('[data-end-preview]').onclick=()=>{runtime?.endPreview();previewStatus.textContent='Preview ended. Following the conversation again.';};
+ };button.onclick=run(()=>apply());inherit.onclick=run(()=>apply(true,true));if(!dailyView)section.querySelector('[data-refresh]').onclick=run(refresh);
+ const surface=choices??section;
+ const previewCommand=(mode,selector)=>run(async()=>{
+  if(!choiceCurrent()||busy()||pending||!isDisplayVisible())throw Error('Finish the turn and open the Assistant before previewing.');
+  const token=epoch,owner=ownerKey();
+  const prepared=await initialize();
+  if(token!==epoch||owner!==ownerKey()||!isDisplayVisible()||!choiceCurrent()||busy()||pending||prepared!==runtime)return;
+  const selected=surface.querySelector(selector).value;
+  try{
+   if(mode==='face')runtime.previewFace(selected);
+   else{
+    const mapping=runtime.preview(selected);
+    previewStatus.textContent='Preview '+selected+' · '+describe(mapping);
+   }
+   say(runtime.current.label+' · Preview only. Your settings and voice are unchanged.');
+  }catch{previewStatus.textContent='This appearance has no matching motion. Choose a supported state.';}
+ });
+ const animatePreview=surface.querySelector('[data-preview]');
+ if(animatePreview){
+  animatePreview.onclick=previewCommand('body','[aria-label="Animation preview state"]');
+  surface.querySelector('[data-face-preview]').onclick=previewCommand('face','[aria-label="Face preview motion"]');
+  surface.querySelector('[data-end-preview]').onclick=()=>{runtime?.endPreview();previewStatus.textContent='Preview ended. Following the conversation again.';};
  }
  draftCoordinator.register({id:'appearance-selection',destination:'appearance',scope:()=>dailyView&&!choiceCurrent()?null:JSON.stringify([win.lifestreamUserContext?.read?.()?.contextRef,currentContext,snapshot?.endpointId]),isDirty:()=>!!snapshot&&(!!pending||selectionWriteUnconfirmed||select.value!==(savedItem()?.id??'neutral')||dailyView&&scope.value!=='default'),discard:()=>{if(pending||selectionWriteUnconfirmed||dailyView&&!choiceCurrent())return false;select.value=savedItem()?.id??'neutral';if(dailyView)scope.value='default';selectionSummary();return true;},focus:()=>select.focus()});
- const clear=()=>{shared.clear();selectionWriteUnconfirmed=false;physicsControls?.clear();/*BEGIN_NATIVE_MEDIA1*/nativePresentationLoadedOwner=null;/*END_NATIVE_MEDIA1*/if(!dailyView){motionStatus.textContent='';previewStatus.textContent='No preview running.';}epoch++;refreshSequence++;restoreDeferred=false;pending?.abort();pending=null;snapshot=null;effective='neutral';effectiveDigest='neutral-v1';runtime?.dispose();runtime=null;acknowledgmentOwnerKey=null;rendererOwner=null;initializing=null;displayError=null;reportedState='idle';lastDiagnostic=null;canvas.hidden=true;stage.querySelector('.presentation-state').textContent='Display unavailable';{button.disabled=true;selectionSummary();const option=doc.createElement('option');option.textContent='Constellation';option.value='neutral';select.replaceChildren(option);select.value='neutral';}say(dailyView?(doc.documentElement.dataset.audienceProtected==='true'?'Private appearance is protected.':!win.lifestreamAuth.session?'Sign in to view your saved appearance.':'Checking your saved appearance.'):'Sign in and apply a session endpoint to choose an appearance.');};
+ const clear=()=>{shared.clear();selectionWriteUnconfirmed=false;physicsControls?.clear();/*BEGIN_NATIVE_MEDIA1*/nativePresentationLoadedOwner=null;/*END_NATIVE_MEDIA1*/if(motionStatus)motionStatus.textContent='';if(previewStatus)previewStatus.textContent='Preview is off.';epoch++;refreshSequence++;restoreDeferred=false;pending?.abort();pending=null;snapshot=null;effective='neutral';effectiveDigest='neutral-v1';runtime?.dispose();runtime=null;acknowledgmentOwnerKey=null;rendererOwner=null;initializing=null;displayError=null;reportedState='idle';lastDiagnostic=null;canvas.hidden=true;stage.querySelector('.presentation-state').textContent='Display unavailable';{button.disabled=true;selectionSummary();const option=doc.createElement('option');option.textContent='Constellation';option.value='neutral';select.replaceChildren(option);select.value='neutral';}say(dailyView?(doc.documentElement.dataset.audienceProtected==='true'?'Private appearance is protected.':!win.lifestreamAuth.session?'Sign in to view your saved appearance.':'Checking your saved appearance.'):'Sign in and apply a session endpoint to choose an appearance.');};
  const contextKey=()=>{const value=identity?.();return JSON.stringify([value?.assistantId??null,value?.relationshipId??null,value?.profileId??null,value?.profileRevision??null]);};
  let currentContext=contextKey(),currentOwner=ownerKey();
  for(const event of ['lifestream-assistant','lifestream-relationship'])win.addEventListener(event,()=>{const next=contextKey();if(next===currentContext)return;currentContext=next;currentOwner=ownerKey();clear();refreshQuietly();});
  for(const event of ['lifestream-user-context','lifestream-auth'])win.addEventListener(event,()=>{const next=ownerKey();if(next===currentOwner)return;currentOwner=next;currentContext=contextKey();clear();refreshQuietly();});
  win.addEventListener('lifestream-session-context',()=>{currentOwner=ownerKey();currentContext=contextKey();clear();refreshQuietly();});
  const release=()=>{physicsControls?.clear();epoch++;refreshSequence++;restoreDeferred=false;pending?.abort();pending=null;runtime?.dispose();runtime=null;acknowledgmentOwnerKey=null;rendererOwner=null;initializing=null;effective='neutral';effectiveDigest='neutral-v1';};
- if(!dailyView)section.querySelector('[data-restart]').onclick=run(async()=>{if(busy())throw new Error('Wait until the turn finishes before restarting the display.');release();const old=canvas;canvas=old.cloneNode(false);old.replaceWith(canvas);canvas.hidden=true;displayError=null;await refresh();say('Display restarted. '+(runtime?.current?.label??'Constellation'));});
+ const restart=surface.querySelector('[data-restart]');
+ if(restart)restart.onclick=run(async()=>{
+  if(!choiceCurrent()||busy()||pending)throw Error('Finish the turn and return to your private session before restarting the display.');
+  release();
+  const token=epoch,key=ownerKey();
+  const old=canvas;canvas=old.cloneNode(false);old.replaceWith(canvas);
+  canvas.hidden=true;displayError=null;lastDiagnostic=null;publish();
+  await refresh();
+  if(token===epoch&&key===ownerKey()&&choiceCurrent()&&runtime&&!displayError){
+   say('Display restarted. '+(runtime.current?.label??'Constellation'));
+   selectionSummary();
+  }
+ });
  for(const event of ['hashchange','lifestream-navigation'])win.addEventListener(event,()=>{if(isDisplayVisible())refreshQuietly();});
  win.addEventListener('lifestream-audience',event=>{
   if(!dailyView){clear();if(event.detail?.privateAllowed&&isDisplayVisible())refreshQuietly();return;}

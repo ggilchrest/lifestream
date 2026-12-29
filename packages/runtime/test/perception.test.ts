@@ -162,7 +162,9 @@ test('failed provenance authority checks cannot retire a synchronously renewed, 
     const admitted=h.visual.submit(active.target,active.leaseId,'endpoint-clock',[h.frame(active.mappingId,0)],'old-proof');await admitted.completion;
     const offered=h.visual.negotiate(active.target,['1.0.0'],true),before=h.visual.cameraState(active.target.sessionId);
     mutate=()=>{
-      if(operation==='renew')h.visual.renew(active.target,active.leaseId,{expectedRevision:before.revision,challengeId:offered.challenge!.id,endpointClockId:'endpoint-clock',endpointReceivedMonotonicMs:6000},authority);
+      // The endpoint clock must advance with the host. This case exercises
+      // authority reentrancy across a valid renewal, not a clock restart.
+      if(operation==='renew')h.visual.renew(active.target,active.leaseId,{expectedRevision:before.revision,challengeId:offered.challenge!.id,endpointClockId:'endpoint-clock',endpointReceivedMonotonicMs:5040},authority);
       else if(operation==='replace'){h.visual.stop(active.target.sessionId,active.leaseId,active.target.principalId);h.begin(active.target);}
       else h.visual.rebindAudience(active.target.sessionId,active.leaseId,active.target,{...active.target,audienceRevision:2});
     };
@@ -713,4 +715,59 @@ test('equivalent host scopes compare independently of object property insertion 
   const admitted=h.visual.submit(reordered,active.leaseId,'endpoint-clock',[h.frame(active.mappingId,0)],'reordered');assert.equal((await admitted.completion).status,'complete');
   const candidate=Object.fromEntries(Object.entries({...active.target,audienceRevision:2}).reverse()) as VisualScope;
   const next=h.visual.rebindAudience(active.target.sessionId,active.leaseId,reordered,candidate);assert.equal(next.camera.captureActive,true);assert.ok(next.rebase(admitted.provenance));h.visual.close();
+});
+test('a negotiated challenge belongs to one exact endpoint, actor and source epoch',()=>{
+ for(const patch of [{assistantId:'another'},{sourceBindingRef:'another'},{captureConfigurationRevision:2},{endpointId:'another'},{sessionRevision:2},{scopeGeneration:2}]){
+  const h=harness(),original=scope();
+  try{
+   const negotiated=h.visual.negotiate(original,['1.0.0'],true);
+   const command={expectedRevision:0,challengeId:negotiated.challenge!.id,endpointClockId:'clock',endpointReceivedMonotonicMs:5000};
+   assert.throws(()=>h.visual.enable({...original,...patch},command,authority),(error:unknown)=>error instanceof VisualAdmissionError&&error.reason==='clock_challenge_invalid',JSON.stringify(patch));
+   assert.throws(()=>h.visual.enable(original,command,authority));
+   assert.equal(h.visual.cameraState(original.sessionId).captureActive,false);
+  }finally{h.visual.close();}
+ }
+});
+
+test('renewal cannot silently replace the endpoint clock, jump its epoch or replay a pre-mapping frame',()=>{
+ for(const [clock,received] of [['different',6050],['endpoint-clock',4999],['endpoint-clock',10000]] as const){
+  const h=harness(),active=h.begin();
+  try{
+   h.advance(1000);
+   const offer=h.visual.negotiate(active.target,['1.0.0'],true);
+   assert.throws(()=>h.visual.renew(active.target,active.leaseId,{expectedRevision:1,challengeId:offer.challenge!.id,endpointClockId:clock,endpointReceivedMonotonicMs:received},authority));
+   assert.equal(h.visual.cameraState(active.target.sessionId).captureActive,false);
+  }finally{h.visual.close();}
+ }
+ const h=harness(),active=h.begin();
+ try{assert.throws(()=>h.visual.submit(active.target,active.leaseId,'endpoint-clock',[h.frame(active.mappingId,0,4999)],'before-capture'));}
+ finally{h.visual.close();}
+});
+
+test('withdrawal, saturation or timeout before provider entry releases frames without interpreter access',async()=>{
+ for(const event of ['stop','scope','busy','deadline'] as const){
+  let allowed=true,ready=true,calls=0;
+  const h=harness({...provider,interpret:(request,signal)=>{calls++;return provider.interpret(request,signal);}},()=>allowed,{},undefined,()=>ready);
+  try{
+   const active=h.begin();
+   const batch=h.visual.submit(active.target,active.leaseId,'endpoint-clock',[h.frame(active.mappingId,0)],'transition');
+   if(event==='stop')h.visual.stop(active.target.sessionId,active.leaseId,active.target.principalId);
+   if(event==='scope')allowed=false;
+   if(event==='busy')ready=false;
+   if(event==='deadline')h.advance(3000);
+   const result=await batch.completion;
+   assert.equal(calls,0,event);
+   assert.notEqual(result.status,'complete');
+   assert.equal(h.visual.resourceUsage().rawBytes,0);
+   if(event==='busy')assert.ok(h.visual.isAdmissionDeferral(result));
+  }finally{h.visual.close();}
+ }
+});
+test('an explicit handoff or suspension before capture cancels an outstanding one-use challenge',()=>{
+ const h=harness(),target=scope();
+ const negotiated=h.visual.negotiate(target,['1.0.0'],true);
+ h.visual.invalidate(target.sessionId);
+ assert.throws(()=>h.visual.enable(target,{expectedRevision:0,challengeId:negotiated.challenge!.id,endpointClockId:'clock',endpointReceivedMonotonicMs:5000},authority));
+ assert.equal(h.visual.cameraState(target.sessionId).captureActive,false);
+ h.visual.close();
 });

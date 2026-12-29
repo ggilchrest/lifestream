@@ -21,3 +21,17 @@ test("explicit conditioning projects reference without changing retained PCM or 
  assert.equal(synthesisReference(legacy)?.transcript,"Synthetic");assert.equal(synthesisReference(continuation)?.transcript,"Synthetic");assert.equal(synthesisReference(expressive)?.transcript,"");assert.equal(synthesisReference(expressive)?.dataBase64,reference.dataBase64);assert.equal(expressive.reference?.transcript,"Synthetic");
  assert.throws(()=>parseVoiceSettings({reference,conditioningMode:"other"}));assert.throws(()=>parseVoiceSettings({conditioningMode:"reference"}));assert.throws(()=>parseVoiceSettings({reference:{...reference,transcript:""},conditioningMode:"continuation"}));
 });
+
+test('conditioning capability checks gate a reference and combined instruction independently',async()=>{
+ const {supportedConditioning}=await import('../src/runtime/voice-settings.ts');
+ const ref={sampleRateHz:16000,dataBase64:Buffer.alloc(64000,1).toString('base64'),transcript:'Reference text',consent:true};
+ const selected={reference:true,description:true,combined:false};
+ const combined=parseVoiceSettings({description:'Softer',reference:ref,conditioningMode:'reference'});
+ assert.equal(supportedConditioning(combined,selected),false);
+ assert.equal(supportedConditioning(combined,{...selected,combined:true}),true);
+ assert.equal(supportedConditioning({...combined,conditioningMode:'continuation'},{...selected,combined:true}),false);
+ assert.equal(supportedConditioning({...combined,description:''},selected),true);
+ assert.equal(supportedConditioning({...combined,description:''},{...selected,reference:false}),false);
+ assert.equal(supportedConditioning({...defaultVoiceSettings,seed:4},{...selected,description:false}),false);
+ assert.equal(supportedConditioning({...defaultVoiceSettings},{reference:false,description:false}),true);
+});

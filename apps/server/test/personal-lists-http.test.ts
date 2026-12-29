@@ -68,7 +68,51 @@ for(const explicitCalendar of [false,true])test(`${explicitCalendar?'explicit Ca
     .component.Button;
   const target = control.action.context[0].value.literalString,
     itemRevision = control.action.context[1].value.literalNumber;
+  const listSurfaceId=payload.messages[1].beginRendering.surfaceId;
+  const stored=()=>app.database.connection.prepare('SELECT revision,done FROM personal_list_items WHERE id=?').get(target)!;
   assert.equal((await chat('done ' + target, { executionMode: 'replay' })).status, 403);
+  for(const [command,fields] of [
+    ['done '+target,{itemRevision,listSurfaceId:randomUUID()}],
+    ['reopen '+target,{itemRevision,listSurfaceId}],
+    ['done '+target,{itemRevision:2,listSurfaceId}],
+    ['done wood glue',{itemRevision,listSurfaceId}],
+    ['Add hinges to my shopping list',{listSurfaceId}],
+    ['done '+target,{listSurfaceId}],
+  ] as const) assert.equal((await chat(command,fields)).status,409);
+  assert.equal(stored().revision,1);
+  const extract=async(r:Response)=>{
+    const raw=await r.text();assert.equal(r.status,200,raw);
+    return JSON.parse(raw.match(/event: message.surface\ndata: (.*)/)![1]!);
+  };
+  const form=await extract(await chat('Remind me to read a book'));
+  const submit={listSurfaceId:form.messages[1].beginRendering.surfaceId,requestId:randomUUID()};
+  const schedule='Remind me to read a book next time I am in the shop';
+  assert.equal((await chat('Remind me to change plans next time I am in the shop',submit)).status,409);
+  assert.equal((await chat(schedule,{...submit,refreshListSurface:true})).status,409);
+  const size=()=>app.database.connection.prepare("SELECT count(*) AS n FROM personal_list_items WHERE list='reminders'").get()!.n;
+  assert.equal(size(),0);
+  await (await chat(schedule,submit)).body?.cancel();
+  const reread=await chat(schedule,{...submit,refreshListSurface:true});
+  assert.equal(reread.status,200);
+  assert.match(await reread.text(),/read a book/);
+  await extract(await chat(schedule,submit));
+  assert.equal((await chat(schedule,{listSurfaceId:submit.listSurfaceId})).status,409);
+  assert.equal(size(),1);
+  const second=await extract(await chat('Show my shopping list'));
+  const other={listSurfaceId:second.messages[1].beginRendering.surfaceId,itemRevision,requestId:randomUUID()};
+  const old={listSurfaceId,itemRevision,requestId:randomUUID()};
+  const finish='done '+target;
+  const changed=await extract(await chat(finish,other));
+  const fresh=changed.messages[1].beginRendering.surfaceId;
+  assert.equal(stored().revision,2);
+  assert.equal((await chat(finish,old)).status,409);
+  const repaired=await extract(await chat(finish,{...old,refreshListSurface:true}));
+  assert.match(JSON.stringify(repaired),/Reopen/);
+  assert.equal(stored().revision,2);
+  assert.equal((await chat('reopen '+target,{listSurfaceId:fresh,itemRevision:2})).status,200);
+  assert.equal(stored().revision,3);
+  const permitted=await extract(await chat('Show my shopping list'));
+  const beforeChange={listSurfaceId:permitted.messages[1].beginRendering.surfaceId,itemRevision:3};
   const denied = await post('/api/runtime/v1/session-context', {
     expectedRevision: 1,
     mode: 'text',
@@ -85,10 +129,13 @@ for(const explicitCalendar of [false,true])test(`${explicitCalendar?'explicit Ca
       })
     ).ok,
   );
-  assert.equal((await chat('done ' + target, { itemRevision })).status, 200);
+  assert.equal((await chat('done '+target,beforeChange)).status,409);
+  // Legacy clients without a surface ID still require an exact saved ID and revision.
+  assert.equal((await chat('done ' + target, { itemRevision:3 })).status, 200);
   assert.equal((await chat('reopen ' + target, { itemRevision })).status, 409);
   assert.ok((await post('/api/auth/v1/sign-out', {})).ok);
   await login(false);
+  assert.equal((await chat(finish,{...other,refreshListSurface:true})).status,409);
   assert.match(await (await chat('Show my shopping list')).text(), /wood glue \(done\)/);
   assert.doesNotMatch(await (await chat("What's left?")).text(), /wood glue/);
 });

@@ -12,6 +12,10 @@
       "types": "./dist/initiative/coordinator.d.ts",
       "import": "./dist/initiative/coordinator.js"
     },
+    "./desktop/guard": {
+      "types": "./dist/desktop/guard.d.ts",
+      "import": "./dist/desktop/guard.js"
+    },
     "./inference": {
       "types": "./dist/inference/port.d.ts",
       "import": "./dist/inference/port.js"
@@ -23,6 +27,10 @@
     "./inference/prompt": {
       "types": "./dist/inference/prompt.d.ts",
       "import": "./dist/inference/prompt.js"
+    },
+    "./voice/segment-timing": {
+      "types": "./dist/voice/segment-timing.d.ts",
+      "import": "./dist/voice/segment-timing.js"
     },
     "./voice/segmenter": {
       "types": "./dist/voice/segmenter.d.ts",
@@ -147,6 +155,10 @@
     "./dreaming/run": {
       "types": "./dist/dreaming/run.d.ts",
       "import": "./dist/dreaming/run.js"
+    },
+    "./visual-memory/comparison": {
+      "types": "./dist/visual-memory/comparison.d.ts",
+      "import": "./dist/visual-memory/comparison.js"
     },
     "./perception/observation": {
       "types": "./dist/perception/observation.d.ts",

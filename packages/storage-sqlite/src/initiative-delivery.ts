@@ -33,7 +33,7 @@ export type InitiativeDeliveryAction =
   | { type: "eligible" }
   | { type: "generated"; preparedViewId: string; interactionId: string; preparedDigest?:string }
   | { type: "queue"; limits: InitiativeOpeningLimits; current: (tx: Transaction) => boolean }
-  | { type: "beginEmission"; awaitPlayback?:boolean; receiptId: string; current: (tx: Transaction) => boolean }
+  | { type: "beginEmission"; awaitPlayback?:boolean; limits?: InitiativeOpeningLimits; receiptId: string; current: (tx: Transaction) => boolean }
   | { type: "emitted"; receiptId: string }
   | { type: "acknowledge"; sessionId: string; receiptId: string; kind: Acknowledgment }
   | { type: "finish"; state: "suppressed" | "expired" | "failed" | "cancelled" | "unknown"; reasons: string[] }
@@ -73,6 +73,23 @@ export class InitiativeDeliveryRepository {
   list(scope: InitiativeScope): InitiativeDeliveryRecord[] {
     return (this.database.connection.prepare("SELECT * FROM initiative_delivery WHERE scope_key=? ORDER BY updated_ms DESC,opportunity_id LIMIT 64").all(scopeKey(scope)) as Row[]).map(decode);
   }
+  // Handoffs change sessions. A real reply belongs to the latest observed
+  // social opening in this exact conversation, never to an unrelated topic.
+  latestOpening(scope:InitiativeScope,conversationId:string):InitiativeDeliveryRecord|undefined{
+    const row=this.database.readGet<Row>(`SELECT * FROM initiative_delivery
+      WHERE scope_key=? AND budget_state='charged'
+        AND json_extract(opportunity_json,'$.conversationId')=?
+        AND json_extract(outcome_json,'$.lastDeliveryStage') IN ('emitted','acknowledged')
+      ORDER BY reserved_ms DESC,rowid DESC LIMIT 1`,scopeKey(scope),conversationId);
+    return row?decode(row):undefined;
+  }
+  private unanswered(tx:Transaction,key:string,opportunity:InitiativeOpportunity):boolean{
+    return !!tx.get(`SELECT 1 FROM initiative_unanswered_topics u
+      LEFT JOIN initiative_delivery d ON d.opportunity_id=u.opportunity_id AND d.scope_key=u.scope_key
+      WHERE u.scope_key=? AND u.topic_hash=? AND (u.session_id=? OR
+        json_extract(d.opportunity_json,'$.conversationId')=?) LIMIT 1`,
+      key,digest(opportunity.topicKey),opportunity.sessionId,opportunity.conversationId);
+  }
   private inferenceCounts(tx:Transaction,scope:InitiativeScope,now:number):InitiativeInferenceUsage {
     const relationshipHour=tx.get<{n:number}>("SELECT count(*) AS n FROM initiative_inference_calls WHERE scope_key=? AND started_ms>?",scopeKey(scope),now-3_600_000)!.n;
     const runtimeHour=tx.get<{n:number}>("SELECT count(*) AS n FROM initiative_inference_calls WHERE started_ms>?",now-3_600_000)!.n;
@@ -82,9 +99,24 @@ export class InitiativeDeliveryRepository {
   inferenceUsage(scope:InitiativeScope):InitiativeInferenceUsage {
     return this.database.transaction(tx=>this.inferenceCounts(tx,scope,this.clock(tx)));
   }
-  /** Cheap pre-generation guard; queue still rechecks atomically before reserving. */
+  private restriction(tx:Transaction,key:string,now:number,limits:InitiativeOpeningLimits,excludeId=""):"openingBudget"|"cooldown"|undefined {
+    const {perHour,perDay,minimumGapMs}=limits;
+    if(!Number.isInteger(perHour)||perHour<0||perHour>12||!Number.isInteger(perDay)||perDay<0||perDay>48||
+        !Number.isInteger(minimumGapMs)||minimumGapMs<120_000||minimumGapMs>7_200_000)throw new Error("Invalid Initiative opening limits");
+    const counts=tx.get<{hour:number;day:number;last:number|null}>(`SELECT coalesce(sum(reserved_ms>?),0) AS hour,
+      count(*) AS day,max(reserved_ms) AS last FROM initiative_delivery
+      WHERE scope_key=? AND budget_state IN ('held','charged') AND reserved_ms>? AND opportunity_id<>?`,
+      now-3_600_000,key,now-86_400_000,excludeId)!;
+    if(counts.hour>=perHour||counts.day>=perDay)return "openingBudget";
+    return counts.last!==null&&now-counts.last<minimumGapMs?"cooldown":undefined;
+  }
+  private requireCapacity(tx:Transaction,key:string,now:number,limits:InitiativeOpeningLimits,excludeId=""){
+    const reason=this.restriction(tx,key,now,limits,excludeId);
+    if(reason)throw new Error(reason==="cooldown"?"Initiative opening cooldown":"Initiative opening budget exhausted");
+  }
+  /** Pre-generation guard. Queue and first output recheck under the same writer. */
   openingRestriction(scope:InitiativeScope,limits:InitiativeOpeningLimits):"openingBudget"|"cooldown"|undefined {
-    return this.database.transaction(tx=>{const now=this.clock(tx),counts=tx.get<{hour:number;day:number;last:number|null}>("SELECT coalesce(sum(reserved_ms>?),0) AS hour,count(*) AS day,max(reserved_ms) AS last FROM initiative_delivery WHERE scope_key=? AND budget_state IN ('held','charged') AND reserved_ms>?",now-3_600_000,scopeKey(scope),now-86_400_000)!;return counts.hour>=limits.perHour||counts.day>=limits.perDay?"openingBudget":counts.last!==null&&now-counts.last<limits.minimumGapMs?"cooldown":undefined;});
+    return this.database.transaction(tx=>this.restriction(tx,scopeKey(scope),this.clock(tx),limits));
   }
   /** Persist before the only provider call. A reservation is never refunded: an
    * uncertain crash between this commit and provider invocation must not permit retry.
@@ -117,7 +149,7 @@ export class InitiativeDeliveryRepository {
   }
   /** Admission is after host qualification. Identity strings in a record are not authority.
    * Strict source watermarks intentionally coalesce simultaneous/out-of-order events. */
-  admit(scope: InitiativeScope,opportunity: InitiativeOpportunity,current: (tx: Transaction)=>boolean,limits={perRelationship:4,perRuntime:16}): InitiativeDeliveryRecord {
+  admit(scope: InitiativeScope,opportunity: InitiativeOpportunity,current: (tx: Transaction)=>boolean,limits={perRelationship:4,perRuntime:16},previousDedupKey?:(sessionId:string)=>string): InitiativeDeliveryRecord {
     validate(opportunity,"RelationalOpportunity");
     if(scopeKey(scope)!==scopeKey(opportunity))throw new Error("Invalid Initiative scope");
     if(!Number.isInteger(limits.perRelationship)||limits.perRelationship<1||limits.perRelationship>8||!Number.isInteger(limits.perRuntime)||limits.perRuntime<1||limits.perRuntime>32)throw new Error("Invalid Initiative queue limits");
@@ -127,7 +159,17 @@ export class InitiativeDeliveryRepository {
       if(observed>received||received>now||expires<=now||expires>observed+600_000||expires<=observed||now-observed>600_000)throw new Error("Stale Initiative source");
       const cursor=tx.get<{observed_ms:number}>("SELECT observed_ms FROM initiative_source_watermarks WHERE scope_key=? AND source_kind=?",key,opportunity.sourceKind);
       if(cursor&&observed<=cursor.observed_ms)throw new Error("Initiative source already consumed");
-      if(tx.get("SELECT 1 FROM initiative_unanswered_topics WHERE scope_key=? AND session_id=? AND topic_hash=?",key,opportunity.sessionId,digest(opportunity.topicKey)))throw new Error("Unanswered Initiative topic");
+      if(this.unanswered(tx,key,opportunity))throw new Error("Unanswered Initiative topic");
+      if(tx.get("SELECT 1 FROM initiative_delivery WHERE scope_key=? AND dedup_hash=?",key,digest(opportunity.dedupKey)))
+        throw new Error("Initiative source already consumed");
+      // Older builds included the session in the occurrence digest. Compare
+      // retained legacy receipts under their original session without rewriting them.
+      if(previousDedupKey){
+        const legacy=tx.all<{session_id:string}>(`SELECT DISTINCT session_id FROM initiative_delivery
+          WHERE scope_key=? AND json_extract(opportunity_json,'$.dedupKey') NOT LIKE 'occurrence:%'`,key);
+        for(const prior of legacy)if(tx.get("SELECT 1 FROM initiative_delivery WHERE scope_key=? AND dedup_hash=?",
+          key,digest(previousDedupKey(prior.session_id))))throw new Error("Initiative source already consumed");
+      }
       const own=tx.get<{n:number}>(`SELECT count(*) AS n FROM initiative_delivery WHERE scope_key=? AND state IN ${active}`,key)!.n;
       const all=tx.get<{n:number}>(`SELECT count(*) AS n FROM initiative_delivery WHERE state IN ${active}`)!.n;
       if(own>=limits.perRelationship||all>=limits.perRuntime)throw new Error("Initiative queue limit");
@@ -154,11 +196,8 @@ export class InitiativeDeliveryRepository {
         case "queue": {
           requireState("generated");
           if(action.current(tx)!==true)throw new Error("Initiative boundary changed");
-          const {perHour,perDay,minimumGapMs}=action.limits;
-          if(!Number.isInteger(perHour)||perHour<0||perHour>12||!Number.isInteger(perDay)||perDay<0||perDay>48||!Number.isInteger(minimumGapMs)||minimumGapMs<120_000||minimumGapMs>7_200_000)throw new Error("Invalid Initiative opening limits");
-          const counts=tx.get<{hour:number;day:number;last:number|null}>("SELECT coalesce(sum(reserved_ms>?),0) AS hour,count(*) AS day,max(reserved_ms) AS last FROM initiative_delivery WHERE scope_key=? AND budget_state IN ('held','charged') AND reserved_ms>?",now-3_600_000,key,now-86_400_000)!;
-          if(counts.hour>=perHour||counts.day>=perDay)throw new Error("Initiative opening budget exhausted");
-          if(counts.last!==null&&now-counts.last<minimumGapMs)throw new Error("Initiative opening cooldown");
+          this.requireCapacity(tx,key,now,action.limits);
+          if(this.unanswered(tx,key,opportunity))throw new Error("Unanswered Initiative topic");
           tx.run("INSERT INTO initiative_unanswered_topics VALUES (?,?,?,?)",key,opportunity.sessionId,digest(opportunity.topicKey),id);
           row.reserved_ms=now;row.budget_state="held";outcome.state="queued";outcome.lastDeliveryStage="queued";break;
         }
@@ -166,6 +205,10 @@ export class InitiativeDeliveryRepository {
           requireState("queued");
           if(opportunity.executionMode==="replay"||row.emission_started||!uuid.test(action.receiptId))throw new Error("Invalid Initiative emission admission");
           if(action.current(tx)!==true)throw new Error("Initiative boundary changed");
+          // A slow synthesizer may have held this slot for some time. Test
+          // other reservations, then anchor the charge to first output.
+          if(action.limits)this.requireCapacity(tx,key,now,action.limits,id);
+          row.reserved_ms=now;
           // Persist intent before returning the single-use host emission claim. This is
           // NOT an observed delivery stage. A crash here retains uncertain accounting.
           row.awaiting_playback=action.awaitPlayback===true?1:0;row.emission_started=1;row.receipt_id=action.receiptId;row.budget_state="charged";break;
@@ -193,7 +236,7 @@ export class InitiativeDeliveryRepository {
           if(action.sessionId!==opportunity.sessionId||!["emitted","acknowledged"].includes(outcome.lastDeliveryStage))throw new Error("No emitted Initiative opening in this session");
           if(outcome.response!=="notObserved"&&outcome.response!==action.response&&!(outcome.response==="noResponse"&&action.response==="replied"))throw new Error("Initiative response conflict");
           outcome.response=action.response;
-          if(action.response==="replied")tx.run("DELETE FROM initiative_unanswered_topics WHERE scope_key=? AND session_id=? AND topic_hash=?",key,opportunity.sessionId,digest(opportunity.topicKey));
+          if(action.response==="replied")tx.run("DELETE FROM initiative_unanswered_topics WHERE scope_key=? AND session_id=? AND topic_hash=? AND opportunity_id=?",key,opportunity.sessionId,digest(opportunity.topicKey),id);
           break;
         default: throw new Error("Invalid Initiative action");
       }

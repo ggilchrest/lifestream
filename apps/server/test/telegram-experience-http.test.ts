@@ -22,7 +22,46 @@ test('accepted private Telegram conversations learn from retained experience, af
  };
  const waitFor=async(fn:()=>Promise<boolean>)=>{for(let n=0;n<100;n++){if(await fn())return;await delay(50);}assert.fail('bounded wait failed '+JSON.stringify({view,requests:requests.map(r=>r.scope.sessionId)}));};
  await turn('I enjoyed the gardening and reading projects on our first trial day.');await waitFor(async()=>{const v=await (await request('/api/runtime/v1/memory?'+new URLSearchParams(scope))).json();return v.jobs.some((j:any)=>j.state==='saved');});retained('I enjoyed the gardening and reading projects on our first trial day.');await delay(1100);clock.now+=61000;await waitFor(async()=>{view=await (await request(path)).json();return view.state.items.length===2;});
- await turn('I enjoyed comparing garden soil and reading essays during our second independent trial day.');await waitFor(async()=>{const v=await (await request('/api/runtime/v1/memory?'+new URLSearchParams(scope))).json();return v.jobs.filter((j:any)=>j.state==='saved').length===2;});retained('I enjoyed comparing garden soil and reading essays during our second independent trial day.');await delay(1100);clock.now+=61000;await waitFor(async()=>{view=await (await request(path)).json();return view.state.imprints[0].value===.05;});const answer=await turn('What should we work on next?');assert.match(answer,/Compare soil in two beds/);view=await (await request(path)).json();assert.equal(view.state.funnel.eligible,2);assert.equal(view.state.funnel.calls,2);assert.equal(view.state.funnel.outputs,1);assert.ok(view.selections.some((s:any)=>s.selected==='z-garden'&&s.observedOutput));assert.equal(requests.filter(r=>r.scope.sessionId.startsWith('experience:')).length,2);
+ await turn('I enjoyed comparing garden soil and reading essays during our second independent trial day.');await waitFor(async()=>{const v=await (await request('/api/runtime/v1/memory?'+new URLSearchParams(scope))).json();return v.jobs.filter((j:any)=>j.state==='saved').length===2;});retained('I enjoyed comparing garden soil and reading essays during our second independent trial day.');await delay(1100);clock.now+=61000;await waitFor(async()=>{view=await (await request(path)).json();return view.state.imprints[0].value===.05;});
+ // An expired optional selection must not be presented, or counted as
+ // an observed continuation. Advance only the synchronous selection clock
+ // for a single synthetic channel message. The host clock is unchanged.
+ const question='What should we work on next?';
+ const {ExperientialLearning}=await import('../src/runtime/experience.ts');
+ const select=ExperientialLearning.prototype.select;
+ const late=t.mock.method(ExperientialLearning.prototype,'select',function(this:InstanceType<typeof ExperientialLearning>,...args:Parameters<typeof select>){
+  if(args[1]!==question)return select.apply(this,args);
+  const start=performance.now();let reads=0;
+  const elapsed=t.mock.method(performance,'now',()=>reads++===0?start:start+10);
+  try{return select.apply(this,args);}finally{elapsed.mock.restore();}
+ });
+ const checkOmission=async(previous:typeof view,reply:string)=>{
+  const next=await (await request(path)).json();
+  assert.equal(reply,'Understood.');
+  assert.equal(next.state.lastReason,'selection_deadline_exceeded');
+  assert.equal(next.state.funnel.skips,previous.state.funnel.skips+1);
+  assert.equal(next.state.funnel.outputs,previous.state.funnel.outputs);
+  assert.equal(next.state.funnel.selected,previous.state.funnel.selected);
+  assert.equal(next.selections.length,previous.selections.length);
+  return next;
+ };
+ try{
+  view=await checkOmission(view,await turn(question));
+  assert.equal(late.mock.callCount(),1);
+ }finally{late.mock.restore();}
+ // Keep the same bounded eligibility check as the owner HTTP test. Only
+ // a new message following a recorded deadline miss can try again. Never
+ // retry a transport failure or accept a generic answer as the positive case.
+ const attempts:string[]=[];let answer='';
+ for(let n=0;n<3;n++){
+  const before=await (await request(path)).json();
+  answer=await turn(question);
+  if(/Compare soil in two beds/.test(answer)){attempts.push('selected');break;}
+  await checkOmission(before,answer);
+  attempts.push('deadline');
+ }
+ t.diagnostic(JSON.stringify({forcedDeadline:true,naturalSelections:attempts}));
+ assert.match(answer,/Compare soil in two beds/);view=await (await request(path)).json();assert.equal(view.state.funnel.eligible,2);assert.equal(view.state.funnel.calls,2);assert.equal(view.state.funnel.outputs,1);assert.ok(view.selections.some((s:any)=>s.selected==='z-garden'&&s.observedOutput));assert.equal(requests.filter(r=>r.scope.sessionId.startsWith('experience:')).length,2);
  await app.shutdown();app=createLifestreamServer(options);await app.start();base=`http://127.0.0.1:${app.address().port}`;const login=await request('/api/auth/v1/sign-in',{username:'synthetic',password});assert.equal(login.status,200);cookie=login.headers.get('set-cookie')!.split(';')[0]!;csrf=(await login.json()).session.csrfToken;view=await (await request(path)).json();assert.equal(view.state.imprints[0].value,.05);assert.equal(view.state.items.length,2);assert.match(await turn('/privacy'),/shared or unknown/);assert.match(await turn('/private'),/manual declaration/);
  const beforeFreeze=sent.length;push('Hold a learned reply');await waitFor(async()=>heldStarted);view=await (await request(path)).json();
  assert.equal((await request(path,{schemaVersion:'1.0.0',operation:'configure',expectedRevision:view.state.revision,enabled:true,frozen:true,retention:'sourceBound',topicPolicies:defaultTopics})).status,200);await waitFor(async()=>heldAborted);assert.equal(sent.length,beforeFreeze);assert.ok(!sent.includes('LATE_LEARNED_REPLY'));const frozen=await turn('What should we work on next?');assert.doesNotMatch(frozen,/Compare soil/);assert.equal((await request(path,{...configure(),authority:true})).status,422);

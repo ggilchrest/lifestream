@@ -1,10 +1,11 @@
+import {referenceChoices,rollbackSelection,activeSource,referenceDraft} from './voice-reference-controls.js';
 import {workspaceContextBinding} from './workspace-context.js';
 import {installDailyDraftVoicePreview,installDailySavedVoicePreview,currentVoiceComparisonText} from './current-voice-preview.js';
 
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const voiceRef=value=>typeof value==='string'&&value.startsWith('saved-voice:')&&uuid(value.slice(12));
 const modes=['neutral','explanation','reassurance','concern','celebration','warning','emergency'];
-const defaults=()=>({label:'',language:'en',description:'',seed:'0',deliveryMode:'neutral',pace:'0.5',energy:'0.4'});
+const defaults=()=>({label:'',language:'en',description:'',seed:'0',deliveryMode:'neutral',pace:'0.5',energy:'0.4',referenceId:'',conditioningMode:'reference'});
 // Non-idempotent owner API: an unconfirmed write is never repeated in this page session.
 // Retain only scope identifiers, not draft text or voice/reference data.
 const unconfirmed=new Set();
@@ -12,10 +13,10 @@ export function checkedVoiceCandidates(value,assistantId){
  if(!value||value.scope!=='saved-assistant-voice'||value.limit!==16||!Number.isSafeInteger(value.activeProfileRevision)||value.activeProfileRevision<1||!(value.activeVoiceRef===null||voiceRef(value.activeVoiceRef))||typeof value.providerBinding!=='string'||!/^[a-f0-9]{64}$/.test(value.providerBinding)||!Array.isArray(value.voices)||value.voices.length>16)throw Error('Invalid voice owner');
  const ids=new Set();const voices=value.voices.map(v=>{
   const s=v?.settings;if(!v||v.assistantId!==assistantId||!voiceRef(v.voiceRef)||ids.has(v.voiceRef)||!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.label!=='string'||!v.label.trim()||v.label.length>80||typeof v.language!=='string'||!/^en(?:-[A-Z]{2})?$/.test(v.language)||typeof v.compatible!=='boolean'||!s||s.conditioningMode!==undefined&&!['reference','continuation'].includes(s.conditioningMode)||!modes.includes(s.deliveryMode)||!Number.isFinite(s.pace)||s.pace<0||s.pace>1||!Number.isFinite(s.energy)||s.energy<0||s.energy>1)throw Error('Invalid voice candidate');
-  if(s.reference!==null&&(!s.reference||typeof s.reference.sha256!=='string'||!/^[a-f0-9]{64}$/.test(s.reference.sha256)))throw Error('Invalid reference digest');ids.add(v.voiceRef);return {voiceRef:v.voiceRef,revision:v.revision,label:v.label,language:v.language,compatible:v.compatible,deliveryMode:s.deliveryMode,pace:s.pace,energy:s.energy,retainedReference:s.reference!==null,referenceDigest:s.reference===null?null:s.reference?.sha256,conditioningMode:s.conditioningMode??null};
+  if(s.reference!==null&&(!s.reference||typeof s.reference.sha256!=='string'||!/^[a-f0-9]{64}$/.test(s.reference.sha256)))throw Error('Invalid reference digest');ids.add(v.voiceRef);return {voiceRef:v.voiceRef,revision:v.revision,label:v.label,language:v.language,compatible:v.compatible,deliveryMode:s.deliveryMode,pace:s.pace,energy:s.energy,retainedReference:s.reference!==null,hasTranscript:s.reference?.hasTranscript===true,referenceDigest:s.reference===null?null:s.reference?.sha256,conditioningMode:s.conditioningMode??null};
  });
  if(value.activeVoiceRef!==null&&!ids.has(value.activeVoiceRef))throw Error('Unavailable active voice');
- return {voices,activeVoiceRef:value.activeVoiceRef,activeProfileRevision:value.activeProfileRevision,providerBinding:value.providerBinding};
+ return {voices,rollback:rollbackSelection(value,voices),activeVoiceRef:value.activeVoiceRef,activeProfileRevision:value.activeProfileRevision,providerBinding:value.providerBinding};
 }
 export function candidateDraftBody(fields,controls){
  const label=fields.label.trim(),description=controls.description?fields.description.trim():'',seed=controls.description?Number(fields.seed):0,pace=Number(fields.pace),energy=Number(fields.energy);
@@ -27,12 +28,18 @@ export function installDailyVoiceCandidates({anchor,voiceDebug,targetAssistantId
  root.dataset.dailyVoiceCandidates='';heading.textContent='Voice candidates';load.type='button';load.textContent='Edit voice candidates';help.textContent='Try a different voice and save it for later. Choose Activate to use a saved voice.';status.setAttribute('role','status');status.setAttribute('aria-live','polite');form.hidden=true;
  const comparisonLabel=doc.createElement('label'),comparisonInput=doc.createElement('textarea'),comparisonHelp=doc.createElement('p');comparisonLabel.textContent='Shared candidate comparison text';comparisonInput.dataset.voiceComparison='';comparisonInput.maxLength=300;comparisonInput.rows=3;comparisonInput.value=currentVoiceComparisonText;comparisonLabel.append(comparisonInput);comparisonHelp.textContent='Use the same text to compare candidates. Editing it stops candidate previews. This text is not saved with your voices.';
  const comparisonValue=()=>{const text=comparisonInput.value.trim();return text&&text.length<=300?text:null;};
- const inputs={};for(const [key,label,type,max]of [['label','Candidate label','text',80],['language','Language','select'],['description','Voice description','text',300],['seed','Seed','number'],['deliveryMode','Delivery','select'],['pace','Pace','number'],['energy','Energy','number']]){
+ const inputs={};for(const [key,label,type,max]of [['label','Candidate label','text',80],['language','Language','select'],['referenceId','Private reference','select'],['conditioningMode','Reference mode','select'],['description','Voice description','text',300],['seed','Seed','number'],['deliveryMode','Delivery','select'],['pace','Pace','number'],['energy','Energy','number']]){
   const wrapper=doc.createElement('label'),input=doc.createElement(type==='select'?'select':'input');wrapper.textContent=label;if(type!=='select')input.type=type;if(max)input.maxLength=max;input.name=key;
   if(key==='language'){const option=doc.createElement('option');option.value='en';option.textContent='English';input.append(option);}
   if(key==='seed'){input.min='0';input.max='2147483647';input.step='1';}if(key==='pace'||key==='energy'){input.min='0';input.max='1';input.step='0.01';}wrapper.append(input);form.append(wrapper);inputs[key]=input;
  }
- const supported=doc.createElement('p'),save=doc.createElement('button'),discard=doc.createElement('button');save.type=discard.type='button';save.textContent='Save inactive voice candidate';discard.textContent='Discard new candidate edits';form.append(supported,save,discard);root.append(heading,load,help,status,summary,form,list);anchor.append(root);
+ const option=(value,label)=>{const node=doc.createElement('option');node.value=value;node.textContent=label;return node;};
+ const continuation=option('continuation','Continue with transcript');
+ inputs.conditioningMode.append(option('reference','Voice with delivery hints'),continuation);
+ const undo=doc.createElement('button'),hint=doc.createElement('p');
+ undo.type='button';undo.hidden=true;
+ hint.setAttribute('role','status');
+ const supported=doc.createElement('p'),save=doc.createElement('button'),discard=doc.createElement('button');save.type=discard.type='button';save.textContent='Save inactive voice candidate';discard.textContent='Discard new candidate edits';form.append(supported,hint,save,discard);root.append(heading,load,help,status,summary,undo,form,list);anchor.append(root);
  let disposed=false,generation=0,pending=null,snapshot=null,loadedTicket=null,controls=null,baseline=null,draftPreview=null,rowSnapshot=null;
  const rows=new Map();
  const clearRows=()=>{const old=[...rows.values()];rows.clear();rowSnapshot=null;for(const row of old)row.previewOwner?.dispose();list.replaceChildren();};
@@ -51,7 +58,12 @@ export function installDailyVoiceCandidates({anchor,voiceDebug,targetAssistantId
  const values=()=>Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]));
  const dirty=()=>!!baseline&&same(loadedTicket,false)&&JSON.stringify(values())!==JSON.stringify(baseline);
  const fill=()=>{draftPreview?.invalidate();invalidateSaved();const v=defaults();for(const [key,input]of Object.entries(inputs))input.value=v[key];baseline=values();};
- const blocked=()=>!same(loadedTicket)||!snapshot||!!pending||unconfirmed.has(loadedTicket?.writeKey)||unconfirmed.size>=128;
+ const prepare=()=>{
+  const fields=values(),body=candidateDraftBody(fields,controls);
+  const draft=referenceDraft(fields,controls,snapshot,body.settings);
+  return {fields,body:draft?{label:body.label,...draft}:body,draft,settings:body.settings};
+ };
+ const blocked=()=>!same(loadedTicket)||!snapshot||controls?.ready===false||!!pending||unconfirmed.has(loadedTicket?.writeKey)||unconfirmed.size>=128;
  const savedSelection=(voice,selected)=>{
   if(snapshot!==selected||blocked()||dirty()||!voice.compatible||!comparisonValue())return null;
   return {voiceRef:voice.voiceRef,revision:voice.revision,profileRevision:selected.activeProfileRevision,key:JSON.stringify([generation,loadedTicket.ownerKey,selected.providerBinding,selected.activeProfileRevision,voice.voiceRef,voice.revision,comparisonValue()])};
@@ -73,38 +85,86 @@ export function installDailyVoiceCandidates({anchor,voiceDebug,targetAssistantId
    entry.activate.disabled=!eligible;entry.previewOwner?.refresh();
   }
  };
- const render=()=>{load.disabled=!!pending||!scope()||dirty();const ready=same(loadedTicket)&&!!snapshot;let valid=false;try{candidateDraftBody(values(),controls??{description:false});valid=true;}catch{}for(const [key,input]of Object.entries(inputs))input.disabled=!ready||!!pending||key==='language'||['description','seed'].includes(key)&&!controls?.description;save.disabled=blocked()||!dirty()||!valid||snapshot?.voices.length>=16;discard.disabled=!!pending||!dirty();comparisonInput.disabled=!ready||!!pending;root.setAttribute('aria-busy',String(!!pending));drawList();draftPreview?.refresh();};
- const reset=()=>{draftPreview?.invalidate();comparisonInput.value=currentVoiceComparisonText;snapshot=null;loadedTicket=null;controls=null;baseline=null;for(const input of Object.values(inputs))input.value='';form.hidden=true;summary.textContent='';supported.textContent='';clearRows();};
+ const render=()=>{
+  load.disabled=!!pending||!scope()||dirty();
+  const ready=same(loadedTicket)&&!!snapshot,busy=!ready||!!pending||!controls?.ready;
+  let valid=false;
+  const source=inputs.referenceId.value;
+  const transcript=source==='active'?snapshot&&activeSource(snapshot)?.hasTranscript:
+   controls?.references.find(item=>item.id===source)?.transcript;
+  continuation.disabled=!transcript;
+  const allowDescription=!source||controls?.combined&&inputs.conditioningMode.value==='reference';
+  hint.textContent=!ready?'':!controls.ready?'The selected speech service is unavailable. Your saved voices are unchanged.':
+   source&&!allowDescription&&inputs.description.value.trim()?'Clear the description to use this source or switch reference mode.':
+   source&&inputs.conditioningMode.value==='continuation'?
+    (transcript?'Continuation uses the saved transcript. Delivery hints do not apply.':'Choose a source with a saved transcript.'):
+   source?'Reference audio stays on the host. Comparison text is spoken separately.':'';
+  if(ready&&controls.ready)try{prepare();valid=true;}catch{}
+  for(const [key,input] of Object.entries(inputs))input.disabled=busy||key==='language'||
+   ['description','seed'].includes(key)&&!controls?.description||key==='description'&&!allowDescription&&!input.value||
+   key==='referenceId'&&!controls?.reference||key==='conditioningMode'&&!source;
+  undo.hidden=!ready||!snapshot?.rollback;
+  undo.disabled=undo.hidden||blocked()||dirty();
+  undo.textContent=undo.hidden?'':'Restore previous voice · '+snapshot.rollback.label;
+  save.disabled=blocked()||!dirty()||!valid||snapshot?.voices.length>=16;
+  discard.disabled=!!pending||!dirty();comparisonInput.disabled=busy;
+  root.setAttribute('aria-busy',String(!!pending));drawList();draftPreview?.refresh();
+ };
+ const reset=()=>{draftPreview?.invalidate();comparisonInput.value=currentVoiceComparisonText;snapshot=null;loadedTicket=null;controls=null;baseline=null;inputs.referenceId.replaceChildren();undo.hidden=true;undo.textContent='';hint.textContent='';for(const input of Object.values(inputs))input.value='';form.hidden=true;summary.textContent='';supported.textContent='';clearRows();};
  const invalidate=()=>{generation++;if(pending?.dispatched&&!pending.confirmed&&pending.kind!=='load')unconfirmed.add(pending.ticket.writeKey);pending?.abort.abort();pending=null;reset();status.textContent='';draftCoordinator.invalidate();if(!disposed)render();};
  const apply=(value,ticket,retainControls=false)=>{
-  const checked=checkedVoiceCandidates(value,targetAssistantId);if(!retainControls){if(!value.controls||typeof value.controls.description!=='boolean'||typeof value.controls.reference!=='boolean'||!Array.isArray(value.deliveryModes)||value.deliveryModes.length!==modes.length||!modes.every(m=>value.deliveryModes.includes(m)))throw Error('Unavailable voice controls');controls={description:value.controls.description};inputs.deliveryMode.replaceChildren(...value.deliveryModes.map(mode=>{const option=doc.createElement('option');option.value=mode;option.textContent=mode;return option;}));}
-  snapshot=checked;loadedTicket=ticket;form.hidden=false;summary.textContent=(checked.activeVoiceRef?'A saved voice remains active.':'Configured default voice remains active.');supported.textContent=controls.description?'Description and seed controls are available. Pace: below 0.35 deliberate, 0.35–0.65 normal, above 0.65 brisk. Energy uses the same three bands. These are delivery hints, not speed multipliers; previews report unapplied controls. Sample [angry] or [excited] tags are not parsed; use Delivery. This editor never adds reference audio.':'Description and seed are unavailable on the selected provider. Delivery, pace and energy remain separate controls.';return checked;
+  const checked=checkedVoiceCandidates(value,targetAssistantId);if(!retainControls){if(!value.controls||typeof value.controls.description!=='boolean'||typeof value.controls.reference!=='boolean'||!Array.isArray(value.deliveryModes)||value.deliveryModes.length!==modes.length||!modes.every(m=>value.deliveryModes.includes(m)))throw Error('Unavailable voice controls');controls={description:value.controls.description,reference:value.controls.reference,
+     ready:value.conditioning?.ready??true,combined:value.conditioning?.combined===true,
+     references:value.library?referenceChoices(value.library):[]};inputs.deliveryMode.replaceChildren(...value.deliveryModes.map(mode=>{const option=doc.createElement('option');option.value=mode;option.textContent=mode;return option;}));}
+  snapshot=checked;loadedTicket=ticket;form.hidden=false;
+  const source=activeSource(checked);
+  const current=source?.compatible&&source.retainedReference?[option('active','Keep current reference')]:[];
+  inputs.referenceId.replaceChildren(option('','No reference'),...current,...controls.references.map(ref=>option(ref.id,ref.label)));
+  summary.textContent=checked.activeVoiceRef?'Active voice · '+source.label:'Configured default voice remains active.';
+  const available=[controls.description&&'Description',controls.reference&&'Reference',
+   controls.combined&&'Reference with description'].filter(Boolean);
+  supported.textContent=available.length?'Supported modes · '+available.join(' · '):
+    'No optional voice conditioning is available for this provider.';
+  if(controls.reference&&!controls.references.length&&!current.length)supported.textContent+=' No approved private samples are available.';
+  return checked;
  };
  const loadCurrent=async intent=>{
   if(pending||dirty()||intent&&intent.isCurrent?.()!==true)return false;const ticket=scope();if(!ticket)return false;draftPreview?.invalidate();invalidateSaved();const op={kind:'load',ticket,abort:new AbortController(),dispatched:false};pending=op;render();status.textContent='Loading voice candidates…';let timer;
-  try{const value=await Promise.race([Promise.resolve().then(()=>{if(pending!==op||!same(ticket)||intent&&intent.isCurrent?.()!==true)throw Error('Retired voice owner');return api('/api/admin/v1/assistants/'+targetAssistantId+'/voices',{signal:op.abort.signal});}),new Promise((_,reject)=>{timer=setTimeout(()=>{op.abort.abort();reject(Error('Voice read deadline'));},6000);})]);if(pending!==op||!same(ticket)||intent&&intent.isCurrent?.()!==true)return false;apply(value,ticket);fill();status.textContent=unconfirmed.has(ticket.writeKey)?'An earlier candidate change is unconfirmed in this page session. Review the list; voice changes stay blocked. No request is repeated.':'Voice candidates loaded. New edits are local until you save an inactive candidate.';return true;
+  try{const value=await Promise.race([Promise.resolve().then(()=>{if(pending!==op||!same(ticket)||intent&&intent.isCurrent?.()!==true)throw Error('Retired voice owner');const path='/api/admin/v1/assistants/'+targetAssistantId;
+     return api(path+'/voices',{signal:op.abort.signal}).then(async result=>{
+      if(!same(ticket)||pending!==op||!result.conditioning?.ready||!result.controls?.reference)return result;
+      try{
+       const library=await api(path+'/voice-references',{signal:op.abort.signal});
+       if(!same(ticket)||pending!==op)throw Error('Voice owner changed.');
+       return {...result,library};
+      }catch{return result;}
+     });}),new Promise((_,reject)=>{timer=setTimeout(()=>{op.abort.abort();reject(Error('Voice read deadline'));},6000);})]);if(pending!==op||!same(ticket)||intent&&intent.isCurrent?.()!==true)return false;apply(value,ticket);fill();status.textContent=unconfirmed.has(ticket.writeKey)?'An earlier candidate change is unconfirmed in this page session. Review the list; voice changes stay blocked. No request is repeated.':'Voice candidates loaded. New edits are local until you save an inactive candidate.';return true;
   }catch{if(pending===op&&same(ticket)){reset();status.textContent='Voice candidates are unavailable in this private scope. No settings changed.';}return false;}finally{clearTimeout(timer);if(pending===op){if(!same(op.ticket)){if(op.dispatched&&!op.confirmed&&op.kind!=='load')unconfirmed.add(op.ticket.writeKey);reset();status.textContent='The voice owner changed. Reopen candidates in a current private account.';}pending=null;render();}}
  };
  const saveCandidate=async event=>{
   if(event?.isTrusted!==true||blocked())return false;const ticket=scope();if(!ticket||!same(loadedTicket)||!dirty()||snapshot.voices.length>=16)return false;let body;
-  try{body=candidateDraftBody(values(),controls);}catch{status.textContent='Complete the candidate label and supported controls within their limits.';return false;}
+  try{body=prepare().body;}catch{status.textContent='Complete the candidate label and supported controls within their limits.';return false;}
   draftPreview?.invalidate();const before=snapshot,op={kind:'save',ticket,abort:new AbortController(),dispatched:false};pending=op;render();status.textContent='Saving inactive candidate…';let timer;
   try{
    const value=await Promise.race([Promise.resolve().then(()=>{if(pending!==op||!same(ticket))throw Error('Retired voice owner');op.dispatched=true;return api('/api/admin/v1/assistants/'+targetAssistantId+'/voices',{method:'POST',body:JSON.stringify(body),signal:op.abort.signal});}),new Promise((_,reject)=>{timer=setTimeout(()=>{op.abort.abort();reject(Error('Voice change deadline'));},10000);})]);
    if(pending!==op||!same(ticket))return false;const checked=checkedVoiceCandidates(value,targetAssistantId),created=value.voice;
-   if(checked.activeVoiceRef!==before.activeVoiceRef||checked.activeProfileRevision!==before.activeProfileRevision||checked.providerBinding!==before.providerBinding||!created||created.assistantId!==targetAssistantId||!voiceRef(created.voiceRef)||before.voices.some(v=>v.voiceRef===created.voiceRef)||created.label!==body.label||created.language!==body.language||JSON.stringify(created.settings)!==JSON.stringify(body.settings)||created.providerBinding!==before.providerBinding||!checked.voices.some(v=>v.voiceRef===created.voiceRef)||checked.voices.length!==before.voices.length+1)throw Error('Unconfirmed saved candidate');
+   if(checked.activeVoiceRef!==before.activeVoiceRef||checked.activeProfileRevision!==before.activeProfileRevision||checked.providerBinding!==before.providerBinding||!created||created.assistantId!==targetAssistantId||!voiceRef(created.voiceRef)||before.voices.some(v=>v.voiceRef===created.voiceRef)||created.label!==body.label||
+    (body.settings?created.language!==body.language||JSON.stringify(created.settings)!==JSON.stringify(body.settings):
+     created.settings.reference?.sha256!==body.expectedReferenceSha256||
+     ['description','seed','pace','energy','deliveryMode','conditioningMode'].some(key=>created.settings[key]!==body[key]))||created.providerBinding!==before.providerBinding||!checked.voices.some(v=>v.voiceRef===created.voiceRef)||checked.voices.length!==before.voices.length+1)throw Error('Unconfirmed saved candidate');
    for(const prior of before.voices)if(!checked.voices.some(v=>v.voiceRef===prior.voiceRef&&JSON.stringify(v)===JSON.stringify(prior)))throw Error('Other candidate changed');
    apply(value,ticket,true);fill();status.textContent='Inactive voice candidate saved. Your current voice and Assistant profile were not changed.';return true;
   }catch{if(op.dispatched)unconfirmed.add(ticket.writeKey);if(pending===op&&same(ticket))status.textContent=op.dispatched?'The candidate save could not be confirmed. Saving is blocked in this page session; no request will be repeated.':'The current voice scope changed. No candidate request was sent.';return false;}finally{clearTimeout(timer);if(pending===op){if(!same(op.ticket)){if(op.dispatched&&!op.confirmed&&op.kind!=='load')unconfirmed.add(op.ticket.writeKey);reset();status.textContent='The voice owner changed. Reopen candidates in a current private account.';}pending=null;render();}}
  };
- const activateCandidate=async(event,entry)=>{
-  if(event?.isTrusted!==true||blocked()||dirty()||rows.get(entry.voice.voiceRef)!==entry||!entry.voice.compatible||entry.voice.voiceRef===snapshot.activeVoiceRef)return false;
+ const activateCandidate=async(event,entry,restore=false)=>{
+  if(event?.isTrusted!==true||blocked()||dirty())return false;
+  if(restore?!snapshot.rollback:!entry||rows.get(entry.voice.voiceRef)!==entry||!entry.voice.compatible||entry.voice.voiceRef===snapshot.activeVoiceRef)return false;
   const ticket=scope(),before=snapshot;
   if(!ticket||!same(loadedTicket))return false;
   let handoff=null;try{const captured=captureActivation?.();if(typeof captured==='function')handoff=captured;}catch{}
-  const body={voiceRef:entry.voice.voiceRef,expectedVoiceRevision:entry.voice.revision,expectedReferenceSha256:entry.voice.referenceDigest,expectedActiveRevision:before.activeProfileRevision},op={kind:'activate',ticket,abort:new AbortController(),dispatched:false};pending=op;draftPreview?.invalidate();invalidateSaved();render();status.textContent='Activating saved voice…';let timer;
+  const body=restore?before.rollback.request:{voiceRef:entry.voice.voiceRef,expectedVoiceRevision:entry.voice.revision,expectedReferenceSha256:entry.voice.referenceDigest,expectedActiveRevision:before.activeProfileRevision},op={kind:'activate',ticket,abort:new AbortController(),dispatched:false};pending=op;draftPreview?.invalidate();invalidateSaved();render();status.textContent=restore?'Restoring previous voice…':'Activating saved voice…';let timer;
   try{
-   const value=await Promise.race([Promise.resolve().then(()=>{if(pending!==op||!same(ticket))throw Error('Retired voice owner');op.dispatched=true;return api('/api/admin/v1/assistants/'+targetAssistantId+'/voices/activate',{method:'POST',body:JSON.stringify(body),signal:op.abort.signal});}),new Promise((_,reject)=>{timer=setTimeout(()=>{op.abort.abort();reject(Error('Voice activation deadline'));},10000);})]);
+   const value=await Promise.race([Promise.resolve().then(()=>{if(pending!==op||!same(ticket))throw Error('Retired voice owner');op.dispatched=true;return api('/api/admin/v1/assistants/'+targetAssistantId+(restore?'/voices/rollback':'/voices/activate'),{method:'POST',body:JSON.stringify(body),signal:op.abort.signal});}),new Promise((_,reject)=>{timer=setTimeout(()=>{op.abort.abort();reject(Error('Voice activation deadline'));},10000);})]);
    if(pending!==op||!same(ticket))return false;const checked=checkedVoiceCandidates(value,targetAssistantId),profile=value.profile;
    if(checked.activeVoiceRef!==body.voiceRef||checked.activeProfileRevision<=before.activeProfileRevision||checked.providerBinding!==before.providerBinding||JSON.stringify(checked.voices)!==JSON.stringify(before.voices)||!profile||profile.assistantId!==targetAssistantId||!uuid(profile.profileId)||profile.status!=='active'||profile.voiceProfile!==body.voiceRef||profile.revision!==checked.activeProfileRevision)throw Error('Unconfirmed voice activation');
    op.confirmed=true;clearTimeout(timer);apply(value,ticket,true);fill();status.textContent='Saved voice activated. Reopen Assistants and choose this profile to refresh the current conversation voice.';
@@ -120,6 +180,7 @@ export function installDailyVoiceCandidates({anchor,voiceDebug,targetAssistantId
   }
   finally{clearTimeout(timer);if(pending===op){if(!same(ticket)){if(op.dispatched&&!op.confirmed)unconfirmed.add(ticket.writeKey);reset();status.textContent='The voice owner changed. Reopen candidates in a current private account.';}pending=null;render();}}
  };
+ undo.onclick=event=>activateCandidate(event,null,true);
  const draftOwner={id:'daily-voice-candidates-'+targetAssistantId,destination:'assistants',scope:()=>same(loadedTicket,false)?JSON.stringify([loadedTicket.ownerKey,loadedTicket.binding.epoch,generation,snapshot?.providerBinding]):null,isDirty:dirty,discard:()=>{if(pending||!same(loadedTicket,false))return false;fill();queueMicrotask(()=>{if(!disposed)render();});return true;},focus:()=>inputs.label.focus()};const unregister=draftCoordinator.register(draftOwner);
  for(const input of Object.values(inputs))input.addEventListener('input',()=>{if(same(loadedTicket)&&!pending){draftPreview?.invalidate();invalidateSaved();status.textContent='Unsaved new-candidate edits. Saving creates an inactive candidate; it never activates a voice.';render();}});
  load.onclick=event=>event?.isTrusted===true?loadCurrent():false;save.onclick=saveCandidate;discard.onclick=event=>{if(event?.isTrusted===true&&draftOwner.discard())status.textContent='New-candidate edits discarded. No saved voice changed.';};
@@ -127,6 +188,6 @@ export function installDailyVoiceCandidates({anchor,voiceDebug,targetAssistantId
  const events=['lifestream-auth','lifestream-user-context','lifestream-audience','lifestream-shell-scope','lifestream-assistant','lifestream-session-context'];for(const name of events)win.addEventListener(name,invalidate);doc.addEventListener('visibilitychange',invalidate);dialog.addEventListener('close',invalidate);
  const dispose=()=>{if(disposed)return;disposed=true;invalidate();draftPreview?.dispose();unregister();for(const name of events)win.removeEventListener(name,invalidate);doc.removeEventListener('visibilitychange',invalidate);dialog.removeEventListener('close',invalidate);win.removeEventListener('pagehide',dispose);root.remove();};win.addEventListener('pagehide',dispose);
  const auditionAnchor=doc.createElement('section');form.append(comparisonLabel,comparisonHelp,auditionAnchor);
- draftPreview=installDailyDraftVoicePreview({anchor:auditionAnchor,voiceDebug,targetAssistantId,api,capture,isCurrentOwner,authentication,controller,dialog,document:doc,window:win,comparison:()=>same(loadedTicket)?comparisonValue():null,draft:()=>{if(!same(loadedTicket)||pending||!snapshot||!dirty())return null;try{const displayed=values(),body=candidateDraftBody(displayed,controls);return {settings:body.settings,profileRevision:snapshot.activeProfileRevision,key:JSON.stringify([generation,loadedTicket.ownerKey,snapshot.providerBinding,snapshot.activeProfileRevision,displayed,comparisonValue()])};}catch{return null;}}});
+ draftPreview=installDailyDraftVoicePreview({anchor:auditionAnchor,voiceDebug,targetAssistantId,api,capture,isCurrentOwner,authentication,controller,dialog,document:doc,window:win,comparison:()=>same(loadedTicket)?comparisonValue():null,draft:()=>{if(blocked()||!dirty())return null;try{const {fields:displayed,draft,settings}=prepare();return {settings,...(draft?{voiceDraft:draft}:{}),profileRevision:snapshot.activeProfileRevision,key:JSON.stringify([generation,loadedTicket.ownerKey,snapshot.providerBinding,snapshot.activeProfileRevision,displayed,comparisonValue()])};}catch{return null;}}});
  invalidate();return {invalidate,dispose,open:loadCurrent,focus:()=>inputs.label.focus()};
 }

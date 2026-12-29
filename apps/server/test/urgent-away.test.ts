@@ -1,3 +1,4 @@
+import {confirmCondition} from './fixtures/urgent-source.ts';
 import assert from 'node:assert/strict';
 import {test,type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
@@ -24,7 +25,7 @@ function fixture(t:TestContext){
  const condition=(patch:Partial<PwceCondition>={}):PwceCondition=>({conditionRef:'condition',revision:1,sourceRef:'source',worldRef:'world',siteRef:'site',zoneRef:'zone',eventClass:'critical-condition',sourceRevision:1,status:'open',transition:'open',severity:'critical',summary:'PRIVATE_UNTRUSTED_PROSE',occurredAt:new Date(clock.value-100).toISOString(),receivedAt:new Date(clock.value).toISOString(),updatedAt:new Date(clock.value).toISOString(),freshUntil:new Date(clock.value+60000).toISOString(),expiresAt:new Date(clock.value+120000).toISOString(),freshness:'fresh',basis:'synthetic',qualification:{state:'qualified',confidence:1,limitations:['PRIVATE_LIMITATION'],evidenceRefs:['pwce:incident:opaque']},...patch});
  const sourceState={snapshots:0,changes:0,cursor:0,baseline:[] as PwceCondition[],events:[] as PwceCondition[],fail:false,resync:false};
  const response=(operation:'snapshot'|'changes',conditions:PwceCondition[]):PwceConditionResponse=>({profileId:'synthetic',profileVersion:'1.0.0',operation,status:sourceState.resync?'resyncRequired':'ok',evaluatedAt:new Date(clock.value).toISOString(),conditions,nextCursor:sourceState.cursor,hasMore:false,resyncReason:sourceState.resync?'cursorExpired':null,acknowledgment:null,replay:true});
- const source:UrgentAwaySource={snapshot:async()=>{sourceState.snapshots++;if(sourceState.fail)throw Error('PRIVATE_SOURCE_ERROR');return response('snapshot',sourceState.baseline);},changes:async()=>{sourceState.changes++;if(sourceState.fail)throw Error('PRIVATE_SOURCE_ERROR');const events=sourceState.events.splice(0);sourceState.cursor+=events.length;return response('changes',events);}};
+ const source:UrgentAwaySource={acknowledge:confirmCondition,snapshot:async()=>{sourceState.snapshots++;if(sourceState.fail)throw Error('PRIVATE_SOURCE_ERROR');return response('snapshot',sourceState.baseline);},changes:async()=>{sourceState.changes++;if(sourceState.fail)throw Error('PRIVATE_SOURCE_ERROR');const events=sourceState.events.splice(0);sourceState.cursor+=events.length;return response('changes',events);}};
  const invocations:AdmittedCapabilityInvocation[]=[],calls={snapshot:0,status:0,dispatch:0};let definition=capability;
  let dispatch:AuthorityDispatcher=async request=>({invocationId:request.invocationId,status:'admitted',grantRevision:1});
  let invoke:CapabilityProvider['invoke']=async request=>({invocationId:request.invocationId,lifecycle:'succeeded',output:{schemaVersion:'1.0.0',accepted:true,receiptRef:'PRIVATE_OPAQUE_RECEIPT'}});
@@ -170,4 +171,30 @@ test('an observed-basis condition in a replay envelope still emits a simulation 
 test('critical bursts have at most eight in-flight effects and retain truthful suppressed metadata',async t=>{
  const f=fixture(t),gate=deferred<void>();f.setInvoke(async request=>{await gate.promise;return {invocationId:request.invocationId,lifecycle:'succeeded',output:{schemaVersion:'1.0.0',accepted:true,receiptRef:null}};});f.configure();await f.start();
  f.sourceState.events=Array.from({length:20},(_,i)=>f.condition({conditionRef:'burst.'+i}));await f.runtime.tick();await until(()=>f.invocations.length===8);assert.equal(f.calls.dispatch,8);assert.equal(f.policy.inspect(scope).conditions.filter(row=>row.reasons.includes('output_unavailable')).length,12);gate.resolve();await until(()=>f.runtime.inspect(scope).deliveries.every(row=>row.state==='accepted'));
+});
+
+test('unattended sources drain all pages and honor a resolution before preparing a single capability',async t=>{
+ const f=fixture(t);f.configure();await f.start();const receipts:number[]=[];
+ let page=0;
+ f.source.changes=async()=>{
+   page++;
+   const condition=page===1?f.condition():f.condition({revision:2,sourceRevision:2,status:'resolved',transition:'resolve'});
+   return {...f.response('changes',[condition]),nextCursor:page,hasMore:page===1};
+ };
+ f.source.acknowledge=async(...args)=>{receipts.push(args[1]);return confirmCondition(...args);};
+ await f.runtime.tick();
+ assert.equal(page,2);assert.deepEqual(receipts,[2]);assert.equal(f.invocations.length,0);
+ assert.equal(f.calls.dispatch,0);
+});
+
+test('an exact-revision refusal after admission stops an away notice before provider contact',async t=>{
+ const f=fixture(t);f.configure();await f.start();let number=0;
+ f.source.acknowledge=async(...args)=>{
+   if(++number>1)throw Error('Source changed');
+   assert.equal(f.policy.inspect(scope).deliveries[0]?.stage,'queued');
+   return confirmCondition(...args);
+ };
+ await f.emit();const terminal=await f.terminal();
+ assert.equal(terminal.state,'failed');
+ assert.equal(terminal.attemptedAt,null);assert.equal(f.invocations.length,0);assert.equal(number,2);
 });

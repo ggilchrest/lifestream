@@ -26,3 +26,35 @@ test('only an admitted list card replaces an exact suffix, preserving other pros
   assert.deepEqual(actual,[expected,+admitted,+admitted]);
  }
 });
+
+test('a current phone card displaces the empty snapshot and follows the reader only at the end',async t=>{
+ const browser=await chromium.launch({channel:'chrome'});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:320,height:640}});
+ const source=await readFile(new URL('../web/conversation-render.js',import.meta.url),'utf8');
+ await page.addScriptTag({content:source.replaceAll('export function ','function ')});
+ const result=await page.evaluate(()=>{
+  const list=document.createElement('ol');
+  list.style.cssText='height:200px;overflow:auto;overflow-anchor:none';
+  document.body.append(list);
+  const previous='Your list is ready. Hardware - No items.';
+  const description={intro:'',fallbackText:previous};
+  const draw=card=>{
+   card.textContent='Hardware. Hinges (done)';
+   card.style.height='142px';
+   return true;
+  };
+  for(let n=0;n<8;n++)appendConversationMessage(list,{role:'user',text:'Prior text',trace:String(n)});
+  appendConversationMessage(list,{role:'assistant',text:previous,trace:'saved'});
+  const row=list.lastElementChild, paragraph=row.querySelector('p');
+  showListReply(row,previous,description,draw,{restored:true});
+  const saved=paragraph.textContent,following=Math.abs(list.scrollHeight-list.clientHeight-list.scrollTop)<2;
+  list.scrollTop=10;
+  showListReply(row,previous,description,draw);
+  const live=paragraph.textContent,top=list.scrollTop;
+  showListReply(row,'Keep my note.\n\n'+previous,description,draw,{restored:true});
+  const mixed=paragraph.textContent;
+  showListReply(row,previous,description,()=>false,{restored:true});
+  return {saved,following,live,top,mixed,fallback:paragraph.textContent,cards:row.querySelectorAll('.list-surface').length};
+ });
+ assert.deepEqual(result,{saved:'Current list',following:true,live:'',top:10,mixed:'Keep my note.',fallback:'Your list is ready. Hardware - No items.',cards:0});
+});

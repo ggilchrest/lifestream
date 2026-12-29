@@ -662,6 +662,211 @@
         }
       }
     },
+    "SubjectRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schemaVersion",
+            "assistantId",
+            "operation"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "assistantId": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "operation": {
+              "const": "review"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schemaVersion",
+            "assistantId",
+            "operation",
+            "reviewId",
+            "observationId",
+            "sourceRevision"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "assistantId": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "operation": {
+              "const": "confirm"
+            },
+            "reviewId": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "observationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$"
+            },
+            "sourceRevision": {
+              "$ref": "#/$defs/Revision"
+            }
+          }
+        }
+      ]
+    },
+    "SubjectResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "profile",
+            "status"
+          ],
+          "properties": {
+            "profile": {
+              "const": "lifestream.conversational-vision.subject.v1"
+            },
+            "status": {
+              "enum": [
+                "unavailable",
+                "queued"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "profile",
+            "status",
+            "reviewId",
+            "observationId",
+            "sourceRevision",
+            "capturedAt",
+            "expiresAt",
+            "description"
+          ],
+          "properties": {
+            "profile": {
+              "const": "lifestream.conversational-vision.subject.v1"
+            },
+            "status": {
+              "const": "review"
+            },
+            "reviewId": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "observationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$"
+            },
+            "sourceRevision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "capturedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        }
+      ]
+    },
+    "BrowserSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "endpointId",
+        "sessionRevision",
+        "sourceRevision",
+        "deviceDigest",
+        "bindingDigest",
+        "label",
+        "permission",
+        "interpretation"
+      ],
+      "properties": {
+        "profile": {
+          "const": "lifestream.conversational-vision.browser.v1"
+        },
+        "endpointId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "sessionRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "sourceRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "deviceDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bindingDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+        },
+        "permission": {
+          "enum": [
+            "granted",
+            "denied",
+            "unknown"
+          ]
+        },
+        "subjectReview": { "const": true },
+        "interpretation": {
+          "enum": [
+            "localOnly",
+            "configuredRemote"
+          ]
+        }
+      }
+    },
+    "BrowserOffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capabilities",
+        "source"
+      ],
+      "properties": {
+        "capabilities": {
+          "$ref": "#/$defs/CapabilitiesResponse"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BrowserSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "CapabilitiesResponse": {
       "type": "object",
       "additionalProperties": false,

@@ -129,7 +129,12 @@ test('completed visual selections suppress unchanged scenes but failed preparati
   const h=harness();h.store.publish(h.batch());const failed=h.prepare()!;assert.ok(h.prepare(),'a prepared but failed turn does not consume an aside');h.store.markUsed(failed);assert.equal(h.prepare(),null);
   assert.ok(h.prepare({explicitQuestion:true}),'an explicit question can use the still-fresh scene');h.advance(1000);h.store.publish(h.batch(2));assert.equal(h.prepare(),null,'new IDs do not make the same scene novel');
   h.advance(30_001);h.store.publish(h.batch(3));assert.equal(h.prepare(),null,'unchanged scene stays suppressed after the interval');assert.ok(h.prepare({explicitQuestion:true}));h.store.publish(h.batch(4,'A red notebook is visible.'));assert.ok(h.prepare({topic:'notebook'}),'a changed relevant scene can be selected after the interval');
-  h.store.invalidate(scope.sessionId);h.store.publish(h.batch(5));assert.ok(h.prepare(),'new capture lifecycle has independent mention state');h.store.clear();
+  h.store.invalidate(scope.sessionId);h.store.publish(h.batch(5));
+  assert.equal(h.prepare(),null,'a restarted camera is still the same conversation session');
+  const another={...scope,sessionId:'new-session'};
+  assert.ok(h.store.publish({...h.batch(1),scope:another}));
+  assert.ok(h.prepare({scope:another}),'a new conversation session has independent mention state');
+  h.store.clear();
 });
 
 test('base dialogue and view identity cannot be substituted and a copied sidecar is not a host selection',()=>{
@@ -330,4 +335,119 @@ test('a sealed turn independently expires at its request deadline and cannot rev
   t.mock.timers.setTime(now+1000);assert.throws(()=>requestForFinalizedTurn(turn,f.binding,()=>true),/Finalized turn/);
   t.mock.timers.setTime(now);assert.throws(()=>requestForFinalizedTurn(turn,f.binding,()=>true),/Finalized turn/);
   assert.throws(()=>finalizePreparedTurn({...f.input,deadlineAt:'invalid'},()=>true),/Finalized turn/);f.store.clear();
+});
+test('a material change near a participant can be considered once without a word from the user',()=>{
+ const h=harness(),topic='How should we organize our weekend plans?';
+ const base=h.batch(1,'A person in front of a plain wall.');
+ assert.equal(h.store.publish(base),true);
+ assert.equal(h.select({topic}).view,null);
+ h.advance(1000);
+ h.store.publish(h.batch(2,'A small striped animal is resting on the seated person’s lap.'));
+ for(const request of ['Stay quiet.','Keep the answer brief and do not mention the room.','This is an urgent emergency.','Just give me the code.']){
+  assert.equal(h.select({topic:request}).view,null,request);
+ }
+ assert.equal(h.select({topic,allowAside:false}).view,null);
+ const first=h.select({topic});
+ assert.equal(first.reason,'selected');
+ assert.match(first.view!.conversationContent,/small striped animal/);
+ assert.doesNotMatch(first.view!.conversationContent,/jumped|arrived|owner of|earlier wall/);
+ assert.equal(first.view!.observations[0]?.confidence,null);
+ h.advance(1000);
+ h.store.publish(h.batch(3,'A small striped animal is resting on the seated person’s lap.'));
+ const next=h.select({topic});
+ assert.ok(next.view,'the first pending preparation has not consumed the aside');
+ h.store.markUsed(next.view);
+ assert.equal(h.select({topic}).reason,'aside_interval');
+ assert.ok(h.select({topic,explicitQuestion:true}).view);
+ h.store.clear();
+});
+
+test('an initial still, background novelty, captions, ambiguous proximity and expired comparisons stay quiet',()=>{
+ for(const changed of [
+  'A shadow appears on the wall.',
+  'A blue curtain hangs beside a window.',
+  'A poster reads "A cup is on the person’s lap".',
+  'A shadow covers a hand.',
+  'A cup might be resting on the participant’s lap.',
+  'No object is visible on the participant’s lap.'
+ ]){
+  const h=harness();
+  h.store.publish(h.batch(1,'A white wall behind a chair.'));
+  h.advance(1000);
+  h.store.publish(h.batch(2,changed));
+  assert.equal(h.prepare({topic:'Explain a checksum.'}),null,changed);
+  h.store.clear();
+ }
+ const h=harness(),direct='A red blanket rests on the seated person’s lap.';
+ h.store.publish(h.batch(1,direct));
+ assert.equal(h.prepare({topic:'Describe a bicycle.'}),null);
+ h.advance(1000);
+ h.store.publish(h.batch(2,'A wall and a dark chair.'));
+ h.advance(6000);
+ h.store.publish(h.batch(3,direct));
+ assert.equal(h.prepare({topic:'Describe a bicycle.'}),null);
+ h.store.clear();
+});
+
+test('renewal and cache expiry cannot reset a session aside or change novelty by adding observation IDs',()=>{
+ const h=harness();
+ h.store.publish(h.batch());
+ h.store.markUsed(h.prepare()!);
+ h.advance(1000);
+ h.store.invalidate(scope.sessionId);
+ h.store.publish(h.batch(2,'A second chair beside a lamp.'));
+ assert.equal(h.select().reason,'aside_interval');
+ h.advance(60001);
+ h.store.publish(h.batch(3));
+ assert.equal(h.select().reason,'unchanged_scene');
+ assert.ok(h.prepare({explicitQuestion:true}));
+ const next=h.batch(4,'The chair is now empty.');
+ const repeated=h.batch(5).observations[0]!;
+ h.store.publish({...next,observations:[repeated,...next.observations]});
+ const different=h.select();
+ assert.deepEqual(different.view?.observations.map(o=>o.observationId),['observation-4']);
+ assert.deepEqual(different.omissions,[{observationId:'observation-5',reason:'unchanged_scene'}]);
+ h.store.clear();
+});
+test('configured token boundaries and malformed token counts withhold optional scene text',()=>{
+ const h=harness();
+ const select=(count:(text:string)=>number)=>{
+  const store=new VisualObservationStore({current:()=>true,countTokens:count});
+  assert.ok(store.publish(h.batch()));
+  try{return store.select({scope,leaseId:'lease',viewId:'token-bound',revision:1,invalidationKey:'scope',conversation:'[]',explicitQuestion:true,allowAside:false});}
+  finally{store.clear();}
+ };
+ assert.equal(select(()=>2048).reason,'selected');
+ for(const count of [()=>2049,()=>NaN,()=>-1,()=>0,()=>1.5,()=>{throw Error('unavailable');}])assert.equal(select(count).reason,'budget');
+ h.store.clear();
+});
+test('a tokenizer callback cannot refresh a scene or carry a withdrawn view across admission',()=>{
+ for(const cause of ['expired','replaced','withdrawn'] as const){
+  let now=Date.now(),changed=false;
+  const h=harness(),base=h.batch();
+  now=base.interpretedAtMs;
+  const store=new VisualObservationStore({current:()=>true,now:()=>now,countTokens:()=>{
+   if(!changed){
+    changed=true;
+    if(cause==='expired')now+=6000;
+    if(cause==='replaced')store.publish({...base,requestId:'changed',sequence:2});
+    if(cause==='withdrawn')store.invalidate(scope.sessionId);
+   }
+   return 500;
+  }});
+  assert.ok(store.publish(base));
+  const selection=store.select({scope,leaseId:'lease',viewId:'sample',revision:1,invalidationKey:'test',conversation:'[]',explicitQuestion:true,allowAside:false});
+  assert.equal(selection.view,null,cause);
+  assert.deepEqual(selection.omissions,[]);
+  store.clear();h.store.clear();
+ }
+});
+test('an explicit request for no visual commentary takes priority over an image keyword',()=>{
+ const h=harness();
+ h.store.publish(h.batch());
+ for(const topic of ['Do not mention the camera image.','No commentary on this picture please.','Please stop describing what you see.']){
+  assert.equal(h.select({topic,explicitQuestion:true}).view,null,topic);
+ }
+ assert.ok(h.select({topic:'Just tell me what you see.',explicitQuestion:true}).view);
+ h.store.clear();
 });

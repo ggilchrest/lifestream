@@ -73,3 +73,42 @@ test('empty optional selection keeps current mandatory memory corrections in the
  assert.ok(view.selections.some(source=>source.id===correction.id&&source.lane==='correction'));assert.ok(!view.selections.some(source=>source.id===f.unselected.id));
  assert.throws(()=>f.compile([{id:f.selected.id,revision:f.selected.lifecycle.revision as number}]),/Semantic memory source changed/);
 });
+
+function fill(f:Awaited<ReturnType<typeof fixture>>,relationshipId:string,amount:number) {
+ for(let i=0;i<amount;i++){
+  const record:MemoryRecord={id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),assistantId:f.scope.assistantId,
+    content:'Synthetic background '+i,provenance:{actor:f.scope.principalId,relationshipId},lifecycle:{status:'candidate',revision:1},createdAt:new Date().toISOString()};
+  f.memories.save(record);
+  f.memories.transition(f.scope.assistantId,record.id,'active',f.scope.principalId,undefined,1);
+ }
+}
+test('a different relationship cannot consume the bounded projection or hide an updated source',async t=>{
+ const f=await fixture(t);
+ fill(f,randomUUID(),258);
+ const ref={id:f.selected.id,revision:Number(f.selected.lifecycle.revision)};
+ assert.ok(f.compile([ref])?.selections.some(s=>s.id===ref.id));
+ f.memories.forget(f.scope.assistantId,ref.id,f.scope.principalId);
+ assert.throws(()=>f.compile([ref]),/source changed/);
+});
+test('oversized optional memory keeps an ordinary reply and current corrections, never a partial selection',async t=>{
+ const f=await fixture(t);
+ fill(f,f.scope.relationshipId,258);
+ const proposal=f.memories.proposeCorrection(f.scope.assistantId,f.selected.id,'The reviewed current convention overrides earlier guidance.',f.scope.principalId)!;
+ const correction=f.memories.applyCorrection(f.scope.assistantId,f.selected.id,proposal.revision,f.selected.lifecycle.revision as number,f.scope.principalId);
+ const view=f.compile()!;
+ assert.ok(view.selections.some(s=>s.id===correction.id&&s.lane==='correction'));
+ assert.ok(view.omissions.some(s=>s.id==='memory:optional-inventory'));
+ assert.equal(view.selections.filter(s=>s.lane==='relevant').length,0);
+ const result=await f.worker.conversationRecall(f.scope,query,1000,{current:()=>true});
+ assert.equal(result.state,'fallback');
+ assert.equal(f.selectionCalls(),1,'the only provider call preceded inventory growth');
+ const res=response();let modelInput='';
+ f.host.preparedRelationshipContext=view;
+ await streamMessage(res.value,{async *generate(request){
+   modelInput=request.sections.find(s=>s.kind==='preparedMemory')!.content;
+   yield {kind:'text' as const,text:'An ordinary reply.'};yield {kind:'done' as const};
+ }},{assistantId:f.scope.assistantId,userInput:query},f.session.sessionId,new AbortController().signal,undefined,f.host.runtimeSelfContext,f.host);
+ assert.equal(res.status(),200);assert.match(res.output(),/interaction.completed/);
+ assert.match(modelInput,/reviewed current convention/);
+ assert.doesNotMatch(modelInput,/Synthetic background|damp substrate/);
+});

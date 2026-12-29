@@ -10,7 +10,8 @@ async function fixture({initialText='C',ignoreAbort=false}={}){
  const send=(type,data,index=streams.length-1)=>streams[index].controller.enqueue(frame(type,data));
  f.setRequestHook((path,options)=>{
   if(path!=='/api/runtime/v1/messages')return null;
-  const slot={trace:id(90+streams.length),closed:false};streams.push(slot);
+  const slot={trace:id(90+streams.length),closed:false,reply:nodes().at(-1)};
+  assert.match(slot.reply.className,/room-turn assistant/);streams.push(slot);
   const body=new ReadableStream({start(controller){
    slot.controller=controller;send('interaction.started',{interactionId:slot.trace,assistantId:id(4),sessionId:id(2)});
    if(initialText)send('message.delta',{interactionId:slot.trace,text:initialText});
@@ -19,9 +20,13 @@ async function fixture({initialText='C',ignoreAbort=false}={}){
   return {handled:true,value:new Response(body,{status:200})};
  });
  const nodes=()=>f.doc.getElementById('room-turns').children;
- const result=()=>({finished,aborts,cancels,protected:f.doc.documentElement.dataset.audienceProtected,
-  state:nodes().at(-1)?.querySelector('.room-turn-state').textContent,
-  text:nodes().at(-1)?.querySelector('.room-turn-text').textContent,
+ // The fixture DOM stores only a node's own text. Browsers include text
+ // from the child nodes produced by the Markdown renderer.
+ const rendered=node=>node.children.length?node.children.map(rendered).join(''):node.textContent;
+ const replyFor=index=>streams[index]?.reply;
+ const result=(index=streams.length-1)=>({finished,aborts,cancels,protected:f.doc.documentElement.dataset.audienceProtected,
+  state:replyFor(index)?.querySelector('.room-turn-state').textContent,
+  text:replyFor(index)&&rendered(replyFor(index).querySelector('.room-turn-text')),
   status:f.doc.getElementById('room-status').textContent,messagePosts:streams.length});
  return {f,currency,nodes,result,send,sendBytes:bytes=>streams.at(-1).controller.enqueue(bytes),
   async start(){finished=false;const input=f.doc.getElementById('room-message');input.value=question;input.oninput();pending=f.doc.getElementById('room-message-form').onsubmit({preventDefault(){}}).then(()=>finished=true);await settle();return {pending};},
@@ -33,14 +38,33 @@ async function fixture({initialText='C',ignoreAbort=false}={}){
   async close(){currency.release();for(const slot of streams)if(!slot.closed){slot.closed=true;slot.controller.error(Error('Controlled cleanup'));}await settle();await f.close();if(pending)await pending;}
  };
 }
-for(const trigger of ['channel-error','finite-recheck','heartbeat-expiry'])test(`${trigger} pauses private text and resumes the same admitted interaction after fresh original currency`,async t=>{
- let clock=100;if(trigger==='heartbeat-expiry')t.mock.method(performance,'now',()=>clock);
+test('late cadence preserves a valid self session, while an expired declaration protects it',async t=>{
+ let elapsed=100;const wallTime=Date.now();
+ t.mock.method(performance,'now',()=>elapsed);
+ t.mock.method(Date,'now',()=>wallTime+elapsed);
+ t.mock.timers.enable({apis:['setInterval']});
+ const h=await fixture();
+ try{
+  await h.start();
+  elapsed+=2501;t.mock.timers.tick(2600);await settle();
+  assert.equal(h.result().protected,'false');
+  assert.equal(h.result().text,'C');
+  h.currency.emit({revision:2,expiresAt:new Date(wallTime+elapsed+100).toISOString()});
+  elapsed+=100;t.mock.timers.tick(100);await settle();
+  assert.equal(h.result().protected,'true');
+  h.send('message.delta',{text:' withheld'});h.end();await settle();
+  assert.equal(h.result().text,'C');
+  h.currency.emit({revision:3,expiresAt:null});await h.finished();
+  assert.equal(h.result().text,'C withheld');
+  assert.equal(h.result().messagePosts,1);
+ }finally{await h.close();}
+});
+for(const trigger of ['channel-error','finite-recheck'])test(`${trigger} pauses private text and resumes the same admitted interaction after fresh original currency`,async t=>{
  const h=await fixture();try{
   await h.start();const auth=h.f.win.lifestreamAuth,uc=h.f.originalUC,history=h.f.shell.history,shell=h.f.shell;
   assert.equal(h.result().text,'C');h.currency.hold();
   if(trigger==='channel-error')h.currency.disconnect();
   if(trigger==='finite-recheck')await h.currency.refreshAudience();
-  if(trigger==='heartbeat-expiry'){clock+=2501;await new Promise(r=>setTimeout(r,150));}
   await settle();assert.equal(h.result().protected,'true');assert.equal(history.readSelection(),null);assert.equal(history.readInputBinding().conversationId,id(5));
   h.send('message.delta',{text:reply.slice(1)});h.end();await settle();
   assert.equal(h.result().finished,false);assert.equal(h.result().text,'C','Received private text must not paint while protected');
@@ -92,7 +116,7 @@ test('explicit Stop cancels protected processing and a newer admitted turn recei
   await h.f.doc.getElementById('room-stop').onclick({preventDefault(){}});await h.finished();assert.equal(h.result().aborts,1);assert.equal(old.querySelector('.room-turn-state').textContent,'Stopped');
   await h.restore();await h.start();h.send('message.delta',{text:' NEW_TURN_TEXT'},1);h.end({index:1});await h.finished();
   h.send('message.delta',{text:' OLD_LATE_TEXT'},0);h.end({index:0});await settle();
-  assert.equal(h.result().text,'C NEW_TURN_TEXT');assert.equal(old.querySelector('.room-turn-text').textContent,'C');assert.equal(h.result().messagePosts,2,'Only the two explicit submissions may send');
+  assert.equal(h.result(1).text,'C NEW_TURN_TEXT');assert.equal(h.result(0).text,'C');assert.equal(old.querySelector('.room-turn-text').textContent,'C');assert.equal(h.result().messagePosts,2,'Only the two explicit submissions may send');
  }finally{await h.close();}
 });
 test('selecting another original conversation cancels old response before later chunks can paint',async()=>{

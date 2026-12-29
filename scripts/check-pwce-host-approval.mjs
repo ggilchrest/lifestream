@@ -31,18 +31,18 @@ try{
  const lost=await prepare(),lostItem=path+'/invocations/'+lost.preparation.invocationId,lostBody={idempotencyKey:lost.idempotencyKey,confirmationDigest:lost.preparation.confirmationDigest};drop=true;assert.notEqual((await request(lostItem+'/request-approval',lostBody)).status,200);assert.equal(posts,2);
  const recovered=await request(lostItem+'/status');assert.equal(recovered.status,200,JSON.stringify(recovered));assert.equal(recovered.body.approval.state,'pending');assert.equal(posts,2);checks++;
  const unknown=await prepare(),unknownItem=path+'/invocations/'+unknown.preparation.invocationId,unknownBody={idempotencyKey:unknown.idempotencyKey,confirmationDigest:unknown.preparation.confirmationDigest};before=true;assert.notEqual((await request(unknownItem+'/request-approval',unknownBody)).status,200);const unknownRead=await request(unknownItem+'/status');assert.equal(unknownRead.status,200,JSON.stringify(unknownRead));assert.equal(unknownRead.body.approval.state,'outcomeUnknown');assert.equal((await request(unknownItem+'/request-approval',unknownBody)).body.state,'outcomeUnknown');assert.equal(posts,2);checks++;
- const proof=pending.body.approval,now=f.clock().toISOString();await f.approvals.approve({approvalRef:proof.approvalRef,approvedBy:'human.synthetic',confirmationDigest:proof.confirmationDigest,humanProof:{principalRef:'human.synthetic',authenticationMethod:'password',authenticatedAt:now,verifiedAt:now}});
+ await f.approve(pending.body.approval);
  const approved=await request(item+'/status');assert.equal(approved.status,200,JSON.stringify(approved));assert.equal(approved.body.approval.state,'approved');assert.equal(posts,2);checks++;
  if(resumeEnabled){
   const reviewed=await request(item+'/review-approval',body);assert.equal(reviewed.status,200,JSON.stringify(reviewed));assert.equal(reviewed.body.grantsAuthority,false);assert.equal(reviewed.body.dispatchStarted,false);assert.equal(posts,2);checks++;
   const resumeBody={...body,approvalReviewDigest:reviewed.body.approvalReviewDigest};assert.equal((await request(item+'/resume-approved',{...resumeBody,approvalReviewDigest:'0'.repeat(64)})).status,409);assert.equal(posts,2);checks++;
-  drop=true;const lostAdmission=await request(item+'/resume-approved',resumeBody);assert.notEqual(lostAdmission.status,200);assert.equal(posts,3);assert.equal(f.calls(),0);
-  const resumed=await request(item+'/resume-approved',resumeBody);assert.equal(resumed.status,200,JSON.stringify(resumed));assert.equal(resumed.body.invocation.type,'succeeded');assert.equal(posts,4);assert.equal(f.calls(),1);checks++;
-  const again=await request(item+'/resume-approved',resumeBody);assert.equal(again.status,200,JSON.stringify(again));assert.equal(again.body.invocation.type,'succeeded');assert.equal(posts,4);assert.equal(f.calls(),1);checks++;
+  drop=true;const lostAdmission=await request(item+'/resume-approved',resumeBody);assert.notEqual(lostAdmission.status,200);assert.equal(posts,3);assert.equal((await f.calls()),0);
+  const resumed=await request(item+'/resume-approved',resumeBody);assert.equal(resumed.status,200,JSON.stringify(resumed));assert.equal(resumed.body.invocation.type,'succeeded');assert.equal(posts,4);assert.equal((await f.calls()),1);checks++;
+  const again=await request(item+'/resume-approved',resumeBody);assert.equal(again.status,200,JSON.stringify(again));assert.equal(again.body.invocation.type,'succeeded');assert.equal(posts,4);assert.equal((await f.calls()),1);checks++;
   if(process.env.PWCE_HOST_APPROVAL_EXPIRY==='1'){
    const until=Math.max(Date.parse(reviewed.body.expiresAt),Date.parse(reviewed.body.approval.expiresAt))+25;
    while(Date.now()<until)await new Promise(resolve=>setTimeout(resolve,Math.min(30000,until-Date.now())));
-   assert.equal((await request(item+'/resume-approved',resumeBody)).status,409);const historical=await request(item+'/status');assert.equal(historical.status,200,JSON.stringify(historical));assert.equal(historical.body.invocation.type,'succeeded');assert.equal(posts,4);assert.equal(f.calls(),1);checks++;
+   assert.equal((await request(item+'/resume-approved',resumeBody)).status,409);const historical=await request(item+'/status');assert.equal(historical.status,200,JSON.stringify(historical));assert.equal(historical.body.invocation.type,'succeeded');assert.equal(posts,4);assert.equal((await f.calls()),1);checks++;
   }
 
  }
@@ -50,23 +50,44 @@ try{
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({channel:'chrome',headless:true});
   try{
    const context=await browser.newContext({viewport:{width:1440,height:1000}}),split=headers.cookie.indexOf('=');await context.addCookies([{name:headers.cookie.slice(0,split),value:headers.cookie.slice(split+1),url:base,httpOnly:true,sameSite:'Strict'}]);const page=await context.newPage();page.setDefaultTimeout(10000);
-   const enter=async()=>{await page.goto(base+'/control/security.html');await page.waitForFunction(()=>window.lifestreamAuth?.session);await page.locator('#security-reload-assistants').click();await page.locator('#security-assistant').selectOption(assistant.body.assistantId);if(!await page.getByRole('link',{name:'Capabilities & actions',exact:true}).isVisible())await page.getByText('Navigate permissions',{exact:true}).click();await page.getByRole('link',{name:'Capabilities & actions',exact:true}).click();await page.locator('#cap-refresh').click();await page.waitForFunction(()=>document.querySelector('#cap-select')?.options.length>1);};
+   const enter=async()=>{await page.goto(base+'/control/security.html');await page.waitForFunction(()=>window.lifestreamAuth?.session);await page.locator('#security-reload-assistants').click();await page.locator('#security-assistant').selectOption(assistant.body.assistantId);if(!await page.getByRole('link',{name:'Capabilities & actions',exact:true}).isVisible())await page.locator('#security-navigation>summary').click();await page.getByRole('link',{name:'Capabilities & actions',exact:true}).click();await page.locator('#cap-refresh').click();await page.waitForFunction(()=>document.querySelector('#cap-select')?.options.length>1);};
    await enter();await page.locator('#cap-select').selectOption('0');await page.locator('[data-argument=siteRef]').fill('home.one');await page.locator('[data-argument=targetEntityId]').fill('light.browser');await page.locator('[data-argument=level]').fill('0.3');await page.locator('#cap-prepare').click();await page.getByRole('heading',{name:'2. Review the exact action',exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Request PWCE approval',exact:true}).isDisabled(),true);assert.ok((await page.locator('#cap-pwce-workflow').textContent()).includes('light.browser'));checks++;
    if(process.env.PWCE_UI_CAPTURE_DIR){await page.screenshot({path:join(process.env.PWCE_UI_CAPTURE_DIR,'pwce-review-desktop.png'),fullPage:true});}
    await page.locator('#cap-pwce-workflow input[type=checkbox]').check();await page.getByRole('button',{name:'Request PWCE approval',exact:true}).click();await page.getByRole('heading',{name:'3. Original action status',exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#cap-pwce-workflow')?.textContent.includes('PWCE Studio'));uiPosts++;
-   await enter();await page.locator('#cap-pwce-recent summary').click();await page.getByRole('button',{name:'Open original action',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#cap-pwce-workflow')?.textContent.includes('PWCE Studio'));assert.equal(f.calls(),resumeEnabled?1:0);checks++;
-   const proof=Object.values((await f.store.load()).approvals).find(a=>a.gatewayReview.request.targetEntityId==='light.browser');assert.ok(proof);const now=f.clock().toISOString();await f.approvals.approve({approvalRef:proof.approvalRef,approvedBy:'human.synthetic',confirmationDigest:proof.confirmationDigest,humanProof:{principalRef:'human.synthetic',authenticationMethod:'password',authenticatedAt:now,verifiedAt:now}});
+   await enter();await page.locator('#cap-pwce-recent summary').click();await page.getByRole('button',{name:'Open original action',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#cap-pwce-workflow')?.textContent.includes('PWCE Studio'));assert.equal((await f.calls()),resumeEnabled?1:0);checks++;
+   await f.approveBrowser();
    await page.getByRole('button',{name:'Check original result',exact:true}).click();await page.getByRole('button',{name:'Review approved action',exact:true}).click();await page.getByRole('heading',{name:'3. Review approved action',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).isDisabled(),true);checks++;
    for(const width of [390,320]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);if(process.env.PWCE_UI_CAPTURE_DIR)await page.screenshot({path:join(process.env.PWCE_UI_CAPTURE_DIR,`pwce-approved-${width}.png`),fullPage:true});}checks++;
    await page.route('**/resume-approved',async route=>{await route.fetch();await route.abort('failed');});
-   await page.locator('#cap-pwce-workflow input[type=checkbox]').focus();await page.keyboard.press('Space');await page.keyboard.press('Tab');assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).evaluate(node=>node===document.activeElement),true);await page.keyboard.press('Enter');await page.getByRole('heading',{name:'3. Check the original attempt',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).count(),0);await page.getByRole('button',{name:'Check original result',exact:true}).click();await page.locator('#cap-pwce-workflow').getByText('succeeded',{exact:true}).waitFor();checks++;uiPosts+=2;uiTargets++;checks++;
+   await page.locator('#cap-pwce-workflow input[type=checkbox]').focus();await page.keyboard.press('Space');await page.keyboard.press('Tab');assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).evaluate(node=>node===document.activeElement),true);await page.keyboard.press('Enter');await page.getByRole('heading',{name:'3. Check the original attempt',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).count(),0);uiPosts+=2;uiTargets++;
+   const checkOriginal=page.getByRole('button',{name:'Check original result',exact:true});
+   const capture=async step=>{
+    if(!process.env.PWCE_UI_CAPTURE_DIR)return;
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator('#cap-pwce-workflow').evaluate(region=>region.scrollIntoView({block:'center'}));
+    await page.screenshot({path:join(process.env.PWCE_UI_CAPTURE_DIR,'connected-actions-'+step+'.png')});
+   };
+   const statusPath='**/tools/invocations/*/status';
+   await page.route(statusPath,route=>route.abort('failed'),{times:1});
+   await checkOriginal.click();
+   const panel=page.locator('#cap-pwce-workflow');
+   await panel.getByText(/Reconnect and check the original result/).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).count(),0);
+   const priorCalls=(await f.calls()),priorPosts=posts;
+   await capture('01-unconfirmed');
+   await checkOriginal.focus();await page.keyboard.press('Enter');
+   await panel.getByText('succeeded',{exact:true}).waitFor();
+   assert.equal((await f.calls()),priorCalls);assert.equal(posts,priorPosts);
+   await capture('02-result');
+   await page.setViewportSize({width:320,height:900});
+   checks+=3;
    await enter();await page.locator('#cap-pwce-recent summary').click();await page.getByRole('button',{name:'Open original action',exact:true}).click();await page.locator('#cap-pwce-workflow').getByText('succeeded',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run approved action',exact:true}).count(),0);checks++;
    await page.locator('#security-assistant').selectOption('');assert.equal(await page.locator('#cap-pwce-workflow').isHidden(),true);checks++;
   }finally{await browser.close();}
  }
  const port=app.address().port;await app.shutdown();const restart=structuredClone(config);delete restart.pwceProfile.dispatcherTokenSecretRef;delete restart.secretRefs.dispatcher;app=createLifestreamServer({config:restart,port,pwceActionJournal:{create:false},localAuth:auth});await app.start();base=`http://127.0.0.1:${app.address().port}`;headers.origin=base;
  const reopened=await request(item+'/status');assert.equal(reopened.status,200,JSON.stringify(reopened));if(resumeEnabled)assert.equal(reopened.body.invocation.type,'succeeded');else assert.equal(reopened.body.approval.state,'approved');assert.equal(posts,(resumeEnabled?4:2)+uiPosts);checks++;
- assert.equal(f.calls(),(resumeEnabled?1:0)+uiTargets);const state=await f.store.load();assert.equal(Object.keys(state.actions).length,(resumeEnabled?1:0)+uiTargets);assert.equal(Object.keys(state.approvals).length,2+(uiTargets?1:0));checks++;
- console.log(JSON.stringify({fixture:true,physicalEffects:false,checksPassed:checks,dispatchPosts:posts,resumeEnabled,targetCalls:f.calls(),scope:'Authenticated actual host HTTP approval request, lost-reply recovery and credential-free status after restart; synthetic PWCE target and Human proof; exact reviewed resume when enabled; Studio acceptance not claimed'}));
+ assert.equal((await f.calls()),(resumeEnabled?1:0)+uiTargets);const state=await f.stats();assert.equal(state.actions,(resumeEnabled?1:0)+uiTargets);assert.equal(state.approvals,2+(uiTargets?1:0));checks++;
+ console.log(JSON.stringify({fixture:true,physicalEffects:false,checksPassed:checks,dispatchPosts:posts,resumeEnabled,targetCalls:(await f.calls()),scope:'Authenticated actual host HTTP approval request, lost-reply recovery and credential-free status after restart; synthetic PWCE target and Human proof; exact reviewed resume when enabled; Studio acceptance not claimed'}));
 }finally{await app?.shutdown();for(const fn of cleanup.reverse())await fn();delete process.env[secret];delete process.env[secret+'_DISPATCHER'];globalThis.fetch=originalFetch;}

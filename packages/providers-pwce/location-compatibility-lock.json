@@ -1,0 +1,15 @@
+{
+  "producer": "PWCE",
+  "producerRevision": "1bc2c42e2ba949a18f230ea2083235da236aa122",
+  "schemaVersion": "1.0.0",
+  "bundleId": "pwce-person-location.bundle.v1",
+  "bundleVersion": "1.0.0",
+  "bundleDigest": "4a3909a3ed0647b02027d4a29d5bc3115cfe2536ec26d37e1973ca6d9e6e0388",
+  "requires": {
+    "bundleId": "pwce-object-assistance.bundle.v1",
+    "bundleVersion": "1.0.1",
+    "bundleDigest": "d0feefda7aac62880225671badbb4b3aeb957781016e71c9f65ee51396fa6405"
+  },
+  "generatedBoundary": "src/location-bundle.ts",
+  "generatedBoundarySha256": "e39daa9fde3f8c9fd24bc0f4f1b75840bd59ebf98da780eeb1f81c728a887629"
+}

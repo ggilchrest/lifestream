@@ -18,3 +18,37 @@ test('game dialogue enjoyment stays simulated evidence in the canonical reflecti
  const provider:InferenceProvider={tokenize:async()=>({count:10,identity:'fixture-tokenizer'}),async*generate(input){request=input;captured=JSON.parse(input.sections.at(-1)!.content);yield {kind:'text',text:JSON.stringify({recordType:'reflectionResult',decision:'noChange',conclusion:'No independent Human preference evidence.',items:[],changes:[]})};yield {kind:'done'};}};
  await reflectExperience({state:s,sources,episodes,allowedDimensions:['attentionGames'],jobId:randomUUID(),provider,signal:new AbortController().signal,deadlineAt:Date.now()+120000});assert.deepEqual(captured.eligibleAttentionChanges,[]);assert.equal(request.sections.length,9);assert.equal(request.sections[0].sourceRevision,'experience-reflection-v3');assert.match(request.sections[0].content,/historical simulated activity/);assert.match(request.sections[0].content,/no play, save, contact or control authority/);
 });
+test('an open invitation never promotes a denied topic or treats a sensitive mention as an invitation',()=>{
+ const s=state();
+ s.imprints[0]!.learned=s.imprints[0]!.value=.05;
+ const choose=(text:string)=>selectExperience(s,text,true,1,'test');
+ for(const text of [
+  "I am exhausted by gardening. What should we do next?",
+  "I'd rather skip gardening. What should we do next?",
+  'Gardening is off limits. What should we work on next?',
+  "Please don't bring up gardening again. What should we do next?",
+  "I no longer enjoy gardening. What should we do next?",
+  'Anything but gardening. Choose something.'
+ ]){
+  assert.ok(!choose(text).receipt.considered.includes('1'),text);
+  assert.notEqual(choose(text).item?.topic,'gardening',text);
+ }
+ assert.ok(!choose('I overheard a health discussion. What should we do next?').receipt.considered.includes('2'));
+ assert.equal(choose("I don't want to continue our health project").item,null);
+ assert.equal(choose('Do not resume reading').item,null);
+ assert.equal(choose('Continue our health project').item?.topic,'health');
+ assert.equal(choose('Resume our reading project').item?.topic,'reading');
+ assert.equal(choose('What should we work on next?').item?.topic,'gardening');
+ assert.equal(choose('Please stay quiet. What should we work on next?').item,null);
+ assert.equal(choose('I want to work on astronomy. What should we do next?').item,null);
+ assert.equal(choose('Please resume reading. What should we do next?').item?.topic,'reading');
+});
+test('an incomplete token count cannot admit or publish reflection',async()=>{
+ let calls=0;
+ const s=state();
+ for(const count of [NaN,Infinity,-1,0,1.2]){
+  const provider:InferenceProvider={tokenize:async()=>({count,identity:'fixture'}),async*generate(){calls++;yield {kind:'done'};}};
+  await assert.rejects(reflectExperience({state:s,episodes:[],sources:[],allowedDimensions:[],jobId:randomUUID(),signal:new AbortController().signal,deadlineAt:Date.now()+120000,provider}),/input_token_limit/);
+ }
+ assert.equal(calls,0);
+});

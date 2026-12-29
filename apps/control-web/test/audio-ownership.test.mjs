@@ -19,6 +19,27 @@ test('real WebSocket and WebAudio retain ordinary ownership through queued playb
   const desktop=process.env.PLAYBACK_ELECTRON?await _electron.launch({executablePath:process.env.PLAYBACK_ELECTRON,args:['--user-data-dir='+join(root,legacy?'native-legacy':'native-room'),'--url',base+'/control/']}):null;if(desktop)t.after(()=>desktop.close().catch(()=>{}));
   const page=desktop?await desktop.firstWindow():await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(8000);
   if(legacy)await page.route('**/control/conversation.js',async route=>route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../conversation.js',import.meta.url),'utf8')+`\nwindow.playbackProbe={async connect(){audioContext=new AudioContext();await audioContext.resume();await openVoiceSocket();return voiceSessionId;},turn(){voiceSpeaking=true;sendVoiceFrame(new Float32Array(512));commitVoiceTurn();},stop:()=>stopPlayback(),snapshot:()=>({sources:playingSources.size,pending:voiceTurnInFlight,playing:!!voicePlayback}),close:()=>stopCapture()};`}));
+  if(legacy)await page.addInitScript(()=>{
+   // Observe scheduling only. Retain no audio or device information.
+   const start=AudioBufferSourceNode.prototype.start;
+   window.testPlaybackTimes=[];
+   AudioBufferSourceNode.prototype.start=function(...args){
+    window.testPlaybackTimes.push({at:this.context.currentTime,start:args[0],duration:this.buffer.duration});
+    return start.apply(this,args);
+   };
+  });
+  const checkSchedule=async()=>{
+   const frames=await page.evaluate(()=>window.testPlaybackTimes.splice(0));
+   assert.ok(frames.length);
+   const lead=frames[0].start-frames[0].at;
+   assert.ok(lead>=0&&lead<=.080001,'Initial scheduling delay '+Math.round(lead*1000)+' ms');
+   for(let i=1;i<frames.length;i++){
+    const end=frames[i-1].start+frames[i-1].duration;
+    const next=frames[i];
+    if(end>next.at)assert.ok(Math.abs(next.start-end)<1e-6,'Queued samples must be contiguous.');
+    else assert.ok(next.start-next.at<=.020001,'A drained stream gets only the recovery delay.');
+   }
+  };
   await page.goto(base+'/control/'+(legacy?'conversation.html':''));
   const sessionId=legacy?await page.evaluate(()=>window.playbackProbe.connect()):await page.evaluate(async()=>{
    const sessionId=crypto.randomUUID(),NativeWebSocket=WebSocket;window.WebSocket=class extends NativeWebSocket{constructor(url){const next=new URL(url);next.searchParams.set('fixtureSession',sessionId);next.searchParams.set('fixturePrincipal','human');super(next);}};
@@ -32,6 +53,7 @@ test('real WebSocket and WebAudio retain ordinary ownership through queued playb
    await page.evaluate(()=>window.playbackProbe.turn());await page.waitForFunction(()=>{const s=window.playbackProbe.snapshot();return !s.pending&&s.sources>0;});assert.equal(await preview(sessionId),409,`${legacy?'legacy':'room'} playback must retain ownership after synthesis`);
    if(stopped)await page.evaluate(()=>window.playbackProbe.stop());
    await page.waitForFunction(()=>!window.playbackProbe.snapshot().playing);
+   if(legacy)await checkSchedule();
    // The endpoint report crosses the real socket before a later HTTP admission.
    let status;const until=Date.now()+2000;do{status=await preview(sessionId);if(status===200)break;await new Promise(r=>setTimeout(r,10));}while(Date.now()<until);assert.equal(status,200);
   }
@@ -40,6 +62,7 @@ test('real WebSocket and WebAudio retain ordinary ownership through queued playb
    await page.locator('#tts-test').click();await page.waitForFunction(()=>window.playbackProbe.snapshot().sources>0);assert.ok(app.audioOwnership.currentLease('browser-conversation'));
    if(stopped)await page.evaluate(()=>window.playbackProbe.stop());
    await page.waitForFunction(()=>!document.querySelector('#tts-test').disabled);for(let i=0;i<100&&app.audioOwnership.currentLease('browser-conversation');i++)await new Promise(r=>setTimeout(r,10));assert.equal(app.audioOwnership.currentLease('browser-conversation'),undefined);assert.equal(await page.evaluate(()=>window.playbackProbe.snapshot().sources),0);
+   await checkSchedule();
   }
   await page.evaluate(()=>window.playbackProbe.close());assert.deepEqual(errors,[]);if(desktop)await desktop.close();else await page.close();
  }

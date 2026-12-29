@@ -47,10 +47,24 @@ test('automatic audience transition protects private screens and transcript; unk
  // Establish actual automatic evidence before the desktop attempts a
  // default, so this case exercises the automatic source's own transitions.
  const audience=()=>page.evaluate(()=>window.lifestreamAuth.request('/api/runtime/v1/audience'));
- await page.waitForFunction(async()=>(await window.lifestreamAuth.request('/api/runtime/v1/audience')).basis==='automatic');
+ // Verify the exact prompt sent while the screen is protected.
+ const prompts=[],model=app.providers.inference,generate=model.generate.bind(model);
+ model.generate=async function*(request,ctx){prompts.push(structuredClone(request.sections));yield* generate(request,ctx);};
+ const until=performance.now()+6000;
+ while((await audience()).basis!=='automatic'){
+  assert.ok(performance.now()<until,'automatic audience source not ready');
+  await new Promise(resolve=>setTimeout(resolve,30));
+ }
+ // Pin the startup order. Initial profile reads really are blocked until
+ // the first current reading admits the owner.
+ const initial=await page.evaluate(()=>window.lifestreamAuth.request('/api/runtime/v1/audience/desktop',{
+  operation:'start',browser:{bindingKey:localStorage.getItem('lifestream.endpoint-key.v1'),pendingLock:false}},true));
+ assert.equal(initial.privateAllowed,false);
+ assert.equal(await page.evaluate(async()=>(await fetch('/api/admin/v1/assistants')).status),403);
  await page.reload();await page.waitForFunction(()=>window.lifestreamUI);
  await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='true');
  occupants=1;await page.waitForFunction(()=>document.documentElement.dataset.audienceProtected==='false');
+ await page.waitForFunction(()=>document.querySelector('#editor-title').textContent==='Private synthetic name');
  assert.equal((await audience()).basis,'automatic');
  await page.locator('[data-destination="conversation"]').click();await page.locator('#room-message').fill('Please remember this synthetic private sentence during this conversation.');await page.locator('#room-send').click();await page.locator('#room-status').filter({hasText:'Reply completed'}).waitFor();assert.ok(await page.locator('.room-turn').count()>0);
  await page.waitForFunction(()=>document.querySelector('#room-disclosure').textContent.includes('Approved context allowed'));
@@ -79,6 +93,9 @@ test('automatic audience transition protects private screens and transcript; unk
  await resumeWhileRestricted();
  await page.locator('#room-message').fill('Explain a rainbow.');await page.locator('#room-send').click();await page.locator('#room-status').filter({hasText:'Reply completed'}).waitFor();assert.equal(await page.locator('.room-turn.user').count(),1);
  const self=await page.evaluate(()=>window.lifestreamAuth.request('/api/runtime/v1/session-context'));assert.equal(self.runtimeSelfContext.audienceScope,'unknown');
+ const submitted=prompts.find(sections=>sections.at(-1)?.content==='Explain a rainbow.');
+ assert.ok(submitted);
+ assert.doesNotMatch(JSON.stringify(submitted),/private synthetic name|synthetic private sentence|before the owner leaves/i);
  ownerPresent=true;await page.waitForFunction(()=>document.querySelector('#room-disclosure').textContent.includes('Approved context allowed'));
  assert.equal((await audience()).basis,'automatic');
  sourceEnabled=false;const withdrawnAt=Date.now();invalidateSource();

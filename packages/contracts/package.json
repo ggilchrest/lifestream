@@ -55,6 +55,14 @@
       "types": "./dist/effective-subject.d.ts",
       "import": "./dist/effective-subject.js"
     },
+    "./desktop-activity": {
+      "types": "./dist/desktop-activity.d.ts",
+      "import": "./dist/desktop-activity.js"
+    },
+    "./desktop-workspace": {
+      "types": "./dist/desktop-workspace.d.ts",
+      "import": "./dist/desktop-workspace.js"
+    },
     "./desktop-session": {
       "types": "./dist/desktop-session.d.ts",
       "import": "./dist/desktop-session.js"

@@ -19,7 +19,7 @@ export type CaptureAuthority = Readonly<{
   foregroundVisible: boolean;
 }>;
 
-type ClockChallenge = {id: string; sentMono: number; sentUtc: number; expiresMono: number};
+type ClockChallenge = {id: string; scope:VisualScope; sentMono: number; sentUtc: number; expiresMono: number};
 type ClockMapping = {id: string; endpointClockId: string; endpointReceivedMono: number; hostSentMono: number; hostReceivedMono: number; anchorUtc: number; expiresMono: number};
 type Lease = {id: string; scope: VisualScope; revision: number; expiresMono: number; mapping: ClockMapping; lastAdmissionMono: number; lastSequence: number; lastCaptureMono: number; lastUsableCaptureMono: number | null; expiryTimer: ReturnType<typeof setTimeout> | undefined};
 export type VisualAdmissionProvenance = Readonly<{
@@ -239,7 +239,7 @@ export class VisualAdmission {
       }
       state = {revision: 0, challenge: undefined, lease: undefined, pending: undefined, inFlight: undefined}; this.sessions.set(sessionId, state);
     }
-    if (state.challenge && state.challenge.expiresMono < this.mono()) state.challenge = undefined;
+    if (state.challenge && state.challenge.expiresMono <= this.mono()) state.challenge = undefined;
     if (state.lease && state.lease.expiresMono <= this.mono()) this.endLease(state,state.lease,'expired');
     return state;
   }
@@ -248,7 +248,7 @@ export class VisualAdmission {
     const state = this.stateFor(scope.sessionId), now = this.mono(), utc = this.utc();
     const selected = supportedVersions.includes('1.0.0') && !!this.provider && !this.providerPoisoned;
     const provider = this.provider, healthy = this.providerReady();
-    const challenge = selected ? {id: this.id(), sentMono: now, sentUtc: utc, expiresMono: now + 5_000} : undefined;
+    const challenge = selected ? {id: this.id(),scope:structuredClone(scope), sentMono: now, sentUtc: utc, expiresMono: now + 5_000} : undefined;
     state.challenge = challenge;
     return {
       profile: selected ? 'lifestream.conversational-vision.v1' : null,
@@ -271,8 +271,8 @@ export class VisualAdmission {
     if (!this.providerReady()) throw new VisualAdmissionError('provider_unavailable');
     if (this.provider?.dataEgressClass === 'configuredRemote' && !authority.remoteEgressAllowed) throw new VisualAdmissionError('permission_denied');
     if ([...this.sessions.values()].filter(s => s.lease && s.lease.expiresMono > now).length >= this.bounds.maxHostSessions) throw new VisualAdmissionError('lease_conflict');
-    const mapping = this.consumeChallenge(state, input, now);
-    state.lease = {id: this.id(), scope: structuredClone(scope), revision: ++state.revision, expiresMono: now + this.bounds.leaseTtlMs, mapping, lastAdmissionMono: -Infinity, lastSequence: -1, lastCaptureMono: -Infinity, lastUsableCaptureMono: null, expiryTimer: undefined};
+    const mapping = this.consumeChallenge(state, scope, input, this.mono());
+    state.lease = {id: this.id(), scope: structuredClone(scope), revision: ++state.revision, expiresMono: mapping.expiresMono, mapping, lastAdmissionMono: -Infinity, lastSequence: -1, lastCaptureMono: -Infinity, lastUsableCaptureMono: null, expiryTimer: undefined};
     this.armLeaseExpiry(state,state.lease);
     return this.cameraState(scope.sessionId);
   }
@@ -282,8 +282,20 @@ export class VisualAdmission {
     if (!lease || lease.id !== leaseId || lease.expiresMono <= now) throw new VisualAdmissionError('stale_lease');
     if (state.revision !== input.expectedRevision || !scopeEqual(lease.scope, scope) || !this.scopeCurrent(scope)) throw new VisualAdmissionError('scope_changed');
     if (!authority.sourceConnected || !authority.devicePermission || !authority.hostCaptureLease || !authority.interpretationAllowed || !authority.foregroundVisible || (this.provider?.dataEgressClass === 'configuredRemote' && !authority.remoteEgressAllowed)) { this.stop(scope.sessionId, leaseId, scope.principalId); throw new VisualAdmissionError('permission_denied'); }
-    lease.mapping = this.consumeChallenge(state, input, now);
-    lease.expiresMono = now + this.bounds.leaseTtlMs;
+    const mapping=this.consumeChallenge(state,scope,input,this.mono());
+    const previous=lease.mapping;
+    const endpointElapsed=mapping.endpointReceivedMono-previous.endpointReceivedMono;
+    const hostElapsed=mapping.hostReceivedMono-previous.hostReceivedMono;
+    // The host and endpoint clocks have independent origins. A renewal must
+    // continue both timelines within the negotiated uncertainty and drift.
+    if(mapping.endpointClockId!==previous.endpointClockId||endpointElapsed<0||hostElapsed<0||
+       Math.abs(endpointElapsed-hostElapsed)>this.bounds.maxClockUncertaintyMs+hostElapsed*.0001){
+      if(state.lease===lease)this.endLease(state,lease,'invalidated');
+      throw new VisualAdmissionError('clock_challenge_invalid');
+    }
+    if(state.lease!==lease||lease.revision!==input.expectedRevision||mapping.hostReceivedMono>=lease.expiresMono)throw new VisualAdmissionError('stale_lease');
+    lease.mapping=mapping;
+    lease.expiresMono=mapping.expiresMono;
     lease.revision = ++state.revision;
     lease.lastUsableCaptureMono = null;
     this.cancelWork(state);
@@ -330,10 +342,10 @@ export class VisualAdmission {
     return {camera:this.cameraState(sessionId),rebase};
   }
 
-  private consumeChallenge(state: SessionState, input: {challengeId: string; endpointClockId: string; endpointReceivedMonotonicMs: number}, now: number): ClockMapping {
+  private consumeChallenge(state: SessionState, scope:VisualScope, input: {challengeId: string; endpointClockId: string; endpointReceivedMonotonicMs: number}, now: number): ClockMapping {
     const challenge = state.challenge;
     state.challenge = undefined;
-    if (!challenge || challenge.id !== input.challengeId || now > challenge.expiresMono || !input.endpointClockId || !Number.isFinite(input.endpointReceivedMonotonicMs) || input.endpointReceivedMonotonicMs < 0 || now < challenge.sentMono) throw new VisualAdmissionError('clock_challenge_invalid');
+    if (!challenge || challenge.id !== input.challengeId || !scopeEqual(challenge.scope,scope) || !Number.isFinite(now) || now >= challenge.expiresMono || !input.endpointClockId || !Number.isFinite(input.endpointReceivedMonotonicMs) || input.endpointReceivedMonotonicMs < 0 || now < challenge.sentMono) throw new VisualAdmissionError('clock_challenge_invalid');
     if (now - challenge.sentMono > this.bounds.maxClockUncertaintyMs) throw new VisualAdmissionError('clock_uncertain');
     return {id: this.id(), endpointClockId: input.endpointClockId, endpointReceivedMono: input.endpointReceivedMonotonicMs, hostSentMono: challenge.sentMono, hostReceivedMono: now, anchorUtc: challenge.sentUtc, expiresMono: now + this.bounds.leaseTtlMs};
   }
@@ -363,8 +375,10 @@ export class VisualAdmission {
   }
 
   invalidate(sessionId: string): void {
-    const lease = this.sessions.get(sessionId)?.lease;
-    if (lease) this.endLease(this.sessions.get(sessionId)!,lease,'invalidated');
+    const state=this.sessions.get(sessionId);
+    if(!state)return;
+    state.challenge=undefined;
+    if(state.lease)this.endLease(state,state.lease,'invalidated');
   }
 
   close(): void {
@@ -433,7 +447,7 @@ export class VisualAdmission {
     let priorSequence = lease.lastSequence, priorCapture = lease.lastCaptureMono;
     const seen = new Set<string>();
     for (const frame of frames) {
-      if (frame.clockMappingId !== lease.mapping.id || !frame.frameId || seen.has(frame.frameId) || !Number.isSafeInteger(frame.sequence) || frame.sequence <= priorSequence || !Number.isFinite(frame.capturedMonotonicMs) || frame.capturedMonotonicMs <= priorCapture || frame.capturedMonotonicMs - priorCapture < 1000 / this.bounds.maxCaptureFramesPerSecond) throw new VisualAdmissionError('frame_invalid');
+      if (frame.clockMappingId !== lease.mapping.id || !frame.frameId || seen.has(frame.frameId) || !Number.isSafeInteger(frame.sequence) || frame.sequence <= priorSequence || !Number.isFinite(frame.capturedMonotonicMs) || frame.capturedMonotonicMs < lease.mapping.endpointReceivedMono || frame.capturedMonotonicMs <= priorCapture || frame.capturedMonotonicMs - priorCapture < 1000 / this.bounds.maxCaptureFramesPerSecond) throw new VisualAdmissionError('frame_invalid');
       if (!provider.mediaTypes.includes(frame.mediaType) || frame.bytes.length > this.bounds.maxFrameBytes) throw new VisualAdmissionError('frame_oversize');
       const dimensions = header(frame.bytes, frame.mediaType);
       if (!dimensions || dimensions.width < 1 || dimensions.height < 1 || Math.max(dimensions.width, dimensions.height) > this.bounds.maxLongEdgePixels) throw new VisualAdmissionError('frame_invalid');
@@ -488,7 +502,18 @@ export class VisualAdmission {
     const provider = this.provider!;
     const timedOut = new Promise<VisualPerceptionResult>(resolve => job.controller.signal.addEventListener('abort', () => resolve(failure(job.identity.requestId, job.cancelReason ?? 'cancelled')), {once: true}));
     let providerSettled = false;
-    const executed = Promise.resolve().then(() => provider.interpret(job.request, job.controller.signal)).finally(() => { providerSettled = true; });
+    let beforeEntry:VisualPerceptionResult|undefined;
+    const executed = Promise.resolve().then(() => {
+      // Submission and provider entry are different turns of the event loop.
+      // Never hand over bytes when authority disappeared in that interval.
+      if(job.controller.signal.aborted)return failure(job.identity.requestId,job.cancelReason??'cancelled');
+      if(this.mono()>=job.deadlineMono)return failure(job.identity.requestId,'deadline');
+      if(!this.providerReady())return failure(job.identity.requestId,'provider_unavailable');
+      if(!this.optionalReady())return beforeEntry=this.deferred(job.identity.requestId,'foreground_priority');
+      if(!this.provenanceCurrent(job.identity))return failure(job.identity.requestId,'scope_changed');
+      if(job.controller.signal.aborted||this.mono()>=job.deadlineMono)return failure(job.identity.requestId,job.cancelReason??'deadline');
+      return provider.interpret(job.request, job.controller.signal);
+    }).finally(() => { providerSettled = true; });
     void Promise.race([executed, timedOut]).then(raw => {
       const lease = state.lease;
       let result = (this.buffersIntact(job) ? this.snapshotResult(raw, job.identity) : null) ?? failure(job.identity.requestId, 'provider_invalid');
@@ -496,6 +521,7 @@ export class VisualAdmission {
       else if (result.status !== 'cancelled' && this.mono() >= job.deadlineMono) result = failure(job.identity.requestId, 'deadline');
       else if (result.status !== 'cancelled' && !this.provenanceCurrent(job.identity)) result = failure(job.identity.requestId, 'scope_changed');
       else if (result.status !== 'cancelled' && !this.providerReady()) result = failure(job.identity.requestId, 'provider_unavailable');
+      if(beforeEntry&&raw===beforeEntry&&result.reason==='foreground_priority')return beforeEntry;
       if (this.leaseMatches(lease,job.identity)) lease.lastUsableCaptureMono = result.status==='complete' && result.observations.length ? job.capturedEarliestMono : null;
       return result;
     }, () => { if (this.leaseMatches(state.lease,job.identity)) state.lease.lastUsableCaptureMono=null; return failure(job.identity.requestId, 'provider_unavailable'); }).then(result => {

@@ -1,5 +1,7 @@
+import {installReminderWall} from '/control/reminder-wall.js';
+import {createSubmissionRecovery,deliveryPin,transcriptRevision} from './conversation-delivery.js';
 import {installDailySavingChoice} from './conversation-saving.js';
-import {renderChatSurface} from './chat-surface.js';
+import {renderChatSurface,chatAction,cardPrompt,readSavedCard} from './chat-surface.js';
 import {listPresentation,listDisplayText} from './list-presentation.js';
 import {renderMessageContent} from './message-markdown.js';
 import {isPersonalDailyPersistentSession,personalDailySessionCurrent,personalDailySessionKey} from './personal-session-policy.js';
@@ -70,7 +72,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const dimensions=['initiative','warmth','curiosity','followThrough','persistence'];
 const pretty=value=>String(value??'Unknown').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase());
 export function installConversationRoom({anchor,api,context,cameraCapture=null,dailyView=false,voiceDebug=null}){
- anchor.innerHTML=dailyView?`<div class="room-layout daily-room-layout"><section class="room-dialogue daily-dialogue" aria-label="Conversation"><div class="timeline room-scroll-body"><section id="room-saved-timeline" aria-label="Conversation history"></section><ol id="room-turns" class="room-turns daily-local-turns" aria-label="Current conversation"></ol></div><div class="composer-area"><p id="room-status" class="conversation-status" role="status" aria-live="polite"></p><p id="room-mic-status" class="daily-voice-status" role="status"></p><form id="room-message-form" class="composer native-composer"><textarea id="room-message" rows="1" maxlength="4000" aria-label="Message your Assistant" placeholder="Message your assistant" required></textarea><button id="room-mic-start" type="button" class="icon-button" aria-label="Voice" title="Voice" data-icon="mic"></button><button id="room-send" type="submit" class="icon-button send" aria-label="Send message" title="Send message" data-icon="up"></button><button id="room-stop" type="button" class="icon-button" aria-label="Stop microphone, response and speech" title="Stop microphone, response and speech" data-icon="stop"></button></form></div></section></div>`:`<div class="room-layout"><section class="room-dialogue" aria-label="Conversation"><div class="section-head"><h3>Talk with your Assistant</h3><span class="status draft" id="room-output-state">Openings off</span></div><p id="room-scope" class="muted">Select an Assistant.</p><p id="room-status" role="status" aria-live="polite"></p><section id="room-saved-timeline" aria-label="Saved conversation"></section><h4>Replies in this page</h4><p class="muted">Local replies below are separate from the saved timeline. Retention is shown on each saved entry.</p><ol id="room-turns" class="room-turns" aria-label="Conversation turns"><li class="muted" data-room-empty>No messages in this page session.</li></ol><form id="room-message-form"><label for="room-message">Your message<textarea id="room-message" rows="3" maxlength="4000" required placeholder="Type a reply…"></textarea></label><div class="actions"><button id="room-send" type="submit">Send message</button><button id="room-stop" type="button" class="secondary">Stop response & speech</button></div></form><p class="muted">The microphone stays off until you start it. With capture on, sustained speech interrupts playback and becomes your next reply. This page displays up to 100 turns. The signed-in session keeps bounded recent context for up to 30 minutes across microphone reconnections. Scope changes and forgetting invalidate that context; automatic memory follows the approved setup scope below.</p><div class="room-microphone"><div class="actions"><button id="room-mic-start" type="button" class="secondary">Start microphone</button><button id="room-mic-stop" type="button" class="secondary" disabled>Stop microphone</button></div><p id="room-mic-status" role="status">Microphone off</p><details><summary>Speech detection</summary><label for="room-sensitivity">Speech sensitivity<input id="room-sensitivity" type="range" min="0" max="100" value="50"></label><p class="muted">Balanced by default. Lower values require stronger speech evidence; higher values admit softer speech. Audio remains in a bounded local buffer until speech qualifies.</p></details></div></section>
+ anchor.innerHTML=dailyView?`<div class="room-layout daily-room-layout"><section class="room-dialogue daily-dialogue" aria-label="Conversation"><div class="timeline room-scroll-body"><section id="room-saved-timeline" aria-label="Conversation history"></section><ol id="room-turns" class="room-turns daily-local-turns" aria-label="Current conversation"></ol></div><div class="composer-area"><div id="room-recovery" hidden><span id="room-recovery-label" role="status"></span><button type="button" id="room-check">Check again</button><button type="button" id="room-retry" hidden>Retry original message</button></div><p id="room-status" class="conversation-status" role="status" aria-live="polite"></p><p id="room-mic-status" class="daily-voice-status" role="status"></p><form id="room-message-form" class="composer native-composer"><textarea id="room-message" rows="1" maxlength="4000" aria-label="Message your Assistant" placeholder="Message your assistant" required></textarea><button id="room-mic-start" type="button" class="icon-button" aria-label="Voice" title="Voice" data-icon="mic"></button><button id="room-send" type="submit" class="icon-button send" aria-label="Send message" title="Send message" data-icon="up"></button><button id="room-stop" type="button" class="icon-button" aria-label="Stop microphone, response and speech" title="Stop microphone, response and speech" data-icon="stop"></button></form></div></section></div>`:`<div class="room-layout"><section class="room-dialogue" aria-label="Conversation"><div class="section-head"><h3>Talk with your Assistant</h3><span class="status draft" id="room-output-state">Openings off</span></div><p id="room-scope" class="muted">Select an Assistant.</p><p id="room-status" role="status" aria-live="polite"></p><section id="room-saved-timeline" aria-label="Saved conversation"></section><h4>Replies in this page</h4><p class="muted">Local replies below are separate from the saved timeline. Retention is shown on each saved entry.</p><ol id="room-turns" class="room-turns" aria-label="Conversation turns"><li class="muted" data-room-empty>No messages in this page session.</li></ol><form id="room-message-form"><label for="room-message">Your message<textarea id="room-message" rows="3" maxlength="4000" required placeholder="Type a reply…"></textarea></label><div class="actions"><button id="room-send" type="submit">Send message</button><button id="room-stop" type="button" class="secondary">Stop response & speech</button></div></form><p class="muted">The microphone stays off until you start it. With capture on, sustained speech interrupts playback and becomes your next reply. This page displays up to 100 turns. The signed-in session keeps bounded recent context for up to 30 minutes across microphone reconnections. Scope changes and forgetting invalidate that context; automatic memory follows the approved setup scope below.</p><div class="room-microphone"><div class="actions"><button id="room-mic-start" type="button" class="secondary">Start microphone</button><button id="room-mic-stop" type="button" class="secondary" disabled>Stop microphone</button></div><p id="room-mic-status" role="status">Microphone off</p><details><summary>Speech detection</summary><label for="room-sensitivity">Speech sensitivity<input id="room-sensitivity" type="range" min="0" max="100" value="50"></label><p class="muted">Balanced by default. Lower values require stronger speech evidence; higher values admit softer speech. Audio remains in a bounded local buffer until speech qualifies.</p></details></div></section>
  <details class="room-setup" aria-label="Session output" open><summary>Output for this session</summary><p id="room-disclosure" class="muted">Refresh to read the current session.</p><a href="#session">Conversation privacy →</a><label for="room-modality">Opening output<select id="room-modality"><option value="text">Text in this conversation</option><option value="speech">Speech and its transcript</option></select></label><div class="actions"><button id="room-enable" type="button">Enable selected output</button><button id="room-disable" type="button" class="secondary">Turn openings off</button></div><p class="muted">Readiness does not opt you in or start the microphone. Your reviewed Initiative settings still decide whether an opening is allowed. Speech uses the configured voice; prosodic warmth is not supported by its current mapping.</p><a href="#initiative">Review Initiative settings →</a><p id="room-timing" class="muted" role="status">No pending timing adjustment.</p><label><input id="room-ack-audio-only" type="checkbox"> Allow audio-only acknowledgments for this session</label><p class="muted" id="room-ack-status">Acknowledgments need compatible mouth timing for the selected appearance. Other cues are skipped unless audio-only fallback is explicitly allowed. Manage the catalog in Saved voice.</p><details><summary>Temporary attention</summary><p>These controls apply only to the current session. Durable settings stay unchanged.</p><div class="actions"><button id="room-quiet" type="button">Quiet for this session</button><button id="room-clear-mode" type="button" class="secondary">Clear temporary mode</button></div><form id="room-companionship"><h4>Temporary companionship</h4><div class="room-dimensions">${dimensions.map(d=>`<label for="room-${d}">${pretty(d)}<input id="room-${d}" type="number" min="0" max="11" step="1" value="0" required></label>`).join('')}</div><label for="room-minutes">End after<select id="room-minutes"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option></select></label><p class="muted">Requires existing consent, allowed output and the Assistant’s protected bounds. Clearing or expiry does not replay old opportunities.</p><button type="submit">Apply temporary companionship</button></form></details></details></div>
  <details class="room-simulation" hidden><summary>Synthetic opening test</summary><p>Choose a prepared case, enable its output here, then run it. These are simulated events; this form cannot establish identity, physical arrival, audience or consent.</p><form id="room-simulate"><div id="room-catalog" hidden><label for="room-case">Prepared synthetic case<select id="room-case"><option value="">Choose a case…</option></select></label><p id="room-case-status" role="status"></p><div class="actions"><button id="room-case-enable" type="button">Enable case output</button><button id="room-sources-refresh" type="button" class="secondary">Refresh prepared cases</button></div><p id="room-case-output-status" role="status">Openings off</p></div><details id="room-source-details" open><summary>Prepared source details</summary><div class="form-grid"><label for="room-source">Host occurrence ID<input id="room-source" required maxlength="200" autocomplete="off"></label><label for="room-kind">Prepared occurrence kind<select id="room-kind"><option value="availableCheckIn">Available check-in</option><option value="arrivalReturn">Arrival or return</option><option value="groundedFollowUp">Grounded follow-up</option></select></label></div><label for="room-topic">Prepared topic reference (if supplied by the host)<input id="room-topic" maxlength="200" autocomplete="off"></label></details><p class="muted">The host must already bind this occurrence to the signed-in synthetic subject and session. Suppression is a valid result; nothing will be retried or sent through another channel.</p><button id="room-run" type="submit">Run this synthetic opening</button></form></details>
  <section class="room-history" aria-label="Opening history"><div class="section-head"><h3>Recent openings</h3><button id="room-refresh" type="button" class="secondary">Refresh session & history</button></div><p id="room-history-status" class="muted">No history loaded. Refresh does not replay speech or text.</p><label for="room-opportunity">Inspect an opportunity<select id="room-opportunity"><option value="">No opportunities</option></select></label><div id="room-outcome"></div></section>`;
@@ -85,25 +87,51 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   for(const child of [...dialogue.children])if(child!==form)scroll.append(child);
   dialogue.prepend(scroll);
  };
+ let recovery=null,explicitRetry=null;
  let historyOwner=null,initialHistoryOwner=null,initialHistorySnapshot=null;
  /*BEGIN_NATIVE_DAILY5*/const nativeCareListeners=new Set();const notifyNativeCare=()=>{for(const listener of [...nativeCareListeners])try{listener();}catch{}};/*END_NATIVE_DAILY5*/
  let epoch=0,scopeKey='',session=null,configuration=null,readyMode=null,request=null,records=[],expressionNotes=[],history=[],busy=false,catalogEnabled=false,catalog=[];
  let dailySavingSetting=false;
- let capture,urgent,voiceScope=null,voiceEpoch=0,voiceDisplayOwner=null;const voiceTurns=new Map();
+ let capture,urgent,voiceScope=null,voiceEpoch=0,voiceDisplayOwner=null;const voiceTurns=new Map(),transcriptTurns=new Map();
  const deliveries=new Map();
  const automaticMemory=dailyView?null:installAutomaticMemory({anchor,api,context});
  if(!dailyView)installIncidentReview({anchor,api,context});
  const presentation=installPresentation({anchor,api,dailyView,identity:()=>({assistantId:context()?.assistantId,relationshipId:context()?.relationship?.relationshipId??null/*BEGIN_NATIVE_MEDIA1*/,profileId:context()?.profileId,profileRevision:context()?.profileRevision,userContextOwner:context()?.userContextOwner/*END_NATIVE_MEDIA1*/}),busy:()=>busy||!!output?.turn||!!capture?.pending||!!capture?.speaking,playback:()=>output?.playbackSample()});
  const focusCurrent=()=>document.hasFocus()||dailyView&&isPersonalDailyPersistentSession(auth().session);
  const scope=()=>{const c=context(),s=auth().session,effective=window.lifestreamUserContext?.read()?.context;if(auth().mode!=='local-password'||!s||!c?.assistantId||window.lifestreamUserContext&&!effective)throw new Error('Sign in and select an Assistant first.');return {assistantId:c.assistantId,relationshipId:c.relationship?.relationshipId??null,sessionId:s.sessionId,principalId:s.principalId,effectiveUserId:effective?.effectiveUserId??s.principalId,contextGeneration:effective?.generation??0,conversationId:historyOwner?.readSelection()?.conversationId??null};};
- const camera=dailyView?null:installConversationCamera({anchor:anchor.querySelector('.room-dialogue'),api,capture:cameraCapture,scope:()=>{if(session?.ended||Date.parse(auth().session?.expiresAt??'')<=Date.now())throw Error('This conversation has ended.');return {...scope(),endpointId:session?.endpoint?.endpointId??null,sessionRevision:session?.revision??null};}});
+ const cameraScope=()=>{
+  if(session?.ended||Date.parse(auth().session?.expiresAt??'')<=Date.now())throw Error('This conversation has ended.');
+  return {...scope(),endpointId:session?.endpoint?.endpointId??null,sessionRevision:session?.revision??null};
+ };
+ const camera=dailyView?cameraCapture?.install({scope:cameraScope,api,refresh:()=>refreshSession()})??null:
+   installConversationCamera({anchor:anchor.querySelector('.room-dialogue'),api,capture:cameraCapture,scope:cameraScope});
  const route=s=>{if(!s.relationshipId)throw new Error('Select a relationship before enabling Initiative. Ordinary typed messages remain available.');return `/api/admin/v1/assistants/${s.assistantId}/relationships/${s.relationshipId}/initiative/v1`;};
  const same=(s,ticket)=>{try{return epoch===ticket&&JSON.stringify(scope())===JSON.stringify(s);}catch{return false;}};
+ // A deliberate audio mode change invalidates the old private session
+ // projection. Preserve only a short-lived instruction for the same owner.
+ // It cannot open a socket, grant permission or resume capture.
+ let audioNotice=null;
+ const audioHint='Audio is ready. Choose Voice again to turn on the microphone.';
+ const updateAudioHint=()=>{
+  if(!dailyView||!audioNotice)return;
+  const note=audioNotice,metadata=window.lifestreamShellScope?.readBindingMetadata?.();
+  if(Date.now()>=note.until||document.hidden||auth()?.session?.sessionId!==note.sessionId){
+   audioNotice=null;return;
+  }
+  if(!metadata||busy||dailyPreparation||capture?.active||$('mic-start').disabled)return;
+  const owner=dailyOwner();
+  if(!owner||metadata.endpointId!==note.endpointId||metadata.endpointRevision!==note.revision||
+    draftNamespace(owner.envelope)!==note.namespace||owner.assistantId!==note.assistantId)return;
+  if(!$('status').textContent||$('status').textContent==='Connecting voice…')status(audioHint);
+ };
  const status=(text,error=false)=>{$('status').textContent=text;$('status').classList.toggle('error',error);};
  const state=text=>{presentation.state(text==='Playing speech'?'preparing':text==='Speech stopped'?'interrupted':'idle');if(!dailyView){$('output-state').textContent=text;$('case-output-status').textContent=text;}};
  const renderDisclosure=()=>{if(dailyView)return;const allowed=session?.runtimeSelfContext?.audienceScope==='authenticatedSession'&&document.documentElement.dataset.audienceProtected!=='true';$('disclosure').textContent=session?`Session revision ${session.revision} · ${allowed?'Approved context allowed':'Private context withheld for the current session or audience'}.`:'Private context withheld until the current session and audience are confirmed.';};
  const call=(body,s=scope(),signal)=>api(route(s),{method:'POST',...(signal?{signal}:{}),body:JSON.stringify({schemaVersion:'1.0.0',...body})});
- const renderBusy=()=>{/*BEGIN_NATIVE_DAILY5*/notifyNativeCare();/*END_NATIVE_DAILY5*/if(!dailyView)for(const name of ['enable','case-enable','run','send','refresh','sources-refresh'])$(name).disabled=busy||!!session?.ended&&['enable','case-enable','run','send'].includes(name)||(['run','case-enable'].includes(name)&&catalogEnabled&&!$('source').value)||(['enable','case-enable','run'].includes(name)&&!!(capture?.pending||capture?.speaking||output?.turn));if(dailyView)$('message').disabled=!dailyOwner();$('send').disabled=busy||!!session?.ended||(dailyView?dailySavingSetting||!!dailyPreparation||!!dailyTextPreparation||!dailyOwner():!historyOwner?.readSelection());$('mic-start').disabled=!!session?.ended||busy||capture?.active===true||(dailyView?dailySavingSetting||!!dailyPreparation||!!dailyTextPreparation||!dailyOwner():!historyOwner?.readSelection());if(!dailyView)$('mic-stop').disabled=!busy&&!capture?.active;presentation.settle();};
+ const renderBusy=()=>{/*BEGIN_NATIVE_DAILY5*/notifyNativeCare();/*END_NATIVE_DAILY5*/if(!dailyView)for(const name of ['enable','case-enable','run','send','refresh','sources-refresh'])$(name).disabled=busy||!!session?.ended&&['enable','case-enable','run','send'].includes(name)||(['run','case-enable'].includes(name)&&catalogEnabled&&!$('source').value)||(['enable','case-enable','run'].includes(name)&&!!(capture?.pending||capture?.speaking||output?.turn));// An admitted user can precede the first private history snapshot. Do not
+  // accept text into a field about to be replaced by a restored conversation.
+  const unbound=dailyView&&historyOwner?.savedNavigationReady?.()===false;
+  if(dailyView)$('message').disabled=!dailyOwner()||unbound;$('send').disabled=unbound||busy||!!recovery?.waiting()||!!session?.ended||(dailyView?dailySavingSetting||!!dailyPreparation||!!dailyTextPreparation||!dailyOwner():!historyOwner?.readSelection());$('mic-start').disabled=unbound||!!session?.ended||busy||capture?.active===true||(dailyView?dailySavingSetting||!!dailyPreparation||!!dailyTextPreparation||!dailyOwner():!historyOwner?.readSelection());if(!dailyView)$('mic-stop').disabled=!busy&&!capture?.active;else updateAudioHint();presentation.settle();};
  /*BEGIN_BACKGROUND_VOICE11*/
  let backgroundVoiceOwner=null,backgroundVoiceRelease=null;
  const historyInput=history=>{const shell=window.lifestreamShell,descriptor=shell&&Object.getOwnPropertyDescriptor(shell,'history');if(!descriptor||descriptor.value!==history||history!==initialHistoryOwner)return null;const nodes=readNativeShellChatAnchors(shell),anchor=nodes?.history;if(!anchor)return null;const input=readNativeHistoryInputBinding(history,anchor);return input?{shell,anchor,input,method:Object.getOwnPropertyDescriptor(history,'readInputBinding')?.value}:null;};
@@ -267,7 +295,12 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   // Notify only this same authenticated metadata owner; its original GET/accept
   // refreshes Session scope without restoring private intent or permitting voice.
   const authentication=auth(),uc=window.lifestreamUserContext,currentEnvelope=uc?.read(),state=uc?.readScopeState(),ctx=currentEnvelope?.context;
-  if(changed&&changed.endpointId===endpoint.endpointId&&changed.endpointClass===endpoint.endpointClass&&changed.ownership===endpoint.ownership&&changed.privacyClass===endpoint.privacyClass&&changed.health==='healthy'&&changed.configurationRevision>endpoint.configurationRevision&&Number.isSafeInteger(next.revision)&&next.revision>value.revision&&!next.ended&&next.endpoint.inputModalities.includes('audio')&&authentication===owner.authentication&&window.lifestreamAuth===owner.authentication&&authentication.session===owner.authenticatedSession&&uc===owner.uc&&window.lifestreamUserContext===owner.uc&&currentEnvelope===owner.envelope&&state?.phase==='ready'&&state.busy===false&&ctx?.actorId===owner.authenticatedSession.principalId&&ctx.authenticatedSessionId===owner.authenticatedSession.sessionId&&JSON.stringify([ctx.actorId,ctx.authenticatedSessionId,ctx.effectiveUserId,ctx.installationId,ctx.generation,ctx.authorityRevision,currentEnvelope.contextRef])===namespace)window.dispatchEvent(new CustomEvent('lifestream-session-context'));
+  if(changed&&changed.endpointId===endpoint.endpointId&&changed.endpointClass===endpoint.endpointClass&&changed.ownership===endpoint.ownership&&changed.privacyClass===endpoint.privacyClass&&changed.health==='healthy'&&changed.configurationRevision>endpoint.configurationRevision&&Number.isSafeInteger(next.revision)&&next.revision>value.revision&&!next.ended&&next.endpoint.inputModalities.includes('audio')&&authentication===owner.authentication&&window.lifestreamAuth===owner.authentication&&authentication.session===owner.authenticatedSession&&uc===owner.uc&&window.lifestreamUserContext===owner.uc&&currentEnvelope===owner.envelope&&state?.phase==='ready'&&state.busy===false&&ctx?.actorId===owner.authenticatedSession.principalId&&ctx.authenticatedSessionId===owner.authenticatedSession.sessionId&&JSON.stringify([ctx.actorId,ctx.authenticatedSessionId,ctx.effectiveUserId,ctx.installationId,ctx.generation,ctx.authorityRevision,currentEnvelope.contextRef])===namespace){
+   if(!record.cancelled&&dailyPendingOwnerSame(record))audioNotice={
+    sessionId:originalContext.authenticatedSessionId,namespace:draftNamespace(owner.envelope),
+    assistantId:owner.assistantId,endpointId:changed.endpointId,revision:changed.configurationRevision,until:record.repairDeadline+24000};
+   window.dispatchEvent(new CustomEvent('lifestream-session-context'));
+  }
   if(!dailyPendingOwnerSame(record)||record.cancelled||!changed||changed.endpointId!==endpoint.endpointId||changed.endpointClass!==endpoint.endpointClass||changed.ownership!==endpoint.ownership||changed.privacyClass!==endpoint.privacyClass||changed.health!=='healthy'||changed.configurationRevision<=endpoint.configurationRevision||!Number.isSafeInteger(next.revision)||next.revision<=value.revision||next.ended||!next.endpoint.inputModalities.includes('audio'))throw Error('Audio setup changed. Check this session before continuing.');
   // This was an explicit technical change, not an Unlock or microphone grant.
   throw Error('Audio is configured. Choose Voice when this session is ready.');
@@ -275,6 +308,7 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
  const startDailyMicrophone=async()=>{
   if(document.hidden||!focusCurrent()||capture.active||busy||dailyPreparation||dailySavingSetting)return;
   const owner=dailyOwner();if(!owner)throw Error('The current private conversation is unavailable.');
+  audioNotice=null;
   busy=true;const transaction=Object.freeze({}),record={owner,roomEpoch:epoch,prime:output.primeForSelection(),stage:'reading',cancelled:false,endpoint:null,preparationEndpoint:window.lifestreamShellScope?.readBindingMetadata(),repairDeadline:Date.now()+6000};dailyPreparationRecords.set(transaction,record);dailyPreparation=transaction;status('Connecting voice…');renderBusy();
   try{
    const {value,s,ticket}=await prepareDailyVoiceSelection(record,async checkPreparation=>{
@@ -299,7 +333,7 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
    if(record.cancelled||!dailyOwnerSame(record)||!same(s,ticket))throw Error('Conversation changed during voice setup.');
    record.stage='connecting';busy=true;renderBusy();session=value;voiceScope=s;voiceEpoch=ticket;voiceDisplayOwner=owner;
    await output.connect(record.prime);if(!same(s,ticket)||!dailyOwnerSame(record))throw Error('Conversation changed during voice connection.');
-   await capture.start({sessionId:s.sessionId,expectedSessionRevision:value.revision,endpointId:value.endpoint.endpointId,assistantId:s.assistantId,...(s.relationshipId?{relationshipId:s.relationshipId}:{})});
+   await capture.start({...(historyOwner?.readDeliveryScope?.()?{deliveryPin}:{}),sessionId:s.sessionId,expectedSessionRevision:value.revision,endpointId:value.endpoint.endpointId,assistantId:s.assistantId,...(s.relationshipId?{relationshipId:s.relationshipId}:{})});
    if(!same(s,ticket)||!dailyOwnerSame(record))throw Error('Conversation changed during microphone setup.');refreshAcknowledgments();capture.frames.configure(50);backgroundVoiceOwner=captureBackgroundVoice(value,s,ticket);watchBackgroundVoice();status('Voice is on. Stop ends the microphone and replies; Lock protects your session.');
   }catch(error){if(dailyPreparation===transaction){capture.stop();output.close();if(epoch===record.roomEpoch)status(error.message,true);}throw error;}finally{if(dailyPreparation===transaction){dailyPreparation=null;if(epoch===record.roomEpoch)busy=false;}output.cancelPrime(record.prime);renderBusy();}
  };
@@ -393,8 +427,21 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
    const row=document.createElement('li'),link=document.createElement('a');link.href=url.href;link.textContent=message.title;link.target='_blank';link.rel='noopener noreferrer';row.append(link,document.createTextNode(' ? '+message.locator));list.append(row);return true;
   }
   if(message.type==='listSurface'){if(voiceScopeCurrent()){const entry=voiceTurns.get(message.interactionTraceId);if(entry)renderList(message.messages,entry,voiceScope,voiceEpoch);}return true;}
-  if(message.type==='transcript'){if(!capture?.traces.has(message.interactionTraceId)||!voiceScopeCurrent()||typeof message.text!=='string'||message.text.length>16000)throw new Error('Unexpected voice transcript.');const entry=addTurn('user',message.text,{...voiceMetadata(message.interactionTraceId),completed:true});mark(entry,'Recognized voice · speaker unverified');if(message.reviewListRequest===true&&!$('message').value)$('message').value=message.text;publishDailyLocalTurnDisplay();return true;}
-  if(message.event?.payload.type==='terminal'){if(message.event.payload.state==='completed'&&capture?.traces.has(message.event.interactionTraceId)&&voiceScopeCurrent())for(const entry of history)if(entry.modality==='voice'&&entry.interactionId===message.event.interactionTraceId)entry.completed=true;capture?.receive(message);publishDailyLocalTurnDisplay();renderBusy();}
+  if(message.type==='transcript'){if(!capture?.traces.has(message.interactionTraceId)||!voiceScopeCurrent()||typeof message.text!=='string'||message.text.length>16000)throw new Error('Unexpected voice transcript.');const trace=message.interactionTraceId,prior=transcriptTurns.get(trace),update=transcriptRevision(prior,message);
+   if(!update)return true;
+   const entry=prior?.entry??addTurn('user',message.text,{...voiceMetadata(trace),completed:false});
+   if(prior){entry.text=message.text;renderMessageContent(entry.node.querySelector('.room-turn-text'),entry.text,{markdown:false});}
+   entry.completed=update.committed;
+   transcriptTurns.set(trace,{...update,entry});if(transcriptTurns.size>64)transcriptTurns.delete(transcriptTurns.keys().next().value);
+   mark(entry,update.committed?'Recognized voice · speaker unverified':'Recognizing speech…');
+   if(update.committed&&message.reviewListRequest===true&&!$('message').value)$('message').value=message.text;publishDailyLocalTurnDisplay();return true;}
+  if(message.event?.payload.type==='terminal'){
+   const pending=transcriptTurns.get(message.event.interactionTraceId);
+   if(pending&&!pending.committed){
+    pending.entry.node.remove();history=history.filter(item=>item!==pending.entry);
+    transcriptTurns.delete(message.event.interactionTraceId);
+   }
+   if(message.event.payload.state==='completed'&&capture?.traces.has(message.event.interactionTraceId)&&voiceScopeCurrent())for(const entry of history)if(entry.modality==='voice'&&entry.interactionId===message.event.interactionTraceId)entry.completed=true;capture?.receive(message);publishDailyLocalTurnDisplay();renderBusy();}
   return false;
  },onReplyText:(trace,text)=>{if(!voiceScopeCurrent())throw new Error('Voice scope changed.');let entry=voiceTurns.get(trace);if(!entry){entry=addTurn('assistant','',voiceMetadata(trace));voiceTurns.set(trace,entry);if(voiceTurns.size>64)voiceTurns.delete(voiceTurns.keys().next().value);}if(entry.savedCanonicalHandoff)return;entry.text=text;renderMessageContent(entry.node.querySelector('.room-turn-text'),text);mark(entry,entry.voiceAudioScheduled?'Voice audio scheduled locally':'Voice response · playback pending');publishDailyLocalTurnDisplay();},onReplyComplete:trace=>{const entry=voiceTurns.get(trace);if(entry)mark(entry,'Voice playback finished locally');state('Openings off');if(capture?.active)capture.onState('Microphone on · speak to reply or interrupt');window.dispatchEvent(new CustomEvent('lifestream-conversation-written',{detail:{modality:'voice'}}));status('Voice reply completed. Openings remain off until you enable them.');renderBusy();},onStopped:(trace,reason)=>{if(urgent?.stopped(trace)){state('Speech stopped');return;}const entry=deliveries.get(trace)||voiceTurns.get(trace);if(entry){entry.stopped=true;mark(entry,reason);}if(trace){state('Speech stopped');if(capture?.active)status(reason);}},onComplete:trace=>{
   if(urgent?.completed(trace)){state('Urgent playback finished');return;}const entry=deliveries.get(trace);if(!entry)return;
@@ -430,7 +477,7 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   if(catalogEnabled){$('case').innerHTML='<option value="">Choose a case…</option>'+catalog.map(item=>`<option value="${escape(item.id)}">${escape(item.summary)}</option>`).join('');$('case').disabled=!catalog.length;if(catalog.some(item=>item.id===old))$('case').value=old;selectCase();if(!catalog.length)$('case-status').textContent=body.explanations.find(e=>['synthetic_catalog_empty','synthetic_catalog_unavailable'].includes(e.code))?.summary??'No prepared cases are available. Refresh after the host prepares one.';}
   renderBusy();
  };
- const clear=(resetPresentation=true,draftContinuity)=>{speechInput=null;voiceDebug?.clear();if(draftContinuity!==draftDisplayContinuity)dailyDraftBinding=null;backgroundVoiceOwner=null;void camera?.stop('Camera stopped because the user context changed.');if(!dailyView)$('ack-audio-only').checked=false;ackCache.clear();if(resetPresentation)presentation.clear();epoch++;request?.abort();request=null;readyMode=null;capture?.stop(false);const preservedPrime=preserveDailyPrime();if(preservedPrime){dailyPreparationRecords.get(dailyPreparation).roomEpoch=epoch;output.closeForSelection(preservedPrime);}else output.close();busy=false;session=null;renderDisclosure();renderBusy();configuration=null;deliveries.clear();voiceTurns.clear();voiceScope=null;voiceDisplayOwner=null;history=[];records=[];expressionNotes=[];catalog=[];catalogEnabled=false;if(dailyView)$('turns').replaceChildren();else $('turns').innerHTML='<li class="muted" data-room-empty>No messages in this page session.</li>';$('message').value='';if(!dailyView){$('case').innerHTML='<option value="">Choose a case…</option>';$('catalog').hidden=true;$('source').value='';$('topic').value='';$('outcome').replaceChildren();$('timing').textContent='No pending timing adjustment.';$('opportunity').innerHTML='<option value="">No opportunities</option>';$('history-status').textContent='Refresh to inspect this scope.';anchor.querySelector('.room-simulation').hidden=true;}state('Openings off');};
+ const clear=(resetPresentation=true,draftContinuity)=>{if(dailyView&&$('status').textContent===audioHint)status('');recovery?.clear();explicitRetry=null;transcriptTurns.clear();speechInput=null;voiceDebug?.clear();if(draftContinuity!==draftDisplayContinuity)dailyDraftBinding=null;backgroundVoiceOwner=null;void camera?.stop('Camera stopped because the user context changed.');if(!dailyView)$('ack-audio-only').checked=false;ackCache.clear();if(resetPresentation)presentation.clear();epoch++;request?.abort();request=null;readyMode=null;capture?.stop(false);const preservedPrime=preserveDailyPrime();if(preservedPrime){dailyPreparationRecords.get(dailyPreparation).roomEpoch=epoch;output.closeForSelection(preservedPrime);}else output.close();busy=false;session=null;renderDisclosure();renderBusy();configuration=null;deliveries.clear();voiceTurns.clear();voiceScope=null;voiceDisplayOwner=null;history=[];records=[];expressionNotes=[];catalog=[];catalogEnabled=false;if(dailyView)$('turns').replaceChildren();else $('turns').innerHTML='<li class="muted" data-room-empty>No messages in this page session.</li>';$('message').value='';if(!dailyView){$('case').innerHTML='<option value="">Choose a case…</option>';$('catalog').hidden=true;$('source').value='';$('topic').value='';$('outcome').replaceChildren();$('timing').textContent='No pending timing adjustment.';$('opportunity').innerHTML='<option value="">No opportunities</option>';$('history-status').textContent='Refresh to inspect this scope.';anchor.querySelector('.room-simulation').hidden=true;}state('Openings off');};
  const renderOutcome=()=>{const id=$('opportunity').value,op=records.find(r=>r.recordType==='opportunity'&&r.opportunityId===id),result=records.find(r=>r.recordType==='outcome'&&r.opportunityId===id);if(!op||!result){$('outcome').replaceChildren();return;}
   const rows=[['Status',pretty(result.state)],['Last observed stage',pretty(result.lastDeliveryStage)],['Acknowledgment',result.acknowledgmentKind?pretty(result.acknowledgmentKind):'Not observed'],['Response',pretty(result.response)],['Reason',result.reasonCodes.map(pretty).join(', ')],['Mode',op.executionMode==='simulation'?'Simulation — no physical arrival evidence':op.executionMode],['Occurred',new Date(result.occurredAt).toLocaleString()],['Expires',new Date(op.expiresAt).toLocaleString()],['Opportunity ID',id],['Conversation ID',op.conversationId],['Session ID',op.sessionId],['Configuration',`${op.configurationId} · revision ${op.configurationRevision}`]];
   const expression=expressionNotes.find(e=>e.sourceRefs.includes(id)),fields=(expression?.summary??'Observation: No expression metadata in this snapshot.').split('\n').map(line=>{const i=line.indexOf(':');return [line.slice(0,i),line.slice(i+1).trim()];});
@@ -467,27 +514,181 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
    if(!entry.stopped)mark(entry,mode==='speech'?'Endpoint accepted · playback pending':'Endpoint accepted');status('Synthetic opening received in this conversation. Human reception is not inferred.');
   }catch(error){if(epoch===ticket)output.stop(error.message);if(!controller.signal.aborted)throw error;}finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();}}});
  }
- let buttonRevision,buttonSource;
+ async function reconcileCard(source,payload,s,ticket) {
+  const current=()=>source?.node.isConnected&&same(s,ticket)&&!document.hidden;
+  if(!current())return false;
+  let latest;
+  try{
+   latest=await readSavedCard(payload,(body,signal)=>api('/api/runtime/v1/messages',{method:'POST',responseType:'response',body:JSON.stringify(body),signal}),current);
+  }catch{/* No state proof. An explicit new list read is still available. */}
+  if(!current())return false;
+  if(latest&&renderList(latest.messages,source,s,ticket)){
+    status(latest.confirmed?'Saved. The list has been refreshed.':'The card changed. Review the refreshed list before trying again.',!latest.confirmed);
+    return latest;
+  }
+  const target=source.node.querySelector('.list-surface');
+  if(target)target.textContent=latest?.text??'Open the saved list to check the result.';
+  return false;
+ }
  function renderList(messages,entry,s,ticket){
   let surface=entry.node.querySelector('.list-surface');
   if(!surface){surface=document.createElement('div');surface.className='list-surface';entry.node.querySelector('.room-turn-text').after(surface);}
   const rendered=renderChatSurface(surface,messages,(name,item,revision)=>{
    if(busy||!entry.node.isConnected||!same(s,ticket))return;
-   buttonSource=entry;buttonRevision=revision;$('message').value=name==='chat'?item:name+' '+item+(name==='snooze'?' for 10 minutes':'');
-   $('message-form').requestSubmit();buttonRevision=undefined;buttonSource=undefined;
-  });
+   return run(()=>sendMessage({source:entry,payload:chatAction(messages,name,item,revision)}))();
+  },anchor);
   if(!rendered&&!surface.childNodes.length)surface.remove();
   return rendered;
  }
- $('message-form').onsubmit=run(async()=>{const source=buttonSource,itemRevision=buttonRevision;let submittedText=null,submittedPreparation=null;try{if(dailyView){if(dailySavingSetting)throw Error('Wait for your saving choice to be confirmed.');if(dailyTextPreparation)return;const owner=dailyOwner();if(!owner)throw Error('The current private conversation is unavailable.');const preparation={owner,retired:false,text:$('message').value,repairDeadline:Date.now()+6000};if(!preparation.text.trim())return;submittedPreparation=preparation;dailyTextPreparation=preparation;$('message').value='';renderBusy();status('Connecting…');await prepareDailyTextSelection(preparation);if(preparation.retired||!dailyPendingOwnerSame(preparation))return;submittedText=preparation.text;}let s=dailyView?null:scope(),ticket=epoch;const text=(dailyView?submittedText:$('message').value).trim();if(!text||busy)return;if(!dailyView&&!s.conversationId)throw Error('Select or create a saved conversation first.');busy=true;renderBusy();let entry,userEntry,controller,textResponse,started=false;try{capture.stop();await suspend();if(dailyView){for(;;){await waitDailySelectionRepair(submittedPreparation,{conversationId:submittedPreparation.expectedConversationId,minimumRevision:submittedPreparation.minimumSessionRevision});s=scope();ticket=epoch;if(dailyOwnerSame(submittedPreparation)&&s.conversationId===submittedPreparation.expectedConversationId&&same(s,ticket))break;if(!dailyPendingOwnerSame(submittedPreparation))throw Error('The selected conversation changed. This action was canceled.');}}else if(!same(s,ticket))return;const textDisplay=dailyView?{modality:'text',conversationId:s.conversationId,epoch:ticket,textOwner:submittedPreparation.owner}:{};userEntry=addTurn('user',text,textDisplay);if(!dailyView)$('message').value='';historyOwner?.writeDraft(dailyView?$('message').value:'');entry=addTurn('assistant','',textDisplay);mark(entry,'Responding');status('Responding…');presentation.state('preparing');controller=request=new AbortController();if(dailyView)textResponse={owner:submittedPreparation.owner,scope:s,ticket,controller,projection:window.lifestreamShellScope,metadataMethod:Object.getOwnPropertyDescriptor(window.lifestreamShellScope,'readBindingMetadata')?.value,endpointBinding:submittedPreparation.endpointBinding};
-  if(dailyView&&(submittedPreparation.retired||!dailyOwnerSame(submittedPreparation)||!same(s,ticket)))throw Error('The conversation changed before sending.');const posting=api('/api/runtime/v1/messages',{responseType:'response',method:'POST',body:JSON.stringify({assistantId:s.assistantId,conversationId:s.conversationId,...(s.relationshipId?{relationshipId:s.relationshipId}:{}),userInput:text,requestId:crypto.randomUUID(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,itemRevision}),signal:controller.signal});if(submittedPreparation){submittedPreparation.transportStarted=true;if(dailyTextPreparation===submittedPreparation)dailyTextPreparation=null;}const response=await posting;if(!response.ok)throw new Error(`Conversation request failed (${response.status}).`);const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',completed=false,citationEligible=false;
-   while(true){const {done,value}=await reader.read();if(done)break;if(dailyView){while(!dailyTextResponseReady(textResponse))await waitDailyTextResponse(textResponse);}else if(!same(s,ticket))throw new Error('Conversation scope changed.');buffer+=decoder.decode(value,{stream:true});if(buffer.length>262144)throw new Error('Response exceeded its stream limit.');const chunks=buffer.split('\n\n');buffer=chunks.pop()||'';let textChanged=false;try{for(const chunk of chunks){const event=chunk.match(/^event: (.+)$/m)?.[1],raw=chunk.match(/^data: (.+)$/m)?.[1];if(!raw)continue;const data=JSON.parse(raw);if(event==='interaction.started'){started=true;if(dailyView&&nativeMediaUuid(data.interactionId)&&data.assistantId===s.assistantId&&data.sessionId===s.sessionId){userEntry.interactionId=data.interactionId;entry.interactionId=data.interactionId;entry.conversationId=s.conversationId;entry.epoch=ticket;publishDailyLocalTurnDisplay();}}if(event==='message.delta'){citationEligible=!completed&&dailyView&&!!entry.interactionId&&data.interactionId===entry.interactionId&&typeof data.text==='string'&&!!data.text.trim();const hadText=entry.text.length>0;entry.text+=data.text||'';if(data.listPresentation&&data.text===data.listPresentation.fallbackText&&!entry.listPresentation){entry.listPresentation=listPresentation(data.listPresentation,entry.text);if(entry.listPresentation)entry.listPhase='pending';}if(entry.text.length>64000)throw new Error('Response exceeded its display limit.');textChanged=true;if(dailyView&&!hadText&&entry.text.length>0)publishDailyLocalTurnDisplay();}if(event==='message.citation'&&citationEligible&&data.interactionId===entry.interactionId&&!controller.signal.aborted&&dailyTextResponseReady(textResponse)&&entry.node.isConnected){
+ if(dailyView&&$('recovery')){
+  recovery=createSubmissionRecovery({
+   read:()=>historyOwner?.readDeliveryScope?.(),
+   send:(operation,payload)=>historyOwner.queryDelivery(operation,payload),
+   storage:()=>window.sessionStorage,
+   show:view=>{
+    const box=$('recovery');
+    box.hidden=!view;
+    const result=view?.status;
+    $('recovery-label').textContent=!view?'':view.checking?'Checking the original message…':
+     result?.disposition==='notAdmitted'?'The server did not start this message.':
+     result?.effect==='committed'?'The change was saved. The reply is still unconfirmed.':
+     result?.disposition==='pending'?'This message is still pending.':
+     'Delivery is unconfirmed. Check again before sending it another time.';
+    $('check').disabled=!!view?.checking;
+    $('retry').hidden=!view?.retry;
+    $('retry').disabled=!!view?.checking;
+    renderBusy();
+   },
+   settled:receipt=>{
+    if(!historyOwner?.readDeliveryScope?.()||document.hidden)return;
+    // A stale button can fail after admission. Only its terminal no-effect
+    // receipt allows the two empty/provisional local rows to retire. A fresh
+    // list by itself says nothing about the outcome of that request.
+    const rejectedButton=receipt.disposition==='settled'&&receipt.state==='failed'&&
+      receipt.effect==='none'&&receipt.modality==='text'&&history.some(turn=>
+       turn.itemButton&&turn.requestId===receipt.requestId&&turn.role==='assistant'&&
+       turn.text===''&&!turn.node.querySelector('.list-surface'));
+    if(rejectedButton){
+     history=history.filter(turn=>{
+      if(!turn.itemButton||turn.requestId!==receipt.requestId)return true;
+      turn.node.remove();return false;
+     });
+     regroupDailyTurns();
+     status('The list change was not applied. Review the current list.',true);
+     window.dispatchEvent(new CustomEvent('lifestream-conversation-written',{detail:{modality:receipt.modality}}));
+     return;
+    }
+    for(const turn of history)if(turn.requestId===receipt.requestId){
+     turn.interactionId=receipt.turnId;turn.textTransportSettled=true;turn.completed=receipt.state==='completed';
+     if(receipt.disposition==='notAdmitted')turn.node.remove();
+     else if(turn.role==='assistant')mark(turn,receipt.state==='completed'?'Reply complete':receipt.state==='failed'?'Failed':'Interrupted');
+    }
+    status(receipt.disposition==='notAdmitted'?'The previous message was not accepted.':
+      receipt.effect==='committed'?'Change saved.':receipt.state==='completed'?'Message confirmed.':'Response '+receipt.state+'.');
+    window.dispatchEvent(new CustomEvent('lifestream-conversation-written',{detail:{modality:receipt.modality}}));
+   }
+  });
+  $('check').onclick=()=>void recovery.check();
+  $('retry').onclick=event=>{
+   if(!event.isTrusted||busy||!dailyOwner())return;
+   const original=recovery.retry();if(!original)return;
+   if($('message').value){status('Clear the new draft before retrying the original message.',true);return;}
+   for(const entry of history)if(entry.requestId===original.requestId)entry.node.remove();
+   explicitRetry=original;
+   try{$('message').value=original.userInput;$('message-form').requestSubmit();}finally{explicitRetry=null;}
+  };
+ }
+ $('message-form').onsubmit=run(()=>sendMessage());
+ async function sendMessage(action){const retry=explicitRetry;
+  if(recovery?.waiting()&&!retry){status('Check the previous message before sending again.',true);return;}
+  const source=action?.source,prompt=action?.payload.userInput??$('message').value;
+  let submittedText=null,submittedPreparation=null,payload;try{if(dailyView){if(dailySavingSetting)throw Error('Wait for your saving choice to be confirmed.');if(dailyTextPreparation)return;const owner=dailyOwner();if(!owner)throw Error('The current private conversation is unavailable.');const preparation={owner,retired:false,text:prompt,repairDeadline:Date.now()+6000};if(!preparation.text.trim())return;submittedPreparation=preparation;dailyTextPreparation=preparation;if(!action)$('message').value='';renderBusy();status('Connecting…');await prepareDailyTextSelection(preparation);if(preparation.retired||!dailyPendingOwnerSame(preparation))return;submittedText=preparation.text;}let s=dailyView?null:scope(),ticket=epoch;const text=(dailyView?submittedText:prompt).trim();if(!text||busy)return;if(!dailyView&&!s.conversationId)throw Error('Select or create a saved conversation first.');busy=true;renderBusy();let entry,userEntry,controller,textResponse,attempt,started=false;try{capture.stop();await suspend();if(dailyView){for(;;){await waitDailySelectionRepair(submittedPreparation,{conversationId:submittedPreparation.expectedConversationId,minimumRevision:submittedPreparation.minimumSessionRevision});s=scope();ticket=epoch;if(dailyOwnerSame(submittedPreparation)&&s.conversationId===submittedPreparation.expectedConversationId&&same(s,ticket))break;if(!dailyPendingOwnerSame(submittedPreparation))throw Error('The selected conversation changed. This action was canceled.');}}else if(!same(s,ticket))return;if(source&&!source.node.isConnected)return;const textDisplay=dailyView?{modality:'text',conversationId:s.conversationId,epoch:ticket,textOwner:submittedPreparation.owner}:{};userEntry=addTurn('user',cardPrompt(action?.payload,text),textDisplay);if(!action){if(!dailyView)$('message').value='';historyOwner?.writeDraft(dailyView?$('message').value:'');}entry=addTurn('assistant','',textDisplay);mark(entry,'Responding');status('Responding…');presentation.state('preparing');controller=request=new AbortController();if(dailyView)textResponse={owner:submittedPreparation.owner,scope:s,ticket,controller,projection:window.lifestreamShellScope,metadataMethod:Object.getOwnPropertyDescriptor(window.lifestreamShellScope,'readBindingMetadata')?.value,endpointBinding:submittedPreparation.endpointBinding};
+  if(dailyView&&(submittedPreparation.retired||!dailyOwnerSame(submittedPreparation)||!same(s,ticket)))throw Error('The conversation changed before sending.');const negotiated=dailyView&&recovery&&historyOwner?.readDeliveryScope?.();
+  if(retry&&(!negotiated||retry.conversationId!==s.conversationId||retry.assistantId!==s.assistantId||
+    retry.userInput!==text||recovery.retry()?.requestId!==retry.requestId))throw Error('Check the original message from the same conversation.');
+  payload=retry??{assistantId:s.assistantId,conversationId:s.conversationId,...(s.relationshipId?{relationshipId:s.relationshipId}:{}),
+    userInput:text,...action?.payload,requestId:crypto.randomUUID(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,...(negotiated?{deliveryPin}:{})};
+  if(negotiated){
+   attempt=recovery.begin(payload);
+   entry.requestId=userEntry.requestId=payload.requestId;
+   if(source&&payload.listSurfaceId&&Number.isSafeInteger(payload.itemRevision))
+    entry.itemButton=userEntry.itemButton=true;
+   if(!dailyOwnerSame(submittedPreparation)||!same(s,ticket))throw Error('The current private conversation changed.');
+  }
+  const posting=api('/api/runtime/v1/messages',{responseType:'response',method:'POST',body:JSON.stringify(payload),signal:controller.signal,
+    ...(dailyView?{headers:{'x-lifestream-text-progress':'1'}}:{})});if(submittedPreparation){submittedPreparation.transportStarted=true;if(dailyTextPreparation===submittedPreparation)dailyTextPreparation=null;}const response=await posting;if(!response.ok)throw new Error(`Conversation request failed (${response.status}).`);if(attempt&&response.headers?.get('content-type')?.includes('application/json')){
+    attempt.duplicate(await response.json());return;
+  }
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',completed=false,citationEligible=false;
+  // Confirm only text consumed by this exact, still-authorized renderer.
+  // Coalesce offsets, never send the actual conversation back to the server.
+  let reports=false,reported=0,writing=false,scheduled=null,retired=false;
+  const receipt=stopping=>{
+    if(!reports||retired||!entry.interactionId||!stopping&&(!dailyTextResponseReady(textResponse)||completed||controller.signal.aborted))return;
+    const through=Math.min(entry.text.length,32768);
+    if(!stopping&&(writing||scheduled!==null||through<=reported))return;
+    if(!stopping){writing=true;reported=through;}
+    void api('/api/runtime/v1/messages/progress',{method:'POST',body:JSON.stringify({
+      version:1,operation:stopping?'stop':'received',interactionId:entry.interactionId,requestId:payload.requestId,through
+    })}).catch(()=>{}).finally(()=>{
+      writing=false;
+      if(!retired&&!stopping&&!controller.signal.aborted&&!completed)
+        scheduled=setTimeout(()=>{scheduled=null;receipt(false);},180);
+    });
+  };
+  const stopped=()=>{receipt(true);retired=true;clearTimeout(scheduled);};
+  controller.signal.addEventListener('abort',stopped,{once:true});
+  try{
+   while(true){const {done,value}=await reader.read();if(done)break;if(dailyView){while(!dailyTextResponseReady(textResponse))await waitDailyTextResponse(textResponse);}else if(!same(s,ticket))throw new Error('Conversation scope changed.');buffer+=decoder.decode(value,{stream:true});if(buffer.length>262144)throw new Error('Response exceeded its stream limit.');const chunks=buffer.split('\n\n');buffer=chunks.pop()||'';let textChanged=false;try{for(const chunk of chunks){const event=chunk.match(/^event: (.+)$/m)?.[1],raw=chunk.match(/^data: (.+)$/m)?.[1];if(!raw)continue;const data=JSON.parse(raw);if(event==='interaction.started'){started=true;reports=dailyView&&data.receiptVersion===1;if(dailyView&&nativeMediaUuid(data.interactionId)&&data.assistantId===s.assistantId&&data.sessionId===s.sessionId){userEntry.interactionId=data.interactionId;entry.interactionId=data.interactionId;entry.conversationId=s.conversationId;entry.epoch=ticket;publishDailyLocalTurnDisplay();}}if(event==='message.delta'){citationEligible=!completed&&dailyView&&!!entry.interactionId&&data.interactionId===entry.interactionId&&typeof data.text==='string'&&!!data.text.trim();const hadText=entry.text.length>0;entry.text+=data.text||'';if(data.listPresentation&&data.text===data.listPresentation.fallbackText&&!entry.listPresentation){entry.listPresentation=listPresentation(data.listPresentation,entry.text);if(entry.listPresentation)entry.listPhase='pending';}if(entry.text.length>64000)throw new Error('Response exceeded its display limit.');textChanged=true;if(dailyView&&!hadText&&entry.text.length>0)publishDailyLocalTurnDisplay();receipt(false);}if(event==='message.citation'&&citationEligible&&data.interactionId===entry.interactionId&&!controller.signal.aborted&&dailyTextResponseReady(textResponse)&&entry.node.isConnected){
  const fields=['clauseId','sourceId','sourceRevision','locator','title','url'];if(fields.every(key=>typeof data[key]==='string'&&data[key].trim()&&data[key].length<=(key==='url'?2048:512))){let url;try{url=new URL(data.url);}catch{}if(url?.protocol==='https:'&&!url.username&&!url.password){entry.citationKeys??=new Set();const key=JSON.stringify(fields.map(field=>data[field]));if(!entry.citationKeys.has(key)&&entry.citationKeys.size<64){entry.citationKeys.add(key);let list=entry.node.querySelector('[data-grounded-citations]');if(!list){list=document.createElement('ul');list.dataset.groundedCitations='';list.setAttribute('aria-label','Sources for this answer');entry.node.append(list);}const row=document.createElement('li'),link=document.createElement('a');link.href=data.url;link.textContent=data.title;link.target='_blank';link.rel='noopener noreferrer';row.append(link,document.createTextNode(' - '+data.locator));list.append(row);}}}}
  if(event!=='message.delta')citationEligible=false;if(event==='message.surface'){const rendered=renderList(data.messages,entry,s,ticket);if(entry.listPresentation){entry.listPhase=rendered?'card':'fallback';textChanged=true;}if(rendered&&source?.node.isConnected)renderList(data.messages,source,s,ticket);}if(event==='interaction.error')throw new Error(data.message||'Response failed.');if(event==='interaction.completed'){completed=true;if(entry.listPhase==='pending'){entry.listPhase='fallback';textChanged=true;}}}}finally{if(textChanged)renderMessageContent(entry.node.querySelector('.room-turn-text'),listDisplayText(entry.text,entry.listPresentation,entry.listPhase));}}
-   if(dailyView){while(!dailyTextResponseReady(textResponse))await waitDailyTextResponse(textResponse);}else if(!same(s,ticket))return;if(!completed)throw new Error('Response ended without a successful completion.');if(dailyView){entry.completed=true;userEntry.completed=true;}mark(entry,dailyView?'Reply complete':'Completed locally · saved retention shown above');window.dispatchEvent(new CustomEvent('lifestream-conversation-written',{detail:{modality:'text'}}));if(!dailyView)$('timing').textContent='No pending timing adjustment.';status(dailyView?'':'Reply completed. Openings remain off until you enable them.');presentation.state('idle');
-  }catch(error){if(entry?.listPhase==='pending'){entry.listPhase='fallback';renderMessageContent(entry.node.querySelector('.room-turn-text'),entry.text);}if(entry)mark(entry,controller?.signal.aborted?'Stopped':'Failed');if(!controller?.signal.aborted){if(entry&&same(s,ticket)){presentation.state('idle');if(started)window.dispatchEvent(new CustomEvent('lifestream-conversation-written'));}throw error;}}finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();if(dailyView&&entry&&userEntry){entry.textTransportSettled=true;userEntry.textTransportSettled=true;publishDailyLocalTurnDisplay();}}}
- }finally{if(dailyView){const preparation=submittedPreparation;if(preparation&&!preparation.transportStarted){if(dailyOwnerSame(preparation)&&!$('message').value){$('message').value=preparation.text;try{if(historyOwner?.readSelection())historyOwner.writeDraft(preparation.text);}catch{}}else if(!preparation.retired&&dailyPendingOwnerSame(preparation))dailyDeferredDraft=preparation;}if(dailyTextPreparation===preparation)dailyTextPreparation=null;renderBusy();}}
- });
+   if(dailyView){while(!dailyTextResponseReady(textResponse))await waitDailyTextResponse(textResponse);}else if(!same(s,ticket))return;if(!completed)throw new Error('Response ended without a successful completion.');attempt?.complete();if(dailyView){entry.completed=true;userEntry.completed=true;}mark(entry,dailyView?'Reply complete':'Completed locally · saved retention shown above');window.dispatchEvent(new CustomEvent('lifestream-conversation-written',{detail:{modality:'text'}}));if(!dailyView)$('timing').textContent='No pending timing adjustment.';status(dailyView?'':'Reply completed. Openings remain off until you enable them.');presentation.state('idle');
+  }finally{retired=true;clearTimeout(scheduled);controller.signal.removeEventListener('abort',stopped);}
+  }catch(error){
+   const denied=error.status===403&&error.code==='list_scope_unavailable';
+   const obsolete=error.status===409&&error.code==='list_card_stale';
+   if(!started&&(denied||obsolete)&&same(s,ticket)){
+    // Only a specific pre-admission rejection releases this tab's marker.
+    // A timeout, broken stream or arbitrary 4xx remains uncertain.
+    attempt?.complete();
+    entry?.node.remove();userEntry?.node.remove();
+    history=history.filter(turn=>turn!==entry&&turn!==userEntry);
+    if(!action&&(!$('message').value)&&(!dailyView||dailyOwnerSame(submittedPreparation))){
+     $('message').value=prompt;historyOwner?.writeDraft(prompt);
+    }
+    presentation.state('idle');regroupDailyTurns();
+    if(denied){
+     for(const card of anchor.querySelectorAll('.list-surface'))card.remove();
+     clearWall();
+     status('Private lists are unavailable. You can keep chatting.',true);
+    }else{
+     if(source?.node.isConnected)source.node.querySelector('.list-surface')?.remove();
+     status('Open your saved list again to use its current controls.',true);
+    }
+    try{await historyOwner?.refresh?.();}catch{/* The conversation and draft stay local. */}
+    return;
+   }
+   attempt?.uncertain();if(entry?.listPhase==='pending'){entry.listPhase='fallback';renderMessageContent(entry.node.querySelector('.room-turn-text'),entry.text);}if(entry)mark(entry,attempt?'Checking delivery':controller?.signal.aborted?'Stopped':'Failed');
+   if(payload&&source&&same(s,ticket)){
+    presentation.state('idle');
+    const latest=await reconcileCard(source,payload,s,ticket);
+    if(latest){
+     if(!attempt&&latest.confirmed&&entry&&userEntry){
+      // No interaction ID arrived. Retire these provisional rows only after
+      // the original command is confirmed, then let retained history own it.
+      entry.node.remove();userEntry.node.remove();
+      history=history.filter(turn=>turn!==entry&&turn!==userEntry);
+      regroupDailyTurns();
+     }
+     if(!attempt&&same(s,ticket)){
+      try{await historyOwner?.refresh?.();}catch{/* Keep the authoritative card already read. */}
+     }
+     return;
+    }
+   }
+   if(!controller?.signal.aborted){if(entry&&same(s,ticket)){presentation.state('idle');if(started)window.dispatchEvent(new CustomEvent('lifestream-conversation-written'));}throw error;}}finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();if(dailyView&&entry&&userEntry){entry.textTransportSettled=true;userEntry.textTransportSettled=true;publishDailyLocalTurnDisplay();}}}
+ }finally{if(dailyView){const preparation=submittedPreparation;if(!action&&preparation&&!preparation.transportStarted){if(dailyOwnerSame(preparation)&&!$('message').value){$('message').value=preparation.text;try{if(historyOwner?.readSelection())historyOwner.writeDraft(preparation.text);}catch{}}else if(!preparation.retired&&dailyPendingOwnerSame(preparation))dailyDeferredDraft=preparation;}if(dailyTextPreparation===preparation)dailyTextPreparation=null;renderBusy();}}
+ }
  if(!dailyView)urgent=installUrgentAttention({anchor,api,scope,output,alertAnchor:$('turns'),stopCurrent:async()=>{epoch++;request?.abort();request=null;capture.stop(false);busy=false;await suspend();renderBusy();},prepareOutput:async mode=>{
   const s=scope(),ticket=epoch;
   // Preserve the direct click gesture for the one shared Web Audio owner.
@@ -498,68 +699,16 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   if(!same(s,ticket))throw Error('Conversation changed during urgent output setup.');assertConversationBinding(value,s);session=value;renderDisclosure();renderBusy();
  }});
  const conversationPresentationContinuity=Symbol('owned conversation display continuity');
- const wall=document.createElement('section');wall.setAttribute('aria-label','Reminders');$('turns').before(wall);
- const reminderClient=crypto.randomUUID();
- let polling=false,expires,wallEpoch=0;
- const cards=new Map();
- function clearWall(){wallEpoch++;clearTimeout(expires);cards.clear();wall.replaceChildren();}
- const audienceCovered=()=>session?.reminderPrivateOnly&&document.documentElement.dataset.audienceProtected==='true';
- const reminderAudience=new MutationObserver(()=>{if(audienceCovered())clearWall();});
- reminderAudience.observe(document.documentElement,{attributes:true,attributeFilter:['data-audience-protected']});
- function wallVisible(){return !audienceCovered()&&!document.hidden&&!wall.closest('[hidden],[inert]')&&!!wall.getClientRects().length;}
-
- async function pollWall(){
-  if(!session?.reminderDisplay||!wallVisible()){if(cards.size)clearWall();return;}
-  if(polling)return;
-  const s=scope(),ticket=epoch,generation=wallEpoch;
-  const current=()=>wallEpoch===generation&&same(s,ticket)&&wallVisible();
-  const poll=action=>api('/api/runtime/v1/reminder-display',{method:'POST',body:JSON.stringify({assistantId:s.assistantId,clientId:reminderClient,...action})});
-  polling=true;
-  try{
-   const sent=performance.now(),result=await poll();
-   if(!current())return;
-   const remaining=5700-(performance.now()-sent);if(remaining<=0){clearWall();return;}
-   clearTimeout(expires);expires=setTimeout(clearWall,remaining);
-   const visible=new Set();
-   for(const card of result.cards){
-    if(!current())return;
-    visible.add(card.key);
-    if(cards.has(card.key)&&cards.get(card.key).dataset.disclosure!==card.disclosure){cards.get(card.key).remove();cards.delete(card.key);}
-    if(!cards.has(card.key)){
-     const section=document.createElement('article');section.dataset.disclosure=card.disclosure;
-     if(!renderChatSurface(section,card.surface,(name,item,revision)=>{
-      if(!same(s,ticket)||busy)return;
-      buttonRevision=revision;$('message').value=name==='chat'?item:name+' '+item+(name==='snooze'?' for 10 minutes':'');
-      $('message-form').requestSubmit();buttonRevision=undefined;
-     }))continue;
-     if(card.disclosure==='private'){
-      const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss';
-      dismiss.onclick=async()=>{if(!current())return;dismiss.disabled=true;
-       try{const result=await poll({dismiss:card.key});if(current()&&!result.activeKeys.includes(card.key))clearWall();}
-       catch{if(current())dismiss.disabled=false;}
-      };
-      section.append(dismiss);
-     }
-     cards.set(card.key,section);wall.append(section);
-    }
-    const buttons=cards.get(card.key).querySelectorAll('button');
-    for(const button of buttons)button.disabled=!card.delivered;
-    if(!card.delivered){
-     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-     if(!current()||!cards.get(card.key)?.isConnected)return;
-     const receipt=await poll({shown:card.key});
-     if(!current())return;
-     if(!receipt.activeKeys.includes(card.key)){cards.get(card.key)?.remove();cards.delete(card.key);continue;}
-     if(receipt.cards.some(x=>x.key===card.key&&x.delivered&&x.disclosure===card.disclosure))for(const button of buttons)button.disabled=false;
-    }
-   }
-   for(const [key,section] of cards)if(!visible.has(key)){section.remove();cards.delete(key);}
-  }catch{clearWall();}finally{polling=false;}
- }
- const wallTimer=setInterval(()=>void pollWall().catch(clearWall),1500);
- for(const event of ['lifestream-audience','lifestream-auth','lifestream-assistant','lifestream-session-context','hashchange'])window.addEventListener(event,clearWall);
- document.addEventListener('visibilitychange',clearWall);
- window.addEventListener('pagehide',()=>{reminderAudience.disconnect();clearInterval(wallTimer);clearWall();});
+ const clearWall=installReminderWall({
+  before:$('turns'),api,session:()=>session,viewActive:()=>true,render:renderChatSurface,
+  capture(){
+   const s=scope(),ticket=epoch,id=session.endpoint?.endpointId,revision=session.revision;
+   return {assistantId:s.assistantId,current:()=>same(s,ticket)&&session?.revision===revision&&session?.endpoint?.endpointId===id};
+  },
+  act:(messages,name,item,revision,clientId)=>{
+   if(!busy)return run(()=>sendMessage({payload:chatAction(messages,name,item,revision,clientId)}))();
+  }
+ });
  const scopeChanged=(continuity,draftContinuity)=>{if(backgroundVoiceOwner&&!backgroundVoiceCurrent()){backgroundVoiceOwner=null;capture.stop();}let next='';try{next=JSON.stringify(scope());}catch{}if(next===scopeKey)return;clear(continuity!==conversationPresentationContinuity,draftContinuity);scopeKey=next;if(!dailyView)$('scope').textContent=next?'Refresh to read this Assistant’s session.':'Sign in and select an Assistant.';if(next){presentation.refresh();automaticMemory?.refresh();}if(next)void refresh().catch(error=>status(error.message,true));};
  for(const event of ['lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-effective-subject'])window.addEventListener(event,scopeChanged);
  window.addEventListener('lifestream-user-context',()=>{const proof=readNativeUserContextDraftContinuity(window.lifestreamUserContext);if(dailyDraftBinding&&proof?.kind==='transient'&&proof.ownerKey===dailyDraftBinding.namespace){dailyDraftBinding.continuity=proof.identity;}else if(dailyDraftBinding&&!dailyDraftCurrent(dailyDraftBinding,true))dailyDraftBinding=null;if(backgroundVoiceOwner&&!backgroundVoiceCurrent()){backgroundVoiceOwner=null;capture.stop();renderBusy();}});
@@ -604,7 +753,17 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   for(const modality of ['text','speech']){if(!current())return false;await call({operation:'outputReadiness',sessionId:s.sessionId,modality,ready:false},s,signal);}
   return current();
  };
- const roomOwner={clearVoiceDebug:()=>voiceDebug?.clear(),beginReadAloudDebug:()=>voiceDebug?.begin('Read aloud'),renderSavedList(messages,node,conversationId){const s=scope(),ticket=epoch;if(!dailyView||!node?.isConnected||s.conversationId!==conversationId||!same(s,ticket))return false;return renderList(messages,{node},s,ticket);},readSavedMessageBinding(){try{const owner=dailyOwner();return owner&&this.canPreviewResponseCue()?Object.freeze({assistantId:owner.assistantId,profileRevision:owner.profileRevision}):null;}catch{return null;}},canPreviewResponseCue(){try{return dailyView&&!!dailyOwner()&&!document.hidden&&document.documentElement.dataset.audienceProtected!=='true'&&!busy&&!dailyPreparation&&!dailyTextPreparation&&!dailySavingSetting&&!output.turn&&!capture?.active&&!capture?.pending&&!capture?.speaking;}catch{return false;}},suspendInitiativeForScope,/*BEGIN_NATIVE_DAILY5*/subscribeCare(listener){nativeCareListeners.add(listener);try{listener();}catch{}return()=>nativeCareListeners.delete(listener);},/*END_NATIVE_DAILY5*/presentation,presentUnifiedLayout,readActivityScope(){try{return {...scope(),endpointId:session?.endpoint?.endpointId??null,sessionRevision:session?.revision??null,ended:session?.ended??false};}catch{return null;}},protectScope(){cancelDailyPreparation();clear();scopeKey='';historyOwner?.invalidate();},protectTemporaryScope(){const proof=readNativeUserContextDraftContinuity(window.lifestreamUserContext);if(!proof||proof.stage==='verified'||!historyOwner?.protectTemporaryContext())return false;cancelDailyPreparation();clear(true,draftDisplayContinuity);scopeKey='';return true;},timelineAnchor:$('saved-timeline'),attachHistory(owner){initialHistoryOwner??=owner;if(owner===initialHistoryOwner&&initialHistorySnapshot===null)initialHistorySnapshot=Object.getOwnPropertyDescriptor(owner,'snapshot')?.value??null;historyOwner=owner;selectionChanged();},selectionChanged};
+ const roomOwner={openCamera:()=>camera?.open?.(),restoreSubmissions:()=>recovery?.restore(),submissionInFlight:()=>busy||!!dailyTextPreparation||!!capture?.pending,clearVoiceDebug:()=>voiceDebug?.clear(),beginReadAloudDebug:()=>voiceDebug?.begin('Read aloud'),renderSavedList(messages,node,conversationId){const s=scope(),ticket=epoch;if(!dailyView||!node?.isConnected||s.conversationId!==conversationId||!same(s,ticket))return false;return renderList(messages,{node},s,ticket);},readSavedMessageBinding(){try{const owner=dailyOwner();return owner&&this.canPreviewResponseCue()?Object.freeze({assistantId:owner.assistantId,profileRevision:owner.profileRevision}):null;}catch{return null;}},canPreviewResponseCue(){try{return dailyView&&!!dailyOwner()&&!document.hidden&&document.documentElement.dataset.audienceProtected!=='true'&&!busy&&!dailyPreparation&&!dailyTextPreparation&&!dailySavingSetting&&!output.turn&&!capture?.active&&!capture?.pending&&!capture?.speaking;}catch{return false;}},suspendInitiativeForScope,/*BEGIN_NATIVE_DAILY5*/subscribeCare(listener){nativeCareListeners.add(listener);try{listener();}catch{}return()=>nativeCareListeners.delete(listener);},/*END_NATIVE_DAILY5*/presentation,presentUnifiedLayout,readActivityScope(){try{return {...scope(),endpointId:session?.endpoint?.endpointId??null,sessionRevision:session?.revision??null,ended:session?.ended??false};}catch{return null;}},protectScope(){cancelDailyPreparation();clear();scopeKey='';historyOwner?.invalidate();},protectTemporaryScope(){const proof=readNativeUserContextDraftContinuity(window.lifestreamUserContext);if(!proof||proof.stage==='verified'||!historyOwner?.protectTemporaryContext())return false;cancelDailyPreparation();clear(true,draftDisplayContinuity);scopeKey='';return true;},timelineAnchor:$('saved-timeline'),attachHistory(owner){
+   if(dailyView&&owner&&!initialHistoryOwner){
+    let ready=false;
+    const unwatch=owner.subscribeBinding?.(()=>{
+     const next=owner.savedNavigationReady?.()!==false;
+     if(ready===next)return;
+     ready=next;queueMicrotask(()=>{if(owner===historyOwner)renderBusy();});
+    });
+    if(unwatch)window.addEventListener('pagehide',unwatch,{once:true});
+   }
+   initialHistoryOwner??=owner;if(owner===initialHistoryOwner&&initialHistorySnapshot===null)initialHistorySnapshot=Object.getOwnPropertyDescriptor(owner,'snapshot')?.value??null;historyOwner=owner;selectionChanged();},selectionChanged};
  // A suspended draft is only rebound after fresh original UC/workspace/session
  // proofs and the same constructor-owned Room, Shell, History and method identities.
  nativeDailyContextDraftResumers.set(roomOwner,(h,historyAnchor,candidate)=>{
@@ -707,12 +866,29 @@ nativeDailyCanonicalTurnReconcilers.set(roomOwner,(expectedHistory,expectedAncho
   // A settled or explicitly stopped local reader need not have received a
   // completion event. Exact saved terminal text owns the display handoff;
   // this does not relabel the transport as successfully completed.
-  const retainedTerminalText=new Set(saved.entries.filter(entry=>entry.modality==='text'&&entry.conversationId===binding.conversationId&&entry.effectiveUserId===owner.envelope.context.effectiveUserId&&entry.actorId===owner.authenticatedSession.principalId&&nativeMediaUuid(entry.entryId)&&nativeMediaUuid(entry.turnId)&&['completed','interrupted','failed'].includes(entry.state)&&entry.content?.state==='retained'&&typeof entry.content.text==='string'&&['human','assistant'].includes(entry.speaker)).map(entry=>key(entry.conversationId,entry.turnId,entry.speaker)));
+  const terminalText=saved.entries.filter(entry=>entry.modality==='text'&&entry.conversationId===binding.conversationId&&
+   entry.effectiveUserId===owner.envelope.context.effectiveUserId&&entry.actorId===owner.authenticatedSession.principalId&&
+   nativeMediaUuid(entry.entryId)&&nativeMediaUuid(entry.turnId)&&['completed','interrupted','failed'].includes(entry.state)&&
+   ['human','assistant'].includes(entry.speaker));
+  const terminalKeys=rows=>new Set(rows.map(entry=>key(entry.conversationId,entry.turnId,entry.speaker)));
+  const retainedTerminalText=terminalKeys(terminalText.filter(entry=>entry.content?.state==='retained'&&typeof entry.content.text==='string'));
+  // A turn stopped before the first word has a saved outcome but no body.
+  // That outcome can replace an empty Assistant placeholder only. It can
+  // never displace a local prefix, list, cited answer or missing receipt.
+  const interruptedWithoutText=terminalKeys(terminalText.filter(entry=>entry.speaker==='assistant'&&
+   (entry.state==='interrupted'||entry.state==='failed')&&!entry.erasePending&&entry.content?.state==='unavailable'));
   const current=readNativeDailyLocalTurnDisplay(roomOwner,expectedHistory,expectedAnchor),finalOwner=dailyOwner();
   if(!current||!finalOwner||Object.keys(owner).some(field=>owner[field]!==finalOwner[field])||epoch!==ticket)return false;
   for(const entry of history){
    const speaker=entry.role==='user'?'human':entry.role==='assistant'?'assistant':null;
-   const canonical=entry.modality==='voice'?entry.voiceOwner&&dailyOwnerSame({owner:entry.voiceOwner})&&retainedVoice.has(key(entry.conversationId,entry.interactionId,speaker)):entry.stoppedTextDisplay||entry.textTransportSettled?entry.textOwner&&dailyOwnerSame({owner:entry.textOwner})&&retainedTerminalText.has(key(entry.conversationId,entry.interactionId,speaker)):entry.completed===true&&retained.has(key(entry.conversationId,entry.interactionId,speaker));
+   const identity=key(entry.conversationId,entry.interactionId,speaker);
+   const emptyStatus=entry.modality==='text'&&entry.text===''&&interruptedWithoutText.has(identity)&&
+    !entry.node.querySelector('.list-surface')&&!entry.node.querySelector('[data-grounded-citations]');
+   const canonical=entry.modality==='voice'?
+    entry.voiceOwner&&dailyOwnerSame({owner:entry.voiceOwner})&&retainedVoice.has(identity):
+    entry.stoppedTextDisplay||entry.textTransportSettled?
+     entry.textOwner&&dailyOwnerSame({owner:entry.textOwner})&&(retainedTerminalText.has(identity)||emptyStatus):
+     entry.completed===true&&retained.has(identity);
    // The original started event also binds the empty Assistant placeholder.
    // It has no observed text to advertise in the local-display reader, but an
    // exact terminal receipt can retire it once that text transport has settled.

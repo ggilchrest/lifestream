@@ -9,6 +9,11 @@ import {validateVisualMemoryProjection} from '@lifestream/contracts/visual-memor
 import type { Database } from "./database.js";
 
 export type MemoryRecord = { id: string; assistantId: string; content: string; provenance: Record<string, unknown>; lifecycle: Record<string, unknown>; createdAt: string };
+const memoryRelationshipSql=(relationshipId:string|undefined,alias:""|"m."="")=>{
+  if(relationshipId===undefined)return "";
+  const ref=`json_extract(${alias}provenance_json,'$.relationshipId')`;
+  return ` AND (${ref} IS NULL OR ${ref} IN ('',0) OR ${ref}=?)`;
+};
 type MemoryRow = { id: string; assistantId: string; content: string; provenance: string; lifecycle: string; createdAt: string };
 export type MemoryLifecycleEvent = { memoryId: string; assistantId: string; revision: number; eventType: string; payload: Record<string, unknown>; occurredAt: string };
 export type ForgetResult = { memoryId: string; assistantId: string; status: "forgotten"; contentRemoved: true; lifecycleRetained: true; externalCopies: "not-controlled"; revision: number };
@@ -148,20 +153,78 @@ export class MemoryRepository {
     if (this.database) return (this.database.connection.prepare("SELECT id, assistant_id AS assistantId, content, provenance_json AS provenance, lifecycle_json AS lifecycle, created_at AS createdAt FROM memories WHERE assistant_id = ? ORDER BY id").all(assistantId) as MemoryRow[]).map(fromRow).filter(record=>this.visualSourceAvailable(record)&&this.gameSourceAvailable(record));
     return [...this.records.values()].filter((record) => record.assistantId === assistantId&&this.visualSourceAvailable(record)&&this.gameSourceAvailable(record)).map((record) => structuredClone(record));
   }
+  // On overflow use the correction index to fetch the independently
+  // approved, still-active exceptions. Keep this read bounded as well.
+  private correctionRows(assistantId:string,actor:string,relationshipId?:string):MemoryRow[]{
+    if(!this.database)return [];
+    return this.database.readAll<MemoryRow>(`SELECT m.id,m.assistant_id AS assistantId,m.content,
+      m.provenance_json AS provenance,m.lifecycle_json AS lifecycle,m.created_at AS createdAt
+      FROM memory_lifecycle_events e CROSS JOIN memories m
+      WHERE e.assistant_id=? AND e.event_type='correctionApplied'
+        AND m.id=json_extract(e.payload_json,'$.correctionId')
+        AND m.assistant_id=e.assistant_id AND json_extract(m.provenance_json,'$.actor')=?
+        AND json_extract(m.lifecycle_json,'$.status')='active'
+        AND json_extract(m.provenance_json,'$.correctionOf')=e.memory_id${memoryRelationshipSql(relationshipId,'m.')}
+      ORDER BY json_extract(e.payload_json,'$.correctionId') LIMIT 257`,
+      assistantId,actor,...(relationshipId===undefined?[]:[relationshipId]));
+  }
   /** Same bounded relationship cache boundary; visual payload/policy changes and
    * expiry alter its fingerprint before a prepared view or reply is reused. */
-  contextBoundaryRows(assistantId:string,actor:string){
-    if(!this.database)return this.contextRecords(assistantId,actor).map(r=>({id:r.id,revision:r.lifecycle.revision}));
-    const game=(this.database.readAll("SELECT id,assistant_id AS assistantId,content,provenance_json AS provenance,lifecycle_json AS lifecycle,created_at AS createdAt FROM memories WHERE assistant_id=? AND json_extract(provenance_json,'$.actor')=? AND json_extract(provenance_json,'$.gameEpisodeId') IS NOT NULL AND json_extract(lifecycle_json,'$.status')='active' ORDER BY id LIMIT 129",assistantId,actor) as MemoryRow[]).map(fromRow).map(record=>({id:record.id,revision:record.lifecycle.revision,gameDigest:record.provenance.gameEpisodeDigest,expiresAt:record.provenance.gameExpiresAt,current:this.gameSourceAvailable(record)}));
-    const rows=this.database.readAll("SELECT m.id,json_extract(m.lifecycle_json,'$.revision') AS revision,v.revision AS visualRevision,v.expires_at AS visualExpiry,v.payload_json AS visualSource,CASE WHEN v.episode_id IS NOT NULL THEN m.provenance_json ELSE NULL END AS memorySource FROM memories m LEFT JOIN visual_observation_episodes v ON v.episode_id=json_extract(m.provenance_json,'$.visualEpisodeId') WHERE m.assistant_id=? AND json_extract(m.provenance_json,'$.actor')=? AND json_extract(m.lifecycle_json,'$.status')='active' AND (json_extract(m.provenance_json,'$.visualEpisodeId') IS NULL OR (v.state='retained' AND v.expires_at>? AND EXISTS (SELECT 1 FROM visual_memory_policies p WHERE p.scope_key=v.scope_key AND p.enabled=1 AND p.revision=json_extract(v.payload_json,'$.processingPolicyRevision')) AND EXISTS (SELECT 1 FROM automatic_memory_policies p WHERE p.principal_id=json_extract(m.provenance_json,'$.actor') AND p.assistant_id=m.assistant_id AND p.relationship_id=json_extract(m.provenance_json,'$.relationshipId') AND p.enabled=1))) ORDER BY m.id LIMIT 257",assistantId,actor,this.visualNow());return game.length?[...rows,...game]:rows;
+  contextBoundaryRows(assistantId:string,actor:string,relationshipId?:string){
+    if(!this.database)return this.contextRecords(assistantId,actor,relationshipId).map(r=>({id:r.id,revision:r.lifecycle.revision}));
+    const params=relationshipId===undefined?[]:[relationshipId];
+    const rows=this.database.readAll(`SELECT m.id,json_extract(m.lifecycle_json,'$.revision') AS revision,
+      json_extract(m.provenance_json,'$.gameEpisodeId') AS gameEpisode,
+      v.revision AS visualRevision,v.expires_at AS visualExpiry,v.payload_json AS visualSource,CASE WHEN v.episode_id IS NOT NULL THEN m.provenance_json ELSE NULL END AS memorySource FROM memories m LEFT JOIN visual_observation_episodes v ON v.episode_id=json_extract(m.provenance_json,'$.visualEpisodeId') WHERE m.assistant_id=? AND json_extract(m.provenance_json,'$.actor')=? AND json_extract(m.lifecycle_json,'$.status')='active' AND (json_extract(m.provenance_json,'$.visualEpisodeId') IS NULL OR (v.state='retained' AND v.expires_at>? AND EXISTS (SELECT 1 FROM visual_memory_policies p WHERE p.scope_key=v.scope_key AND p.enabled=1 AND p.revision=json_extract(v.payload_json,'$.processingPolicyRevision')) AND EXISTS (SELECT 1 FROM automatic_memory_policies p WHERE p.principal_id=json_extract(m.provenance_json,'$.actor') AND p.assistant_id=m.assistant_id AND p.relationship_id=json_extract(m.provenance_json,'$.relationshipId') AND p.enabled=1)))${memoryRelationshipSql(relationshipId,'m.')}
+      ORDER BY m.id LIMIT 257`,assistantId,actor,this.visualNow(),...params);
+    // Scope first, then use primary-key reads only for game rows that
+    // could participate in this bounded projection.
+    const game=this.gameSources?rows.filter(row=>row.gameEpisode!=null).slice(0,129).map(row=>{
+      const record=this.get(assistantId,String(row.id));
+      return {id:row.id,revision:row.revision,gameDigest:record?.provenance.gameEpisodeDigest,
+        expiresAt:record?.provenance.gameExpiresAt,current:!!record};
+    }):[];
+    const corrections=rows.length===257?this.correctionRows(assistantId,actor,relationshipId)
+      .map(fromRow).map(r=>({id:r.id,revision:r.lifecycle.revision,correction:true})):[];
+    return [...rows,...game,...corrections];
   }
-  contextRecords(assistantId: string, actor: string, relationshipId?: string): MemoryRecord[] {
+  contextRecords(assistantId: string, actor: string, relationshipId?: string, coverage: "bounded"|"complete"="bounded", onOverflow?:()=>void): MemoryRecord[] {
+    // Ordinary context may use the historical bounded view. A semantic
+    // selection must detect overflow before individual source filters can
+    // make a truncated prefix appear to be the whole eligible inventory.
+    const limit=coverage==="complete"?258:257;
+    const requireCoverage=<T>(rows:T[])=>{
+      if(rows.length===limit){
+        if(coverage==="complete")throw Error("Incomplete memory source inventory");
+        onOverflow?.();
+      }
+      return rows;
+    };
     // The optional relationship narrows the same approved owner inventory used
     // by the host projection; unscoped owner records remain eligible. Apply it
     // before the bound so another relationship cannot crowd out current rows.
-    const relationshipSql = relationshipId === undefined ? '' : " AND (json_extract(provenance_json,'$.relationshipId') IS NULL OR json_extract(provenance_json,'$.relationshipId') IN ('',0) OR json_extract(provenance_json,'$.relationshipId')=?)";
-    if (this.database) return (this.database.connection.prepare(`SELECT id, assistant_id AS assistantId, content, provenance_json AS provenance, lifecycle_json AS lifecycle, created_at AS createdAt FROM memories WHERE assistant_id=? AND json_extract(provenance_json,'$.actor')=? AND json_extract(lifecycle_json,'$.status')='active' AND (EXISTS (SELECT 1 FROM memory_lifecycle_events e WHERE e.assistant_id=memories.assistant_id AND e.memory_id=memories.id AND e.event_type='lifecycleChanged' AND json_extract(e.payload_json,'$.status')='active') OR EXISTS (SELECT 1 FROM memory_lifecycle_events e WHERE e.assistant_id=memories.assistant_id AND e.event_type='correctionApplied' AND json_extract(e.payload_json,'$.correctionId')=memories.id))${relationshipSql} ORDER BY id LIMIT 257`).all(assistantId, actor, ...(relationshipId === undefined ? [] : [relationshipId])) as MemoryRow[]).map(fromRow).filter(record=>this.visualSourceAvailable(record)&&this.gameSourceAvailable(record));
-    return this.list(assistantId).filter(record => record.provenance.actor === actor && (relationshipId === undefined || !record.provenance.relationshipId || record.provenance.relationshipId === relationshipId) && record.lifecycle.status === "active" && (this.history(assistantId,record.id).some(event=>event.eventType==="lifecycleChanged"&&event.payload.status==="active") || [...this.events.values()].some(events=>events.some(event=>event.assistantId===assistantId&&event.eventType==="correctionApplied"&&event.payload.correctionId===record.id)))).slice(0,257);
+    const relationshipSql=memoryRelationshipSql(relationshipId);
+    if(this.database){
+      // Unary + is SQLite's no-op affinity hint. The first lookup uses
+      // (memory_id,revision), the other matches all three terms of the
+      // correction expression index. Ordering by id streams the bounded
+      // owner index without sorting the full active inventory.
+      const rows=this.database.readAll<MemoryRow>(`SELECT id,assistant_id AS assistantId,content,
+        provenance_json AS provenance,lifecycle_json AS lifecycle,created_at AS createdAt
+        FROM memories WHERE assistant_id=? AND json_extract(provenance_json,'$.actor')=?
+        AND json_extract(lifecycle_json,'$.status')='active'${relationshipSql}
+        AND (EXISTS (SELECT 1 FROM memory_lifecycle_events e WHERE e.memory_id=memories.id
+          AND +e.assistant_id=memories.assistant_id AND e.event_type='lifecycleChanged'
+          AND json_extract(e.payload_json,'$.status')='active')
+        OR EXISTS (SELECT 1 FROM memory_lifecycle_events e WHERE e.assistant_id=memories.assistant_id
+          AND e.event_type='correctionApplied' AND json_extract(e.payload_json,'$.correctionId')=+memories.id))
+        ORDER BY id LIMIT ?`,assistantId,actor,...(relationshipId===undefined?[]:[relationshipId]),limit);
+      requireCoverage(rows);
+      const approved=onOverflow&&rows.length===limit?this.correctionRows(assistantId,actor,relationshipId):rows;
+      return approved.map(fromRow).filter(record=>this.visualSourceAvailable(record)&&this.gameSourceAvailable(record));
+    }
+    return requireCoverage(this.list(assistantId).filter(record => record.provenance.actor === actor && (relationshipId === undefined || !record.provenance.relationshipId || record.provenance.relationshipId === relationshipId) && record.lifecycle.status === "active" && (this.history(assistantId,record.id).some(event=>event.eventType==="lifecycleChanged"&&event.payload.status==="active") || [...this.events.values()].some(events=>events.some(event=>event.assistantId===assistantId&&event.eventType==="correctionApplied"&&event.payload.correctionId===record.id))))
+      .sort((a,b)=>onOverflow?Number(!!b.provenance.correctionOf)-Number(!!a.provenance.correctionOf)||a.id.localeCompare(b.id):0).slice(0,limit));
   }
   contextRecordIds(assistantId: string, actor: string): string[] {
     if (this.database) return this.contextRecords(assistantId,actor).map(record=>record.id);

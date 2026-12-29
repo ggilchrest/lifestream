@@ -1,0 +1,34 @@
+html,body{width:100%;height:100%;margin:0;background:#101718;overflow:hidden;color:#faf8f4;font:15px/1.45 system-ui,sans-serif}
+/* Use viewport units on both surfaces. Layout responds even before the
+   resize event reaches the input handler. */
+#app,#viewer-input{
+ position:absolute!important;
+ inset:0!important;
+ width:var(--activity-width,100vw)!important;
+ height:var(--activity-height,100vh)!important;
+ margin:auto!important;
+ transform:none!important;
+ overflow:hidden;
+}
+#app{visibility:hidden;pointer-events:none}
+body[data-presented="true"] #app{visibility:visible}
+#viewer-input{z-index:10000;touch-action:none;outline-offset:-4px}
+#viewer-input:focus-visible{outline:3px solid #45c8ab}
+#viewer-state{position:absolute;inset:42% 18px auto;text-align:center}
+[hidden]{display:none!important}
+
+/* The authorized source and input overlay have one size. The shared viewport
+   bounds fit both into the pane. The engine's primary-mode offsets
+   and default canvas dimensions otherwise crop the native video itself.
+   Keep the engine in charge of which playback surface is visible. */
+#app :is(#videoStream,#videoCanvas,#videoWorkerCanvas){
+ position:absolute!important;
+ inset:0!important;
+ margin:0!important;
+ width:100%!important;
+ height:100%!important;
+ max-width:none!important;
+ max-height:none!important;
+ transform:none!important;
+ object-fit:contain!important;
+}

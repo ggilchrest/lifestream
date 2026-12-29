@@ -121,3 +121,154 @@ for(const cause of ['source','expiry','policy','foreground']as const)test('idle 
  let finish:(()=>void)|undefined;if(cause==='source')sources=[];if(cause==='expiry')now=Date.parse(e.expiresAt);if(cause==='policy')policy={...policy,allowed:false,revision:2};if(cause==='foreground'){finish=coordinator.foregroundStarted();service.foreground();}
  service.reconcile(scope);release();await work;finish?.();const view=service.inspect(scope);assert.equal(view.state.funnel.calls,1);assert.equal(view.state.funnel.published,0);assert.equal(view.state.items.length,0);assert.doesNotMatch(JSON.stringify(view),/LATE_GAME_ITEM|LATE_GAME_REFLECTION/);
 });
+test('prepared continuations recheck retained source and current policy on use, including after restart',async t=>{
+ const {Database}=await import('@lifestream/storage-sqlite');
+ const {ExperientialLearning}=await import('../src/runtime/experience.ts');
+ const {randomUUID}=await import('node:crypto');
+ const root=await mkdtemp(join(tmpdir(),'experience-boundary-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const scope={assistantId:randomUUID(),principalId:randomUUID(),relationshipId:randomUUID()};
+ const policy={allowed:true,revision:1,dimensions:{}};
+ let now=Date.now(),sources=[{id:'s1',revision:1,family:'turn:a',content:'Working on gardening',occurredAt:new Date(now).toISOString(),digest:'1'.repeat(64)}];
+ const open=()=>{
+  const db=new Database({path:join(root,'db.sqlite')});
+  db.migrate();
+  const service=new ExperientialLearning(db,{now:()=>now,policy:()=>policy,sources:()=>sources,provider:()=>{throw Error('unexpected inference');},run:async()=>({state:'suppressed',reason:'unused',completedSteps:0}),idle:()=>false,changed:()=>{}});
+  return {service,close:async()=>{await service.close();db.close();}};
+ };
+ let app=open();
+ t.after(()=>app.close());
+ const first=app.service.repository;
+ first.configure(scope,0,{enabled:true,frozen:false,retention:'sourceBound',topicPolicies:defaultTopics},policy);
+ const job=first.enqueue(scope,sources,'project',policy)!;
+ now+=60001;
+ assert.ok(first.admit(job,'fixture'));
+ first.publish(job,{recordType:'reflectionResult',decision:'change',items:[{id:'project',expectedRevision:0,kind:'project',topic:'gardening',statement:'WITHDRAWN-PROJECT',nextStep:'Check plant height',uncertainty:'medium',sourceRefs:['s1'],disposition:'open'}],changes:[],conclusion:'WITHDRAWN-PROJECT'},policy,sources);
+ first.finish(job,'published');
+ const prior=app.service.boundary(scope);
+ await app.close();
+ app=open();
+ assert.equal(app.service.boundary(scope),prior);
+ sources=[{...sources[0]!,revision:2,digest:'2'.repeat(64),content:'Correction'}];
+ assert.notEqual(app.service.boundary(scope),prior);
+ assert.doesNotMatch(JSON.stringify(app.service.repository.read(scope)),/WITHDRAWN-PROJECT/);
+ const current=app.service.boundary(scope);
+ policy.allowed=false;
+ assert.notEqual(app.service.boundary(scope),current);
+ assert.equal(app.service.repository.read(scope).configuration.enabled,false);
+ await app.close();
+ app=open();
+ assert.equal(app.service.select(scope,'What should we do next?',true).item,null);
+ assert.doesNotMatch(JSON.stringify(app.service.inspect(scope)),/WITHDRAWN-PROJECT/);
+});
+
+test('a late persisted selection is withheld without a misleading selected receipt',async t=>{
+ const {Database}=await import('@lifestream/storage-sqlite');
+ const {ExperientialLearning}=await import('../src/runtime/experience.ts');
+ const db=new Database({path:':memory:'});db.migrate();t.after(()=>db.close());
+ const scope={assistantId:crypto.randomUUID(),principalId:crypto.randomUUID(),relationshipId:crypto.randomUUID()};
+ const policy={allowed:true,revision:1,dimensions:{}};
+ const app=new ExperientialLearning(db,{policy:()=>policy,sources:()=>[],provider:()=>{throw Error('unexpected provider');},run:async()=>({state:'suppressed',reason:'unused',completedSteps:0}),idle:()=>false,changed:()=>{}});
+ t.after(()=>app.close());
+ app.repository.configure(scope,0,{enabled:true,frozen:false,retention:'sourceBound',topicPolicies:defaultTopics},policy);
+ const record=app.repository.recordSelection.bind(app.repository);
+ let late=false;
+ t.mock.method(app.repository,'recordSelection',(...args:Parameters<typeof record>)=>{const result=record(...args);late=true;return result;});
+ t.mock.method(performance,'now',()=>late?10:0);
+ const selected=app.select(scope,'What should we work on next?',true);
+ assert.equal(selected.item,null);assert.equal(selected.id,'');
+ assert.equal(app.repository.read(scope).funnel.skips,1);
+ assert.deepEqual(app.repository.selections(scope),[]);
+});
+for(const event of ['freeze','forget','reset','wallRollback','late'] as const)test('held reflection cannot publish after '+event+' and recovery',async t=>{
+ const {Database}=await import('@lifestream/storage-sqlite');
+ const {ExperientialLearning}=await import('../src/runtime/experience.ts');
+ const {UnderstandingWorkCoordinator}=await import('@lifestream/runtime/understanding/coordinator');
+ const root=await mkdtemp(join(tmpdir(),'experience-cancellation-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const path=join(root,'db.sqlite');
+ const scope={assistantId:crypto.randomUUID(),principalId:crypto.randomUUID(),relationshipId:crypto.randomUUID()};
+ const policy={allowed:true,revision:1,dimensions:{attentionGardening:{minimum:-1,maximum:1,delta:.05}}};
+ let now=Date.now(),calls=0;
+ let sources=[1,2].map(n=>({id:'s'+n,revision:1,family:'turn:'+n,content:'I enjoyed gardening '+n+' and want to continue gardening.',occurredAt:new Date(now).toISOString(),digest:String(n).repeat(64)}));
+ const started=Promise.withResolvers<void>(),held=Promise.withResolvers<void>();
+ const coordinator=new UnderstandingWorkCoordinator({now:()=>now,pressureAllowsWork:()=>true});
+ const episodeRefs:string[]=[];
+ const provider={tokenize:async()=>({count:40,identity:'fixture'}),async*generate(){
+  calls++;
+  started.resolve();
+  await held.promise;
+  yield {kind:'text' as const,text:JSON.stringify({recordType:'reflectionResult',decision:'change',conclusion:'STALE_RESULT',
+   items:[{id:'z',expectedRevision:0,kind:'project',topic:'gardening',statement:'STALE_RESULT',nextStep:'STALE_RESULT',uncertainty:'medium',sourceRefs:['s1','s2'],disposition:'open'}],
+   changes:[{dimension:'attentionGardening',delta:.05,episodeRefs,confidence:.9,reason:'STALE_RESULT'}]})};
+  yield {kind:'done' as const};
+ }};
+ const open=()=>{
+  const db=new Database({path});
+  db.migrate();
+  const service=new ExperientialLearning(db,{now:()=>now,policy:()=>policy,sources:()=>sources,provider:()=>({provider,revision:'synthetic',preemptionBoundMs:1,slotReleaseBoundMs:1}),run:work=>coordinator.run(work),idle:()=>coordinator.isIdle(),changed:()=>{}});
+  return {service,close:async()=>{await service.close();db.close();}};
+ };
+ const old=open(),repo=old.service.repository;
+ const config={enabled:true,frozen:false,retention:'sourceBound' as const,topicPolicies:defaultTopics};
+ repo.configure(scope,0,config,policy);
+ for(const source of sources)episodeRefs.push(repo.enqueue(scope,[source],'project',policy)!.id);
+ now+=59999;
+ await old.service.tick();
+ assert.equal(calls,0);
+ now+=1;
+ const work=old.service.tick();
+ let restored:ReturnType<typeof open>|undefined;
+ try{
+  await Promise.race([started.promise,work.then(()=>assert.fail('provider was never admitted'))]);
+  assert.equal(calls,1);
+  if(event==='freeze')repo.configure(scope,repo.read(scope).revision,{...config,frozen:true},policy);
+  if(event==='reset')repo.reset(scope,repo.read(scope).revision);
+  if(event==='forget'){sources=[];old.service.reconcile(scope);}
+  if(event==='wallRollback')now--;
+  if(event==='late')now+=120000;
+  // Reopen the same file before the previous process releases its stale result.
+  if(event!=='late'&&event!=='wallRollback')restored=open();
+  held.resolve();
+  await work;
+  restored??=open();
+  const current=restored.service;
+  if(event==='freeze')current.repository.configure(scope,current.repository.read(scope).revision,config,policy);
+  const inspected=current.inspect(scope);
+  assert.doesNotMatch(JSON.stringify(inspected),/STALE_RESULT/);
+  assert.equal(inspected.state.funnel.calls,1);
+  assert.equal(inspected.state.funnel.published,0);
+  assert.ok(inspected.state.imprints.every(i=>i.learned===0));
+  assert.equal(current.select(scope,'What should we work on next?',true).item,null);
+ }finally{
+  held.resolve();await work;await restored?.close();await old.close();
+ }
+});
+test('an independent SQLite writer cannot occupy the conversation path for its general busy timeout',async t=>{
+ const {Database}=await import('@lifestream/storage-sqlite');
+ const {ExperientialLearning}=await import('../src/runtime/experience.ts');
+ const root=await mkdtemp(join(tmpdir(),'experience-pressure-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const path=join(root,'db.sqlite');
+ const db=new Database({path,busyTimeoutMs:250});db.migrate();t.after(()=>db.close());
+ const writer=new Database({path});t.after(()=>writer.close());
+ const scope={assistantId:crypto.randomUUID(),principalId:crypto.randomUUID(),relationshipId:crypto.randomUUID()};
+ const policy={allowed:true,revision:1,dimensions:{}};
+ const app=new ExperientialLearning(db,{policy:()=>policy,sources:()=>[],provider:()=>{throw Error('unexpected provider');},run:async()=>({state:'suppressed',reason:'unused',completedSteps:0}),idle:()=>false,changed:()=>{}});
+ t.after(()=>app.close());
+ app.repository.configure(scope,0,{enabled:true,frozen:false,retention:'sourceBound',topicPolicies:defaultTopics},policy);
+ app.reconcile(scope);
+ writer.exec('BEGIN IMMEDIATE');
+ try{
+  const before=performance.now();
+  const selection=app.select(scope,'What should we work on next?',true);
+  assert.ok(performance.now()-before<100,'must skip the optional lookup instead of waiting for the writer');
+  assert.equal(selection.item,null);
+  assert.equal(selection.id,'');
+  assert.equal(selection.boundary,app.boundary(scope));
+  assert.deepEqual(app.repository.selections(scope),[]);
+ }finally{writer.exec('ROLLBACK');}
+ assert.equal(db.connection.prepare('PRAGMA busy_timeout').get()?.timeout,250);
+ assert.ok(app.select(scope,'What should we work on next?',true).id);
+ assert.equal(db.connection.prepare('PRAGMA busy_timeout').get()?.timeout,250);
+});

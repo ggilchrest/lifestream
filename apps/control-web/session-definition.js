@@ -1,5 +1,5 @@
 // A structured projection of the existing session operation; never imported authority.
-export function installSessionDefinition({anchor,api}) {
+export function installSessionDefinition({listen=(node,...args)=>node.addEventListener(...args),embedded=false,anchor,api}) {
  anchor.id='session-definition-panel';anchor.className='card';
  anchor.innerHTML=`<details>
    <summary>Advanced session settings</summary>
@@ -25,13 +25,14 @@ export function installSessionDefinition({anchor,api}) {
  $('[data-definition-preview]').onclick=async()=>{const ticket=++epoch;invalidate();if(!permitted()||!snapshot?.endpointId)return;try{const definition=JSON.parse(editor.value),value=await post({operation:'preview',definition,expectedRevision:snapshot.sessionRevision});if(ticket!==epoch||!permitted())return;review=value;$('[data-definition-review]').textContent=value.changes.length?value.changes.map(change=>`${change.field}: ${change.before} → ${change.after}`).join('\n'):'No setting values change.';$('[data-definition-status]').textContent='Preview only. '+value.applyBehavior;$('[data-definition-apply]').hidden=false;$('[data-definition-apply]').disabled=false;}catch(error){if(ticket===epoch)$('[data-definition-status]').textContent='Preview unavailable. '+error.message;}};
  $('[data-definition-apply]').onclick=async()=>{if(!permitted()||!review)return;const ticket=++epoch,value=review;invalidate();try{const applied=await post({operation:'apply',definition:value.definition,expectedRevision:value.sessionRevision,reviewDigest:value.reviewDigest});if(ticket!==epoch||!permitted())return;lastApplied={sessionId:window.lifestreamAuth.session.sessionId,revision:applied.sessionRevision};window.dispatchEvent(new CustomEvent('lifestream-session-context'));await load();if(!permitted()||snapshot?.sessionRevision!==applied.sessionRevision)return;$('[data-definition-status]').textContent=`Applied to this sign-in at session revision ${applied.sessionRevision}. Capture and playback were not started.`;}catch(error){if(ticket===epoch)$('[data-definition-status]').textContent='Apply could not be confirmed. Load current settings before retrying. '+error.message;}};
  $('[data-definition-download]').onclick=()=>{if(!permitted()||!snapshot)return;const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot.definition,null,2)+'\n'],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='lifestream-session-settings.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);};
- const changed=()=>{epoch++;clear();anchor.hidden=!permitted();if(!anchor.hidden&&details.open&&location.hash==='#session')void load();};
+ const changed=()=>{epoch++;clear();anchor.hidden=!permitted();if(!anchor.hidden&&details.open&&(embedded?embedded.current():location.hash==='#session'))void load();};
  details.addEventListener('toggle',()=>{if(details.open&&!snapshot)void load();});
  // An unconfigured desktop can show the admin page before the runtime
  // permits the file read. Retry only the missing snapshot when it becomes available.
- window.addEventListener('lifestream-session-file-ready',()=>{if(details.open&&!snapshot&&permitted()&&location.hash==='#session')void load();});
- for(const name of ['lifestream-auth','lifestream-assistant','lifestream-audience','hashchange'])window.addEventListener(name,changed);
+ listen(window,'lifestream-session-file-ready',()=>{if(details.open&&!snapshot&&permitted()&&(embedded?embedded.current():location.hash==='#session'))void load();});
+ for(const name of ['lifestream-auth','lifestream-assistant','lifestream-audience','hashchange'])listen(window,name,changed);
  // Withdraw a pending review and load the current settings when permitted.
- window.addEventListener('lifestream-session-context',changed);
- document.addEventListener('visibilitychange',changed);window.addEventListener('pagehide',()=>{epoch++;clear();anchor.hidden=true;});void window.lifestreamAuth.ready.then(changed);
+ listen(window,'lifestream-session-context',changed);
+ listen(document,'visibilitychange',changed);listen(window,'pagehide',()=>{epoch++;clear();anchor.hidden=true;});if(!embedded)void window.lifestreamAuth.ready.then(changed);
+ return {clear,refresh:()=>{details.open=true;}};
 }

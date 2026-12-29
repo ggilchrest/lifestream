@@ -106,9 +106,13 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
               personalAccess.enabled, let progress = healthHost.runtime?.syncProgress else { return ["phase": "idle"] }
         return progress
     }
-    private func withdrawPersonal(_ reason:String,notify:Bool=true){
+    private func withdrawPersonal(_ reason:String,notify:Bool=true,suspending:Bool=false){
         textSelection=nil;textAudience=nil;personalAccess.withdraw();Task { @MainActor in self.reminders.invalidate() };voicePreview.stop();audioProbe.stop();text.stop();voice.stop(reason)
-        if notify{notifyListeners("event",data:["type":"personalSession","active":false,"reason":reason])}
+        if notify {
+            var event:[String:Any]=["type":"personalSession","active":false,"reason":reason]
+            if suspending { event["suspension"]="background" }
+            notifyListeners("event",data:event)
+        }
     }
     public override func load(){
         transport.connectionChanged={[weak self] value in
@@ -136,7 +140,23 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         observe(UIApplication.protectedDataWillBecomeUnavailableNotification){[weak self] in self?.legacyHealthWithdrawal();self?.personalLifecycle.protectedDataUnavailable()}
         observe(UIApplication.protectedDataDidBecomeAvailableNotification){[weak self] in self?.protectedDataAvailable()}
         observe(UIApplication.didBecomeActiveNotification){[weak self] in self?.legacyHealthForeground();self?.diagnosticLog.record(.appForeground);self?.transport.audit.resumeForeground();self?.personalLifecycle.becomeActive()}
-        observe(UIApplication.didEnterBackgroundNotification){[weak self] in guard let self else{return};self.legacyHealthWithdrawal();self.diagnosticLog.record(.appBackground);self.voice.stopAudit();self.transport.audit.suspend();self.publishAudit();self.voicePreview.stop();self.text.stop();if !self.personalLifecycle.enterBackground(continueWhenLocked:self.continueWhenLocked,protectedDataAvailable:UIApplication.shared.isProtectedDataAvailable){self.withdrawPersonal("App left the foreground. Start again after reopening.")}}
+        observe(UIApplication.didEnterBackgroundNotification){[weak self] in
+            guard let self else{return}
+            self.legacyHealthWithdrawal()
+            self.diagnosticLog.record(.appBackground)
+            self.voice.stopAudit()
+            self.transport.audit.suspend()
+            self.publishAudit()
+            self.voicePreview.stop()
+            self.text.stop()
+            let available=UIApplication.shared.isProtectedDataAvailable
+            if !self.personalLifecycle.enterBackground(continueWhenLocked:self.continueWhenLocked,protectedDataAvailable:available) {
+                // Native authorization always ends. Distinguish ordinary suspension
+                // so the web view can hide and later recheck its in-memory draft.
+                self.withdrawPersonal("App left the foreground. Start again after reopening.",
+                                      suspending:available && self.pendingPersonalLock == nil)
+            }
+        }
         observe(AVAudioSession.interruptionNotification){[weak self] in self?.voicePreview.stop()}
         lifecycleObservers.append(NotificationCenter.default.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main){[weak self] note in
             guard let raw=note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,let reason=AVAudioSession.RouteChangeReason(rawValue:raw),reason != .categoryChange else{return};self?.voicePreview.stop()
@@ -544,6 +564,8 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         let turn=diagnosticLog.nextTurn();diagnosticLog.record(.textStart,turn:turn);audioProbe.stop();voice.stop("Sending text; microphone is off.")
         var input:[String:Any]=["assistantId":assistant,"userInput":prompt,"trace":trace]
         if let revision=call.getInt("itemRevision"){input["itemRevision"]=revision}
+        if let id=call.getString("listSurfaceId"){input["listSurfaceId"]=id}
+        if call.getBool("refreshListSurface")==true { input["refreshListSurface"]=true }
         input["sessionId"]=selected.session
         let authority=personalAccess.generation
         let current={ [weak self] in
@@ -565,6 +587,7 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
                 if let textError=error as? NativeTextError,case .contextChanged(let preparation)=textError {self.diagnosticLog.record(.textContextChanged,code:preparation ? .contextPreparation:.contextValidation,turn:turn);call.reject(error.localizedDescription,"runtime_context_changed")}
                 else if !current() {call.reject("The conversation changed.","text_scope_changed")}
                 else if case NativeTextError.runtime("runtime_input_stale") = error {call.reject("The conversation changed.","text_scope_changed")}
+                else if case NativeTextError.listUnavailable = error {call.reject(error.localizedDescription,"list_scope_unavailable")}
                 else if case NativeTextError.runtime("list_items_not_saved") = error {call.reject(error.localizedDescription,"list_items_not_saved")}
                 else{call.reject(error.localizedDescription)}
             }

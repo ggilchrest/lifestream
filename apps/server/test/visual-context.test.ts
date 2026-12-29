@@ -19,10 +19,11 @@ async function fixture(t:import('node:test').TestContext,cameraAudience=false,en
   const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(directory,'state.sqlite'),artifactDirectory:join(directory,'artifacts')};
   let app:ReturnType<typeof createLifestreamServer>,mono=5000,sequence=0,connected=true,visualStatus:'complete'|'empty'|'failed'='complete',visualRelationshipId:string|null=null;
   const epoch=Date.now()-mono,requests:InferenceRequest[]=[];
+  let scene=`${marker}: a blue notebook is visible on the table.`;
   let count:'zero'|'one'|'multiple'|'uncertain'|undefined='multiple',providerReason:string|null=null;
   const installerToken=randomBytes(32).toString('hex');
   app=createLifestreamServer({config,...(environmentId?{sessionEnvironmentId:environmentId}:{}),localAuth:{stateDirectory:join(directory,'auth'),installerToken},audiencePrivacy:{sourceIds:[],...(cameraAudience?{cameraSourceIds:['synthetic-camera-count'],now:()=>epoch+mono,monotonicMs:()=>mono}:{})},visualInput:{
-    provider:fixtureVisualProvider(request=>visualStatus!=='complete'?{requestId:request.requestId,status:visualStatus,reason:providerReason??(visualStatus==='failed'?'synthetic_provider_failure':null),observations:[]}:({requestId:request.requestId,status:'complete',reason:providerReason,...(cameraAudience&&count?{humanCount:{frameIds:[request.frames[0]!.frameId],classification:count,confidence:null,fieldOfView:'Generated test frame only',coverage:'frameOnly' as const,limitations:['Scripted count; no people observed.']}}:{}),observations:[{observationId:randomUUID(),frameIds:[request.frames[0]!.frameId],appearance:`${marker}: a blue notebook is visible on the table.`,inference:null,confidence:null,limitations:['Scripted observation from a synthetic fixture; no actual image understanding.']}]})),
+    provider:fixtureVisualProvider(request=>visualStatus!=='complete'?{requestId:request.requestId,status:visualStatus,reason:providerReason??(visualStatus==='failed'?'synthetic_provider_failure':null),observations:[]}:({requestId:request.requestId,status:'complete',reason:providerReason,...(cameraAudience&&count?{humanCount:{frameIds:[request.frames[0]!.frameId],classification:count,confidence:null,fieldOfView:'Generated test frame only',coverage:'frameOnly' as const,limitations:['Scripted count; no people observed.']}}:{}),observations:[{observationId:randomUUID(),frameIds:[request.frames[0]!.frameId],appearance:scene,inference:null,confidence:null,limitations:['Scripted observation from a synthetic fixture; no actual image understanding.']}]})),
     scopeFor:actor=>{const database=(app as any).database,current=readSessionEndpoint(database,actor.sessionId),row=database.connection.prepare("SELECT conversation_id AS conversationId FROM sessions WHERE id=? AND status='active'").get(actor.sessionId) as {conversationId:string}|undefined;if(!current.endpoint||!row)return null;return {...actor,relationshipId:visualRelationshipId,environmentId:visualEnvironmentId??'synthetic',conversationId:row.conversationId,endpointId:current.endpoint.endpointId,sessionRevision:current.revision,audienceRevision:cameraAudience?(app as any).audience.snapshot({principalId:actor.principalId,sessionId:actor.sessionId,endpointId:current.endpoint.endpointId}).revision:1,scopeGeneration:1};},
     sourceFor:()=>connected?{bindingRef:'synthetic-camera',connected:true,configurationRevision:1,...(cameraAudience?{audienceSourceId:'synthetic-camera-count'}:{})}:null,
     captureAuthority:()=>authority,monotonicMs:()=>mono,utcMs:()=>epoch+mono
@@ -50,7 +51,7 @@ async function fixture(t:import('node:test').TestContext,cameraAudience=false,en
     const response=await fetch(base+route('batches'),{method:'POST',headers:{...headers,'content-type':`multipart/form-data; boundary=${boundary}`},body});assert.equal(response.status,200,await response.clone().text());const result=await response.json();assert.equal(result.result.status,visualStatus);return result;
   };
   const turn=async(userInput='What can you see?',selected=assistantId,relationshipId?:string)=>{const response=await request('/api/runtime/v1/messages',{assistantId:selected,userInput,...(relationshipId?{relationshipId}:{})});assert.equal(response.status,200,await response.clone().text());const output=await response.text();assert.match(output,/interaction.completed/,output);assert.ok(requests.length);return requests.at(-1)!;};
-  return {app,base,headers,session,assistantId,otherAssistantId,requests,request,route,envelope,begin,camera,capability,batch,stop,turn,setProvider,advance:(ms:number)=>{mono+=ms;},disconnect:()=>{connected=false;},emptyNext:()=>{visualStatus='empty';},failNext:()=>{visualStatus='failed';},bindRelationship:(id:string|null)=>{visualRelationshipId=id;},setCount:(value:typeof count)=>{count=value;},setProviderReason:(value:string|null)=>{providerReason=value;},audience:()=>{const current=readSessionEndpoint((app as any).database,session.sessionId);return (app as any).audience.snapshot({principalId:session.principalId,sessionId:session.sessionId,endpointId:current.endpoint!.endpointId});}};
+  return {app,base,headers,session,assistantId,otherAssistantId,requests,request,route,envelope,begin,camera,capability,batch,stop,turn,setProvider,setScene:(value:string)=>{scene=value;},advance:(ms:number)=>{mono+=ms;},disconnect:()=>{connected=false;},emptyNext:()=>{visualStatus='empty';},failNext:()=>{visualStatus='failed';},bindRelationship:(id:string|null)=>{visualRelationshipId=id;},setCount:(value:typeof count)=>{count=value;},setProviderReason:(value:string|null)=>{providerReason=value;},audience:()=>{const current=readSessionEndpoint((app as any).database,session.sessionId);return (app as any).audience.snapshot({principalId:session.principalId,sessionId:session.sessionId,endpointId:current.endpoint!.endpointId});}};
 }
 
 test('synthetic visual HTTP admission supplies only scoped ordinary conversation context and truthful host modality',{timeout:15000},async t=>{
@@ -262,4 +263,29 @@ test('foreign configured visual environment withholds canonical projection witho
  const actor={principalId:f.session.principalId,sessionId:f.session.sessionId,assistantId:f.assistantId};
  assert.match(request.sections[7]!.content,new RegExp(marker));assert.ok(host.turnReceipts(actor).some(receipt=>receipt.stage==='providerInvoked'));
  assert.deepEqual(host.turnContextTraces(actor),[]);
+});
+test('a fresh foreground change joins only the next suitable conversation and a renewal does not re-announce it',{timeout:15000},async t=>{
+ const f=await fixture(t),state=await f.begin();
+ const subject='Tell me about the planets.';
+ f.setScene('An empty chair near a wall.');
+ await f.batch(state);
+ const none=await f.turn(subject);
+ assert.doesNotMatch(none.sections[7]!.content,/empty chair/);
+ f.advance(1000);
+ f.setScene('A small striped animal is now sitting on the participant’s lap.');
+ await f.batch(state);
+ const first=await f.turn(subject);
+ assert.match(first.sections[7]!.content,/striped animal/);
+ assert.equal(first.sections[8]!.content,subject);
+ assert.equal(first.sections.length,9);
+ assert.equal(first.sections[7]!.trusted,false);
+ const renewed=await f.camera('renew',state.leaseId);
+ assert.equal(renewed.status,200);
+ const latest=(await renewed.json()).camera;
+ f.advance(1100);
+ await f.batch(latest);
+ const second=await f.turn('Tell me about striped patterns.');
+ assert.doesNotMatch(second.sections[7]!.content,/striped animal/);
+ const explicit=await f.turn('What can you see?');
+ assert.match(explicit.sections[7]!.content,/striped animal/);
 });

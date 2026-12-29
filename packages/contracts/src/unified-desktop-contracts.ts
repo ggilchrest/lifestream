@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 export { unifiedDesktopConsumerPins } from './unified-desktop.consumer-pins.ts';
 import { createContractValidator, type ValidationResult } from './validator.ts';
 
-export type UnifiedDesktopBoundary = 'conversation-history' | 'shell-preferences' | 'effective-subject' | 'desktop-session';
+export type UnifiedDesktopBoundary = 'conversation-history' | 'shell-preferences' | 'effective-subject' | 'desktop-session' | 'conversation-delivery' | 'desktop-workspace' | 'desktop-activity';
 export type ContractPin = Readonly<{schemaId: string; schemaVersion: string; digest: string}>;
-const names: UnifiedDesktopBoundary[] = ['conversation-history', 'shell-preferences', 'effective-subject', 'desktop-session'];
+const names: UnifiedDesktopBoundary[] = ['conversation-history', 'shell-preferences', 'effective-subject', 'desktop-session', 'conversation-delivery', 'desktop-workspace', 'desktop-activity'];
 const lock = JSON.parse(readFileSync(new URL('./unified-desktop.lock.json', import.meta.url), 'utf8')) as {schemaVersion: string; contracts: Record<UnifiedDesktopBoundary, ContractPin>};
 const pins = Object.fromEntries(names.map(name => {
   const pin = lock.contracts[name];
@@ -26,9 +26,9 @@ export const unifiedDesktopContractPin = (boundary: UnifiedDesktopBoundary): Con
 
 /** Caller supplies its generated lock. No schema-presence or compatible-name fallback. */
 export function admitUnifiedDesktopConsumer(boundary: UnifiedDesktopBoundary, pin: unknown): ValidationResult {
-  if (!pin || typeof pin !== 'object' || Array.isArray(pin)) return contractFailure('contractPin', 'consumer contract pin required');
+  if (!Object.hasOwn(pins, boundary) || !pin || typeof pin !== 'object' || Array.isArray(pin)) return contractFailure('contractPin', 'consumer contract pin required');
   const fields = Object.getOwnPropertyDescriptors(pin);
-  if (Object.keys(fields).length !== 3 || ['schemaId','schemaVersion','digest'].some(key => !fields[key] || !('value' in fields[key]!))) return contractFailure('contractPin', 'invalid consumer contract pin');
+  if (Reflect.ownKeys(fields).length !== 3 || ['schemaId','schemaVersion','digest'].some(key => !fields[key]?.enumerable || !('value' in fields[key]!))) return contractFailure('contractPin', 'invalid consumer contract pin');
   const expected = pins[boundary];
   return expected && fields.schemaId!.value === expected.schemaId && fields.schemaVersion!.value === expected.schemaVersion && fields.digest!.value === expected.digest
     ? contractSuccess() : contractFailure('contractPin', 'unsupported consumer contract version or digest');
@@ -56,6 +56,7 @@ export function unifiedDesktopSnapshot(input: unknown, maxBytes = 4 * 1024 * 102
       if (Array.isArray(out)) { if (key !== String(out.length)) throw new Error('dense JSON array required'); out.push(copy(d.value, depth + 1)); }
       else Object.defineProperty(out, key, {value: copy(d.value, depth + 1), enumerable: true});
     }
+    if (Array.isArray(v) && Array.isArray(out) && v.length !== out.length) throw new Error('dense JSON array required');
     visited.delete(v);
     return out;
   };
@@ -70,7 +71,7 @@ export function validateUnifiedDesktopRecord(boundary: UnifiedDesktopBoundary, k
   const admitted = admitUnifiedDesktopConsumer(boundary, consumerPin);
   if (!admitted.valid) return admitted;
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(kind)) return contractFailure('schema', 'unknown boundary record');
-  const snapshot = unifiedDesktopSnapshot(value, boundary === 'desktop-session' ? 16384 : 4 * 1024 * 1024);
+  const snapshot = unifiedDesktopSnapshot(value, boundary === 'desktop-session' || boundary === 'desktop-activity' && kind==='ActivityRequest' || boundary === 'desktop-workspace' && !['SessionDirectory','EventPage'].includes(kind) ? 16384 : 4 * 1024 * 1024);
   if (snapshot === undefined) return contractFailure('bounds', 'invalid or oversized JSON record');
   return validator.validate(`${pins[boundary].schemaId}#/$defs/${kind}`, snapshot);
 }

@@ -1,0 +1,1166 @@
+{
+  "slice": "LS-S090",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "fixture",
+  "qualificationScope": "Muted Chromium endpoint, diagnostic RGB adapter, independent interruption turns and offline rescoring. No selected vision service, live device, audible, human, natural conversation or production claim.",
+  "revision": "f767159d0511d26518a21f4cd046e99bb19bec4c",
+  "specificationRevision": "b23c2bc5a38d72d30487ba99d98b90eca244c40b",
+  "caseIds": [
+    "LS-TEST-167",
+    "LS-TEST-168",
+    "LS-TEST-170"
+  ],
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-lifecycle-evidence,visual-turn-evidence,visual-lineage,visual-memory-evidence,visual-memory-candidate-evidence,visual-memory-correction-evidence,visual-memory-erasure-evidence,visual-context,turn-context-trace}.test.ts packages/performance/test/visual-input.test.ts packages/runtime/test/{visual-memory,visual-context}.test.ts scripts/{qualify-visual-conversation,qualify-visual-performance,qualification-report}.test.mjs packages/providers-pwce/test/visual-contribution.test.ts scripts/{qualify-visual-local,visual-local-fixtures}.test.mjs scripts/visual-local-playback.test.mjs",
+      "result": "pass",
+      "evidence": "291 tests, no failures or skips. VISION_DATA, VISION_REGISTRATION_SHA256 and registered phrase digests loaded from local custody."
+    },
+    {
+      "command": "pnpm lint && pnpm typecheck && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "Scoped software checks at f767159."
+    }
+  ],
+  "registration": "0fe3472ed0cb66dfab2d8749d3f9e9c5794aaf495267b4ef560aae51024ed85a",
+  "negativeTests": [
+    "Four initial scoring failures, then a leading clock repeat, then an idle stamp repeat and two silent settling cases. All reproduced before their respective corrections.",
+    "A protocol document edit invalidated two tests by checksum. Restoring the registered bytes and moving the runbook to the acceptance guide passed both."
+  ],
+  "repeatedRunCommand": "node --experimental-transform-types scripts/visual-performance-local.mjs <new-run> 220 200",
+  "firstRunSizes": [
+    200,
+    200
+  ],
+  "recorded": [
+    {
+      "id": 1,
+      "sourceRevision": "0f9cf34a2e2eb661a72ffa77c476f62851414e27",
+      "attempts": 2262,
+      "failed": 12,
+      "fullyMatched": null,
+      "status": "interrupted",
+      "attemptDigest": "d532075787c6a0654f119abb2e667ef14ac91f0086e57f6c70f1a4fb74ed3dd9",
+      "reportDigest": "d8d9eaef4b95c521baced77c041b2a8c0e7851d15ff1de9f232bb4ac4536d913",
+      "result": "Stopped at the original failure threshold. Raw attempts retained."
+    },
+    {
+      "id": 2,
+      "sourceRevision": "deca61370d81d56c202155b080a5d3c00f316f61",
+      "attempts": 2526,
+      "failed": 11,
+      "fullyMatched": 215,
+      "status": "failedObjectives",
+      "attemptDigest": "59094493691bac1dd192cf81c8e9be849bdd5499efca99e97b05938b83e4dff3",
+      "reportDigest": "a476ebe333d1e67dfe6cccb9ea4e8922339b13d3639beff1bfb18d64e76cd8b9",
+      "result": "First complete inventory. Timestamp disagreements were scored as render failures."
+    },
+    {
+      "id": 3,
+      "sourceRevision": "a6270afeb24ed802034085375d00cb833acdfc98",
+      "attempts": 2526,
+      "failed": 1,
+      "fullyMatched": 219,
+      "status": "failedObjectives",
+      "attemptDigest": "fbd0839f358b7d24ccf988a03891fdbefdfda211465d28b692d6e906f2dd3a57",
+      "reportDigest": "589f15d12f378f9165658da1a35e6f2a037b7d1360ce4308768a7b6e2d1a0b4b",
+      "result": "The first speech block can coincide with a repeated stamp."
+    },
+    {
+      "id": 4,
+      "sourceRevision": "b7a2e8a44dc6c93063a308a934a838ad3ae5c470",
+      "attempts": 2526,
+      "failed": 2,
+      "fullyMatched": 219,
+      "status": "failedObjectives",
+      "attemptDigest": "73e5d92209082aa7547684a79d2818c4a04a4bb4435feb26aaaf49e9040c283c",
+      "reportDigest": "6be91c902f3e101fb1a303dc980e0caf87b35220c58e1073b2de11284d0f433b",
+      "result": "Observed one-block discontinuities in the memory cohort. Missing initial idle timing precludes retrospective correction."
+    },
+    {
+      "id": 5,
+      "sourceRevision": "bbc7bc870e95a9e7e20aa62cbb2b862996c9adc0",
+      "attempts": 2526,
+      "failed": 6,
+      "fullyMatched": 218,
+      "status": "failedObjectives",
+      "attemptDigest": "f997749ed455ec37805cc6e1f942df0ca9bd18a8be277461f05ac5b159f41133",
+      "reportDigest": "09cd3cef26bed52a0dbcff3561e06f34d6160f43bcc487a843eb641f012aeb81",
+      "result": "Initial silent stamps repeated twice. Six invalid renders retained."
+    },
+    {
+      "id": 6,
+      "sourceRevision": "f767159d0511d26518a21f4cd046e99bb19bec4c",
+      "attempts": 2526,
+      "failed": 1,
+      "fullyMatched": 220,
+      "status": "failedObjectives",
+      "attemptDigest": "6b39659e46b89ad0b189edc033a70ac3a13c5885ecb750c9a9078908fbd60504",
+      "reportDigest": "c8ad205832bd2289c89d4485abff1f71d38bad9df969859361537704badf31bd",
+      "result": "The saturated interruption at index 68 reached the end of the source before a stop was observed. PCM16 values and reference channel agreed. A fresh attempt used the same unmodified revision."
+    },
+    {
+      "id": 7,
+      "sourceRevision": "f767159d0511d26518a21f4cd046e99bb19bec4c",
+      "attempts": 2526,
+      "failed": 0,
+      "fullyMatched": 220,
+      "status": "incompleteEvidence",
+      "attemptDigest": "148579c0117f8bd41884bd4340404bb26d5e5b0c4ad65305841eaaaad9b90e1a",
+      "reportDigest": "5624042a373bdbd5f5ff89ca38ab2d5beaada493ad9aeef1a45e0b1a84e8feb0",
+      "result": "Repeat of the same build with no concurrent build suite. Startup silence and active PCM16 are independently checked."
+    }
+  ],
+  "latestMeasurement": 7,
+  "rescore": {
+    "command": "node --experimental-transform-types scripts/qualify-visual-performance.mjs --input <new-run>/measurements.json --output <new-file>",
+    "status": "incompleteEvidence",
+    "inputDigest": "31039cdc4a9959aaacbf843a87d69eeda8c245f20e9996aead7b70031740b2ae"
+  },
+  "gateInterpretation": "The synthetic speech and interruption component gates passed on the repeat. Saturation deferred every batch and deliberate nonresponse timed out every batch. Capture-to-usable latency is unverified for both. Prior run 6 remains a failed interruption run.",
+  "measurement": {
+    "audit": {
+      "renders": 2526,
+      "affectedStartup": 21,
+      "correctedClock": 17,
+      "changedPCM16": 0,
+      "mismatchedReference": 0,
+      "unresolvedClock": 0
+    },
+    "environment": {
+      "hardware": "Apple M3 Max",
+      "os": "darwin 27.2.0",
+      "powerMode": "current, uncontrolled; concurrent local work",
+      "network": "local process and isolated browser IPC",
+      "sourceRevision": "f767159d0511d26518a21f4cd046e99bb19bec4c",
+      "speechProviderRevision": "local-phrase/1 831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "perceptionProviderRevision": "offline-flat-shapes/1.0.0",
+      "configurationDigest": "afe9aa1dfb207fe27cbb89f422b53bdf3e9991e3790fa13ac27f25db38953d2b",
+      "clockMappingRevision": "node-monotonic-receipt+sink-cursor/4",
+      "evidence": "fixture",
+      "seed": 90
+    },
+    "unchanged": true,
+    "interrupts": {
+      "disabled": {
+        "attempts": 200,
+        "measured": {
+          "count": 200,
+          "p50": 16.643583000055514,
+          "p95": 18.332791000022553,
+          "max": 87.76429199997801
+        },
+        "unaccounted": 0
+      },
+      "warm": {
+        "attempts": 200,
+        "measured": {
+          "count": 200,
+          "p50": 16.685333999921568,
+          "p95": 17.765625,
+          "max": 24.236916999914683
+        },
+        "unaccounted": 0
+      },
+      "sceneChanging": {
+        "attempts": 200,
+        "measured": {
+          "count": 200,
+          "p50": 16.562833000090905,
+          "p95": 18.05329199996777,
+          "max": 48.22570900002029
+        },
+        "unaccounted": 0
+      },
+      "saturated": {
+        "attempts": 200,
+        "measured": {
+          "count": 200,
+          "p50": 16.603707999922335,
+          "p95": 18.42041700007394,
+          "max": 134.97562499996275
+        },
+        "unaccounted": 0
+      },
+      "hung": {
+        "attempts": 200,
+        "measured": {
+          "count": 200,
+          "p50": 16.63587500003632,
+          "p95": 18.396625000052154,
+          "max": 26.760917000006884
+        },
+        "unaccounted": 0
+      },
+      "optionalMemory": {
+        "attempts": 200,
+        "measured": {
+          "count": 200,
+          "p50": 16.33795800001826,
+          "p95": 17.23849999997765,
+          "max": 26.540500000002794
+        },
+        "unaccounted": 0
+      }
+    },
+    "comparisons": [
+      {
+        "condition": "warm",
+        "matchedAttempts": 220,
+        "completedSpeechPairs": 220,
+        "p95Delta": -1.5389999999679276,
+        "pairedDelta": {
+          "count": 220,
+          "p50": -0.6304579999996349,
+          "p95": 3.120333999977447,
+          "minimum": -35.03941600001417,
+          "maximum": 9.282208000018727
+        },
+        "uncertainty": {
+          "lower": -2.608582999993814,
+          "upper": 1.0903340000513708,
+          "resamples": 500,
+          "method": "paired-percentile-bootstrap-95pct-v1"
+        }
+      },
+      {
+        "condition": "sceneChanging",
+        "matchedAttempts": 220,
+        "completedSpeechPairs": 220,
+        "p95Delta": -0.9836660000000848,
+        "pairedDelta": {
+          "count": 220,
+          "p50": -0.3207079999920097,
+          "p95": 3.8154170000052545,
+          "minimum": -30.414250000030734,
+          "maximum": 12.989083000051323
+        },
+        "uncertainty": {
+          "lower": -2.212082999991253,
+          "upper": 1.7716670000809245,
+          "resamples": 500,
+          "method": "paired-percentile-bootstrap-95pct-v1"
+        }
+      },
+      {
+        "condition": "saturated",
+        "matchedAttempts": 220,
+        "completedSpeechPairs": 220,
+        "p95Delta": 0.9349170000859885,
+        "pairedDelta": {
+          "count": 220,
+          "p50": 0.5076660000049742,
+          "p95": 6.011207999981707,
+          "minimum": -32.546333000063896,
+          "maximum": 22.16358300000138
+        },
+        "uncertainty": {
+          "lower": -0.2791659999784315,
+          "upper": 3.655917000025511,
+          "resamples": 500,
+          "method": "paired-percentile-bootstrap-95pct-v1"
+        }
+      },
+      {
+        "condition": "hung",
+        "matchedAttempts": 220,
+        "completedSpeechPairs": 220,
+        "p95Delta": 0.778333999995084,
+        "pairedDelta": {
+          "count": 220,
+          "p50": 0.5300839999108575,
+          "p95": 5.293040999997174,
+          "minimum": -33.706625000049826,
+          "maximum": 16.600833000033163
+        },
+        "uncertainty": {
+          "lower": -0.35699900000327034,
+          "upper": 3.389583000083803,
+          "resamples": 500,
+          "method": "paired-percentile-bootstrap-95pct-v1"
+        }
+      },
+      {
+        "condition": "optionalMemory",
+        "matchedAttempts": 220,
+        "completedSpeechPairs": 220,
+        "p95Delta": -1.3981669999993755,
+        "pairedDelta": {
+          "count": 220,
+          "p50": -0.35820900002727285,
+          "p95": 3.73133300000336,
+          "minimum": -28.687292000046,
+          "maximum": 29.915750000007392
+        },
+        "uncertainty": {
+          "lower": -2.611583999969298,
+          "upper": 1.343416000076104,
+          "resamples": 500,
+          "method": "paired-percentile-bootstrap-95pct-v1"
+        }
+      }
+    ],
+    "reports": {
+      "disabled": {
+        "attempts": 220,
+        "completed": 220,
+        "failed": 0,
+        "timedOut": 0,
+        "cancelled": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.09383300000035888,
+              "p95": 0.09383300000035888,
+              "minimum": 0.09383300000035888,
+              "maximum": 0.09383300000035888
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 41.08008299999983,
+              "p95": 41.08008299999983,
+              "minimum": 41.08008299999983,
+              "maximum": 41.08008299999983
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 0,
+            "admitted": 0,
+            "outcomes": {
+              "usable": 0,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": null,
+            "lateUsable": 0
+          }
+        },
+        "metrics": {
+          "preparedRead": {
+            "count": 220,
+            "p50": 0.021875000000363798,
+            "p95": 0.05079099995782599,
+            "minimum": 0.016084000002592802,
+            "maximum": 0.09837500005960464
+          },
+          "firstSpokenWord": {
+            "count": 220,
+            "p50": 23.808917000016663,
+            "p95": 28.0634579999969,
+            "minimum": 19.95945899997605,
+            "maximum": 56.38437500002328
+          },
+          "audibleStop": {
+            "count": 200,
+            "p50": 16.643583000055514,
+            "p95": 18.332791000022553,
+            "minimum": 12.095165999955498,
+            "maximum": 87.76429199997801
+          }
+        },
+        "visual": {
+          "attempts": 0,
+          "admitted": 0,
+          "outcomes": {
+            "usable": 0,
+            "deferred": 0,
+            "dropped": 0,
+            "failed": 0,
+            "timedOut": 0,
+            "expired": 0
+          },
+          "captureToUsable": null,
+          "lateUsable": 0
+        }
+      },
+      "warm": {
+        "attempts": 220,
+        "completed": 220,
+        "failed": 0,
+        "timedOut": 0,
+        "cancelled": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 1.8343749999994543,
+              "p95": 1.8343749999994543,
+              "minimum": 1.8343749999994543,
+              "maximum": 1.8343749999994543
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 24.150292000000263,
+              "p95": 24.150292000000263,
+              "minimum": 24.150292000000263,
+              "maximum": 24.150292000000263
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 1,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": {
+              "count": 1,
+              "p50": 11.721082999999453,
+              "p95": 11.721082999999453,
+              "minimum": 11.721082999999453,
+              "maximum": 11.721082999999453
+            },
+            "lateUsable": 0
+          }
+        },
+        "metrics": {
+          "preparedRead": {
+            "count": 220,
+            "p50": 0.08537499999511056,
+            "p95": 0.1365419999929145,
+            "minimum": 0.056167000002460554,
+            "maximum": 0.22562499999185093
+          },
+          "firstSpokenWord": {
+            "count": 220,
+            "p50": 22.813208999985363,
+            "p95": 26.52445800002897,
+            "minimum": 20.249458999955095,
+            "maximum": 34.39387500000885
+          },
+          "audibleStop": {
+            "count": 200,
+            "p50": 16.685333999921568,
+            "p95": 17.765625,
+            "minimum": 11.839707999955863,
+            "maximum": 24.236916999914683
+          }
+        },
+        "visual": {
+          "attempts": 220,
+          "admitted": 220,
+          "outcomes": {
+            "usable": 220,
+            "deferred": 0,
+            "dropped": 0,
+            "failed": 0,
+            "timedOut": 0,
+            "expired": 0
+          },
+          "captureToUsable": {
+            "count": 220,
+            "p50": 3.73704199999338,
+            "p95": 9.084000000031665,
+            "minimum": 2.5396669999463484,
+            "maximum": 11.664625000092201
+          },
+          "lateUsable": 0
+        }
+      },
+      "sceneChanging": {
+        "attempts": 220,
+        "completed": 220,
+        "failed": 0,
+        "timedOut": 0,
+        "cancelled": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 1.131999999999607,
+              "p95": 1.131999999999607,
+              "minimum": 1.131999999999607,
+              "maximum": 1.131999999999607
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 22.924041000000216,
+              "p95": 22.924041000000216,
+              "minimum": 22.924041000000216,
+              "maximum": 22.924041000000216
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 1,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": {
+              "count": 1,
+              "p50": 3.175333000000137,
+              "p95": 3.175333000000137,
+              "minimum": 3.175333000000137,
+              "maximum": 3.175333000000137
+            },
+            "lateUsable": 0
+          }
+        },
+        "metrics": {
+          "preparedRead": {
+            "count": 220,
+            "p50": 0.09108300000661984,
+            "p95": 0.1730000000097789,
+            "minimum": 0.05020900000090478,
+            "maximum": 1.3420420000002196
+          },
+          "firstSpokenWord": {
+            "count": 220,
+            "p50": 23.423540999996476,
+            "p95": 27.079791999996814,
+            "minimum": 20.519249999997555,
+            "maximum": 37.99479200004134
+          },
+          "audibleStop": {
+            "count": 200,
+            "p50": 16.562833000090905,
+            "p95": 18.05329199996777,
+            "minimum": 12.288917000056244,
+            "maximum": 48.22570900002029
+          }
+        },
+        "visual": {
+          "attempts": 220,
+          "admitted": 220,
+          "outcomes": {
+            "usable": 220,
+            "deferred": 0,
+            "dropped": 0,
+            "failed": 0,
+            "timedOut": 0,
+            "expired": 0
+          },
+          "captureToUsable": {
+            "count": 220,
+            "p50": 4.7636250000068685,
+            "p95": 9.726332999998704,
+            "minimum": 2.5538330000126734,
+            "maximum": 72.86916700000074
+          },
+          "lateUsable": 0
+        }
+      },
+      "saturated": {
+        "attempts": 220,
+        "completed": 220,
+        "failed": 0,
+        "timedOut": 0,
+        "cancelled": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.1336670000000595,
+              "p95": 0.1336670000000595,
+              "minimum": 0.1336670000000595,
+              "maximum": 0.1336670000000595
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 25.433332999999948,
+              "p95": 25.433332999999948,
+              "minimum": 25.433332999999948,
+              "maximum": 25.433332999999948
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 0,
+            "outcomes": {
+              "usable": 0,
+              "deferred": 1,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": null,
+            "lateUsable": 0
+          }
+        },
+        "metrics": {
+          "preparedRead": {
+            "count": 220,
+            "p50": 0.055500000016763806,
+            "p95": 0.11495899999863468,
+            "minimum": 0.027000000001862645,
+            "maximum": 0.20895900001050904
+          },
+          "firstSpokenWord": {
+            "count": 220,
+            "p50": 24.53529199998593,
+            "p95": 28.998375000082888,
+            "minimum": 21.70491599998786,
+            "maximum": 45.00183300000208
+          },
+          "audibleStop": {
+            "count": 200,
+            "p50": 16.603707999922335,
+            "p95": 18.42041700007394,
+            "minimum": 12.077833999996074,
+            "maximum": 134.97562499996275
+          }
+        },
+        "visual": {
+          "attempts": 220,
+          "admitted": 0,
+          "outcomes": {
+            "usable": 0,
+            "deferred": 220,
+            "dropped": 0,
+            "failed": 0,
+            "timedOut": 0,
+            "expired": 0
+          },
+          "captureToUsable": null,
+          "lateUsable": 0
+        }
+      },
+      "hung": {
+        "attempts": 220,
+        "completed": 220,
+        "failed": 0,
+        "timedOut": 0,
+        "cancelled": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.13983299999927112,
+              "p95": 0.13983299999927112,
+              "minimum": 0.13983299999927112,
+              "maximum": 0.13983299999927112
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 27.660415999999714,
+              "p95": 27.660415999999714,
+              "minimum": 27.660415999999714,
+              "maximum": 27.660415999999714
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 0,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 1,
+              "expired": 0
+            },
+            "captureToUsable": null,
+            "lateUsable": 0
+          }
+        },
+        "metrics": {
+          "preparedRead": {
+            "count": 220,
+            "p50": 0.0565830001141876,
+            "p95": 0.13829099998110905,
+            "minimum": 0.02650000003632158,
+            "maximum": 0.4063750000204891
+          },
+          "firstSpokenWord": {
+            "count": 220,
+            "p50": 24.169791999971494,
+            "p95": 28.841791999991983,
+            "minimum": 20.97829100000672,
+            "maximum": 39.01258300000336
+          },
+          "audibleStop": {
+            "count": 200,
+            "p50": 16.63587500003632,
+            "p95": 18.396625000052154,
+            "minimum": 12.525750000029802,
+            "maximum": 26.760917000006884
+          }
+        },
+        "visual": {
+          "attempts": 220,
+          "admitted": 220,
+          "outcomes": {
+            "usable": 0,
+            "deferred": 0,
+            "dropped": 0,
+            "failed": 0,
+            "timedOut": 220,
+            "expired": 0
+          },
+          "captureToUsable": null,
+          "lateUsable": 0
+        }
+      },
+      "optionalMemory": {
+        "attempts": 220,
+        "completed": 220,
+        "failed": 0,
+        "timedOut": 0,
+        "cancelled": 0,
+        "underruns": 0,
+        "duplicateAudioOwners": 0,
+        "cold": {
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "timedOut": 0,
+          "cancelled": 0,
+          "underruns": 0,
+          "duplicateAudioOwners": 0,
+          "metrics": {
+            "preparedRead": {
+              "count": 1,
+              "p50": 0.11033300000053714,
+              "p95": 0.11033300000053714,
+              "minimum": 0.11033300000053714,
+              "maximum": 0.11033300000053714
+            },
+            "firstSpokenWord": {
+              "count": 1,
+              "p50": 24.78004200000032,
+              "p95": 24.78004200000032,
+              "minimum": 24.78004200000032,
+              "maximum": 24.78004200000032
+            },
+            "audibleStop": null
+          },
+          "visual": {
+            "attempts": 1,
+            "admitted": 1,
+            "outcomes": {
+              "usable": 1,
+              "deferred": 0,
+              "dropped": 0,
+              "failed": 0,
+              "timedOut": 0,
+              "expired": 0
+            },
+            "captureToUsable": {
+              "count": 1,
+              "p50": 3.4112919999997757,
+              "p95": 3.4112919999997757,
+              "minimum": 3.4112919999997757,
+              "maximum": 3.4112919999997757
+            },
+            "lateUsable": 0
+          }
+        },
+        "metrics": {
+          "preparedRead": {
+            "count": 220,
+            "p50": 0.07720900001004338,
+            "p95": 0.14083299998310395,
+            "minimum": 0.05745800002478063,
+            "maximum": 0.20054099999833852
+          },
+          "firstSpokenWord": {
+            "count": 220,
+            "p50": 23.617082999960985,
+            "p95": 26.665290999997524,
+            "minimum": 20.165791999956127,
+            "maximum": 53.18233300000429
+          },
+          "audibleStop": {
+            "count": 200,
+            "p50": 16.33795800001826,
+            "p95": 17.23849999997765,
+            "minimum": 11.72033400007058,
+            "maximum": 26.540500000002794
+          }
+        },
+        "visual": {
+          "attempts": 220,
+          "admitted": 220,
+          "outcomes": {
+            "usable": 220,
+            "deferred": 0,
+            "dropped": 0,
+            "failed": 0,
+            "timedOut": 0,
+            "expired": 0
+          },
+          "captureToUsable": {
+            "count": 220,
+            "p50": 3.15404099999796,
+            "p95": 7.042916000005789,
+            "minimum": 2.5262909999582916,
+            "maximum": 14.608625000000757
+          },
+          "lateUsable": 0
+        }
+      }
+    },
+    "gates": [
+      {
+        "condition": "disabled",
+        "metric": "interruptionCoverage",
+        "status": "pass",
+        "detail": "200/200 independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures."
+      },
+      {
+        "condition": "disabled",
+        "metric": "preparedRead",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 15/40 ms"
+      },
+      {
+        "condition": "disabled",
+        "metric": "firstSpokenWord",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 900/1500 ms"
+      },
+      {
+        "condition": "disabled",
+        "metric": "audibleStop",
+        "status": "pass",
+        "detail": "200/200 warm attempts measured; require 200 completed observations and p50/p95 <= 150/250 ms"
+      },
+      {
+        "condition": "disabled",
+        "metric": "foregroundCompletion",
+        "status": "pass",
+        "detail": "All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success."
+      },
+      {
+        "condition": "disabled",
+        "metric": "audioContinuity",
+        "status": "pass",
+        "detail": "Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate."
+      },
+      {
+        "condition": "warm",
+        "metric": "interruptionCoverage",
+        "status": "pass",
+        "detail": "200/200 independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures."
+      },
+      {
+        "condition": "warm",
+        "metric": "preparedRead",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 15/40 ms"
+      },
+      {
+        "condition": "warm",
+        "metric": "firstSpokenWord",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 900/1500 ms"
+      },
+      {
+        "condition": "warm",
+        "metric": "audibleStop",
+        "status": "pass",
+        "detail": "200/200 warm attempts measured; require 200 completed observations and p50/p95 <= 150/250 ms"
+      },
+      {
+        "condition": "warm",
+        "metric": "foregroundCompletion",
+        "status": "pass",
+        "detail": "All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success."
+      },
+      {
+        "condition": "warm",
+        "metric": "audioContinuity",
+        "status": "pass",
+        "detail": "Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate."
+      },
+      {
+        "condition": "warm",
+        "metric": "captureToUsable",
+        "status": "pass",
+        "detail": "220/220 warm batches usable; admitted 220. Admitted batches without usable milestones cannot be removed to qualify p95 <= 3000 ms; pre-admission deferrals and other outcomes remain separate."
+      },
+      {
+        "condition": "warm",
+        "metric": "captureFreshness",
+        "status": "pass",
+        "detail": "No warm or cold context declared usable at or beyond its 6000 ms expiry, regardless of percentile."
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "interruptionCoverage",
+        "status": "pass",
+        "detail": "200/200 independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures."
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "preparedRead",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 15/40 ms"
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "firstSpokenWord",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 900/1500 ms"
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "audibleStop",
+        "status": "pass",
+        "detail": "200/200 warm attempts measured; require 200 completed observations and p50/p95 <= 150/250 ms"
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "foregroundCompletion",
+        "status": "pass",
+        "detail": "All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success."
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "audioContinuity",
+        "status": "pass",
+        "detail": "Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate."
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "captureToUsable",
+        "status": "pass",
+        "detail": "220/220 warm batches usable; admitted 220. Admitted batches without usable milestones cannot be removed to qualify p95 <= 3000 ms; pre-admission deferrals and other outcomes remain separate."
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "captureFreshness",
+        "status": "pass",
+        "detail": "No warm or cold context declared usable at or beyond its 6000 ms expiry, regardless of percentile."
+      },
+      {
+        "condition": "saturated",
+        "metric": "interruptionCoverage",
+        "status": "pass",
+        "detail": "200/200 independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures."
+      },
+      {
+        "condition": "saturated",
+        "metric": "preparedRead",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 15/40 ms"
+      },
+      {
+        "condition": "saturated",
+        "metric": "firstSpokenWord",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 900/1500 ms"
+      },
+      {
+        "condition": "saturated",
+        "metric": "audibleStop",
+        "status": "pass",
+        "detail": "200/200 warm attempts measured; require 200 completed observations and p50/p95 <= 150/250 ms"
+      },
+      {
+        "condition": "saturated",
+        "metric": "foregroundCompletion",
+        "status": "pass",
+        "detail": "All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success."
+      },
+      {
+        "condition": "saturated",
+        "metric": "audioContinuity",
+        "status": "pass",
+        "detail": "Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate."
+      },
+      {
+        "condition": "saturated",
+        "metric": "captureToUsable",
+        "status": "unverified",
+        "detail": "0/220 warm batches usable; admitted 0. Admitted batches without usable milestones cannot be removed to qualify p95 <= 3000 ms; pre-admission deferrals and other outcomes remain separate."
+      },
+      {
+        "condition": "saturated",
+        "metric": "captureFreshness",
+        "status": "pass",
+        "detail": "No warm or cold context declared usable at or beyond its 6000 ms expiry, regardless of percentile."
+      },
+      {
+        "condition": "hung",
+        "metric": "interruptionCoverage",
+        "status": "pass",
+        "detail": "200/200 independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures."
+      },
+      {
+        "condition": "hung",
+        "metric": "preparedRead",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 15/40 ms"
+      },
+      {
+        "condition": "hung",
+        "metric": "firstSpokenWord",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 900/1500 ms"
+      },
+      {
+        "condition": "hung",
+        "metric": "audibleStop",
+        "status": "pass",
+        "detail": "200/200 warm attempts measured; require 200 completed observations and p50/p95 <= 150/250 ms"
+      },
+      {
+        "condition": "hung",
+        "metric": "foregroundCompletion",
+        "status": "pass",
+        "detail": "All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success."
+      },
+      {
+        "condition": "hung",
+        "metric": "audioContinuity",
+        "status": "pass",
+        "detail": "Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate."
+      },
+      {
+        "condition": "hung",
+        "metric": "captureToUsable",
+        "status": "unverified",
+        "detail": "0/220 warm batches usable; admitted 220. Admitted batches without usable milestones cannot be removed to qualify p95 <= 3000 ms; pre-admission deferrals and other outcomes remain separate."
+      },
+      {
+        "condition": "hung",
+        "metric": "captureFreshness",
+        "status": "pass",
+        "detail": "No warm or cold context declared usable at or beyond its 6000 ms expiry, regardless of percentile."
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "interruptionCoverage",
+        "status": "pass",
+        "detail": "200/200 independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures."
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "preparedRead",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 15/40 ms"
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "firstSpokenWord",
+        "status": "pass",
+        "detail": "220/220 warm attempts measured; require 200 completed observations and p50/p95 <= 900/1500 ms"
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "audibleStop",
+        "status": "pass",
+        "detail": "200/200 warm attempts measured; require 200 completed observations and p50/p95 <= 150/250 ms"
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "foregroundCompletion",
+        "status": "pass",
+        "detail": "All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success."
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "audioContinuity",
+        "status": "pass",
+        "detail": "Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate."
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "captureToUsable",
+        "status": "pass",
+        "detail": "220/220 warm batches usable; admitted 220. Admitted batches without usable milestones cannot be removed to qualify p95 <= 3000 ms; pre-admission deferrals and other outcomes remain separate."
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "captureFreshness",
+        "status": "pass",
+        "detail": "No warm or cold context declared usable at or beyond its 6000 ms expiry, regardless of percentile."
+      },
+      {
+        "condition": "warm",
+        "metric": "pairedSpeechOverhead",
+        "status": "pass",
+        "detail": "220/220 complete paired warm speech turns; same pair set required, added p95 <= 50 ms. Missing and failed attempts cannot be pooled out."
+      },
+      {
+        "condition": "sceneChanging",
+        "metric": "pairedSpeechOverhead",
+        "status": "pass",
+        "detail": "220/220 complete paired warm speech turns; same pair set required, added p95 <= 50 ms. Missing and failed attempts cannot be pooled out."
+      },
+      {
+        "condition": "saturated",
+        "metric": "pairedSpeechOverhead",
+        "status": "pass",
+        "detail": "220/220 complete paired warm speech turns; same pair set required, added p95 <= 50 ms. Missing and failed attempts cannot be pooled out."
+      },
+      {
+        "condition": "hung",
+        "metric": "pairedSpeechOverhead",
+        "status": "pass",
+        "detail": "220/220 complete paired warm speech turns; same pair set required, added p95 <= 50 ms. Missing and failed attempts cannot be pooled out."
+      },
+      {
+        "condition": "optionalMemory",
+        "metric": "pairedSpeechOverhead",
+        "status": "pass",
+        "detail": "220/220 complete paired warm speech turns; same pair set required, added p95 <= 50 ms. Missing and failed attempts cannot be pooled out."
+      }
+    ]
+  }
+}

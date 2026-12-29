@@ -16,8 +16,7 @@ Task { @MainActor in
   try transport.configure(configuration["endpoint"]!)
   let signed=try await request("/api/auth/v1/sign-in",["username":"ios-fixture","password":configuration["password"]!])
   guard let session=signed["session"] as? [String:Any],let sessionId=session["sessionId"] as? String,!transport.csrf.isEmpty else{throw VoiceError.invalidMessage}
-  let context=try await request("/api/runtime/v1/session-context",["expectedRevision":0,"bindingKey":UUID().uuidString.lowercased(),"endpointClass":"personalCompanion","mode":"audio","audienceScope":"authenticatedSession"])
-  let audience=try await request("/api/runtime/v1/audience",["mode":"solo","seconds":300]);_ = try AudienceLease(audience,now:Date())
+  let context = try await openFixturePhone(mode: "audio", request: request)
   do { _ = try await request("/api/runtime/v1/presentation/resources/synthetic-model/model.gltf"); throw VoiceError.invalidMessage }
   catch VoiceError.invalidEndpoint { /* Assets are bundled, never fetched by native transport. */ }
   let ws=try transport.webSocket(),inputId=UUID().uuidString.lowercased()
@@ -31,7 +30,7 @@ Task { @MainActor in
   while !done {
    let raw=try await ws.receive();let bytes:Data;switch raw{case .string(let s):bytes=Data(s.utf8);case .data(let d):bytes=d;@unknown default:throw VoiceError.invalidMessage}
    let m=try JSONSerialization.jsonObject(with:bytes) as! [String:Any],type=m["type"] as! String
-   if type=="error"{throw VoiceError.invalidMessage}
+   if type=="error"{fputs("Server speech error: \(m["code"] as? String ?? "unspecified")\n",stderr);throw VoiceError.invalidMessage}
    if type=="accepted" {
     for i in 0..<10 {try await send(["type":"frame","audioInputId":inputId,"frame":["frameId":UUID().uuidString.lowercased(),"sequence":i,"sampleOffset":i*1600,"sampleCount":1600,"dataBase64":Data(repeating:16,count:3200).base64EncodedString(),"format":["encoding":"pcm_s16le","sampleRateHz":16000,"channels":1]]])}
     try await send(["type":"commitTurn","audioInputId":inputId,"nextSequence":10,"sampleCount":16000])

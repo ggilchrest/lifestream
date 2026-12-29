@@ -13,6 +13,9 @@ import { loadProfile } from "../src/config/loader.ts";
 const source=()=>({sourceRef:"source:quartz-manual",sourceFamily:"family:quartz-manual",sourceRevision:"revision:1",topicRef:"topic:quartz",policyRef:"policy:synthetic-supplied",retrievedAt:new Date().toISOString(),reliability:"unknown",reliabilityBasis:"Selected synthetic source; no independent corroboration.",content:"Quartz sensors use the test calibration identifier QTZ_MARKER_482. The ending is withheld.",claims:[{claimId:randomUUID(),text:"Quartz sensors use the test calibration identifier QTZ_MARKER_482.",sourceRefs:["source:quartz-manual"],qualifier:"attributed",versionScope:"synthetic revision 1",spoilerClass:"none",contradictionRefs:[]}],aliasClaims:[],knowledgeGaps:["Independent accuracy has not been established."]});
 
 test("supplied-source Discovery reaches actual prepared input and owner privacy survives database restore",async t=>{
+ // Compile the immutable schemas before opening a loopback connection.
+ // A busy host can outlast the HTTP idle interval during compilation.
+ const validator=createContractValidator();
  const root=await mkdtemp(join(tmpdir(),"ls-discovery-path-"));t.after(()=>rm(root,{recursive:true,force:true}));
  const config=loadProfile("test");config.authority.authentication="local-password";config.storage={databasePath:join(root,"state.sqlite"),artifactDirectory:join(root,"artifacts")};
  const installerToken=randomUUID(),password=randomUUID()+randomUUID(),options={config,localAuth:{stateDirectory:join(root,"safety"),installerToken}};
@@ -24,7 +27,7 @@ test("supplied-source Discovery reaches actual prepared input and owner privacy 
  const assistant=(await api("/api/admin/v1/assistants",{displayName:"Synthetic Discovery Review"})).body;
  await api(`/api/admin/v1/assistants/${assistant.assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});
  const relationship=(await api(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).body.relationship;
- const prefix=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${relationship.relationshipId}`,path=prefix+"/understanding/v1",validator=createContractValidator();
+ const prefix=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${relationship.relationshipId}`,path=prefix+"/understanding/v1";
  const discovery=async(body:Record<string,unknown>)=>{const result=await api(path,{schemaVersion:"1.0.0",...body});assert.equal(validator.validate("https://lifestream.dev/contracts/understanding-api/1.0.0",result.body).valid,true,JSON.stringify(result));return result;};
  const prepare={operation:"prepare",idempotencyKey:"prepare-quartz",topicRef:"topic:quartz",purpose:"briefRebuild",evidenceRefs:[],sources:[source()]};
  assert.equal((await discovery(prepare)).status,409,"disabled configuration cannot prepare");
@@ -41,7 +44,32 @@ test("supplied-source Discovery reaches actual prepared input and owner privacy 
  assert.equal((await discovery({...prepare,idempotencyKey:"duplicate-snapshot"})).status,409);
  await api("/api/runtime/v1/session-context",{expectedRevision:0,mode:"text",audienceScope:"authenticatedSession"});
  const prompt=async(userInput:string)=>{const response=await request("/api/runtime/v1/messages",{assistantId:assistant.assistantId,relationshipId:relationship.relationshipId,userInput,inspect:true,fullPromptPreview:true});assert.equal(response.status,200);const text=await response.text();assert.match(text,/event: interaction.completed/);return text;};
- const actual=await prompt("Explain quartz sensor calibration.");assert.match(actual,/QTZ_MARKER_482/);assert.match(actual,/Optional sourced context/);
+ // Control only the elapsed time measured inside synchronous optional
+ // selection. Keep real SQL, the requested 10 ms limit, wall-clock source
+ // expiry, HTTP admission, privacy checks and the ordinary reply unchanged.
+ const query="Explain quartz sensor calibration.";
+ const {DiscoveryAdministration}=await import('../src/admin/understanding.ts');
+ const owner=(app as any).admin.discovery as InstanceType<typeof DiscoveryAdministration>;
+ const real=owner.select.bind(owner),decisions:string[]=[];
+ const probe=t.mock.method(owner,'select',(...args:Parameters<typeof real>)=>{
+  if(args[1]!==query)return real(...args);
+  const increment=decisions.length===0?11:0;
+  let tick=0;
+  const clock=t.mock.method(performance,'now',()=>tick+=increment);
+  try{
+   const selected=real(...args);
+   decisions.push(selected.disposition);
+   return selected;
+  }finally{clock.mock.restore();}
+ });
+ try{
+  const ordinary=await prompt(query);
+  assert.deepEqual(decisions,['deadline']);
+  assert.doesNotMatch(ordinary,/QTZ_MARKER_482|Optional sourced context/);
+  const actual=await prompt(query);
+  assert.deepEqual(decisions,['deadline','included']);
+  assert.match(actual,/QTZ_MARKER_482/);assert.match(actual,/Optional sourced context/);
+ }finally{probe.mock.restore();}
  assert.doesNotMatch(await prompt("Actually, not quartz; explain basalt."),/QTZ_MARKER_482/);
  const backup=join(root,"before-forgetting.sqlite"),connection=new Database({path:config.storage.databasePath});await connection.backup(backup);connection.close();
  const forgetRequest={operation:"disposition",idempotencyKey:"forget-quartz",recordId:brief.briefId,expectedRevision:brief.revision,decision:"excludeSource",reason:"Exclude this selected synthetic source."};
@@ -71,7 +99,8 @@ test("Discovery cancellation and runtime closure fence late preparation without 
  const cancel={schemaVersion:'1.0.0',operation:'cancel',idempotencyKey:'cancel-retry',workId:work.workId,expectedRevision:1};
  assert.equal(admin.handle(scope,cancel,()=>true).status,200);assert.equal(admin.handle(scope,cancel,()=>true).status,200);
  assert.equal(admin.handle(scope,{...cancel,expectedRevision:2},()=>true).status,409);
- assert.equal(admin.handle(scope,{...request,idempotencyKey:'close-source',sources:[source()]},()=>true).status,202);
+ assert.equal(admin.handle(scope,{...request,idempotencyKey:'same-cancelled-snapshot',sources:[source()]},()=>true).status,409);
+ assert.equal(admin.handle(scope,{...request,idempotencyKey:'close-source',sources:[{...source(),sourceRevision:'revision:2'}]},()=>true).status,202);
  admin.close();assert.equal(admin.repository.list(scope,understandingDigest('synthetic-current')).filter(r=>r.state==='cancelled').length,2);db.close();
  await new Promise(resolve=>setTimeout(resolve,25));assert.equal(publications,0,'closed runtime cannot publish a late result or touch a closed database');
 });

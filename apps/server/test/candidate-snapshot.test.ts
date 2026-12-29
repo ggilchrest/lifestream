@@ -18,11 +18,11 @@ import {fixtureEpisode,projection,fixtureGameHelpItem,fixtureGameEpisodeSources}
 import {createLifestreamServer} from '../src/index.ts';
 import {loadProfile} from '../src/config/loader.ts';
 
-async function fixture(t:any,selected?:'combined96'|'combined97'){
+async function fixture(t:any,selected?:'combined96'|'combined97',appearance=false){
  const root=await mkdtemp(join(tmpdir(),'candidate-recovery-'));t.after(()=>rm(root,{recursive:true,force:true}));const candidate=join(root,'candidate'),packages=join(root,'packages');await mkdir(candidate);await mkdir(join(packages,'synthetic'),{recursive:true});await writeFile(join(candidate,'candidate.json'),JSON.stringify({schemaVersion:'1.0.0',profile:'test'}));
  const model=JSON.stringify({asset:{version:'2.0'},scenes:[{nodes:[]}],scene:0});const manifest={schemaVersion:'1.0.0',id:'synthetic',version:'1',label:'Synthetic',renderer:'three-glb.v1',model:'model.gltf',resources:[{path:'model.gltf',bytes:Buffer.byteLength(model),sha256:createHash('sha256').update(model).digest('hex'),mime:'model/gltf+json'}],framing:{distance:1,targetHeight:.5},animations:{},capabilities:{lipSync:'none',facialAnimation:false},fallback:'neutral'};
  await writeFile(join(packages,'index.json'),'["synthetic"]');await writeFile(join(packages,'synthetic/manifest.json'),JSON.stringify(manifest));await writeFile(join(packages,'synthetic/model.gltf'),model);await writeFile(join(packages,'unrelated-source.txt'),'Do not include undeclared source files');
- const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(candidate,'data.sqlite'),artifactDirectory:join(candidate,'artifacts')};const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex');const extra=selected?{mobileSchemaPlan:'calendar-consent/1' as const,personalLists:true,groundedResearch:{library:true,topics:[],allowedOrigins:[],rights:{policyRef:'synthetic-only',licenseUrl:'https://example.invalid/license',use:'passages' as const,retain:'passages' as const},read:async()=>{throw Error('Unexpected synthetic external read');}},...(selected==='combined97'?{messageReactionSchemaPlan:'message-reactions-combined/1' as const}:{}),historyRetention:{mode:'localUserConsent' as const,retention:'untilDeletion' as const,journalInitialization:'initializeEmpty' as const},historyStateRoot:candidate}:{};let app=createLifestreamServer({config,localAuth:{stateDirectory:join(candidate,'safety'),installerToken},presentationPackages:{directory:packages},...extra});await app.start();t.after(()=>app.shutdown());let base=`http://127.0.0.1:${app.address().port}`;const headers:Record<string,string>={origin:base,'content-type':'application/json'};
+ const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(candidate,'data.sqlite'),artifactDirectory:join(candidate,'artifacts')};const installerToken=randomBytes(32).toString('hex'),password=randomBytes(32).toString('hex');const extra=selected?{mobileSchemaPlan:'calendar-consent/1' as const,personalLists:true,groundedResearch:{library:true,topics:[],allowedOrigins:[],rights:{policyRef:'synthetic-only',licenseUrl:'https://example.invalid/license',use:'passages' as const,retain:'passages' as const},read:async()=>{throw Error('Unexpected synthetic external read');}},...(selected==='combined97'?{messageReactionSchemaPlan:'message-reactions-combined/1' as const}:{}),historyRetention:{mode:'localUserConsent' as const,retention:'untilDeletion' as const,journalInitialization:'initializeEmpty' as const},historyStateRoot:candidate}:{};let app=createLifestreamServer({config,localAuth:{stateDirectory:join(candidate,'safety'),installerToken},presentationPackages:{directory:packages},...extra,...(appearance?{visualAppearanceSchemaPlan:'visual-appearance/1' as const}:{})});await app.start();t.after(()=>app.shutdown());let base=`http://127.0.0.1:${app.address().port}`;const headers:Record<string,string>={origin:base,'content-type':'application/json'};
  const request=(path:string,body?:unknown)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)})});const api=async(path:string,body?:unknown)=>{const r=await request(path,body),data=await r.json() as any;assert.ok(r.ok,JSON.stringify(data));return data;};
  const setup=await request('/api/auth/v1/setup',{username:'owner',password,installerToken});headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;const identity=await setup.json() as any;headers['x-lifestream-csrf']=identity.session.csrfToken;
  const assistant=await api('/api/admin/v1/assistants',{displayName:'Synthetic recovery',adaptivePersonaPolicy:{dimensions:['attentionGardening','attentionReading'].map(key=>({key,valueType:'number',minimum:-1,maximum:1,maxDeltaPerDreamingRun:.05,sensitive:false,activation:'automatic'}))}});await api(`/api/admin/v1/assistants/${assistant.assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});await api('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession'});
@@ -253,4 +253,35 @@ test('the built owner entry preserves external imports and reads quarantine with
     compiler, '--strict', '--skipLibCheck', '--noEmit', '--module', 'NodeNext',
     '--moduleResolution', 'NodeNext', '--target', 'ES2023', consumer,
   ], { cwd: root, timeout: 15_000 });
+});
+
+test('a selected visual assessment stays in the original store and cannot survive an isolated restore',async t=>{
+ const f=await fixture(t,undefined,true);
+ const {VisualMemoryRepository}=await import('@lifestream/storage-sqlite');
+ const {visualEpisode}=await import('../../../packages/storage-sqlite/test/fixtures/visual-episode.ts');
+ const scope={principalId:f.identity.session.principalId,assistantId:f.assistant.assistantId,relationshipId:f.relationship.relationshipId};
+ await f.api('/api/runtime/v1/memory',{...scope,principalId:undefined,enabled:true,expectedRevision:0});
+ const original=new Database({path:join(f.candidate,'data.sqlite')});
+ t.after(()=>original.close());
+ const repo=new VisualMemoryRepository(original),policy=repo.configure(scope,true,0,30*86400000);
+ const {episode,admission}=visualEpisode(scope,policy,Date.now());
+ const proof={observationId:episode.sourceObservationIds[0]!,observationRevision:1,headVisibility:'usable' as const,hat:'present' as const};
+ assert.equal(repo.admit(scope,episode,{...admission,appearance:proof}).state,'retained');
+ const snapshot=join(f.root,'camera-snapshot'),destination=join(f.root,'restored-camera');
+ await snapshotCandidate({candidate:f.candidate,packages:f.packages,destination:snapshot});
+ assert.equal(original.readGet('SELECT count(*) AS n FROM visual_appearance_assessments')?.n,1,'export never alters original');
+ const archived=new DatabaseSync(join(snapshot,'data.sqlite'),{readOnly:true});
+ try{
+  assert.equal(archived.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name LIKE 'visual_appearance_%'").get()?.n,0);
+  assert.equal(archived.prepare('SELECT count(*) AS n FROM schema_migrations WHERE id=101').get()?.n,0);
+ }finally{archived.close();}
+ assert.equal(repo.forget(scope,episode.episodeId,1),true);
+ const result=await restoreCandidate({snapshot,currentSafety:join(f.candidate,'safety'),destination});
+ assert.equal(result.status,'verified');
+ const restored=new DatabaseSync(join(destination,'data.sqlite'),{readOnly:true});
+ try{
+  assert.equal(restored.prepare('SELECT count(*) AS n FROM visual_observation_episodes WHERE payload_json IS NOT NULL').get()?.n,0);
+  assert.equal(restored.prepare('SELECT count(*) AS n FROM visual_memory_policies WHERE enabled=1').get()?.n,0);
+ }finally{restored.close();}
+ await f.startRestore(destination);
 });

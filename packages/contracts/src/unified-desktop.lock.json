@@ -20,6 +20,21 @@
       "schemaId": "https://lifestream.dev/contracts/desktop-session/1.0.0",
       "schemaVersion": "1.0.0",
       "digest": "5abf1713a62b6402d08b4a4faba9c0e83bf199e13bf55f672421b6b20ccf6ac3"
+    },
+    "conversation-delivery": {
+      "schemaId": "https://lifestream.dev/contracts/conversation-delivery/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "046797a5526b18edd050d80c6d0ad8baa6cb46643bd7e2142249e1f04a406afe"
+    },
+    "desktop-workspace": {
+      "schemaId": "https://lifestream.dev/contracts/desktop-workspace/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "82b20225126359d3c673680149552cdebaec91b2778dfe5df1a9e18052522dbc"
+    },
+    "desktop-activity": {
+      "schemaId": "https://lifestream.dev/contracts/desktop-activity/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "17a0d391fc3a07e44057048805f65b853924623eddec1bf0ecd7c8af5a679b40"
     }
   }
 }

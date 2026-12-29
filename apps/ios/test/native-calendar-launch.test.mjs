@@ -1,4 +1,4 @@
-import test from 'node:test';
+import {retainedTest} from '../scripts/qualify-current.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-test('actual normal and compiled disabled launch composition with fake lowest ports',{timeout:480000},t=>{
+retainedTest('NATIVE_RECOVERY_V4 and CALENDAR_SELECTED_PRODUCER','actual normal and compiled disabled launch composition with fake lowest ports',{timeout:480000},t=>{
  assert.equal(process.platform,'darwin');
  const ios=fileURLToPath(new URL('../',import.meta.url)),temp=mkdtempSync(join(tmpdir(),'calendar-launch-'));
  t.diagnostic(temp);

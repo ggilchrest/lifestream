@@ -1,0 +1,82 @@
+{
+  "slice": "LS-S039",
+  "caseIds": [
+    "LS-TEST-046"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "qualificationScope": "Synthetic Assistant and connected software trials for the local candidate. The earlier speech manifest remains a distinct claim.",
+  "checks": [
+    {
+      "command": "node --test --experimental-strip-types scripts/candidate-manifest.test.mjs && node scripts/workspace.mjs check && git diff --check",
+      "evidence": "Original development manifest, scope, historical overlap, metadata and whitespace.",
+      "logSha256": "0a8fcfea51bd07b37eff6b5ef7aeb1bae4cab3732b5d118b24a7db7aaba8a68c",
+      "result": "pass"
+    },
+    {
+      "command": "node scripts/workspace.mjs check && git diff --check && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=2 scripts/candidate-manifest.test.mjs scripts/qualification-journeys.test.mjs scripts/check-pwce-owner-boundary.test.mjs apps/server/test/{pwce-*.test.ts,desktop-audience-http.test.mjs,personal-audience-session.test.ts} packages/providers-pwce/test/*.test.ts apps/daily-web/test/memory-job-retry-contract.test.mjs",
+      "evidence": "Activation, protected ownership, signed voice, restart, correction, erasure, memory retry, separated approval controller, PWCE adaptation and historical receipts.",
+      "logSha256": "d954d89efd62ed383fcbdddb99ac424d323c0bd6c5ce6907debcc41d97cfa625",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../orchestration && node --test --test-concurrency=1 integration/{device-journeys,endpoint-activation,endpoint-resource-session,endpoint-topology,product-runner,room-journey}.test.mjs",
+      "evidence": "Fresh local and authenticated connected device selection, disposal, slow playback, automatic handoff, alias contention, crash and loss, candidate controls. Lifestream endpoint helper at ee6fed40eeae1f5c52dd6e543e8b74a80d9dba28. The only subsequent change is the application guide.",
+      "logSha256": "cc7955cdd71dc7ffb39f3968b1742be8113d8f805ced5f1eaf366ef9914987fc",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../PWCE && node --test --test-concurrency=2 test/{projection-inputs,person-location,device-topology,recording-studio-startup-close,studio-http,approval-qualification-host,gateway-approvals,approval-recovery,gateway-tier5-host}.test.js",
+      "evidence": "Registered ingress only, close and invalidation, approval custody, one durable attempt and zero replacement dispatch.",
+      "logSha256": "8251ec68bee37c502ffb23acf1b695f78e8db6ae9b3dce8dd0863b671a8c4344",
+      "result": "pass"
+    }
+  ],
+  "priorResults": [
+    "A shared display could reopen saved desktop permission on registration. The host now preserves that restriction, gates profile and memory access, and requires a current private context to resume. Generic conversation under uncertain automatic coverage withholds prior content.",
+    "A historical read failure produced a generic error and the UI lost its pending explanation. Control and Daily now keep the original reference and offer a read-only retry. Approved resume under revoked authority preserves the specific bounded failure codes.",
+    "An earlier integrated result was correctly withheld when the report misclassified PWCE participation in resource contention. Both connected modes now check presence of the producer independently of producer-only scope.",
+    "Stress exposed a test receiver failing to renew its short lease during playback. A controlled 1.2 second delayed player and ordinary handoff now pass with explicit renewal. Under heavy parallel load two connected moves were withheld and an import request timed out. Subsequent targeted runs passed without weakening deployment or consent deadlines. This is not a pressure qualification."
+  ],
+  "exclusions": [
+    "Live credentials, provider selection, inference quality, acoustic or physical testing, Human judgment, deployment and unattended operation.",
+    "The full desktop workload, platform coverage and performance are separate.",
+    "Complete LS-TEST-084 and all live personal evidence remain independent.",
+    "No automatic acceptance, approval or compatibility promotion. A previous matrix does not qualify a newer pair."
+  ],
+  "frozenDevelopmentManifest": "implementation/candidate-manifest.json",
+  "operatingGuide": "docs/application-qualification.md",
+  "applicationContract": "A retained status read requires the original scoped PWCE authority and the current authenticated owner. It never creates permission or requires a dispatcher secret.",
+  "earlierSoftwareTrial": {
+    "composition": "5aa46b62ca88b5488085ab2dc62d9fe9e8352864",
+    "lifestream": "dfafcf8d06d2ecfbe97619e4e90853ba3324ad58",
+    "lifestreamSpecifications": "1b02b7456fbbf1276d456d80f21594a4f09aa032",
+    "pwce": "3486132636ce51f538e9353024f7ced869ff7b2f",
+    "pwceSpecifications": "660ebf579b070abe89d232470fd0d95987594d0f",
+    "gatewayRunId": "2c703811-f25c-44bf-951c-afe6623b605e",
+    "runsByProfile": [
+      10,
+      10,
+      5,
+      11,
+      11
+    ],
+    "scope": "Earlier isolated evidence only. Regenerate the Gateway and profile results at the reviewed final pair in composition."
+  },
+  "recordedAt": "2026-12-23T19:13:19+00:00",
+  "runId": "LS-S039-candidate-2026-12-23T19:13:19+00:00",
+  "revision": "1907901066e9510ce14c718f97c41f42461f36eb",
+  "specificationRevision": "5a93fbbd53f6e0597d1bd7d74674528e1d5efa15",
+  "producer": "e611007fe17b48af693c8dbb9bd29888821bf75f",
+  "producerSpecification": "660ebf579b070abe89d232470fd0d95987594d0f",
+  "composition": "9b6f2118d93b7c4687498d0b1788c9dc0e39b646",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "Darwin arm64",
+    "chromium": "159.0.8154.113"
+  },
+  "testRegistration": {
+    "rosterLines": 382,
+    "digest": "1efcc6b5734be7099492eac8bec56ec384b6742fdcd94c38cf44e0efad35cfcb"
+  }
+}

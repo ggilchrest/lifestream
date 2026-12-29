@@ -11,3 +11,22 @@ test('external profile is validated without creating state and retains exact ope
 test('enrolled state does not read or require an installer token, while fresh setup still requires its existing token file',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'lf-enrolled-'));t.after(()=>rm(dir,{recursive:true,force:true}));await assert.rejects(candidateInstallerToken(dir));await mkdir(join(dir,'safety'));await writeFile(join(dir,'safety','owner-enrolled'),'fixture-presence-only');assert.equal(await candidateInstallerToken(dir),undefined);
 });
+
+test('the private item profile is explicit and cannot select external capture or reuse an agent credential for dispatch',async t=>{
+ const {candidateObjects}=await import('./candidate-configuration.mjs');
+ const dir=await mkdtemp(join(tmpdir(),'candidate-objects-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const file=join(dir,'objects.json');
+ const base={baseUrl:'http://127.0.0.1:12345',token:'a'.repeat(32),profileRef:'fixture',worldRef:'world.fixture',
+  recipientRef:'local.fixture',siteRefs:['home.test'],enabled:['item.lookup'],replay:true};
+ assert.deepEqual(await candidateObjects(undefined,'test'),{});
+ assert.deepEqual(await candidateObjects('storage-only','test'),{objectAssistanceSchemaPlan:'object-assistance/1'});
+ await writeFile(file,JSON.stringify(base));
+ assert.equal((await candidateObjects(file,'test')).objectAssistanceSchemaPlan,'object-assistance/1');
+ for(const patch of [{baseUrl:'https://example.invalid'},{replay:false},{enabled:['world.searchForObject']},
+   {dispatcherToken:base.token},{enabled:['other']},{profileRef:null},{live:true}]){
+  await writeFile(file,JSON.stringify({...base,...patch}));
+  await assert.rejects(candidateObjects(file,'test'));
+ }
+ await mkdir(join(dir,'.git'));
+ await writeFile(file,JSON.stringify(base));await assert.rejects(candidateObjects(file,'test'));
+});

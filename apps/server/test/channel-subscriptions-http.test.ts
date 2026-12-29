@@ -8,18 +8,32 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {request as httpRequest} from 'node:http';
 import {createLifestreamServer,type TelegramHostOptions} from '../src/index.ts';
 import {loadProfile} from '../src/config/loader.ts';
+import {configureReminders} from '../src/composition/reminders.ts';
 
-async function fixture(t:TestContext,telegram?:TelegramHostOptions){
+async function fixture(t:TestContext,telegram?:TelegramHostOptions,phone=false){
  const dir=await mkdtemp(join(tmpdir(),'ls-subscribers-')),password=randomBytes(24).toString('hex'),installerToken=randomBytes(32).toString('hex');t.after(()=>rm(dir,{recursive:true,force:true}));const config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(dir,'data.sqlite'),artifactDirectory:join(dir,'artifacts')};
- let app=createLifestreamServer({config,...(telegram?{telegram}:{}),localAuth:{stateDirectory:join(dir,'auth'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();const port=app.address().port,base=`http://127.0.0.1:${port}`;t.after(()=>app.shutdown());
+ let attempts=0;
+ const reminders=()=>phone?configureReminders({people:[],displays:[]},config,{phonePush:{
+   environment:'sandbox',topic:'org.example.synthetic',async send(){attempts++;return 'accepted';}
+ }}):{};
+ let app=createLifestreamServer({config,...reminders(),...(telegram?{telegram}:{}),localAuth:{stateDirectory:join(dir,'auth'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();const port=app.address().port,base=`http://127.0.0.1:${port}`;t.after(()=>app.shutdown());
  const headers:Record<string,string>={origin:base,'content-type':'application/json'},request=(path:string,body?:unknown,override:Record<string,string>={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...headers,...override},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const setup=await request('/api/auth/v1/setup',{username:'owner',password,installerToken});assert.equal(setup.status,201);headers.cookie=setup.headers.get('set-cookie')!.split(';')[0]!;const {session}=await setup.json();headers['x-lifestream-csrf']=session.csrfToken;
  const read=async(path:string,body?:unknown,status=200)=>{const r=await request(path,body),d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d;};
- await read('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',bindingKey:randomUUID()});await read('/api/runtime/v1/audience',{mode:'solo',seconds:300});
+ await read('/api/runtime/v1/session-context',{expectedRevision:0,mode:'text',audienceScope:'authenticatedSession',bindingKey:randomUUID(),...(phone?{endpointClass:'personalCompanion'}:{})});
+ if(phone){
+   const path='/api/runtime/v1/audience/personal-session',state=await read(path);
+   const bound=await read('/api/runtime/v1/session-context');
+   const opened=await read(path,{operation:'unlock',operationId:randomUUID(),declarationId:randomUUID(),
+     expectedAudienceRevision:state.revision,expectedPersonalSessionEpoch:state.personalSessionEpoch,
+     expectedSessionRevision:bound.revision,endpointId:bound.endpoint.endpointId,
+     expectedEndpointRevision:bound.endpoint.configurationRevision});
+   assert.equal(opened.privateAllowed,true);
+ }else await read('/api/runtime/v1/audience',{mode:'solo',seconds:300});
  const assistant=await read('/api/admin/v1/assistants',{displayName:'Synthetic subscriber verification'},201),assistantId=assistant.assistantId;
  await read('/api/auth/v1/accounts',{username:'second',password},201);const {accounts}=await read('/api/auth/v1/accounts'),person=accounts.find((a:{username:string})=>a.username==='second').principalId;
  const path='/api/runtime/v1/channel-subscriptions?assistantId='+assistantId,draft=(principalId=person)=>({operation:'create',principalId,channel:'telegram',label:'Synthetic private chat',requestedConversations:true,requestedAlerts:true});
- return {base,headers,request,read,path,draft,person,session,password,databasePath:config.storage.databasePath,async restart(){await app.shutdown();app=createLifestreamServer({config,port,...(telegram?{telegram}:{}),localAuth:{stateDirectory:join(dir,'auth'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();await read('/api/runtime/v1/audience',{mode:'solo',seconds:300});}};
+ return {base,headers,request,read,path,draft,person,session,password,assistantId,attempts:()=>attempts,databasePath:config.storage.databasePath,async restart(){await app.shutdown();app=createLifestreamServer({config,port,...reminders(),...(telegram?{telegram}:{}),localAuth:{stateDirectory:join(dir,'auth'),installerToken},audiencePrivacy:{sourceIds:[]}});await app.start();await read('/api/runtime/v1/audience',{mode:'solo',seconds:300});}};
 }
 test('authenticated subscriber configuration supports several people/destinations and survives actual server restart',async t=>{
  const f=await fixture(t);let d=await f.read(f.path);assert.equal(d.accounts.length,2);assert.deepEqual(d.subscriptions,[]);assert.equal(d.transportReady,false);
@@ -60,4 +74,41 @@ test('configured channel performs a two-way canonical inference turn for a non-a
  updates=[{updateId:2,messageId:2,chatId:'1234',userId:'1234',sentAt:Date.now(),text:'Synthetic channel greeting'}];for(let i=0;i<80&&!sent.length;i++)await new Promise(r=>setTimeout(r,50));assert.equal(sent.length,1);assert.equal(sent[0]!.chat,'1234');assert.match(sent[0]!.text,/Fixture response: Synthetic channel greeting/);
  const db=new Database({path:f.databasePath});t.after(()=>db.close());assert.equal(db.connection.prepare('SELECT COUNT(*) AS n FROM local_assistant_permissions WHERE principal_id=?').get(f.person)!.n,0);assert.equal(db.connection.prepare("SELECT state FROM telegram_deliveries WHERE update_id=2").get()!.state,'accepted');assert.equal(db.connection.prepare('SELECT COUNT(*) AS n FROM telegram_conversation_sessions').get()!.n,1);
  assert.equal((await f.request(f.path)).status,403);assert.equal((await f.request(mine,{operation:'enable',id:s.id,expectedRevision:result.subscriptions[0].pairing.revision,conversations:true,alerts:true})).status,422);
+});
+
+test('dedicated reminder registration and paired Telegram never activate generic iOS or Android subscriptions',async t=>{
+  let calls=0;
+  const telegram:TelegramHostOptions={enabled:()=>true,botId:'9999',token:()=>undefined,transport:{
+    verify:async()=>{},updates:async offset=>({nextOffset:offset,messages:[]}),
+    send:async()=>{calls++;return {status:'accepted',messageId:calls};},
+  }};
+  const f=await fixture(t,telegram,true);
+  const body={version:1,operation:'register',expectedRevision:0,environment:'sandbox',
+    topic:'org.example.synthetic',assistantId:f.assistantId,token:'44'.repeat(32)};
+  const device=await f.read('/api/runtime/v1/reminder-device',body);
+  assert.equal(device.registered,true);assert.equal(device.provider,'configured');
+  const mine='/api/runtime/v1/my-channel-pairings';
+  assert.deepEqual((await f.read(mine)).subscriptions,[]);
+  const {id}=(await f.read(f.path,f.draft(f.session.principalId))).subscriptions[0];
+  const issue=await f.read(mine,{operation:'issue',id,expectedRevision:1,pairingRevision:0,botId:'9999'});
+  const db=new Database({path:f.databasePath});t.after(()=>db.close());
+  const pairs=new TelegramPairingRepository(db);
+  assert.ok(pairs.claim('9999',issue.issued.challenge,{chatId:'4321',userId:'4321',isBot:false,privateChat:true,sentAt:Date.now()}));
+  const claim=(await f.read(mine)).subscriptions[0].pairing;
+  const paired=await f.read(mine,{operation:'confirm',id,expectedRevision:claim.revision,claimId:claim.claimId});
+  assert.equal(paired.subscriptions.length,1);
+  assert.equal(paired.subscriptions[0].pairing.state,'paired');
+  assert.equal(paired.alertsAvailable,false);
+  for (const channel of ['ios-push','android-push']){
+    const draft={...f.draft(f.session.principalId),channel,requestedConversations:false,label:'Deferred '+channel};
+    const created=(await f.read(f.path,draft)).subscriptions.find((r:{channel:string})=>r.channel===channel);
+    assert.equal(created.connection,null);
+    const mobile=(await f.read(mine)).subscriptions.find((r:{channel:string})=>r.channel===channel);
+    assert.equal(mobile.pairing,null);assert.equal(mobile.alert,null);
+    assert.equal((await f.request(mine,{operation:'issue',id:mobile.id,expectedRevision:1,pairingRevision:0,botId:'9999'})).status,409);
+    assert.equal((await f.request(mine,{operation:'alerts',id:mobile.id,expectedRevision:1,alerts:true})).status,409);
+  }
+  assert.equal(db.connection.prepare('SELECT count(*) n FROM reminder_devices').get()!.n,1);
+  assert.equal(db.connection.prepare('SELECT count(*) n FROM telegram_pairings').get()!.n,1);
+  assert.equal(calls+f.attempts(),0);
 });

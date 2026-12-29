@@ -146,7 +146,11 @@ export class ProviderRegistry {
     if (!this.world) return;
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
     const { reason: _reason, ...current } = this.providers.world!;
-    try { await this.world.probe(controller.signal); this.providers.world = Object.freeze({ ...current, status: "healthy" }); }
+    try {
+      const report=await this.world.probe(controller.signal);
+      const status: ProviderHealthStatus = report.status==="healthy"?"healthy":report.status==="degraded"?"degraded":"unavailable";
+      this.providers.world = Object.freeze({ ...current, status, ...(status==="healthy"?{}:{reason:"World context unavailable or limited. Check your private connection details."}) });
+    }
     catch { this.providers.world = Object.freeze({ ...current, status: "unavailable", reason: "PWCE connection or pinned gateway identity is unavailable" }); }
     finally { clearTimeout(timer); }
   }

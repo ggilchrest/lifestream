@@ -15,11 +15,25 @@
   panel.append(security,connections);
   security.append(...['auth-mfa-begin','auth-mfa-confirm','auth-rotate-codes','auth-mfa-seed'].map(id=>panel.querySelector('#'+id)));
   signInForm.after(panel.querySelector('#auth-status'));
+  // Session discovery can finish after the page is interactive. Do not
+  // accept an enrollment draft that the first account render would erase.
+  signInForm.hidden = security.hidden = connections.hidden = true;
+  // Control moves the panel into its final view after loading its modules.
+  // Reparenting a focused password input would discard the pending keystroke.
+  let accountKnown=false, placed=!document.body.classList.contains('control-app');
+  const displayControls=()=>{
+    if(!accountKnown||!placed)return;
+    signInForm.hidden=!!state.session;
+    security.hidden=connections.hidden=!state.session;
+  };
+  const settled=()=>{placed=true;displayControls();};
+  window.addEventListener('lifestream-control-view',settled,{once:true});
+  window.addEventListener('lifestream-control-unavailable',settled,{once:true});
   const updateAccount=()=>{
     const session=state.session;
     panel.querySelector('h2').textContent=session?'Your account':'Local sign-in';
-    signInForm.hidden=!!session;
-    security.hidden=connections.hidden=!session;
+    accountKnown=true;
+    displayControls();
     if(session){
       security.querySelector('p').after(passwordLabel,codeLabel);
       $('auth-rotate-codes').hidden=!session.owner;
@@ -70,7 +84,7 @@
   const signIn = async () => { validate('signin');message('Signing in…',true);try { const result = await request('/api/auth/v1/sign-in', credentials()); state.session = result.session; message('Signed in.'); render(); } finally { $('auth-password').value='';$('auth-totp').value=''; } };
   const recover = async () => { validate('recover');message('Checking recovery code…',true);const result = await request('/api/auth/v1/recover', { username: $('auth-username').value, recoveryCode: $('auth-recovery-code').value.trim(), newPassword: $('auth-password').value }); state.session = null; $('auth-password').value = ''; $('auth-totp').value=''; recoveryMode(false);showCodes(result.recoveryCodes);render();message('Recovery complete. All old sessions were revoked. Save the replacement code and sign in with the new password.',true); };
   $('auth-form').onsubmit = run(async () => { if(recovering)await recover();else await signIn(); });
-  $('auth-setup').onclick = run(async () => { const result = await request('/api/auth/v1/setup', { ...credentials(), installerToken: $('auth-installer-token').value }); state.session = result.session; state.setupRequired = false; $('auth-password').value = ''; $('auth-installer-token').value = ''; showCodes(result.recoveryCodes); message('Owner enrolled. Save the recovery codes before continuing.'); render(); });
+  $('auth-setup').onclick = run(async () => { validate('setup'); const result = await request('/api/auth/v1/setup', { ...credentials(), installerToken: $('auth-installer-token').value }); state.session = result.session; state.setupRequired = false; $('auth-password').value = ''; $('auth-installer-token').value = ''; showCodes(result.recoveryCodes); message('Owner enrolled. Save the recovery codes before continuing.'); render(); });
   $('auth-recover').onclick = run(async () => { if(!recovering){recoveryMode(true);$('auth-password').value='';$('auth-totp').value='';message('Enter your account, one unused recovery code from this server and a new password, then choose Recover Owner again. The lost password and authenticator are not required.',true);return;}await recover(); },'recover');
   $('auth-recovery-cancel').onclick = () => { recoveryMode(false);$('auth-password').value='';message('Sign in with your account and password. Leave the authenticator code blank if none is enrolled.',true); };
   $('auth-sign-out').onclick = run(async () => { await request('/api/auth/v1/sign-out', {}, true); state.session = null; $('auth-recovery-codes').textContent = ''; $('auth-recovery-codes').hidden = true; $('auth-mfa-seed').textContent = ''; render(); $('auth-username').value='';message('Signed out.'); });

@@ -8,8 +8,10 @@ retention duration. It does not authorize capture or identify the person in view
 The host can select a meaningful, attributable observation after validated visual
 publication. Its selection must supply an observation-specific subject association
 and the original event family. Account login and model appearance are insufficient.
-The current reference host has this binding only in isolated tests; no production
-camera or subject-association setup is enabled by this implementation.
+A deployment can supply the independent `conversationVision.subjectAuthority`
+and select the `visual-appearance/1` storage plan on a local authenticated host.
+Both are off by default. This enables the wiring only. Device permission,
+capture, retention and attribution are independently checked.
 
 Intake keeps one latest pending publication per session, with at most four sessions.
 It runs only when foreground work is idle and drops replaced, expired or revoked
@@ -45,7 +47,7 @@ A validated candidate may become active automatically under both enabled policie
 
 The host can select a complete scoped retained-history window, bounded to 128 source rows. This is an inventory rather than semantic top matches: contrary observations remain in the window. Historical eligibility follows episode retention; an observation's expired camera-context deadline does not erase eligible history. The selection is immutable and has its own six-second preparation lifetime, policy/source boundary and rollback fence. Forgetting, expiry, newly admitted sources or consent/content/audience changes retire the selection before reuse.
 
-Erased source metadata and capacity overflow make coverage incomplete. The host cannot infer which missing subjects, sessions or contrary observations were present. Appearance comparison therefore remains unavailable for that window. The isolated joined check supplies explicit scripted head/hat assessments to the existing comparator; arbitrary observation prose is never classified by string matching. Automatic provider assessment, ordinary-reply selection and complete lifecycle integration remain pending.
+Erased source metadata and capacity overflow make coverage incomplete. The host cannot infer which missing subjects, sessions or contrary observations were present. Appearance comparison therefore remains unavailable for that window. The optional host accepts a structured head and hat assessment of a specific observation. It never classifies arbitrary caption text by string matching. The integrated tests supply scripted judgments and run the ordinary response pipeline. They do not qualify a real perception model or establish how a user will experience the comparison.
 
 
 ## Source-aware correction
@@ -67,3 +69,21 @@ Selected recall text carries the original capture date, original source family i
 Typed retained episodes may enter the existing independently enabled experiential-learning worker under both memory policies and current private content scope. This does not require a numeric MemoryRecord transformation estimate. The unchanged bounded Source envelope carries the validated typed episode, original capture date, original source family, source identifiers, subject basis, unknown confidence and attribution limits. Oversized episodes are omitted. No owner statement, source turn or raw media is manufactured.
 
 Automatic collection uses visual content only for an already supported open question or project. It keeps the existing idle debounce, daily call/token limits and shared provider priority. Publication must preserve the existing workspace identity and supporting owner source, carry high uncertainty, and remain bound to current source content, consent and retention. A visual or mixed visual episode cannot support a preference imprint; scene wording about enjoyment is not owner preference evidence. Correction, forgetting, expiry or consent withdrawal cancels dependent work and erases affected derived content while preserving independently supported owner material. Restore withholds typed visual sources under the existing quarantine. Scripted SQLite, runtime and HTTP checks establish software behavior only; selected-model reflection quality, real image understanding and performance remain separate qualification gaps.
+
+## Subject association and appearance history
+
+`apps/server/src/runtime/visual-attribution.ts` is the host boundary. It passes only observation references to the authority. A source reference binds the exact owner, relationship, Assistant, deployment, conversation, session, endpoint, lease, source generation, audience, configuration, request, sequence, observation revision, capture interval and digest. It contains no image or prompt text. A deployment supplies three synchronous local operations.
+
+1. `policy` supplies the authorized subject reference, revision, relationship calendar zone and separate comparison and confirmation choices.
+2. `assessment` returns an existing reviewed judgment for this exact source or no result. It supplies a stable event-family UUID, the reason for retaining the observation, explicit coverage, a structured feature assessment and a separate association basis. Reinterpreting the same event must preserve its family. It may supply a distinct transformation estimate for memory projection. A verified association requires evidence independent of login, visual similarity and model text.
+3. `current` rechecks the original assessment and its independent association. Withdrawal must be observable before another use. All three operations must use already available evidence. They must not start inference, network access or capture on the reply path.
+
+In Daily, enable both ordinary and visual observation memory for the current relationship and choose a finite retention duration. Enable the camera separately for the current session. If manual confirmation is eligible, **Review observation** briefly pauses uploads. Confirm only when the displayed interpretation describes you. **Dismiss**, Stop, expiry or another user or audience cannot confirm it. The app sends only the server-issued review ID and observation/revision pair to the scoped `subject` route. A queued confirmation proves submission only. Inspect visual memory for the retained outcome. The reviewed item remains an unverified model observation and is never converted to a statement by the person.
+
+Only a supported, fully visible current head can support “I don't see a hat in this view.” A historical comparison requires at least three independent retained sessions on three dates in the relationship calendar zone within the previous 30 days, and at least 75% support across usable opportunities. Three out of four qualifies. Three out of five does not. Unknowns, duplicates and counterexamples cannot inflate support. A missing assessment or more than 128 source rows withholds the comparison. Earlier dates, coverage, source limitations, exclusions and contrary evidence are available in the internal comparison. Ordinary conversation receives only the minimal counts and observed-session limitation, with no personal or source identifiers. Changing a subject, audience, permission, source or window revision invalidates prepared output before it can be served.
+
+## Storage and recovery
+
+Migration 101 is an explicit additive selection. It adds a linked assessment and scope revision, leaving earlier migration files intact. A typed source and its feature are written together. A failed insert preserves neither. Source-aware correction, forgetting, expiry, policy withdrawal and quarantine remove the link. Ordinary inference checks only the current prepared result and source revision. It never scans the historical inventory in response to a chat request.
+
+A candidate snapshot removes the optional classification and assessment migration from the disposable copy. An isolated restore also quarantines visual episodes and disables visual processing. The original installation is unchanged. To disable comparison in an existing upgraded installation, withdraw the subject authority and retain its selected schema plan. An older application cannot safely open a ledger it does not recognize. Roll back to an isolated, checked predecessor snapshot without restoring capture, approval or prior audience clearance.

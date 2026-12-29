@@ -711,3 +711,39 @@ test('playback refresh regression: authenticated GET returns the compatible appe
  third.release();
  await upkeep;
 });
+
+test('crossing midnight during synthesis spends only the publication day rotation allowance',async t=>{
+ const {state,service}=await setup(t,true);
+ await service.maintain('assistant');
+ const initial=service.repository.get('assistant')!;
+ state.now=Date.parse('2026-09-09T23:59:59.900Z');
+ state.beforePublish=()=>{state.beforePublish=undefined;state.now+=250;};
+ await service.maintain('assistant');
+ const after=service.repository.get('assistant')!;
+ assert.equal(after.lastSweepDay,'2026-09-10');
+ assert.equal(after.clips.filter(c=>initial.clips.some(prev=>prev.id===c.id)).length,4);
+ await service.maintain('assistant');
+ assert.deepEqual(service.repository.get('assistant')!.clips,after.clips);
+ state.now=Date.parse('2026-09-09T23:59:50.000Z');
+ await service.maintain('assistant');
+ assert.deepEqual(service.repository.get('assistant')!.clips,after.clips,'a backward clock cannot grant an old sweep');
+ state.now=Date.parse('2026-09-10T03:00:00.000Z');
+ await service.maintain('assistant');
+ assert.deepEqual(service.repository.get('assistant')!.clips,after.clips);
+});
+
+test('maintenance reaches the next bounded catalog page and keeps disabled Assistants out',async t=>{
+ const {service,state,host}=await setup(t);
+ const names=Array.from({length:130},(_,i)=>'catalog-'+String(i).padStart(3,'0'));
+ for(const id of names){
+  const catalog=service.repository.ensure(id,state.binding);
+  service.repository.configure(id,catalog.revision,id!==names[1],5);
+ }
+ const voices=new Set<string>(),voice=host.voice;
+ Object.assign(host,{voice:(id:string)=>{voices.add(id);return voice();},priority:()=>undefined});
+ await service.maintain();
+ assert.ok(voices.has(names.at(-1)!));
+ assert.equal(voices.has(names[1]!),false);
+ assert.equal(voices.size,130);
+ assert.equal(state.llm,0);assert.equal(state.tts,0);
+});

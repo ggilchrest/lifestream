@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import { runFiles } from './ci-application-runner.mjs';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { classify, verifySelection, verifyBuildAssets, dependencyCacheKey } from './ci-application.mjs';
+import { fileURLToPath } from 'node:url';
+import { classify, verifySelection, verifyBuildAssets, dependencyCacheKey, serviceFiles } from './ci-application.mjs';
 
 test('selection refuses empty, narrowed, expanded and duplicate manifests', () => {
   assert.deepEqual(verifySelection(['a', 'b'], ['b', 'a']), ['a', 'b']);
@@ -106,4 +107,16 @@ test('only explicitly scheduled long files receive a bounded timeout override; n
  const files=['ordinary.test.mjs','selected.test.mjs'];const results=await runFiles(files,{cwd:root,concurrency:1,timeoutMs:500,fileTimeouts:{'selected.test.mjs':2500}});
  assert.deepEqual(results.map(({file,status,timedOut})=>({file,status,timedOut})),[{file:files[0],status:'fail',timedOut:true},{file:files[1],status:'pass',timedOut:false}]);assert.equal(results[1].counts.passed,1);
  await assert.rejects(runFiles(files,{cwd:root,fileTimeouts:{'not-selected.test.mjs':2500}}),/Invalid per-file/);
+});
+
+test('the server, storage and qualification JavaScript suite includes joined behavior independent of typed tests',()=>{
+  const files=serviceFiles(fileURLToPath(new URL('../',import.meta.url)));
+  const pins=readFileSync(new URL('../.github/application-js-files.txt',import.meta.url),'utf8').trim().split(/\r?\n/);
+  assert.deepEqual(verifySelection(pins,files),files);
+  for(const path of ['scripts/turn-pressure.test.mjs','scripts/qualify-unified-desktop.test.mjs',
+   'apps/server/test/desktop-audience-http.test.mjs','apps/server/test/inference-currentness-diagnostic.test.mjs',
+   'apps/server/test/voice-preview-build.test.mjs','packages/storage-sqlite/test/visual-appearance.test.mjs'])
+    assert.ok(files.includes(path),path);
+  assert.ok(files.every(path=>!path.includes('node_modules/')&&path.endsWith('.test.mjs')));
+  assert.throws(()=>verifySelection(pins,files.slice(1)),/manifest mismatch/);
 });

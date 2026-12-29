@@ -7,7 +7,7 @@ export type PwceCacheScope = Omit<PwceSubscriptionScope, "requestId" | "correlat
   readonly sessionId: string; readonly environmentId: string;
 };
 export type PwceReadTicket = { readonly epoch: number; readonly key: string; readonly cursor: string };
-export type PwceCachedRead<T> = { readonly value: T; readonly expiresAt: string; readonly isCurrent: () => boolean; readonly isSnapshotCurrent: () => boolean };
+export type PwceCachedRead<T> = { readonly value: T; readonly expiresAt: string; readonly isCurrent: () => boolean; readonly isSnapshotCurrent: (requiredMs?:number) => boolean };
 type Entry<T> = { value: T; epoch: number; expires: number; monotonicExpires: number; snapshotExpires: number; snapshotMonotonicExpires: number; bytes: number };
 const kinds = new Set(["context.invalidated", "authority.invalidated", "capabilities.invalidated", "action.updated", "provider.degraded"]);
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -36,6 +36,10 @@ export class PwceScopedCache<T> {
   private cursor = "0";
   private usable = true;
   private needsRefresh = true;
+  // A newly issued authority may share a principal with a retired grant.
+  // Only the initial authenticated replay can predate this binding. The
+  // first read, live event or finished page permanently ends that interval.
+  private beforeBaseline = true;
   private reason = "initial_read_required";
 
   constructor(scope: PwceCacheScope, options: { isCurrent: () => boolean; maximumAgeMs?: number; clock?: () => number; monotonic?: () => number }) {
@@ -69,12 +73,15 @@ export class PwceScopedCache<T> {
     this.checkScope(); return { cursor: this.cursor, refreshRequired: this.needsRefresh, usable: this.usable, reason: this.reason, entries: this.entries.size };
   }
   beginRead(key: string): PwceReadTicket {
+    this.beforeBaseline = false;
     if (!this.checkScope()) throw new PwceCacheError("scope_unavailable");
     if (!bounded(key)) throw new PwceCacheError("invalid_cache_input");
     const ticket = Object.freeze({ key, epoch: this.epoch, cursor: this.cursor }); this.tickets.add(ticket); return ticket;
   }
   isReadCurrent(ticket: PwceReadTicket): boolean { return this.tickets.has(ticket) && this.checkScope() && ticket.epoch === this.epoch; }
-  acceptReplay(value: { events: unknown; nextCursor: unknown; resyncRequired: unknown; hasMore: unknown }): boolean {
+  acceptReplay(value: { events: unknown; nextCursor: unknown; resyncRequired: unknown; hasMore: unknown }, authenticatedBaseline = false): boolean {
+    const initial = authenticatedBaseline && this.beforeBaseline;
+    if (!initial || !value.hasMore || value.resyncRequired) this.beforeBaseline = false;
     const next = cursorValue(value.nextCursor);
     const previous = Number(this.cursor);
     if (!this.checkScope()) throw new PwceCacheError("scope_unavailable");
@@ -86,7 +93,7 @@ export class PwceScopedCache<T> {
     if (next < Number(this.cursor)) { this.clear("replay_cursor_regressed"); throw new PwceCacheError("read_invalidated"); }
     for (const item of value.events) {
       if (!object(item)) { this.clear("malformed_replay"); throw new PwceCacheError("read_invalidated"); }
-      const result = this.accept({ id: typeof item.cursor === "string" ? item.cursor : null, event: typeof item.type === "string" ? item.type : "", data: JSON.stringify(item) });
+      const result = this.applyFrame({ id: typeof item.cursor === "string" ? item.cursor : null, event: typeof item.type === "string" ? item.type : "", data: JSON.stringify(item) }, initial);
       if (result === "resync" || result === "closed") throw new PwceCacheError("read_invalidated");
     }
     if (next < Number(this.cursor) || value.hasMore && (!value.events.length || next <= previous)) { this.clear("malformed_replay_cursor"); throw new PwceCacheError("read_invalidated"); }
@@ -124,20 +131,36 @@ export class PwceScopedCache<T> {
     return this.checkScope() && !this.needsRefresh && this.entries.get(key) === entry && entry.epoch === this.epoch && this.clock() < entry.expires && this.monotonic() < entry.monotonicExpires;
   }
   private lease(key: string, entry: Entry<T>): PwceCachedRead<T> {
-    return { value: structuredClone(entry.value), expiresAt: new Date(entry.expires).toISOString(), isCurrent: () => this.entryCurrent(key, entry), isSnapshotCurrent: () => this.checkScope() && entry.epoch === this.epoch && this.clock() < entry.snapshotExpires && this.monotonic() < entry.snapshotMonotonicExpires };
+    return { value: structuredClone(entry.value), expiresAt: new Date(entry.expires).toISOString(), isCurrent: () => this.entryCurrent(key, entry), isSnapshotCurrent: (requiredMs=0) =>
+      Number.isSafeInteger(requiredMs)&&requiredMs>=0&&this.checkScope()&&entry.epoch===this.epoch&&
+      this.clock()+requiredMs<entry.snapshotExpires&&this.monotonic()+requiredMs<entry.snapshotMonotonicExpires };
   }
-  get(key: string): PwceCachedRead<T> | undefined {
+  get(key: string, admissionWindowMs=0): PwceCachedRead<T> | undefined {
+    if(!Number.isSafeInteger(admissionWindowMs)||admissionWindowMs<0||admissionWindowMs>30000)
+      throw new PwceCacheError("invalid_cache_input");
     const entry = this.entries.get(key);
     if (!entry) { this.checkScope(); return undefined; }
     if (!this.entryCurrent(key, entry)) { this.remove(key); return undefined; }
+    // Declining a cache hit for a longer operation must neither retire
+    // another reader nor grant even one extra millisecond to this entry.
+    if(admissionWindowMs&&(this.clock()+admissionWindowMs>=entry.expires||
+       this.monotonic()+admissionWindowMs>=entry.monotonicExpires))return undefined;
     return this.lease(key, entry);
   }
   /** Transport error/EOF must be reported separately; an event is never a grant. */
   accept(frame: PwceInvalidationEvent): "duplicate" | "invalidated" | "resync" | "closed" {
+    this.beforeBaseline = false;
+    return this.applyFrame(frame, false);
+  }
+  private applyFrame(frame: PwceInvalidationEvent, initial: boolean): "duplicate" | "invalidated" | "resync" | "closed" {
     if (!this.checkScope()) return "closed";
     if (frame.event === "resync.required") {
       try {
         const data: unknown = JSON.parse(frame.data);
+        if (object(data) && ["stream_lifetime_exceeded","stream_disconnected","provider_closed"].includes(String(data.reason))) {
+          this.clear("subscription_disconnected");
+          return "resync";
+        }
         if (object(data) && ["authority_context_expired", "authority_context_invalidated", "authentication_failed", "scope_denied"].includes(String(data.reason))) { this.close("authority_invalidated"); return "closed"; }
       } catch { /* Malformed control frames still invalidate all cached data. */ }
       this.seen.clear(); this.cursor = "0"; this.clear("resync_required");
@@ -167,7 +190,14 @@ export class PwceScopedCache<T> {
     this.cursor = data.cursor as string;
     this.seen.set(data.eventId, { cursor: this.cursor, fingerprint });
     if (this.seen.size > 128) this.seen.delete(this.seen.keys().next().value!);
-    if (frame.event === "authority.invalidated") { this.close("authority_invalidated"); return "closed"; }
+    if (frame.event === "authority.invalidated") {
+      const historical = initial && data.affectedRef === this.scope.principalRef &&
+        watch.siteRefs.length === 0 && watch.principalRefs.length === 1 && watch.principalRefs[0] === this.scope.principalRef &&
+        (data.reason === "grant_revision_changed" || data.reason === "principal_revision_changed");
+      if (!historical) { this.close("authority_invalidated"); return "closed"; }
+      this.clear("initial_read_required");
+      return "invalidated";
+    }
     this.clear(frame.event); return "invalidated";
   }
 }

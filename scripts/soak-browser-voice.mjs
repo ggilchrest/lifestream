@@ -1,6 +1,6 @@
 // Opt-in wall-clock browser soak with synthetic capture, never physical input.
 import {readFileSync} from 'node:fs';
-import {VoiceEvidence} from './voice-evidence.mjs';
+import {VoiceEvidence,accountForVoiceInputs} from './voice-evidence.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const evidence=new VoiceEvidence('browser-soak');
 const seconds=Number(process.env.VOICE_SOAK_SECONDS||1800),negative=Number(process.env.VOICE_NEGATIVE_SECONDS||600);
@@ -43,7 +43,8 @@ try{
           elapsed+=elapsed<negative?2:60;
           if(elapsed>=negative){clearInterval(timer);timer=setInterval(()=>window.emitSpeech(),60000);}
         },2000);
-        window.stopSyntheticCapture=()=>{clearInterval(timer);void context.close();};
+        window.finishSyntheticInput=()=>{clearInterval(timer);window.emitSpeech=undefined;};
+        window.stopSyntheticCapture=()=>{window.finishSyntheticInput();void context.close();};
       }
       return destination.stream.clone();
     };
@@ -60,7 +61,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,10000));
     const elapsed=(performance.now()-start)/1000;
     const state=await page.evaluate(()=>({capture:document.querySelector('#capture').textContent,events:document.querySelector('#events').textContent,turns:window.voiceSoak.turns.length,heap:performance.memory?.usedJSHeapSize??null,metrics:window.voiceSoak}));
-    const {metrics,...observation}=state;record.metrics=metrics;record.observations??=[];record.observations.push({elapsed,...observation});evidence.finish('inProgress');
+    const {metrics,...observation}=state;record.metrics=metrics;record.accounting=accountForVoiceInputs(metrics,expectedTranscript);record.observations??=[];record.observations.push({elapsed,...observation});evidence.finish('inProgress');
     // Full bounded PCM/VAD diagnostics already live in the private receipt.
     // Keep terminal output small; never duplicate base64 audio into the log.
     if(errors.length||state.capture!=='Capture: running')throw new Error(JSON.stringify({errors,...observation}));
@@ -76,8 +77,27 @@ try{
     const inputSettled=await page.evaluate(()=>performance.now()>(window.voiceSoak.inputs.at(-1)?.endMs??0)+2000);
     if(elapsed>=nextReconnect&&inputSettled&&await page.locator('#voice-state').textContent()==='Voice state: listening'){await page.locator('#stop-capture').click();await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#capture').textContent==='Capture: running',null,{timeout:15000});record.reconnections=(record.reconnections||0)+1;nextReconnect+=300;}
   }
+  // Stop introducing new work at the scheduled boundary. Let the final
+  // already-started phrase play through the unchanged turn/settlement limits.
+  await page.evaluate(()=>window.finishSyntheticInput());
+  const drain=performance.now();
+  do{
+    const final=await page.evaluate(()=>({metrics:window.voiceSoak,
+      inputDone:performance.now()>(window.voiceSoak.inputs.at(-1)?.endMs??0)+2000,
+      listening:document.querySelector('#voice-state').textContent==='Voice state: listening',
+      capturing:document.querySelector('#capture').textContent==='Capture: running'}));
+    record.drainMs=performance.now()-drain;
+    record.metrics=final.metrics;record.accounting=accountForVoiceInputs(final.metrics,expectedTranscript);
+    evidence.finish('inProgress');
+    if(errors.length||!final.capturing||record.accounting.lateScheduled||record.accounting.gaps||
+      record.accounting.unexpected||record.accounting.duplicates||
+      record.metrics.turns.some(t=>t.state==='failed'||(t.state&&expectedTranscript&&!expectedTranscript.test(t.transcript??''))))throw Error('Speech, capture or playback fault during drain');
+    if(final.inputDone&&final.listening&&record.accounting.complete)break;
+    if(record.drainMs>180000)throw Error('Incomplete synthetic turns at final drain');
+    await new Promise(resolve=>setTimeout(resolve,200));
+  }while(true);
   await page.locator('#stop-capture').click();
   if(!record.metrics.turns.some(turn=>turn.state==='completed'&&turn.audioFrames>0)||!record.metrics.playback||!record.metrics.interrupts.length||!record.reconnections)throw new Error('Missing complete voiced turn, playback, qualified barge-in, or reconnect');
-  evidence.finish('passed');console.log(JSON.stringify({outcome:'passed',artifacts:evidence.directory,claim:'specified synthetic mixed browser run only; not physical AEC or perception'}));
-}catch(error){evidence.finish('failed',error);console.error(JSON.stringify({error:error.message,artifacts:evidence.directory}));process.exitCode=1;}
+  record.outcome='passed';evidence.finish('passed');console.log(JSON.stringify({outcome:'passed',artifacts:evidence.directory,claim:'specified synthetic mixed browser run only; not physical AEC or perception'}));
+}catch(error){if(evidence.cases.length)evidence.cases.at(-1).outcome='failed';evidence.finish('failed',error);console.error(JSON.stringify({error:error.message,artifacts:evidence.directory}));process.exitCode=1;}
 finally{await page.evaluate(()=>window.stopSyntheticCapture?.()).catch(()=>{});await browser.close();}

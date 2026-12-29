@@ -182,3 +182,49 @@ canvas[data-constellation-visible="false"]{opacity:0;}
 .email-signal-paging[hidden], .email-signal-paging button[hidden] { display: none; }
 .email-signal-paging p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .88em; }
 .email-signal-paging button { min-height: 44px; }
+
+/* Keep the latest reply and microphone controls reachable with the
+   virtual keyboard up, even when only the visual viewport resizes. */
+#intro{inset:auto 4px 8px;color:#e6f2ff;font-size:13px;line-height:1.3}
+#intro .orb{display:none}
+#intro p{padding:4px 6px;background:#0d1e2fce;border-radius:9px}
+#intro br{display:none}
+#transcript{overflow-anchor:none}
+@media(max-width:360px){
+ .conversation-top{grid-template-columns:minmax(0,1fr) 37%}
+}
+#transcript>li:last-child,#transcript>li:last-child p:last-child{margin-bottom:0}
+@media(max-height:460px){
+ .conversation-top{grid-template-columns:minmax(0,1fr) clamp(80px,26vw,165px)}
+ .conversation-top .stage{height:clamp(87px,24dvh,106px)}
+ .conversation-context{max-height:clamp(87px,24dvh,106px)}
+ .conversation-context .stage-note,.conversation-context #status{margin:1px 0;line-height:1.1;font-size:12px}
+ .history-controls label{font-size:0;margin:0}
+ .history-controls select{font-size:16px;margin-top:0;height:44px}
+ #history-status:empty,#intro{display:none}
+ #text-chat:focus-within textarea{height:44px}
+}
+:root[data-short-chat=true] .conversation-top{grid-template-columns:minmax(0,1fr) clamp(80px,26vw,165px)}
+:root[data-short-chat=true] .conversation-top .stage{height:clamp(87px,calc(var(--chat-height) * .24),106px)}
+:root[data-short-chat=true] .conversation-context{max-height:clamp(87px,calc(var(--chat-height) * .24),106px)}
+:root[data-short-chat=true] .conversation-context :is(.stage-note,#status){margin:1px 0;line-height:1.1;font-size:12px}
+:root[data-short-chat=true] .chat h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:root[data-short-chat=true] #transcript{margin:4px 0}
+:root[data-short-chat=true] #text-chat:focus-within textarea{height:44px}
+:root[data-short-chat=true] :is(#history-status:empty,#intro){display:none}
+:root[data-short-chat=true] .history-controls label{font-size:0;margin:0}
+:root[data-short-chat=true] .history-controls select{font-size:16px;margin-top:0;height:44px}
+
+/* Local A2UI catalog. Keep the natural reading and tab order at phone widths. */
+.a2ui-card,.a2ui-card *{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.a2ui-card{display:block;padding:.4rem 0;white-space:normal;line-height:1.45}
+.a2ui-column{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;justify-items:start;width:100%}
+.a2ui-row{display:flex;align-items:baseline;gap:.35rem 1rem;flex-wrap:wrap;width:100%}
+.a2ui-card button,.a2ui-card input{min-height:44px;white-space:normal;font:inherit}
+.a2ui-card :focus-visible,.a2ui-card:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.a2ui-card [role=alert]:not(:empty){margin-top:.55rem;font-weight:600}
+.a2ui-card [disabled]{cursor:default}
+
+.email-signal-card .email-coverage{font-weight:600}
+.email-original .email-original-text[tabindex]{max-block-size:46dvh;overflow:auto;scroll-padding-block:1rem;overflow-wrap:anywhere}
+.email-original mark{background:#ffe291;color:#382700;border-radius:3px;padding-inline:.1em}

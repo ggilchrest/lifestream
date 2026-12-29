@@ -9,7 +9,7 @@ export type PwceWorldItem = {
   readonly subjectRef?: string; readonly siteRef?: string; readonly sourceRef?: string;
   readonly eventTime?: string; readonly recordedAt?: string; readonly freshnessMs?: number | null;
   readonly freshnessState?: "current" | "stale" | "unknown"; readonly freshnessAccepted?: boolean;
-  readonly ageMs?: number; readonly quality?: string; readonly unit?: string; readonly confidence?: number;
+  readonly ageMs?: number; readonly quality?: string; readonly unit?: string; readonly confidence?: number; readonly confidenceMeaning?: string;
   readonly projectionRevision?: string; readonly sourceRevisionKind?: "producerRevision" | "evidenceIntegrity";
   readonly validUntil?: string; readonly reason?: string; readonly contradictions?: readonly PwceContradiction[];
 };
@@ -24,11 +24,15 @@ export type PwceResponseBinding = {
   readonly requestId: string; readonly correlationId: string;
   readonly maxItems?: number; readonly maxBytes?: number; readonly now?: number;
 };
+export type PwceQueryDetail = "summary" | "standard" | "evidence";
 export type PwceContextMappingRequest = PwceResponseBinding & {
+  readonly from?: string; readonly to?: string; readonly detail?: PwceQueryDetail; readonly text?: string;
+  /** Only a separately negotiated meaning can make a numeric score useful. */
+  readonly confidenceMeaning?: string;
   readonly mode: PwceContextMode; readonly subjectRef?: string; readonly subjectsBySite?: Readonly<Record<string, string>>; readonly property?: string; readonly asOf?: string;
 };
 export type PwceQualifiedSlice = LifestreamWorldContextSlice & {
-  readonly queryMode: PwceContextMode; readonly evaluatedAt: string; readonly receivedAt: string;
+  readonly detail?: PwceQueryDetail; readonly queryMode: PwceContextMode; readonly evaluatedAt: string; readonly receivedAt: string;
   readonly authorityExpiresAt: string; readonly requestId: string; readonly correlationId: string;
   readonly sliceRef?: string; readonly invalidationCursor: string; readonly knowledgeState: string;
   readonly history: readonly PwceWorldItem[];
@@ -54,7 +58,7 @@ const list = (value: unknown, maximum: number): unknown[] => {
 };
 const stamp = (value: unknown): string => {
   const source = text(value, 64);
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(source) || !Number.isFinite(Date.parse(source))) return fail();
+  if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3}0*)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(source) || !Number.isFinite(Date.parse(source))) return fail();
   const [year, month, day] = source.slice(0, 10).split("-").map(Number);
   const calendar = new Date(0); calendar.setUTCFullYear(year!, month! - 1, day!);
   if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() + 1 !== month || calendar.getUTCDate() !== day) return fail();
@@ -70,6 +74,10 @@ const states = ["current", "stale", "unknown", "conflicted", "unavailable", "not
 /** Existing typed projection helper, retained for callers of the original profile. */
 export function mapPwceSlice(input: Omit<LifestreamWorldContextSlice, "profileId" | "items"> & { items: readonly PwceWorldItem[] }): LifestreamWorldContextSlice {
   if (!input.worldRef || !input.environmentRef || !input.authorityContextRef || !input.sourceRevision) throw new Error("incomplete PWCE context binding");
+  for(const row of [input,...input.items])for(const key of ['watchRefs','mediaRefs']){
+    const entries=object(row)[key];
+    if(entries!==undefined&&list(entries,100).length)fail();
+  }
   return { ...structuredClone(input), profileId: "lifestream-pwce.v1" };
 }
 
@@ -136,6 +144,13 @@ function projections(input: Record<string, unknown>, sites: readonly string[], s
     if (value === undefined) continue;
     if (field === "freshnessMs" && value === null) { result.freshnessMs = null; continue; }
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || (field === "confidence" && value > 1)) fail();
+    if (field === "confidence") {
+      if (expected.confidenceMeaning === undefined) continue;
+      const meaning = text(expected.confidenceMeaning, 256);
+      if (!meaning.trim()) fail();
+      if (input.confidenceMeaning !== undefined) same(input.confidenceMeaning, meaning);
+      result.confidenceMeaning = meaning;
+    }
     result[field] = value;
   }
   if (input.freshnessState !== undefined) {
@@ -167,6 +182,11 @@ export function mapPwceContextResponse(value: unknown, request: PwceContextMappi
   if (!modeValues.includes(request.mode)) fail();
   for (const optional of ["mediaRefs", "watchRefs"]) if (response[optional] !== undefined && list(response[optional], 100).length) fail();
   rootSites(response, sites);
+  if (sites.length > 1 && request.mode !== "current") fail("scope_mismatch");
+  const detail = request.detail ?? "standard";
+  if (!["summary", "standard", "evidence"].includes(detail)) fail();
+  if (response.detail !== undefined || detail !== "standard") same(response.detail, detail);
+  if (request.mode === "search" && request.text !== undefined) same(response.query, request.text);
   if (!["prepared", "search"].includes(request.mode)) {
     same(response.property, text(request.property));
     if (sites.length === 1) same(response.entityRef, text(request.subjectsBySite?.[sites[0]!] ?? request.subjectRef));
@@ -188,7 +208,8 @@ export function mapPwceContextResponse(value: unknown, request: PwceContextMappi
   if (response.hasMore !== undefined && typeof response.hasMore !== "boolean") fail();
   const hasMore = response.hasMore === true;
   const nextCursor = response.nextCursor == null ? null : text(response.nextCursor, 512);
-  if (hasMore && ["history", "asOf"].includes(request.mode) && nextCursor === null) fail();
+  if (["history", "asOf"].includes(request.mode) && hasMore !== (nextCursor !== null)) fail();
+  if (!["history", "asOf", "prepared"].includes(request.mode) && (hasMore || nextCursor !== null)) fail();
   const inherited = { siteRef: sites.length === 1 ? sites[0] : undefined, entityRef: response.entityRef, property: response.property };
   const map = (raw: unknown, historical = false) => projections({ ...inherited, ...object(raw) }, sites, sourceRevision, request, historical);
   let items: PwceWorldItem[] = [], history: PwceWorldItem[] = [];
@@ -211,11 +232,24 @@ export function mapPwceContextResponse(value: unknown, request: PwceContextMappi
     }
   } else if (request.mode === "history" || request.mode === "asOf") {
     history = list(response.observations, maxItems).map(item => map(item, true));
+    const from = request.from === undefined ? -Infinity : Date.parse(stamp(request.from));
+    const to = request.mode === "asOf" ? Date.parse(asOf) : request.to === undefined ? Infinity : Date.parse(stamp(request.to));
+    if (from > to || (hasMore && history.length === 0)) fail();
+    const seen = new Set<string>();
+    let prior = from;
+    for (const entry of history) {
+      const at = Date.parse(stamp(entry.eventTime));
+      if (seen.has(entry.itemRef) || at < prior || at > to) fail("scope_mismatch");
+      seen.add(entry.itemRef);
+      prior = at;
+    }
     if (request.mode === "asOf") {
       if (response.selected !== undefined) {
         if (["unknown", "conflicted", "unavailable", "notDetected"].includes(knowledgeState)) fail();
         const selected = object(response.selected);
         if (response.eventTime !== undefined) same(selected.eventTime, stamp(response.eventTime));
+        const selectedAt = Date.parse(stamp(selected.eventTime));
+        if (selectedAt > to || selectedAt < prior) fail("scope_mismatch");
         const evidenceRefs = strings(response.evidenceRefs);
         if (!evidenceRefs.includes(text(selected.observationRef))) fail();
         items = [map({ ...response, ...selected, evidenceRefs })];
@@ -223,7 +257,12 @@ export function mapPwceContextResponse(value: unknown, request: PwceContextMappi
       else if (knowledgeState !== "unknown" && knowledgeState !== "unavailable" && knowledgeState !== "notDetected") fail();
     }
   } else items = response.items === undefined ? [map(response)] : list(response.items, maxItems).map(item => map(item));
+  if (request.mode === "current" || request.mode === "explain") {
+    const actual = new Set(items.map(item => item.siteRef));
+    if (items.length !== sites.length || sites.some(site => !actual.has(site))) fail("scope_mismatch");
+  }
   return boundedResult({
+    ...(request.mode === "prepared" ? {} : { detail }),
     profileId: "lifestream-pwce.v1" as const, worldRef: request.worldRef, environmentRef: request.executionEnvironmentRef,
     siteRefs: [...sites], authorityContextRef: request.authorityContextRef, authorityExpiresAt: request.authorityExpiresAt,
     requestId: request.requestId, correlationId: request.correlationId, sourceRevision,
@@ -247,6 +286,7 @@ export type PwceMappedEvidence = {
 /** Evidence lookup needs its own currently authorized request; a reference is not permission. */
 export function mapPwceEvidenceResponse(value: unknown, request: PwceResponseBinding & { readonly evidenceRef: string }): PwceMappedEvidence {
   const { response, sites } = envelope(value, request);
+  for(const key of ['watchRefs','mediaRefs'])if(response[key]!==undefined&&list(response[key],100).length)fail();
   const evidenceRef = text(request.evidenceRef);
   if (response.status !== "known" && response.status !== "unknown") fail();
   const base: PwceMappedEvidence = { status: response.status, worldRef: request.worldRef, environmentRef: request.executionEnvironmentRef,
@@ -277,4 +317,117 @@ export function mapPwceEvidenceResponse(value: unknown, request: PwceResponseBin
   const dataClassification = text(response.dataClassification);
   if (record.dataClassification !== undefined) same(record.dataClassification, dataClassification);
   return boundedResult({ ...base, ...metadata, item: { ...item, sourceRevisionKind: "evidenceIntegrity" as const }, integrity: reportedIntegrity, integrityStatus: "producerReported" as const, transformationRefs, dataClassification }, request);
+}
+
+type ObjectBinding = {
+  readonly profileId:string; readonly profileVersion:string; readonly worldRef:string; readonly siteRef:string;
+  readonly authorityExpiresAt:string; readonly now?:number;
+};
+type ReferenceBinding = ObjectBinding & {
+  readonly ownerBinding:string; readonly recipientRef:string; readonly purpose:string; readonly selectorRevision?:string;
+};
+const hex=(s:unknown)=>/^[0-9a-f]{64}$/.test(text(s,64))?s as string:fail();
+const localKey=(s:unknown)=>/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(text(s,128))?s as string:fail();
+function opaque(s:unknown,kind:'item'|'watch'|'frame'){
+ const value=text(s,96),prefix='pwce:'+kind+':';
+ if(!value.startsWith(prefix)||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.slice(prefix.length)))fail();
+ return value;
+}
+function only(value:unknown,allowed:string[]){
+ const row=object(value);
+ if(Object.keys(row).some(key=>!allowed.includes(key)))fail();
+ return row;
+}
+function bindObjects(expected:ObjectBinding){
+ const now=expected.now??Date.now(),until=Date.parse(stamp(expected.authorityExpiresAt));
+ same(expected.profileId,'pwce-object-assistance.v1');same(expected.profileVersion,'1.0.1');
+ localKey(expected.worldRef);localKey(expected.siteRef);
+ if(!Number.isFinite(now)||now>=until)fail('authority_expired');
+ return {now,until};
+}
+
+/** Only for the separately pinned object profile after envelope and schema
+ * validation. Main context and evidence transports still reject references. */
+export function mapPwceObjectReferences(value:unknown,expected:ReferenceBinding){
+ const {now,until}=bindObjects(expected);
+ const root=only(value,['mediaRefs','watchRefs']);
+ const seen=new Set<string>();
+ const admit=(entry:Record<string,unknown>,id:string)=>{
+  if(seen.has(id))fail();
+  seen.add(id);
+  same(entry.purpose,text(expected.purpose));same(entry.ownerBinding,hex(expected.ownerBinding));
+  const expiresAt=stamp(entry.expiresAt),expiry=Date.parse(expiresAt);
+  if(expiry<=now||expiry>until)fail('authority_expired');
+  return expiresAt;
+ };
+ const mediaRefs=list(root.mediaRefs??[],8).map(value=>{
+  const entry=only(value,['mediaRef','sourceRef','spaceRef','siteRef','ownerBinding','expiresAt',
+   'purpose','integrity','use','acquiredAt','limitations']);
+  const mediaRef=opaque(entry.mediaRef,'frame'),expiresAt=admit(entry,mediaRef);
+  same(entry.siteRef,expected.siteRef);
+  const use=only(entry.use,['classification','recipientRef','retention']);
+  same(use.classification,'private');same(use.retention,'ephemeral');same(use.recipientRef,localKey(expected.recipientRef));
+  const acquired=Date.parse(stamp(entry.acquiredAt));
+  if(acquired>now||Date.parse(expiresAt)-acquired>30000||!['enrollment','identification'].includes(expected.purpose))fail();
+  hex(entry.integrity);strings(entry.limitations,8);
+  return Object.freeze({mediaRef,sourceRef:localKey(entry.sourceRef),spaceRef:localKey(entry.spaceRef),
+   siteRef:expected.siteRef,purpose:expected.purpose,expiresAt});
+ });
+ const watchRefs=list(root.watchRefs??[],16).map(value=>{
+  const entry=only(value,['watchRef','selectorRevision','ownerBinding','expiresAt','purpose','state','remainingEvents']);
+  const watchRef=opaque(entry.watchRef,'watch'),expiresAt=admit(entry,watchRef);
+  const selectorRevision=hex(expected.selectorRevision);
+  same(entry.selectorRevision,selectorRevision);same(entry.state,'active');
+  if(!['currentReading','roomFollowing'].includes(expected.purpose)||Date.parse(expiresAt)-now>60000||
+   typeof entry.remainingEvents!=='number'||!Number.isInteger(entry.remainingEvents)||entry.remainingEvents<1||entry.remainingEvents>64)fail();
+  return Object.freeze({watchRef,selectorRevision,purpose:expected.purpose,expiresAt});
+ });
+ return Object.freeze({mediaRefs:Object.freeze(mediaRefs),watchRefs:Object.freeze(watchRefs)});
+}
+
+export function mapPwceItemSighting(value:unknown,expected:ObjectBinding & {itemRef:string;maxAgeMs:number}){
+ const {now,until}=bindObjects(expected);
+ const row=only(value,['siteRef','itemRef','revision','state','evaluatedAt','validUntil','sightings','limitations']);
+ same(row.siteRef,expected.siteRef);same(row.itemRef,opaque(expected.itemRef,'item'));
+ if(typeof row.revision!=='number'||!Number.isSafeInteger(row.revision)||row.revision<1||
+  !Number.isSafeInteger(expected.maxAgeMs)||expected.maxAgeMs<1||expected.maxAgeMs>86400000)fail();
+ const evaluatedAt=stamp(row.evaluatedAt),evaluated=Date.parse(evaluatedAt);
+ let cutoff=Math.min(Date.parse(stamp(row.validUntil)),until);
+ if(evaluated>now||now>=cutoff||cutoff>evaluated+5000)fail('authority_expired');
+ const limitations=strings(row.limitations,8);
+ const sightings=list(row.sightings,8).map(s=>{
+  const item=only(s,['siteRef','spaceRef','sourceRef','evidenceRef','occurredAt','recordedAt','basis','uncertainty']);
+  same(item.siteRef,expected.siteRef);
+  const occurredAt=stamp(item.occurredAt),recordedAt=stamp(item.recordedAt);
+  if(Date.parse(occurredAt)>Date.parse(recordedAt)||Date.parse(recordedAt)>evaluated||
+    !['observed','humanCorrected','derived'].includes(text(item.basis))||
+    !['reported','unconfirmed','conflicting'].includes(text(item.uncertainty)))fail();
+  return Object.freeze({siteRef:expected.siteRef,spaceRef:localKey(item.spaceRef),sourceRef:localKey(item.sourceRef),
+   evidenceRef:localKey(item.evidenceRef),occurredAt,recordedAt,basis:text(item.basis),uncertainty:text(item.uncertainty)});
+ });
+ if(new Set(sightings.map(item=>item.evidenceRef)).size!==sightings.length)fail();
+ const places=[...new Set(sightings.map(item=>item.spaceRef))];
+ const first=sightings[0];
+ let state=row.state;
+ if(!first&&state!=='unavailable'||first&&state==='unavailable')fail();
+ if(first){
+  if(sightings.some(item=>item.occurredAt!==first.occurredAt||(item.uncertainty==='conflicting')!==(state==='conflicted'))||
+    (places.length>1)!==(state==='conflicted'))fail();
+  if(state==='current'){
+   const expiry=Date.parse(first.occurredAt)+expected.maxAgeMs;
+   if(now>=expiry)state='lastKnown';
+   else cutoff=Math.min(cutoff,expiry);
+  }
+ }
+ let description:string;
+ switch(state){
+  case 'current':description='Most recent reading at '+first!.occurredAt+' places it in '+first!.spaceRef+'.';break;
+  case 'lastKnown':description='Last seen in '+first!.spaceRef+' at '+first!.occurredAt+'. Its current location is unknown.';break;
+  case 'conflicted':description='Reports at '+first!.occurredAt+' disagree between '+places.join(', ')+'.';break;
+  case 'unavailable':description='No authorized sighting is available.';break;
+  default:return fail();
+ }
+ return Object.freeze({worldRef:expected.worldRef,siteRef:expected.siteRef,itemRef:expected.itemRef,
+  revision:row.revision,evaluatedAt,validUntil:new Date(cutoff).toISOString(),state,description,
+  sightings:Object.freeze(sightings),limitations:Object.freeze(limitations)});
 }

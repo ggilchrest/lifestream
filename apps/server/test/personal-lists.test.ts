@@ -134,3 +134,68 @@ test('edit retries, reopening, cue corrections, invalid times and pagination pre
   assert.equal(page.items.length, 20);
   assert.equal(run(page.next!).items.length, 2);
 });
+
+test('one saved spelling across typed requests, and exact revision controls cannot select a title', t => {
+  const db = new Database({migrations:loadCalendarBasicMigrations(true,true,true),path:':memory:'});
+  db.migrate();t.after(()=>db.close());
+  const run=(command:Parameters<typeof executeList>[2],key:string=randomUUID())=>
+    executeList(db,'owner',command,key,'UTC',Date.parse('2027-01-20T00:00:00Z'));
+  run({kind:'create',list:'Materials'});
+  const card=run({kind:'add',title:'Hooks',list:'materials'});
+  assert.equal(card.heading,'Materials');
+  assert.equal(run({kind:'show',list:'MATERIALS'}).heading,'Materials');
+  const id=card.items[0]!.id;
+  assert.throws(()=>run({kind:'done',target:'Hooks',revision:1}), /item/);
+  run({kind:'add',title:id,list:'materials'});
+  run({kind:'add',title:'Hooks',list:'spares'});
+  assert.throws(()=>run({kind:'done',target:'Hooks'}), /one item/);
+  const op={kind:'done' as const,target:id,revision:1};
+  for (let i=0;i<2;i++) {
+    const state=run(op,'same-click');
+    assert.deepEqual(state.items.map(x=>[x.done,x.revision]),[[1,2],[0,1]]);
+  }
+  assert.throws(()=>run({...op,kind:'reopen'},'same-click'),/conflict/);
+  assert.throws(()=>run(op),/changed/);
+  assert.throws(()=>run({kind:'add',title:'   ',list:'materials'}));
+  assert.throws(()=>run({kind:'edit',target:id,value:'\n',revision:2}));
+  assert.deepEqual(run({kind:'show',list:'spares'}).items.map(x=>x.done),[0]);
+});
+
+test('an explicit date, ISO instant and inferred place use a qualified clock without silent rollover', t=>{
+  const db = new Database({migrations:loadCalendarBasicMigrations(true,true,true),path:':memory:'});
+  db.migrate();t.after(()=>db.close());
+  const run=(clock:string,zone='America/Chicago')=>executeList(db,'owner',
+    {kind:'remind',title:'check glue',clock,cue:'shop'},randomUUID(),zone,Date.parse('2027-01-20T12:00:00Z'));
+  for(const zone of ['','+01:00','Mars/Olympus'])
+    assert.throws(()=>run('2027-05-01T18:00:00.000Z',zone),/zone/);
+  assert.throws(()=>run('2027-03-14 2:30 AM'),/exist/);
+  assert.throws(()=>run('2027-11-07 1:30 AM'),/twice/);
+  assert.throws(()=>run('2027-02-29 4:00 PM'),/date/);
+  assert.throws(()=>run('2027-01-01 9:00 AM'),/future/);
+  assert.throws(()=>run('today 5 AM'),/future/);
+  assert.equal(db.connection.prepare('SELECT COUNT(*) n FROM personal_list_commands').get()!.n,0);
+  const card=run('2027-03-14 4 PM');
+  assert.equal(card.items.length,1);
+  assert.equal(card.items[0]!.due_at,Date.parse('2027-03-14T21:00:00Z'));
+  assert.equal(card.items[0]!.cue,null);
+  assert.match(card.text,/4:00\s?PM/);
+  assert.deepEqual(listCommand('Remind me to check glue next time I leave home at 4 PM'),
+    {kind:'remind',title:'check glue',clock:'4 PM'});
+  assert.deepEqual(listCommand('Remind me to check glue on 2027-03-14 at 4 PM'),
+    {kind:'remind',title:'check glue',clock:'2027-03-14 4 PM'});
+  assert.equal(listCommand('Remind me to finish the workshop notes')?.kind,'remind');
+  assert.equal((listCommand('Remind me to finish the workshop notes') as {cue?:string}).cue,undefined);
+});
+
+test('in-transaction authority withdrawal rolls back both the item and command, including a batch', t=>{
+  const db=new Database({migrations:loadCalendarBasicMigrations(true,true,true),path:':memory:'});
+  db.migrate();t.after(()=>db.close());
+  const run=(key:string,authority:()=>boolean)=>executeList(db,'owner',
+    {kind:'batch',list:'Fixtures',titles:['first','second']},key,'UTC',Date.now(),undefined,authority);
+  const key=randomUUID();
+  const size=(table:string)=>db.connection.prepare('SELECT count(*) n FROM '+table).get()!.n;
+  assert.throws(()=>run(key,()=>size('personal_list_items')===0),/access changed/);
+  for(const table of ['personal_lists','personal_list_commands','personal_list_items'])assert.equal(size(table),0);
+  for(let i=0;i<2;i++)assert.equal(run(key,()=>true).items.length,2);
+  assert.equal(size('personal_list_commands'),1);
+});

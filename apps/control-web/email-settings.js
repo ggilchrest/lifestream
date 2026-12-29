@@ -1,4 +1,4 @@
-import {emailRequest, mailDate} from '/daily/owners/email-signal.js';
+import {emailRequest, mailDate, coverageNotice, showEmailText} from '/daily/owners/email-signal.js';
 
 const providerLabels = {imap: 'Other email (IMAP)', gmail: 'Gmail', outlook: 'Outlook'};
 const statuses = {connected: 'Connected', syncing: 'Syncing', paused: 'Paused',
@@ -146,6 +146,7 @@ export function installEmailSettings({root, api, scope}) {
     preview = after && preview ? {...page,
       signals: merge(preview.signals, page.signals),
       suppressed: merge(preview.suppressed, page.suppressed),
+      review: merge(preview.review??[],page.review??[]),
     } : page;
   }
   function manage(account, action) {
@@ -258,6 +259,39 @@ export function installEmailSettings({root, api, scope}) {
     }
     return panel;
   }
+  async function openPartial(account,signal,trigger) {
+    if(busy||!scope()||!trigger.isConnected||selected!==account.id)return;
+    const ticket=generation,review=preview,dialog=node('dialog');
+    dialog.className='email-preview-original';
+    dialog.setAttribute('aria-label','Original email');
+    const close=button('Back to preview',()=>dialog.close());
+    const pending=node('p','Loading original…');
+    pending.setAttribute('role','status');
+    const bar=node('div');bar.className='email-preview-header';
+    bar.append(node('h3','Original email'),close);
+    dialog.append(bar,pending);
+    content.append(dialog);
+    dialog.addEventListener('close',()=>{
+      dialog.replaceChildren();dialog.remove();
+      if(current(ticket)&&trigger.isConnected)trigger.focus({preventScroll:true});
+    },{once:true});
+    dialog.showModal();close.focus({preventScroll:true});
+    const visible=()=>current(ticket)&&selected===account.id&&review===preview&&
+      trigger.isConnected&&dialog.isConnected&&dialog.open;
+    try{
+      const original=await request('original',{accountId:account.id,signalId:signal.id});
+      if(!visible())return;
+      const value=node('p');value.className='email-original-text';
+      value.tabIndex=0;value.setAttribute('aria-label','Original message text');
+      const match=showEmailText(value,original);
+      const summary=node('div');summary.className='email-preview-sender';
+      summary.append(node('h4',original.subject),node('p',original.sender));
+      pending.replaceWith(summary,value,node('p','Read only · This view leaves the mailbox read status unchanged.'));
+      match?.scrollIntoView({block:'center'});
+    }catch{
+      if(visible())pending.textContent='The original is unavailable. Refresh the preview before trying again.';
+    }
+  }
   function renderPreview(account, panel) {
     const {scanned, total, unresolved, missed, legitimate} = preview;
     const measured = Number.isSafeInteger(legitimate) && legitimate > 0 && legitimate <= scanned &&
@@ -267,9 +301,13 @@ export function installEmailSettings({root, api, scope}) {
     if (!account.alertsEligible && unresolved > 0 && ['complete', 'incomplete'].includes(preview.status)) {
       panel.append(node('p', 'Quality approval requires full coverage. Review the available results, then run a fresh dry preview to resolve the remaining messages.'));
     }
+    if(preview.partial)panel.append(node('p',preview.partial===1?
+      '1 message was checked only in part.':preview.partial+' messages were checked only in part.'));
     const groups = node('div');
     groups.className = 'email-preview-groups';
-    for (const [label, signals] of [['Likely signals', preview.signals], ['Check for missed mail', preview.suppressed]]) {
+    const sections=[['Likely signals',preview.signals],['Check for missed mail',preview.suppressed]];
+    if(preview.review?.length)sections.splice(1,0,['Needs a full read',preview.review]);
+    for (const [label, signals] of sections) {
       const group = node('section');
       group.append(node('h4', label));
       if (!signals.length) group.append(node('p', 'No messages in this group.'));
@@ -278,6 +316,11 @@ export function installEmailSettings({root, api, scope}) {
         const row = node('article');
         row.dataset.emailSignal = signal.id;
         row.append(node('strong', signal.subject), node('p', [signal.sender, mailDate(signal.receivedAt)].join(' · ')), node('p', signal.why));
+        if(signal.coverage?.partial){
+          const notice=node('p',coverageNotice(signal));notice.className='email-coverage';
+          const open=button('Review original',()=>openPartial(account,signal,open),preview.status!=='complete');
+          row.append(notice,open);
+        }
         if (typeof signal.deadline === 'string' && Number.isFinite(Date.parse(signal.deadline))) {
           const date = node('time', previewDeadlineFormat.format(new Date(signal.deadline)));
           date.dateTime = signal.deadline;

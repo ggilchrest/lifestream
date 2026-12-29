@@ -2,19 +2,24 @@ import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { constants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { connect } from 'node:http2';
-import type { ReminderPush, PushMessage } from '../runtime/reminder-device.ts';
+import { isReminderOccurrence, type ReminderPush, type PushMessage } from '../runtime/reminder-device.ts';
 
 export type ApnsConfig={environment:'sandbox'|'production';topic:string;teamId:string;keyId:string;signingKeyPath:string};
 export function apnsNotification(message:PushMessage){
-  const clear=message.kind==='resolved';
+  // Transport accepts only the canonical occurrence and event kind. Do not
+  // serialize an application object, including any inherited serialization.
+  const {version,kind,key}=message;
+  if(version!==1 || (kind!=='reminder'&&kind!=='resolved') ||
+    Object.keys(message).sort().join()!=='key,kind,version' || !isReminderOccurrence(key))throw Error('invalid_reminder_push');
+  const clear=kind==='resolved';
   return {
     headers:{
       'apns-push-type':clear?'background':'alert',
       'apns-priority':clear?'5':'10',
-      'apns-collapse-id':createHash('sha256').update(message.key).digest('hex'),
+      'apns-collapse-id':createHash('sha256').update(key).digest('hex'),
       'apns-expiration':String(Math.floor(Date.now()/1000)+86400),
     },
-    body:JSON.stringify({aps:clear?{'content-available':1}:{alert:{title:'Reminder',body:'You have a reminder.'},category:'LIFESTREAM_REMINDER_V1','mutable-content':1},lifestream:message}),
+    body:JSON.stringify({aps:clear?{'content-available':1}:{alert:{title:'Reminder',body:'You have a reminder.'},category:'LIFESTREAM_REMINDER_V1','mutable-content':1},lifestream:{version,kind,key}}),
   };
 }
 export function createApns(config:ApnsConfig,dial:typeof connect=connect):ReminderPush {

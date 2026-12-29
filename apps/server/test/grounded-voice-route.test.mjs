@@ -15,7 +15,7 @@ const id=text=>hash(JSON.stringify([passage.sourceRevisionId,passage.locator,tex
 const frame=(sampleRateHz)=>({frameId:randomUUID(),sequence:0,format:{encoding:'pcm_s16le',sampleRateHz,channels:1},sampleOffset:0,sampleCount:4800,dataBase64:Buffer.alloc(9600,6).toString('base64')});
 const delay=(ms,signal)=>new Promise(resolve=>{if(signal.aborted)return resolve();const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',done);resolve();};const timer=setTimeout(done,ms);signal.addEventListener('abort',done,{once:true});});
 
-for(const mode of ['cold','omittedEnding','plausible','stale','cancel','referent','rubberstamp','lateRubberstamp','lateBudget'])test('recognized grounded voice: '+mode,{timeout:10000},async t=>{
+for(const mode of ['cold','omittedEnding','plausible','stale','cancel','referent','rubberstamp','lateRubberstamp','duplicateLater','lateBudget'])test('recognized grounded voice: '+mode,{timeout:10000},async t=>{
   const sessionId=randomUUID(),assistantId=randomUUID(),endpointId=randomUUID(),audioInputId=randomUUID();
   const text=mode==='referent'?'What happened to it?':'Summarize the plot from Final Fantasy 7.';
   const events=[],history=[],observations=[],spoken=[],timeline=[],queries=[];
@@ -31,6 +31,8 @@ for(const mode of ['cold','omittedEnding','plausible','stale','cancel','referent
       const data=JSON.parse(request.sections.find(s=>s.kind==='userInput').content);
       const rubberstamp=mode==='rubberstamp'||mode==='lateRubberstamp'&&checks===2;
       const accepted=data.candidates.filter(c=>rubberstamp|| (mode==='plausible'?!c.text.includes('marker-'):[opening,ending].includes(c.text))).map(c=>c.id);
+      assert.equal(data.candidates.filter(c=>c.text.includes('marker-')).length,2);
+      if(mode==='duplicateLater'&&checks===2)accepted.push(accepted[0]);
       yield {kind:'text',text:JSON.stringify({accepted,complete:data.finalGroup})};mark('check-'+checks+'-end');
     }else {
       rawCalls++;yield {kind:'text',text:invented};
@@ -66,7 +68,10 @@ for(const mode of ['cold','omittedEnding','plausible','stale','cancel','referent
   }else if(mode==='stale'){
     assert.equal(wire,opening);assert.equal(spoken.join(' '),opening);assert.equal(events.filter(e=>e.type==='audio').length,1);
     assert.notEqual(events.findLast(e=>e.event?.payload.type==='terminal')?.event.payload.state,'completed');
-  }else if(mode==='rubberstamp'||mode==='lateRubberstamp'){
+  }else if(mode==='rubberstamp'||mode==='lateRubberstamp'||mode==='duplicateLater'){
+    if(mode==='duplicateLater'){
+      for(const value of [JSON.stringify(history),JSON.stringify(observations),spoken.join(' ')])assert.ok(!value.includes(ending));
+    }
     assert.match(wire,/could not reliably verify/);assert.ok(!wire.includes(ending));assert.equal(spoken.join(' '),wire.replace(/\s+/gu,' ').trim());
     if(mode==='rubberstamp'){assert.ok(!wire.includes(opening));assert.equal(checks,1);assert.equal(events.filter(e=>e.type==='groundedCitation').length,0);}
     else{assert.ok(wire.startsWith(opening));assert.equal(checks,2);assert.equal(events.filter(e=>e.type==='groundedCitation').length,1);}

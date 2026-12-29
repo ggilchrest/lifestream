@@ -91,15 +91,54 @@ export function createPresentation(parsed,manifest,{urls=[],label,randomAnimatio
  return value;
 }
 
+// A replacement voice, calibration or output may keep the same
+// conversation trace. Never project the replacement through an old frame.
+function samePlayback(sample,next){
+ return next?.playing&&!next.muted&&next.trace===sample.trace&&
+  next.outputOwner===sample.outputOwner&&next.voiceRevision===sample.voiceRevision&&
+  next.playbackEpoch===sample.playbackEpoch&&next.clock===sample.clock&&
+  next.adapterId===sample.adapterId&&next.adapterRevision===sample.adapterRevision&&
+  next.mappingRevision===sample.mappingRevision&&next.sampleRateHz===sample.sampleRateHz&&
+  next.acknowledgment===sample.acknowledgment;
+}
+
 // Restore overlays before body evaluation; speech owns the mouth, then face owns
 // only its declared targets. Private authoring adapters may supply their own layers.
-export function applyPresentationFrame(value,{sample,delta=0,bodyMotion=true,face,applyBody,applySpeech,speechClock}={}) {
- if(!value)return;
+export function applyPresentationFrame(value,{sample,delta=0,bodyMotion=true,face,applyBody,applySpeech,speechClock,recheckPlayback,prepareView}={}) {
+ if(!value||value.released)return;
+ if(sample?.muted)sample=null;
  value.faceMotion?.beginFrame();value.speechMotion?.beginFrame();
  if(applyBody)applyBody(sample);else if(value.adapter)value.adapter.update(delta,{motionEnabled:bodyMotion});else{value.playlist?.update(delta,{paused:!bodyMotion});if(bodyMotion)value.mixer?.update(delta);}
+ if(value.released)return;
+ if(sample?.playing&&recheckPlayback){
+  // Body animation and host observers can synchronously withdraw the old
+  // output. Resolve the pose against the current render sample after both.
+  const next=recheckPlayback();
+  if(value.released)return;
+  sample=samePlayback(sample,next)?next:null;
+ }
+ const priorTrace=value.mouthTrace,priorLevel=value.mouthLevel;
+ applyLayers(value,sample,priorTrace,priorLevel,delta,applySpeech,speechClock,face);
+ if(!prepareView||value.released)return;
+ prepareView();
+ if(!sample?.playing||!recheckPlayback||applySpeech||value.released)return;
+ // Framing, mouth clips and face updates may cross an audio block boundary.
+ // Refresh a changed sample without advancing the body or attack envelope
+ // again. Losing ownership clears this frame even if it had a valid pose.
+ const latest=recheckPlayback();
+ if(value.released)return;
+ const stillPlaying=samePlayback(sample,latest);
+ if(stillPlaying&&latest.segmentId===sample.segmentId&&latest.sampleOffset===sample.sampleOffset&&
+    latest.frameId===sample.frameId&&
+    latest.cueSet===sample.cueSet&&latest.viseme===sample.viseme&&latest.cueStartSample===sample.cueStartSample&&
+    latest.amplitude===sample.amplitude)return;
+ value.faceMotion?.beginFrame();value.speechMotion?.beginFrame();
+ applyLayers(value,stillPlaying?latest:null,priorTrace,priorLevel,delta,undefined,speechClock,face);
+}
+function applyLayers(value,sample,priorTrace,priorLevel,delta,applySpeech,speechClock,face){
  if(value.mouthAction||value.mouth||value.speechMotion){
   const settings=value.mouthSettings??defaultMouthSettings;
-  const previous=value.mouthTrace===sample?.trace?(value.mouthLevel??0):0;
+  const previous=priorTrace===sample?.trace?(priorLevel??0):0;
   const rms=Number.isFinite(sample?.amplitude)?Math.max(0,Math.min(1,sample.amplitude)-.012):0;
   // A soft knee keeps louder syllables distinct; a single-frame peak cannot snap the jaw open.
   const target=settings.maxOpen*-Math.expm1(-3*rms*(value.mouth?.gain??1));
@@ -119,4 +158,57 @@ export function applyPresentationFrame(value,{sample,delta=0,bodyMotion=true,fac
 export function releasePresentation(value) {
  if(!value||value.released)return;value.released=true;
  for(const attempt of [()=>value.faceMotion?.reset(),()=>value.speechMotion?.reset(),()=>value.adapter?.dispose(),...((value.ownedAssets??[]).map(extra=>()=>disposePresentation(extra.scene))),()=>value.playlist?.dispose(),()=>value.mouthMixer?.stopAllAction(),()=>value.mouthMixer?.uncacheRoot(value.root),()=>value.mixer?.stopAllAction(),()=>value.mixer?.uncacheRoot(value.root),()=>disposePresentation(value.root),...((value.urls??[]).map(url=>()=>URL.revokeObjectURL(url)))])cleanup(attempt);
+}
+
+/** Retain the current owner through the replacement's first draw. Only
+ * success transfers ownership of the prepared value from the caller. */
+export function commitPresentation(runtime,value,present) {
+ const assertLive=()=>{
+  if(runtime.disposed||runtime.contextLost||value.released)throw Error('Presentation was retired.');
+ };
+ assertLive();
+ const old=runtime.current;
+ if(value===old)return;
+ runtime.endPreview();
+ const {scene,camera}=runtime,canvas=runtime.renderer.domElement;
+ const before={camera:camera.clone(),state:runtime.state,mapping:runtime.mapping,view:runtime.view,
+  background:scene.background?.clone(),visible:canvas.dataset.constellationVisible,anchor:runtime.motionAnchorAt};
+ try{
+  if(old)scene.remove(old.root);
+  runtime.current=value;
+  if(before.view)runtime.view={yaw:0,pitch:0,zoom:1,panX:0,panY:0};
+  runtime.motionAnchorAt=null;
+  scene.add(value.root);
+  runtime.state='idle';
+  runtime.renderState('idle');
+  value.mixer?.update(0);
+  runtime.frame(value);
+  assertLive();
+  present(runtime,old,value);
+  assertLive();
+  runtime.invalidateFrame?.();
+ }catch(error){
+  scene.remove(value.root);
+  runtime.current=old;
+  if(!runtime.disposed&&!runtime.contextLost&&old&&!old.released){
+   runtime.state=before.state;runtime.mapping=before.mapping;runtime.view=before.view;
+   runtime.motionAnchorAt=before.anchor;camera.copy(before.camera);
+   if(before.background)scene.background.copy(before.background);
+   scene.add(old.root);
+   runtime.invalidateFrame?.();
+   try{
+    runtime.renderer.render(scene,camera);
+    if(before.visible===undefined)delete canvas.dataset.constellationVisible;
+    else canvas.dataset.constellationVisible=before.visible;
+   }catch{
+    canvas.dataset.constellationVisible='false';
+    runtime.onFailure?.('Display unavailable. Restart the display to try again.');
+   }
+  }else if(old){
+   runtime.current=null;
+   cleanup(()=>runtime.release(old));
+  }
+  throw error;
+ }
+ if(old)cleanup(()=>runtime.release(old));
 }

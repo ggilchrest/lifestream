@@ -51,3 +51,40 @@ test('confirmed local stop still waits for an in-flight provider to settle',asyn
  const running=f.turn();await started;await tick();await f.send({type:'interrupt',interactionTraceId:f.trace(),reason:'Stop'});await f.send({type:'playbackSettled',interactionTraceId:f.trace(),outcome:'stopped',receivedSamples:4800});await running;
  assert.ok(f.owners.currentLease(f.sessionId));assert.equal(f.session.outputAvailable,false);complete();await tick();assert.equal(f.owners.currentLease(f.sessionId),undefined);assert.equal(f.session.outputAvailable,true);f.session.close();
 });
+
+test('ordinary frames publish alignment only through the selected owner and independently preserve voice settlement',async()=>{
+ for(const testCase of ['current','changed','unavailable','amplitude']){
+  const f=await fixture();let projected=0;
+  if(testCase!=='amplitude')f.deps.speechTiming={
+   id:'neutral-test',revision:1,cueSet:'neutral-two-poses',mappingRevision:'test-1',configurationRef:'test',
+   health:()=>testCase==='unavailable'?'unavailable':'ready',sampleRates:[48000],toleranceMs:5,calibrationMs:0,
+   observe(input:any){projected++;assert.equal(input.endpointId,f.endpointId);assert.equal(input.voiceRevision,1);
+    assert.equal(input.interactionTraceId,f.trace());assert.ok(input.outputOwner);
+    return {...input,segmentId:testCase==='changed'?'late':input.segmentId,measuredSample:input.sampleOffset,
+     cues:[{cue:'A',startSample:0,endSample:4800}]};}
+  };
+  await f.turn();
+  const chunk=f.events.find(e=>e.type==='audio').chunk;
+  assert.equal(chunk.timing.segmentId,chunk.segmentId);
+  assert.equal(chunk.timing.mode,testCase==='current'?'timed':'amplitude');
+  assert.equal(chunk.timing.cues.length,testCase==='current'?1:0);
+  assert.equal(projected,['unavailable','amplitude'].includes(testCase)?0:1);
+  assert.equal(f.session.outputAvailable,false);
+  await f.send({type:'playbackSettled',interactionTraceId:f.trace(),outcome:'completed',receivedSamples:4800});
+  await tick();assert.equal(f.session.outputAvailable,true);f.session.close();
+ }
+});
+
+test('a foreign provider segment emits no PCM or motion even when the turn is current',async()=>{
+ const f=await fixture();
+ f.deps.tts.synthesize=async function*(request:any){
+  yield {kind:'data',segmentId:randomUUID(),frame:{frameId:randomUUID(),sequence:0,format:request.format,
+   sampleOffset:0,sampleCount:10,dataBase64:Buffer.alloc(20).toString('base64')}};
+  yield {kind:'terminal',outcome:'succeeded'};
+ };
+ await f.turn();
+ assert.ok(f.events.some(e=>e.type==='turnStarted'));
+ assert.equal(f.events.filter(e=>e.type==='audio').length,0);
+ assert.ok(f.events.some(e=>e.event?.payload?.state==='failed'||e.type==='error'||e.type==='stopPlayback'));
+ f.session.close();
+});

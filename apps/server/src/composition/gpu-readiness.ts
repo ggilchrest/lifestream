@@ -15,7 +15,12 @@ const bus = (value: string) => /^(?:0000)?[a-f0-9]{4}:[a-f0-9]{2}:[a-f0-9]{2}\.[
  * tokenizer or CPU response is insufficient. Do not collect utilization,
  * memory, timestamps or slot/busy state, or publish changing process IDs. */
 export async function expectedGpuReady(required: RequiredGpu, signal: AbortSignal, execute: Runner = run): Promise<boolean> {
-  if (process.platform !== "linux") return false;
+  return process.platform === "linux" && probeLinuxGpu(required, signal, execute);
+}
+
+// The evaluator takes a runner explicitly so the protocol can be exercised on
+// any test host. Only the platform-gated entry point supplies a real runner.
+export async function probeLinuxGpu(required: RequiredGpu, signal: AbortSignal, execute: Runner): Promise<boolean> {
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(1_000)]);
   const pid = () => execute("/usr/bin/systemctl", ["--user", "show", required.serviceUnit, "--property=MainPID", "--value"], bounded);
   try {

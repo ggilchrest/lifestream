@@ -11,6 +11,25 @@ export function installReminderNotifications({native, owner, cards, settings, pe
     displayed.clear(); receipted.clear(); receiving.clear(); cards.replaceChildren();
     permission.textContent = '';
   }
+  function visible(node) {
+    if (!node?.isConnected || conversation.hidden || document.hidden) return false;
+    for (let element=node; element; element=element.parentElement) {
+      const style=getComputedStyle(element);
+      if (style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0 ||
+          style.contentVisibility === 'hidden') return false;
+    }
+    const box=node.getBoundingClientRect(), left=Math.max(0,box.left), top=Math.max(0,box.top);
+    const right=Math.min(innerWidth,box.right), bottom=Math.min(innerHeight,box.bottom);
+    return right>left && bottom>top && node.contains(document.elementFromPoint((left+right)/2,(top+bottom)/2));
+  }
+  function validSnapshot({activeKeys, cards}) {
+    if (!Array.isArray(activeKeys) || !Array.isArray(cards) || activeKeys.length>10000 || cards.length>activeKeys.length) return false;
+    const active=new Set(activeKeys);
+    if (active.size!==activeKeys.length || !activeKeys.every(key=>typeof key==='string' &&
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/[1-9][0-9]{0,15}$/.test(key) && Number.isSafeInteger(Number(key.slice(37))))) return false;
+    return cards.every(card=>active.has(card?.key) && typeof card.delivered==='boolean') &&
+      new Set(cards.map(card=>card.key)).size===cards.length;
+  }
   function apply(snapshot, ticket) {
     if (!current() || generation !== ticket) return;
     const authorized = ['authorized', 'provisional', 'ephemeral'].includes(snapshot.permission);
@@ -41,9 +60,7 @@ export function installReminderNotifications({native, owner, cards, settings, pe
       receiving.add(key);
       requestAnimationFrame(() => requestAnimationFrame(async () => {
         try {
-          const box = node.getBoundingClientRect();
-          const visible = box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
-          if (current() && ticket === generation && node.isConnected && !conversation.hidden && visible) {
+          if (current() && ticket === generation && displayed.get(key)===node && visible(node)) {
             await perform('shown',key);
           }
         } finally { if (ticket === generation) receiving.delete(key); }
@@ -54,9 +71,15 @@ export function installReminderNotifications({native, owner, cards, settings, pe
     const ticket = generation, bound = binding;
     const task = chain.then(async () => {
       if (!bound || !current() || ticket !== generation) return false;
+      if (operation==='shown' && !visible(displayed.get(key))) return false;
+      if (operation==='dismiss' && !displayed.has(key)) return false;
       try {
         const result = await native.reminderUpdate({operation, assistantId:bound.assistantId, endpointId:bound.endpointId, principalId:bound.principalId, sessionId:bound.sessionId, ...(key ? {key} : {})});
         if (ticket !== generation || !current()) return false;
+        // Disabling can return just a settings receipt. Only a complete
+        // renderer snapshot can change the set of visible occurrences.
+        if (!(operation==='disable' && result.enabled===false && !('cards' in result) && !('activeKeys' in result)) &&
+            !validSnapshot(result)) throw Error('Invalid reminder snapshot');
         if (operation === 'shown' && Array.isArray(result.cards) && !result.cards.some(card => card.key === key && !card.delivered)) receipted.add(key);
         apply(result, ticket);
         return true;

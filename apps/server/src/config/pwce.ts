@@ -1,6 +1,6 @@
 import { PwceTrustedDispatchClient } from '@lifestream/providers-pwce';
 import type { PwceProfile, RuntimeConfig, SecretRef } from "./schema.ts";
-const fields = new Set(["endpoint", "worldRef", "executionEnvironmentRef", "siteRefs", "principalRef", "lifestreamEnvironmentId", "tokenSecretRef", "dispatcherTokenSecretRef", "timeoutMs", "maximumPromptBytes"]);
+const fields = new Set(["endpoint", "worldRef", "executionEnvironmentRef", "siteRefs", "principalRef", "lifestreamEnvironmentId", "tokenSecretRef", "dispatcherTokenSecretRef", "operationalTrace", "timeoutMs", "maximumPromptBytes"]);
 export function validatePwceProfile(value: unknown, providers: Record<string, unknown>, authority: Record<string, unknown>, secretRefs: Record<string, SecretRef>): PwceProfile | undefined {
   if (providers.world !== "pwce") {
     if (value !== undefined) throw new Error("PWCE configuration requires explicit world-provider selection");
@@ -16,6 +16,8 @@ export function validatePwceProfile(value: unknown, providers: Record<string, un
   if (!Array.isArray(profile.siteRefs) || profile.siteRefs.length < 1 || profile.siteRefs.length > 8 || profile.siteRefs.some(value => typeof value !== "string" || !value || value.length > 128) || new Set(profile.siteRefs).size !== profile.siteRefs.length) throw new Error("PWCE sites must be a bounded unique list");
   const secret = secretRefs[String(profile.tokenSecretRef)];
   if (!secret || secret.kind !== "env" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(secret.name)) throw new Error("PWCE requires an explicit environment secret reference");
+  if (profile.operationalTrace !== undefined && typeof profile.operationalTrace !== "boolean")
+    throw new Error("PWCE operational trace must be an explicit switch");
   if (profile.dispatcherTokenSecretRef !== undefined) {
     const ref = profile.dispatcherTokenSecretRef;
     const dispatcher = typeof ref === 'string' ? secretRefs[ref] : undefined;

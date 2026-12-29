@@ -1,7 +1,7 @@
 import {emailPath,mountEmailSignals} from '../../daily-web/owners/email-signal.js';
 import {showListReply} from './conversation-render.js';
 import {installReminderNotifications} from './reminder-notifications.js';
-import {renderChatSurface} from '../../control-web/chat-surface.js';
+import {renderChatSurface,chatAction,cardPrompt} from '../../control-web/chat-surface.js';
 import {createConnectionIndicator} from './connection-indicator.js';
 import {persistMobileAppearanceSelection,commitMobileAppearance} from './mobile-appearance-transition.js';
 import {shareOptionalCapture} from './optional-capture-share.js';
@@ -187,7 +187,8 @@ const settingsNavigation=createSettingsNavigation();
  }
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',checkAcknowledgmentMapping);
  const clearDisplay=()=>{withdrawAcknowledgmentMapping();epoch++;appearanceLoad?.abort();appearanceLoad=null;renderer?.dispose();renderer=null;mouthSettings=undefined;const canvas=$('avatar');canvas.replaceWith(canvas.cloneNode(false));$('transcript').replaceChildren();$('intro').hidden=false;};
- const protect=(background=false)=>{email.retire();emailScopeKey=null;if(!background){backgroundDraft=null;drafts.clear();}clearChatChoice();clearTypedTurn(true);reminderView.clear();healthSharing.invalidate();healthOwnerKey=null;healthProgress.setView(null);invalidateConnectionViews();personalAppConfirmed=false;voiceSettings.invalidate();log('privacy_protected');history?.invalidate();needsChatResolution=false;historyBusy=false;historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));$('history-older').hidden=true;$('history-status').textContent='';if(textState.busy)void native.cancelText().catch(()=>{});textGeneration++;textState={};$('text-input').value='';privateAllowed=false;expires=0;clearDisplay();catalog=null;$('animation-options').replaceChildren();$('physics-options').hidden=true;$('animation-selector-controls').hidden=true;$('animation-selector').replaceChildren();$('physics-status').textContent='Available for appearances with a supported physics profile.';$('animation-status').textContent='Only me activates when you open the app, start listening or send a message.';$('appearance').replaceChildren(new Option('Constellation','neutral'));for(let i=1;i<$('assistant').options.length;i++)$('assistant').options[i].textContent=`Assistant ${i}`;$('privacy').textContent='Unknown/shared · private context withheld';};
+ const protect=(background=false)=>{personalGeneration++;email.retire();emailScopeKey=null;if(!background){backgroundDraft=null;drafts.clear();}clearChatChoice();clearTypedTurn(true);reminderView.clear();healthSharing.invalidate();healthOwnerKey=null;healthProgress.setView(null);invalidateConnectionViews();personalAppConfirmed=false;voiceSettings.invalidate();log('privacy_protected');history?.invalidate();needsChatResolution=false;historyBusy=false;historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));$('history-older').hidden=true;$('history-status').textContent='';if(textState.busy)void native.cancelText().catch(()=>{});textGeneration++;textState={};$('text-input').value='';privateAllowed=false;expires=0;clearDisplay();catalog=null;$('animation-options').replaceChildren();$('physics-options').hidden=true;$('animation-selector-controls').hidden=true;$('animation-selector').replaceChildren();$('physics-status').textContent='Available for appearances with a supported physics profile.';$('animation-status').textContent='Only me activates when you open the app, start listening or send a message.';$('appearance').replaceChildren(new Option('Constellation','neutral'));for(let i=1;i<$('assistant').options.length;i++)$('assistant').options[i].textContent=`Assistant ${i}`;$('privacy').textContent='Unknown/shared · private context withheld';};
+ let automaticAppearance=null;
  const controls=()=>{
   updateEmail();
   reminderView.sync();
@@ -197,7 +198,12 @@ const settingsNavigation=createSettingsNavigation();
   $('health-inventory-panel').hidden=!session||!privateAllowed;$('calendar-connections-panel').hidden=!session||!privateAllowed;
   const active=!!nativeState.active,busy=!!textState.busy||!!appearanceLoad,historyUnavailable=historyBusy||!!history?.isPending()||needsChatResolution;renderActivity(nativeState,textState);
   $('refresh').disabled=!!appearanceLoad;
-  $('history-list').disabled=!session||active||starting||busy||restoring||historyBusy;$('history-older').disabled=!privateAllowed||active||starting||busy||historyBusy||!historyCursor;$('history-older').hidden=!historyCursor;
+  // Loading a saved appearance does not own the chat or start recording.
+  // An explicit appearance change keeps its existing cancellation controls.
+  const foregroundBusy=!!textState.busy||!!appearanceLoad&&appearanceLoad!==automaticAppearance;
+  $('history-list').disabled=userLocked||!!pendingLock||!session||active||starting||foregroundBusy||restoring||historyBusy;
+  $('history-older').disabled=!privateAllowed||active||starting||foregroundBusy||historyBusy||!historyCursor;
+  $('history-older').hidden=!historyCursor;
   if(history?.isPending())$('history-status').textContent='The last change is unconfirmed. Open the chat selector to check it.';
   if(probeActive){$('input-status').textContent=probeMode==='conversation'?'Test mic (no capture)':'Off';$('input-light').dataset.state=probeMode==='conversation'?'ready':'off';$('output-status').textContent='Local audio test';$('output-light').dataset.state='playing';$('audio-detail').textContent='Local test follows the system audio route. Microphone samples are never read, saved or sent.';}
   $('text-input').disabled=active||starting||!!textState.busy||userLocked||document.hidden;
@@ -209,10 +215,10 @@ const settingsNavigation=createSettingsNavigation();
   $('connection').querySelector('button').disabled=restoring;
   for(const id of ['physics-hair','physics-soft','physics-collision'])$(id).disabled=busy||!renderer?.current?.adapter||!privateAllowed;
   for(const id of ['animation-selector','animation-play','animation-auto'])$(id).disabled=busy||!renderer?.current?.adapter||!privateAllowed||!!nativeState.playing;
-  $('start').disabled=restoring||!session||!$('assistant').value||active||starting||busy||historyUnavailable;
-  $('stop').disabled=!active&&!starting&&!busy&&!probeActive;
+  $('start').disabled=restoring||userLocked||!!pendingLock||document.hidden||!session||!$('assistant').value||active||starting||busy||historyUnavailable;
+  $('stop').disabled=!active&&!starting&&!foregroundBusy&&!probeActive;
   $('finish-speech').hidden=!nativeState.canFinishSpeech;$('finish-speech').disabled=!nativeState.canFinishSpeech;
-  $('start').hidden=active||starting||busy||probeActive;$('stop').hidden=!$('start').hidden;
+  $('start').hidden=active||starting||foregroundBusy||probeActive;$('stop').hidden=!$('start').hidden;
   $('probe-stop').disabled=!probeActive;for(const id of ['probe-media','probe-conversation'])$(id).disabled=restoring;
   for(const id of ['assistant','background','force-server-transcription'])$(id).disabled=active||starting||busy||!session;
   for(const id of ['appearance','apply-appearance'])$(id).disabled=active||starting||busy||!session||!privateAllowed;
@@ -222,6 +228,7 @@ const settingsNavigation=createSettingsNavigation();
  trackConversationViewport($('transcript'));
  function message(role,text,trace,append=false,groupVoice=false){
   if(document.hidden||!privateAllowed)return;
+  if(nativeState.active&&selectionReady)selectedRead++;
   appendConversationMessage($('transcript'),{role,text,trace,append,groupVoice});
  }
 
@@ -229,8 +236,21 @@ const settingsNavigation=createSettingsNavigation();
   if(!privateAllowed||document.hidden)return;assertMobilePresentation(item);const ticket=epoch;
   log('avatar_load');renderer??=new MobilePresentationRuntime($('avatar'),{onViewChanged:cameraLog,onViewReset:()=>log('camera_reset'),playback:()=>nativeState,identity:()=>({assistantId:$('assistant').value,endpointId:context?.endpoint?.endpointId}),onFailure:message=>{status(message);if(renderer?.contextLost)withdrawAcknowledgmentMapping();},retrieveResource:bundledResource,randomAnimations:true,animationEnabled:clip=>!disabledAnimations[animationKey(renderer?.currentItem??{id:'neutral',digest:'neutral-v1'},clip)]});
   renderer.setMouthSettings(mouthSettings);
-  const target=renderer,controller=appearanceLoad=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);let value;try{value=await target.prepare(item,controller.signal);}catch(error){log('avatar_failed');throw error;}finally{clearTimeout(timer);if(appearanceLoad===controller)appearanceLoad=null;}
-  if(ticket!==epoch||!privateAllowed||document.hidden){target.release(value);return}target.currentItem=item;target.commit(value);animations(item);updatePhysics(item);log('avatar_ready');$('intro').hidden=true;
+  const target=renderer,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  automaticAppearance=appearanceLoad=controller;
+  try{
+   controls();
+   const value=await target.prepare(item,controller.signal);
+   if(controller.signal.aborted||appearanceLoad!==controller||target!==renderer||ticket!==epoch||!privateAllowed||document.hidden){
+    target.release(value);return;
+   }
+   target.currentItem=item;target.commit(value);animations(item);updatePhysics(item);log('avatar_ready');$('intro').hidden=true;
+  }catch(error){log('avatar_failed');throw error;}
+  finally{
+   clearTimeout(timer);
+   if(automaticAppearance===controller)automaticAppearance=null;
+   if(appearanceLoad===controller){appearanceLoad=null;controls();}
+  }
  }
  async function appearances(){
   if(!privateAllowed)return;
@@ -264,9 +284,16 @@ const settingsNavigation=createSettingsNavigation();
   if(!personalValue(opened)||opened.personalSessionState!=='unlocked'||opened.privateAllowed!==true){protect();throw Error('Personal session Unlock was not confirmed.');}
   personalSnapshot=opened;privateAllowed=true;userLocked=false;$('privacy').textContent='Personal session open';return opened;
  }
+ const voiceUnavailable='Voice is unavailable on this server. You can still type.';
+ const hasVoice=endpoint=>[endpoint?.inputModalities,endpoint?.outputModalities].every(modes=>Array.isArray(modes)&&modes.includes('audio'));
+ const personalPhone=endpoint=>endpoint?.endpointClass==='personalCompanion'&&endpoint.privacyClass==='personal'&&endpoint.ownership==='personal';
  // Deliberate actions refresh state once. No room declaration, renewal or polling.
- async function activatePersonalSession(isCurrent,{unlock=false,configure=false}={}){
-  personalGeneration++;
+ async function activatePersonalSession(ownsRequest,{unlock=false,configure=false,voice=false}={}){
+  // A current connection can still hold a response from *before* a Lock,
+  // visibility change or authoritative withdrawal. Invalidate that response
+  // even if its session and endpoint IDs have not changed.
+  let generation=personalGeneration;
+  const isCurrent=()=>generation===personalGeneration&&ownsRequest()&&!document.hidden;
   try{
    await api('/api/auth/v1/user-context');if(!isCurrent())return null;
    // Reconcile exact old-session withdrawals before mutating endpoint bindings.
@@ -277,7 +304,7 @@ const settingsNavigation=createSettingsNavigation();
      const confirmed=await native.pendingPersonalLock();if(!isCurrent())return null;
      if(!confirmed.personalAppConfirmed || confirmed.state!=='none'){protect();throw Error('A withdrawal for this current session remains unconfirmed. Sign out and sign in again.');}
     }else if(before.state==='matching'){
-     pendingLockBody=before.body;pendingLock=JSON.parse(before.body);userLocked=true;protect();
+     pendingLockBody=before.body;pendingLock=JSON.parse(before.body);userLocked=true;protect();generation=personalGeneration;
      const locked=await api('/api/runtime/v1/audience/personal-session',pendingLockBody);if(!isCurrent())return null;
      if(!personalValue(locked)||locked.privateAllowed!==false||locked.personalSessionState!=='locked')throw Error('The requested Lock is still unconfirmed.');pendingLock=null;pendingLockBody=null;
     }else{pendingLock={mismatch:true};protect();throw Error('The previous server session may still be open. Sign in again to use this phone.');}
@@ -285,18 +312,34 @@ const settingsNavigation=createSettingsNavigation();
    let current=await api('/api/runtime/v1/session-context');if(!isCurrent())return null;
    if(current.endpoint?.endpointClass!=='personalCompanion'){
     if(!configure){protect();throw Error('The selected endpoint changed. Reconnect this personal phone.');}
-    current=await api('/api/runtime/v1/session-context',{expectedRevision:current.revision,bindingKey:crypto.randomUUID(),endpointClass:'personalCompanion',mode:'audio',audienceScope:'authenticatedSession'});
-   }else if(!current.endpoint?.inputModalities?.includes('audio')){
-    current=await api('/api/runtime/v1/session-context',{expectedRevision:current.revision,mode:'audio',audienceScope:'authenticatedSession'});
+    // Reading a chat and restoring a draft must also work on text-only hosts.
+    current=await api('/api/runtime/v1/session-context',{expectedRevision:current.revision,bindingKey:crypto.randomUUID(),endpointClass:'personalCompanion',mode:'text',audienceScope:'authenticatedSession'});
+   }else if(voice&&!hasVoice(current.endpoint)){
+    const id=current.endpoint.endpointId;
+    if(!personalPhone(current.endpoint)||!id||id!==context?.endpoint?.endpointId){
+     protect();throw Error('The phone connection changed. Reconnect before using voice.');
+    }
+    try{
+     current=await api('/api/runtime/v1/session-context',{expectedRevision:current.revision,mode:'audio',audienceScope:'authenticatedSession'});
+    }catch(error){
+     if(!isCurrent())return null;
+     if(error.status===409&&error.message==='Audio transport is not configured')throw Error(voiceUnavailable);
+     throw error;
+    }
+    if(!isCurrent())return null;
+    if(!personalPhone(current.endpoint)||current.endpoint.endpointId!==id){
+     protect();throw Error('The phone connection changed. Reconnect before using voice.');
+    }
+    if(!hasVoice(current.endpoint))throw Error(voiceUnavailable);
    }
    if(!isCurrent())return null;setContext(current);
-   if(current.endpoint?.privacyClass!=='personal'||current.endpoint?.ownership!=='personal'){protect();throw Error('This endpoint is not your personal phone.');}
+   if(!personalPhone(current.endpoint)){protect();throw Error('This endpoint is not your personal phone.');}
    let observed=await api('/api/runtime/v1/audience/personal-session');if(!isCurrent())return null;
    const pending=await native.pendingPersonalLock();if(!isCurrent())return null;unresolvedElsewhere=pending.unresolvedElsewhere===true;personalAppConfirmed=pending.personalAppConfirmed===true;if(personalAppValue(observed)&&!personalAppConfirmed){protect();throw Error(pending.state==='matching'?'A withdrawal for this current session remains unconfirmed. Sign out and sign in again.':'This phone could not confirm the current personal session.');}controls();
    if(pending.state==='mismatch'){pendingLock={mismatch:true};userLocked=true;protect();throw Error('Locked on this phone. The previous server session may still be open. This Lock will not be replayed under another session; its withdrawal remains unconfirmed.');}
    if(pending.state==='matching'){
     if(personalAppValue(observed)){pendingLock={mismatch:true};protect();throw Error('A withdrawal for this current session remains unconfirmed. Sign out and sign in again.');}
-    pendingLockBody=pending.body;pendingLock=JSON.parse(pending.body);userLocked=true;protect();
+    pendingLockBody=pending.body;pendingLock=JSON.parse(pending.body);userLocked=true;protect();generation=personalGeneration;
     const locked=await api('/api/runtime/v1/audience/personal-session',pendingLockBody);if(!isCurrent())return null;
     if(!personalValue(locked)||locked.privateAllowed!==false||locked.personalSessionState!=='locked')throw Error('The requested Lock is still unconfirmed.');
     pendingLock=null;pendingLockBody=null;observed=null;
@@ -309,20 +352,64 @@ const settingsNavigation=createSettingsNavigation();
    throw error;
   }
  }
+ async function phoneChoices(isCurrent){
+  let result,legacy=false;
+  try{
+   result=await api('/api/runtime/v1/phone/assistants');
+  }catch(error){
+   // Older hosts expose only the profiles this person can manage. Never
+   // substitute that route for a denial, an expired session or a timeout.
+   if(error.status!==404||!isCurrent())throw error;
+   legacy=true;result=await api('/api/admin/v1/assistants');
+  }
+  if(!Array.isArray(result?.assistants)||result.assistants.length>128)throw Error('Assistant choices are unavailable.');
+  const ids=new Set(),choices=[];
+  for(const item of result.assistants){
+   const id=item?.assistantId;
+   if(typeof id!=='string'||!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)||ids.has(id))
+    throw Error('Assistant choices changed. Refresh and try again.');
+   ids.add(id);
+   let name=item.displayName;
+   if(legacy){
+    const active=item.profiles?.filter(p=>p?.status==='active'&&p.assistantId===id);
+    if(active?.length!==1)continue;
+    name=active[0].corePersona?.canonicalName??active[0].displayName??'Assistant';
+   }
+   if(typeof name!=='string'||!name.trim()||name.length>160)throw Error('Assistant choices are unavailable.');
+   choices.push(new Option(name,id));
+  }
+  return {choices,legacy};
+ }
  async function refresh(){
   if(!session||refreshing)return;refreshing=true;
   try{
    const identity=session, initialEpoch=epoch, current=await api('/api/runtime/v1/session-context');
    if(identity!==session||initialEpoch!==epoch||document.hidden)return;
-   setContext(current);await checkPersonalSession(()=>identity===session&&initialEpoch===epoch&&!document.hidden);
-   const ticket=epoch,result=await api('/api/admin/v1/assistants');if(identity!==session||ticket!==epoch)return;
-   const old=$('assistant').value||rememberedAssistant;$('assistant').replaceChildren(new Option('Choose an Assistant',''));
-   for(const [i,item] of (result.assistants??[]).entries()){
-    const profile=item.profiles?.at(-1);$('assistant').add(new Option(privateAllowed?(profile?.corePersona?.canonicalName??profile?.displayName??profile?.name??`Assistant ${i+1}`):`Assistant ${i+1}`,item.assistantId));
+   setContext(current);if(!await checkPersonalSession(()=>identity===session&&initialEpoch===epoch&&!document.hidden))return;
+   const ticket=epoch,isCurrent=()=>identity===session&&ticket===epoch&&privateAllowed&&!document.hidden;
+   const retireChoice=()=>{
+    protect();
+    $('assistant').replaceChildren(new Option('Choose an Assistant',''));
+    status('Your Assistant access changed. Check your sign-in and choose an available Assistant.');
+   };
+   let directory;
+   try{directory=await phoneChoices(isCurrent);}
+   catch(error){
+    if(isCurrent()&&(error.status===401||error.status===403))retireChoice();
+    throw error;
    }
-   if(context?.selectedConversation?.assistantId===old&&context.selectedConversation.effectiveUserId===identity.principalId&&privateAllowed&&
+   if(!isCurrent())return;
+   const {choices,legacy}=directory;
+   const old=$('assistant').value||rememberedAssistant;
+   // A selection from an earlier read does not survive a newer refusal.
+   // Never silently route a pending draft to the sole remaining account.
+   if(!legacy&&$('assistant').value&&!choices.some(option=>option.value===old)){
+    retireChoice();return;
+   }
+   $('assistant').replaceChildren(new Option('Choose an Assistant',''),...choices);
+   if(legacy&&context?.selectedConversation?.assistantId===old&&context.selectedConversation.effectiveUserId===identity.principalId&&privateAllowed&&
       !Array.from($('assistant').options).some(option=>option.value===old))$('assistant').add(new Option('Selected Assistant',old));
-   $('assistant').value=old;if(!$('assistant').value&&$('assistant').options.length===2)$('assistant').selectedIndex=1;
+   $('assistant').value=old;if(!old&&$('assistant').options.length===2)$('assistant').selectedIndex=1;
    if(privateAllowed&&!renderer&&!appearanceLoad)void appearances().catch(error=>{
     if(identity===session&&ticket===epoch)$('animation-status').textContent='Appearance unavailable. '+error.message;
    });
@@ -388,7 +475,17 @@ const settingsNavigation=createSettingsNavigation();
   }catch(error){log('sign_in_failed');if(ticket===connectionGeneration){session=null;protect();}throw error;}finally{if(ticket===connectionGeneration)restoring=false;}
  });
  $('start').onclick=run(async()=>{
-  const ticket=++startGeneration;starting=true;textState={};controls();try{let current=await activatePersonalSession(()=>ticket===startGeneration&&!!session&&!document.hidden);if(!current||ticket!==startGeneration||!privateAllowed||document.hidden)return;current=await ensureChat(()=>ticket===startGeneration&&!!session&&!document.hidden);if(!current||ticket!==startGeneration)return;
+  const ticket=++startGeneration,owner=session;
+  const currentRequest=()=>ticket===startGeneration&&!!owner&&session===owner&&!document.hidden;
+  starting=true;textState={};controls();try{
+   const admitted=await activatePersonalSession(currentRequest,{voice:true});
+   if(!admitted||!currentRequest()||!privateAllowed)return;
+   const current=await ensureChat(currentRequest);
+   if(!current||!currentRequest()||!privateAllowed)return;
+   if(!personalPhone(current.endpoint)||current.endpoint.endpointId!==admitted.endpoint.endpointId){
+    protect();throw Error('The phone connection changed. Reconnect before using voice.');
+   }
+   if(!hasVoice(current.endpoint))throw Error(voiceUnavailable);
    const mapping=currentAcknowledgmentMapping();
    acknowledgmentMouthMappingId=mapping?crypto.randomUUID():undefined;acknowledgmentRenderer=mapping?renderer.current:null;acknowledgmentCapability=JSON.stringify(mapping);acknowledgmentGeneration=epoch;acknowledgmentScope=currentAcknowledgmentScope();
    nativeState=await native.start({request:{...mapping,acknowledgmentMouthMappingId,sessionId:session.sessionId,expectedSessionRevision:current.revision,endpointId:current.endpoint.endpointId,assistantId:$('assistant').value},background:$('background').checked,forceServerTranscription:$('force-server-transcription').checked});status(nativeState.phase??'Connecting native audio…');refreshDisplay();
@@ -418,18 +515,24 @@ const settingsNavigation=createSettingsNavigation();
     lifecycle==='interrupted'?'Assistant · interrupted reply':lifecycle==='failed'?'Assistant · failed reply':
     ['submitted','accepted','generating'].includes(lifecycle)?'Assistant · reply pending':'Assistant · saved reply (completion unconfirmed)';
    if(retained&&lifecycle==='completed'&&entry.listSurface&&entry.conversationId===historyConversation)
-    showListReply(row,entry.content.text,entry.listPresentation,target=>showChatSurface(target,entry.listSurface,session,$('assistant').value,entry.conversationId));
+    showListReply(row,entry.content.text,entry.listPresentation,target=>showChatSurface(target,entry.listSurface,session,$('assistant').value,entry.conversationId),{restored:true});
   }
   if(assistant&&retained&&row?.dataset.trace===entry.entryId){const generation=epoch,identity=session,conversation=historyConversation;const current=()=>privateAllowed&&!document.hidden&&session===identity&&epoch===generation&&historyConversation===conversation&&row.isConnected;
    appendReactionControls(row,entry,{document,current,disabled:historyBusy||!!nativeState.active||!!textState.busy,change:async(operation,value)=>{if(!current()||historyBusy||nativeState.active||textState.busy)throw Error('Conversation changed.');historyBusy=true;controls();try{await history.changeReaction(entry,operation,value);}finally{historyBusy=false;controls();if(current())await recoverSelected(conversation);}},onError:error=>{if(current())$('history-status').textContent=error.message;}});
   }
+ };
+ const chatTime=new Intl.DateTimeFormat(undefined,{dateStyle:'short',timeStyle:'short'});
+ const savedChatLabel=chat=>{
+  const time=Date.parse(chat.lastActivityAt);
+  const label=chat.title==='New chat'?(Number.isFinite(time)?'Saved chat · '+chatTime.format(time):'Saved chat'):chat.title;
+  return label+(chat.archived?' (archived)':'');
  };
  const showHistory=result=>{
   changeDraft(result.selected?.conversationId??null);
   historyCursor=result.cursor;historyConversation=result.selected?.conversationId??null;
   if(result.selected){
    const picker=$('history-list'), chat=result.selected;
-   if(!Array.from(picker.options).some(option=>option.value===chat.conversationId))picker.add(new Option(chat.title,chat.conversationId));
+   if(!Array.from(picker.options).some(option=>option.value===chat.conversationId))picker.add(new Option(savedChatLabel(chat),chat.conversationId));
    picker.value=chat.conversationId;
   }
   selectionReady=true;restoreDraftText();
@@ -437,7 +540,9 @@ const settingsNavigation=createSettingsNavigation();
   $('history-status').textContent='';controls();
  };
  async function recoverSelected(expected=null){
-  if(!privateAllowed||document.hidden||!session||!$('assistant').value||historyBusy||history.isPending()||textState.busy||explicitDraft)return;
+  // Saved history can omit content by design. A foreground check while
+  // talking must not replace a current live exchange with those placeholders.
+  if(!privateAllowed||document.hidden||!session||!$('assistant').value||historyBusy||history.isPending()||textState.busy||explicitDraft||(nativeState.active&&selectionReady))return;
   const read=++selectedRead, generation=textGeneration, identity=session, assistant=$('assistant').value;
   const current=()=>read===selectedRead&&generation===textGeneration&&session===identity&&
    assistant===$('assistant').value&&!document.hidden&&privateAllowed&&!textState.busy&&!explicitDraft;
@@ -475,7 +580,7 @@ const settingsNavigation=createSettingsNavigation();
    const list=await history.listAll();if(!current())return;
    const picker=$('history-list'),selectedOption=Array.from(picker.options).find(option=>option.value===historyConversation);
    picker.replaceChildren(new Option('New chat',''));
-   for(const item of list)picker.add(new Option(item.title+(item.archived?' (archived)':''),item.conversationId));
+   for(const item of list)picker.add(new Option(savedChatLabel(item),item.conversationId));
    if(selectedOption&&!list.some(item=>item.conversationId===historyConversation))picker.add(selectedOption);
    picker.value=historyConversation??'';chatsLoaded=true;
   }catch{
@@ -503,18 +608,18 @@ const settingsNavigation=createSettingsNavigation();
  $('animation-play').onclick=run(async()=>{log('animation_selected');if(!renderer?.motionAction('clip',$('animation-selector').value))throw Error('Animation is unavailable while speech is playing.');$('animation-status').textContent='Selected animation playing.';});
  $('animation-auto').onclick=run(async()=>{log('animation_automatic');if(!renderer?.motionAction('cycle'))throw Error('Automatic animation is unavailable while speech is playing.');$('animation-status').textContent='Automatic animation resumed.';});
  $('text-input').oninput=controls;
- let nextItemRevision,sourceSurface;
  function showChatSurface(target,messages,owner,assistantId,conversationId=historyConversation){
   return renderChatSurface(target,messages,(name,item,revision)=>{
    if(textState.busy||historyBusy||!target.isConnected||historyConversation!==conversationId||session!==owner||!privateAllowed||document.hidden||$('assistant').value!==assistantId)return;
-   sourceSurface=target;nextItemRevision=revision;$('text-input').value=name==='chat'?item:name+' '+item+(name==='snooze'?' for 10 minutes':'');
-   $('text-chat').requestSubmit();nextItemRevision=undefined;sourceSurface=undefined;
-  });
+   return run(()=>sendTextTurn({source:target,payload:chatAction(messages,name,item,revision)}))();
+  },$('transcript'));
  }
- $('text-chat').onsubmit=run(async()=>{
-  const source=sourceSurface,itemRevision=nextItemRevision,prompt=$('text-input').value;if(!prompt.trim()||textState.busy)return;
+ $('text-chat').onsubmit=run(()=>sendTextTurn());
+ async function sendTextTurn(action){
+  const source=action?.source,prompt=action?.payload.userInput??$('text-input').value;if(!prompt.trim()||textState.busy)return;
   if(!session||!$('assistant').value||offline||!selectionReady||!privateAllowed||historyBusy||nativeState.active||starting)throw Error('Stop listening and select an Assistant before sending text.');
   const ticket=++textGeneration,trace=crypto.randomUUID(),assistantId=$('assistant').value,owner=session;
+  let payload;
   textState={busy:true};controls();status('Checking the current conversation…');
   try{const current=await activatePersonalSession(()=>ticket===textGeneration&&!!session&&!document.hidden);if(!current||ticket!==textGeneration||!privateAllowed||document.hidden)return;const bound=await ensureChat(()=>ticket===textGeneration&&session===owner&&!document.hidden);
    if(ticket!==textGeneration||!privateAllowed||document.hidden||session!==owner)return;
@@ -522,8 +627,12 @@ const settingsNavigation=createSettingsNavigation();
    const selected=bound?.selectedConversation;
    if(!selected||selected.conversationId!==historyConversation||selected.assistantId!==assistantId||selected.effectiveUserId!==owner.principalId)throw Error('Select your private chat before sending.');
    textTurn={generation:ticket,trace,owner,assistant:assistantId,chat:selected.conversationId,endpoint:bound.endpoint?.endpointId,revision:bound.revision,audience:textAudienceKey(personalSnapshot)};
-   message('user',prompt,trace);$('text-input').value='';drafts.delete(draftKey(historyConversation));status('Sending text to your Assistant…');refreshDisplay();
-   const result=await native.sendText({assistantId,conversationId:selected.conversationId,userInput:prompt,trace,...(itemRevision?{itemRevision}:{})});
+   if(source&&!source.isConnected){clearTypedTurn(true);return;}
+   message('user',cardPrompt(action?.payload,prompt),trace);
+   if(!action){$('text-input').value='';drafts.delete(draftKey(historyConversation));}
+   status('Sending text to your Assistant…');refreshDisplay();
+   payload={assistantId,conversationId:selected.conversationId,userInput:prompt,trace,...action?.payload};
+   const result=await native.sendText(payload);
    if(!sameTurn(textTurn)||textTurn.trace!==trace)return;
    if(result.trace!==trace||(textTurn.interaction&&textTurn.interaction!==result.interactionTraceId)||typeof result.text!=='string')throw Error('The text response did not match this message.');
    const row=presentTypedReply($('transcript'),trace,result.text,'completed');textTurn=null;
@@ -535,7 +644,29 @@ const settingsNavigation=createSettingsNavigation();
   }catch(error){if(ticket!==textGeneration)return;
    // Only the native client's recognized pre-inference rejection is safe to
    // return to the draft. Unknown failures may already have been admitted.
-   if(error.code==='runtime_context_changed'&&session===owner&&privateAllowed&&!document.hidden&&$('assistant').value===assistantId&&!$('text-input').value){
+   if(error.code==='list_scope_unavailable'&&sameTurn(textTurn)){
+    clearTypedTurn(true);
+    for(const card of $('transcript').querySelectorAll('.list-surface'))card.remove();
+    if(!action&&!$('text-input').value){$('text-input').value=prompt;drafts.set(draftKey(historyConversation),prompt);}
+    textState={error:true};status('Private lists are unavailable. You can keep chatting.');return;
+   }
+   if(source?.isConnected&&payload?.listSurfaceId&&sameTurn(textTurn)&&
+      !['runtime_context_changed','text_scope_changed','personal_session_reauthentication_required'].includes(error.code)){
+    const original=textTurn;
+    try{
+     const latest=await native.sendText({...payload,refreshListSurface:true});
+     if(!sameTurn(original))return;
+     if(latest.trace===trace&&latest.surface&&source.isConnected&&
+        ['saved','unconfirmed'].includes(latest.originalOperation)&&showChatSurface(source,latest.surface,owner,assistantId)){
+      clearTypedTurn(true);textState={complete:true};chatsLoaded=false;
+      status(latest.originalOperation==='saved'?'Saved. The list has been refreshed.':'Review the current list before trying again.');
+      return;
+     }
+    }catch{/* Read back saved history next. Never recreate the command. */}
+    if(!sameTurn(original))return;
+    if(source.isConnected)source.textContent='Open the saved list to check the result.';
+   }
+   if(!action&&error.code==='runtime_context_changed'&&session===owner&&privateAllowed&&!document.hidden&&$('assistant').value===assistantId&&!$('text-input').value){
     $('text-input').value=prompt;
     [...$('transcript').children].find(entry=>entry.dataset.role==='user'&&entry.dataset.trace===trace)?.remove();
    }
@@ -556,7 +687,7 @@ const settingsNavigation=createSettingsNavigation();
    });
    throw error;}
   finally{if(ticket===textGeneration){textState.busy=false;controls();}}
- });
+ }
  $('force-server-transcription').onchange=run(async()=>{const chosen=$('force-server-transcription').checked;try{await saveSettings();status('Transcription preference saved on this phone.');}catch(error){$('force-server-transcription').checked=!chosen;throw error;}});
  $('background').onchange=run(()=>native.setBackgroundPolicy({enabled:$('background').checked}));
  $('routes').onclick=run(()=>native.routePicker());
@@ -608,7 +739,20 @@ const settingsNavigation=createSettingsNavigation();
   }
   else if(event.type==='audit'){$('audit-indicator').hidden=event.active!==true&&event.stopping!==true;$('audit-indicator').textContent=event.stopping?'Diagnostic capture may still be stopping.':event.contentEnabled?'Diagnostic session enabled; foreground speech content and audio may be recorded.':'Diagnostic session enabled. Start foreground listening to capture.';}
   else if(event.type==='audioProbe'){probeActive=event.active===true;if(event.mode==='media'||event.mode==='conversation')probeMode=event.mode;$('probe-status').textContent=String(event.status??'').slice(0,500);$('probe-detail').textContent=String(event.diagnostics??'').slice(0,2000);$('probe-detail').hidden=!$('probe-detail').textContent;controls();}
-  else if((event.type==='audience'||event.type==='personalSession')&&!event.active){startGeneration++;starting=false;if(event.authoritative===true||event.type==='personalSession'){userLocked=true;personalSnapshot=null;protect();}status(event.reason??'Conversation transport stopped.');controls();}
+  else if((event.type==='audience'||event.type==='personalSession')&&!event.active){
+   startGeneration++;starting=false;
+   if(event.authoritative===true||event.type==='personalSession'){
+    // UIKit and visibilitychange can arrive in either order. Only a temporary
+    // suspension can preserve a draft. Locks and withdrawals always clear it.
+    const suspended=event.type==='personalSession'&&event.suspension==='background'&&
+     !event.authoritative&&!pendingLock&&(!userLocked||!!backgroundDraft);
+    // A failed network check can leave the private view temporarily locked.
+    // Preserve only the already hidden note until this same owner returns.
+    if(suspended&&!userLocked)rememberBackgroundDraft();
+    userLocked=true;personalSnapshot=null;protect(suspended);
+   }
+   status(event.reason??'Conversation transport stopped.');controls();
+  }
   else if(event.type==='state'){
    checkAcknowledgmentMapping();nativeState=event.state;$('route').textContent=event.state.route||'System route';if(!textState.busy)status(event.state.phase);
    renderer?.applyState(event.state.playing?'speaking':event.state.active?'listening':'idle');
@@ -623,20 +767,46 @@ const settingsNavigation=createSettingsNavigation();
  });
  // Reconcile after listener registration so early native restore events are not lost.
  void Promise.resolve(eventListener).then(()=>native.snapshot()).then(value=>connectionIndicator.update(value.connection)).catch(()=>connectionIndicator.unavailable());
- $('unlock-session').onclick=run(async()=>{if(!session)return;const ticket=connectionGeneration;await activatePersonalSession(()=>ticket===connectionGeneration&&!document.hidden,{unlock:true});if(privateAllowed){await refresh();status('Personal session unlocked. Tap Start when ready.');}});
+ $('unlock-session').onclick=run(async()=>{
+  if(!session||pendingLock)return;
+  const owner=session,ticket=connectionGeneration;
+  const current=()=>ticket===connectionGeneration&&session===owner&&!document.hidden;
+  if(!await activatePersonalSession(current,{unlock:true})||!current()||!privateAllowed)return;
+  await refresh();
+  if(!current()||!privateAllowed)return;
+  await openCurrentChat();
+  if(current()&&privateAllowed)status('Personal session unlocked. Tap Start when ready.');
+ });
  $('lock-session').onclick=run(async()=>{
-  const identity=session,saved=personalSnapshot,selected=context;userLocked=true;startGeneration++;starting=false;protect();await native.stop();
-  if(!identity||!saved||!selected?.endpoint)return;
+  const identity=session,saved=personalSnapshot,selected=context,connection=connectionGeneration;
+  userLocked=true;startGeneration++;starting=false;protect();
+  if(!identity||!saved||!selected?.endpoint){controls();await native.stop();return;}
   pendingLock??={operation:'lock',operationId:crypto.randomUUID(),declarationId:saved.personalSessionId??crypto.randomUUID(),expectedAudienceRevision:saved.revision,expectedPersonalSessionEpoch:saved.personalSessionEpoch,expectedSessionRevision:selected.revision,endpointId:selected.endpoint.endpointId,expectedEndpointRevision:selected.endpoint.configurationRevision};
   pendingLockBody??=JSON.stringify(pendingLock);
-  try{const locked=await api('/api/runtime/v1/audience/personal-session',pendingLockBody);if(!personalValue(locked)||locked.privateAllowed!==false||locked.personalSessionState!=='locked')throw Error('Lock is unconfirmed.');pendingLock=null;pendingLockBody=null;status('Personal session locked.');}
-  catch(error){status('Locked on this phone. Server confirmation is unavailable; retry Lock when connected.');throw error;}
+  const request=pendingLockBody;
+  const current=()=>connection===connectionGeneration&&session===identity&&request===pendingLockBody;
+  controls();
+  // A failed audio stop must not prevent the server withdrawal.
+  let stopped=true;
+  try{await native.stop();}catch{stopped=false;}
+  if(!current())return;
+  try{
+   const locked=await api('/api/runtime/v1/audience/personal-session',request);
+   if(!current())return;
+   if(!personalValue(locked)||locked.privateAllowed!==false||locked.personalSessionState!=='locked')throw Error('Lock is unconfirmed.');
+   personalGeneration++;personalSnapshot=locked;pendingLock=null;pendingLockBody=null;
+   status(stopped?'Personal session locked.':'Personal session locked. Check the microphone and playback on this phone.');
+  }catch{
+   if(current())status('Locked on this phone. Retry Lock when connected to confirm the server withdrawal.');
+  }
  });
  async function resume(){
   if(resuming||restoring||document.hidden)return;
   resuming=true;
+  const generation=personalGeneration;
   try{
-   nativeState=await native.snapshot();connectionIndicator.update(nativeState.connection);controls();
+   const next=await native.snapshot();if(generation!==personalGeneration||document.hidden)return;
+   nativeState=next;connectionIndicator.update(nativeState.connection);controls();
    if(!session){await restore();return;}
    const identity=session,ticket=connectionGeneration;
    const current=()=>session===identity&&ticket===connectionGeneration&&!document.hidden;
@@ -645,7 +815,9 @@ const settingsNavigation=createSettingsNavigation();
    else{await refresh();if(current())await openCurrentChat();}
   }finally{resuming=false;}
  }
- const updateComposerViewport=()=>{const viewport=window.visualViewport;const inset=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;document.documentElement.style.setProperty('--keyboard-inset',`${Math.round(inset)}px`);};
+ const updateComposerViewport=()=>{const viewport=window.visualViewport;const inset=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;document.documentElement.style.setProperty('--keyboard-inset',`${Math.round(inset)}px`);
+  document.documentElement.dataset.shortChat=String(window.innerHeight-inset<=460);
+  document.documentElement.style.setProperty('--chat-height',`${Math.max(0,Math.round(window.innerHeight-inset))}px`);};
  window.visualViewport?.addEventListener('resize',updateComposerViewport);window.visualViewport?.addEventListener('scroll',updateComposerViewport);window.addEventListener('resize',updateComposerViewport);updateComposerViewport();
  document.addEventListener('lifestream-native-resume',()=>{void resume().catch(error=>status(error.message));});
  document.addEventListener('visibilitychange',()=>{

@@ -56,7 +56,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
   const phone=snapshot?.personalSessionPolicy==='personalDevice';
   const pending=pendingDeny()||denyStoreFailed,active=root.dataset.audienceProtected==='false';
   const current=channelCurrent(),automatic=snapshot?.basis==='automatic'&&!snapshot.privateAllowed;
-  const canResume=current&&!pending&&!changingDesktop&&!automatic&&snapshot?.personalSessionState==='locked';
+  const canResume=current&&channelOwner?.envelope?.impersonating!==true&&!pending&&!changingDesktop&&!automatic&&snapshot?.personalSessionState==='locked';
   unlockButton.hidden=!canResume;
   unlockButton.disabled=!canResume||!!operation&&operation.state!=='active';
   unlockButton.textContent=phone?'Unlock personal session':'Resume private session';
@@ -109,7 +109,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
   owner.endpointRevision=endpoint.configurationRevision;return endpoint;
  };
  const readPersonal=async owner=>{
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);let value;try{value=await owner.auth.request('/api/runtime/v1/audience/personal-session',undefined,false,{headers:{'x-lifestream-user-context':owner.contextRef},signal:controller.signal});}finally{clearTimeout(timeout);}
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);let value;try{value=await owner.auth.request(owner.envelope.impersonating?'/api/runtime/v1/audience':'/api/runtime/v1/audience/personal-session',undefined,false,{headers:{'x-lifestream-user-context':owner.contextRef},signal:controller.signal});}finally{clearTimeout(timeout);}
   if(!exactOwner(owner)||!validSnapshot(value)||!uuid(value.personalSessionEpoch))throw Error('changed');
   return value;
  };
@@ -197,7 +197,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
  // a durable browser preference, and it must cover the page immediately.
  const desktopAction=async(event,kind)=>{
   const sharing=kind==='share',owner=capture();
-  if(event?.isTrusted!==true||closed||changingDesktop||!owner||owner.actorId!==owner.effectiveUserId||
+  if(event?.isTrusted!==true||closed||changingDesktop||!owner||!sharing&&owner.actorId!==owner.effectiveUserId||
     !channelCurrent()||snapshot?.personalSessionPolicy==='personalDevice'||!uuid(snapshot?.personalSessionEpoch))return;
   if(sharing&&root.dataset.audienceProtected!=='false')return;
   const personalEpoch=snapshot.personalSessionEpoch;
@@ -225,7 +225,7 @@ import {isPersonalDailyPersistentSession} from './personal-session-policy.js';
  const unlock=async event=>{
   if(pendingDeny()||denyStoreFailed||denyRecords.size>=16){userLocked=true;status.textContent='Waiting for your lock to be confirmed.';retryPending();return;}
   if(event?.isTrusted!==true||document.hidden||(!document.hasFocus()&&!isPersonalDailyPersistentSession(window.lifestreamAuth?.session))||operation&&operation.state!=='active'||!channelCurrent())return;
-  if(changingDesktop||snapshot?.basis==='automatic'&&!snapshot.privateAllowed)return;
+  if(changingDesktop||channelOwner?.envelope?.impersonating||snapshot?.basis==='automatic'&&!snapshot.privateAllowed)return;
   if(snapshot?.classification==='shared'&&snapshot.personalSessionPolicy!=='personalDevice')return desktopAction(event,'resume');
   const owner=capture();if(!owner||!Number.isSafeInteger(snapshot?.revision)||!uuid(snapshot?.personalSessionEpoch))return;
   const op={id:crypto.randomUUID(),unlockOperationId:crypto.randomUUID(),personalEpoch:snapshot.personalSessionEpoch,owner,revision:snapshot.revision,state:'preparing',sequence:++operationSequence,retired:false};operation=op;userLocked=true;protect(null,'Resuming private chats…','temporaryUnavailable');

@@ -34,7 +34,7 @@ public final class NativeReminderNotifications: NSObject, UNUserNotificationCent
     public func handleRemote(_ info: [AnyHashable: Any], completion: @escaping (Bool) -> Void) {
         guard let (kind,key) = ReminderOccurrence.push(info) else { completion(false); return }
         wake?()
-        if kind == .resolved, let state = try? ledger(), let scope = state.remoteOwner(for:key) ?? state.registeredScope {
+        if kind == .resolved, let state = try? ledger(), let scope = state.remoteOwner(for:key) {
             reconcileIfAwake(scope,completion:completion)
         } else { completion(false) }
     }
@@ -61,10 +61,12 @@ public final class NativeReminderNotifications: NSObject, UNUserNotificationCent
         var bound: ReminderScope?
         do {
             try change { ledger in
-                if let local = response.notification.request.content.userInfo["localScope"] as? String {
+                if response.notification.request.trigger is UNPushNotificationTrigger {
+                    bound = try ledger.dismissRemote(key)
+                } else if let local = response.notification.request.content.userInfo["localScope"] as? String {
                     bound = ledger.partitions.keys.first { self.tag($0) == local }
-                } else { bound = ledger.remoteOwner(for:key) ?? ledger.registeredScope }
-                if let bound { try ledger.dismiss(key, scope:bound) }
+                    if let bound { try ledger.dismiss(key, scope:bound) }
+                }
             }
         } catch { completion(); return }
         wake?()
@@ -81,7 +83,7 @@ public final class NativeReminderNotifications: NSObject, UNUserNotificationCent
             }
             let remote = notification.request.trigger is UNPushNotificationTrigger
             let part = ledger.partitions[scope]
-            if remote && ledger.registeredScope == scope && part?.active.contains(key) != true {
+            if remote && ledger.registeredScope == scope && ledger.remoteOwner(for:key) == scope && part?.active.contains(key) != true {
                 // APS arrived before the foreground poll. After that poll, present only
                 // confirmed active keys even when another renderer holds the card lease.
                 self.foregroundHints[scope,default:[]].insert(key)
@@ -197,6 +199,13 @@ public final class NativeReminderNotifications: NSObject, UNUserNotificationCent
             content.userInfo = ["lifestream":["version":1,"kind":"reminder","key":key],"localScope":tag]
             let request = UNNotificationRequest(identifier:"lifestream.reminder."+tag+"."+key,content:content,trigger:nil)
             try await center.add(request)
+            guard current() else {
+                // Only withdraw this exact app-owned request. A later scope's
+                // notifications may already be present on this installation.
+                center.removePendingNotificationRequests(withIdentifiers:[request.identifier])
+                center.removeDeliveredNotifications(withIdentifiers:[request.identifier])
+                throw ReminderFailure.stale
+            }
             try change { $0.partitions[scope,default:.init()].issued.insert(key) }
         }
     }

@@ -109,3 +109,132 @@ test('legacy typed projection helper snapshots nested values instead of sharing 
   const result = mapPwceSlice(input); input.items[0]!.value.samples.push(2);
   assert.deepEqual(result.items[0]?.value, { samples: [1] });
 });
+
+import {readFileSync} from "node:fs";
+test("the actual published mapping fixture preserves modes, provenance and distinct knowledge states",()=>{
+  const fixture=JSON.parse(readFileSync(new URL("../../contracts/test/fixtures/pwce-mapping.v1.json",import.meta.url),"utf8"));
+  assert.equal(fixture.fixtureSetId,"lifestream.pwce.mapping");
+  assert.equal(fixture.cases.length,13);
+  for(const {mode,response,asOf,expected} of fixture.cases){
+    const binding={...fixture.binding,mode,asOf,...(["prepared","search"].includes(mode)?{}:{subjectRef:fixture.subjectRef,property:fixture.property})};
+    const read=()=>mapPwceContextResponse({...fixture.wire,...response},binding);
+    if(["scope_mismatch","invalid_response"].includes(expected)){
+      assert.throws(read,error(expected));
+      continue;
+    }
+    const slice=read();
+    assert.equal(slice.authorityContextRef,binding.authorityContextRef);
+    assert.equal(slice.sourceRevision,fixture.wire.sourceRevision);
+    assert.equal(slice.queryMode,mode);
+    if(expected==="historical"){
+      assert.equal(slice.items.length,0);
+      assert.equal(slice.history[0]?.value,false);
+      assert.equal(slice.nextCursor,"page.one");
+    }else if(expected==="catalog"){
+      assert.equal(slice.items.length,0);
+      assert.equal(slice.matches[0]?.subjectRef,fixture.subjectRef);
+    }else{
+      const item=slice.items[0]!;
+      assert.equal(item.knowledgeState,expected);
+      if(expected==="current"){
+        assert.equal(item.value,false);
+        assert.deepEqual(item.evidenceRefs,["record.fixture"]);
+      }else if(expected==="conflicted")assert.deepEqual(item.contradictions?.map(c=>c.value),[false,true]);
+      else assert.equal(Object.hasOwn(item,"value"),false);
+    }
+  }
+});
+
+test('summary and evidence detail levels and declared confidence meanings survive the mapping',()=>{
+  const input={...wire,confidence:0.88,unit:'percent',detail:'evidence'};
+  const scoped={...request,mode:'current' as const,detail:'evidence' as const};
+  const result=mapPwceContextResponse(input,scoped);
+  assert.equal(result.detail,'evidence');
+  assert.equal(result.items[0]?.unit,'percent');
+  assert.equal(Object.hasOwn(result.items[0]!,'confidence'),false);
+  const declared={...scoped,confidenceMeaning:'confidence in fixture state classification'};
+  const item=mapPwceContextResponse(input,declared).items[0]!;
+  assert.equal(item.confidence,0.88);
+  assert.equal(item.confidenceMeaning,declared.confidenceMeaning);
+  for(const detail of [null,'full','summary',undefined]){
+    assert.throws(()=>mapPwceContextResponse({...input,detail},scoped));
+  }
+  assert.throws(()=>mapPwceContextResponse({...input,confidenceMeaning:'unrelated'},declared));
+});
+
+test('an out-of-order, repeated or out-of-range history item cannot masquerade as the requested page',()=>{
+  const earlier='2026-09-14T23:59:59Z',later='2026-09-15T00:00:01Z';
+  const first={observationRef:'o1',value:false,eventTime:earlier,recordedAt:when,sourceRef:'source.fixture'};
+  const last={...first,observationRef:'o2',eventTime:when};
+  const read={...request,mode:'history' as const,from:earlier,to:when};
+  assert.equal(mapPwceContextResponse({...wire,observations:[first,last]},read).history.length,2);
+  for(const observations of [[last,first],[first,first],[{...first,eventTime:later}],[{...first,eventTime:null}]]){
+    assert.throws(()=>mapPwceContextResponse({...wire,observations},read));
+  }
+  assert.throws(()=>mapPwceContextResponse({...wire,observations:[first],hasMore:false,nextCursor:'extra'},read));
+  const future={...first,eventTime:later,observationRef:'observation.fixture'};
+  assert.throws(()=>mapPwceContextResponse({...wire,asOf:when,eventTime:later,selected:future,observations:[first]},{
+    ...request,mode:'asOf',asOf:when
+  }));
+});
+
+test('multi-site current requires each requested subject exactly once and no unsupported mode',()=>{
+  const a=wire,b={...wire,siteRef:'home.two',entityRef:'home.two::sensor.flag'};
+  const base={...wire,siteRef:undefined,entityRef:undefined,siteRefs:['home.one','home.two']};
+  const read={...request,siteRefs:base.siteRefs,subjectsBySite:{'home.one':a.entityRef,'home.two':b.entityRef},mode:'current' as const};
+  for(const items of [[a],[a,a],[],[b,b,a]])assert.throws(()=>mapPwceContextResponse({...base,items},read));
+  assert.throws(()=>mapPwceContextResponse({...base,items:[a,b]},{...read,mode:'explain'}));
+  assert.throws(()=>mapPwceContextResponse({...base,observations:[]},{...read,mode:'history'}));
+});
+
+import {mapPwceObjectReferences,mapPwceItemSighting} from '../src/context/pwce-mapping.ts';
+const future=new Date(Date.parse(when)+5000).toISOString();
+const linked={profileId:'pwce-object-assistance.v1',profileVersion:'1.0.1',worldRef:'world',siteRef:'home.one',
+ authorityExpiresAt:future,now:Date.parse(when),ownerBinding:'d'.repeat(64),recipientRef:'local',purpose:'identification'};
+const guid='ff111111-1111-4111-8111-111111111111';
+const frame={mediaRef:'pwce:frame:'+guid,sourceRef:'camera',spaceRef:'room',siteRef:linked.siteRef,
+ purpose:linked.purpose,ownerBinding:linked.ownerBinding,acquiredAt:when,expiresAt:future,integrity:'4'.repeat(64),
+ use:{recipientRef:'local',classification:'private',retention:'ephemeral'},limitations:['fixture']};
+
+test('negotiated opaque references remain separate from ordinary world context',()=>{
+ const selected=mapPwceObjectReferences({mediaRefs:[frame]},linked);
+ assert.deepEqual(selected.mediaRefs,[{mediaRef:frame.mediaRef,sourceRef:'camera',spaceRef:'room',
+  siteRef:'home.one',purpose:'identification',expiresAt:future}]);
+ assert.doesNotMatch(JSON.stringify(selected),/ownerBinding|integrity|recipient|authorityContext/);
+ for(const altered of [{...frame,ownerBinding:'a'.repeat(64)},{...frame,siteRef:'home.two'},{...frame,purpose:'enrollment'},
+   {...frame,mediaRef:'file:///secret'},{...frame,rawMedia:'unexpected'},{...frame,expiresAt:when},
+   {...frame,use:{...frame.use,recipientRef:'other'}}])
+  assert.throws(()=>mapPwceObjectReferences({mediaRefs:[altered]},linked));
+ assert.throws(()=>mapPwceObjectReferences({mediaRefs:[frame]},{...linked,profileVersion:'1.0.0'}));
+ assert.throws(()=>mapPwceContextResponse({...wire,mediaRefs:[frame]},{...request,mode:'current'}));
+ assert.throws(()=>mapPwceSlice({...base,items:[],mediaRefs:[frame]} as any));
+});
+
+test('only the original live selector can supply a watch hint',()=>{
+ const watch={watchRef:'pwce:watch:'+guid,state:'active',expiresAt:future,purpose:'currentReading',
+  remainingEvents:2,selectorRevision:'3'.repeat(64),ownerBinding:linked.ownerBinding};
+ const expectation={...linked,purpose:watch.purpose,selectorRevision:watch.selectorRevision};
+ const accepted=mapPwceObjectReferences({watchRefs:[watch]},expectation);
+ assert.equal(accepted.watchRefs[0]!.watchRef,watch.watchRef);
+ for(const patch of [{selectorRevision:'b'.repeat(64)},{remainingEvents:0},{state:'released'},{expiresAt:when},{token:'no'}])
+  assert.throws(()=>mapPwceObjectReferences({watchRefs:[{...watch,...patch}]},expectation));
+});
+
+test('stored object replies preserve occurrence and refuse current wording for a stale or contradictory sighting',()=>{
+ const seen={siteRef:'home.one',spaceRef:'shop',sourceRef:'camera',evidenceRef:'observation:1',
+   occurredAt:new Date(Date.parse(when)-1000).toISOString(),recordedAt:when,basis:'observed',uncertainty:'reported'};
+ const item={siteRef:seen.siteRef,itemRef:'pwce:item:'+guid,revision:1,state:'current',evaluatedAt:when,
+   validUntil:future,sightings:[seen],limitations:[]};
+ const expect={...linked,itemRef:item.itemRef,maxAgeMs:2000};
+ const good=mapPwceItemSighting(item,expect);
+ assert.equal(good.state,'current');assert.equal(good.validUntil,new Date(Date.parse(when)+1000).toISOString());
+ assert.equal(good.sightings[0]!.occurredAt,seen.occurredAt);
+ const stale=mapPwceItemSighting(item,{...expect,maxAgeMs:800});
+ assert.equal(stale.state,'lastKnown');assert.match(stale.description,/last seen/i);
+ const conflict=mapPwceItemSighting({...item,state:'conflicted',sightings:[
+   {...seen,uncertainty:'conflicting'},{...seen,spaceRef:'hall',evidenceRef:'observation:2',uncertainty:'conflicting'}]},expect);
+ assert.equal(conflict.state,'conflicted');assert.ok(conflict.description.includes('hall')&&conflict.description.includes('shop'));
+ for(const patch of [{siteRef:'foreign'},{validUntil:when},{state:'unavailable'},
+  {sightings:[{...seen,occurredAt:future}]},{sightings:[{...seen,token:'secret'}]}])
+   assert.throws(()=>mapPwceItemSighting({...item,...patch},expect));
+});

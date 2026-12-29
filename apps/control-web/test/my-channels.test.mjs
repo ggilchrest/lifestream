@@ -4,11 +4,11 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 const enabled=!!process.env.PLAYWRIGHT_MODULE;
-async function fixture(t){
+async function fixture(t,target='control'){
  const p={subscriptionId:'synthetic.destination',revision:0,state:'unpaired',botId:null,claimId:null,chatId:null,userId:null},data={transportReady:false,subscriptions:[{id:p.subscriptionId,revision:1,label:'My synthetic chat',channel:'telegram',requestedConversations:true,requestedAlerts:true,pairing:p}]},requests=[];let hold;
  const server=createServer(async(req,res)=>{
   if(req.url.startsWith('/api/')){let input='';for await(const c of req)input+=c;delete data.issued;if(input){const b=JSON.parse(input);requests.push(b);p.revision++;if(b.operation==='issue'){p.state='challenge';p.botId=b.botId;data.issued={subscriptionId:p.subscriptionId,challenge:'synthetic-code-for-ui-only'};}else if(b.operation==='confirm'){assert.equal(b.claimId,p.claimId);p.state='paired';}else if(b.operation==='enable')p.conversationsEnabled=b.conversations;else if(b.operation==='alerts')p.alertsEnabled=b.alerts;else if(b.operation==='acknowledge')data.subscriptions[0].alert.deliveries[0].acknowledgedAt='2026-09-24T12:00:00Z';else p.state='revoked';}const content=JSON.stringify(data),send=()=>{res.setHeader('content-type','application/json');res.end(content);};if(hold){hold(send);hold=null;}else send();return;}
-  if(['/my-channels.js','/styles.css'].includes(req.url)){res.setHeader('content-type',req.url.endsWith('.js')?'text/javascript':'text/css');res.end(await readFile(new URL('..'+req.url,import.meta.url)));return;}
+  if(['/my-channels.js','/styles.css'].includes(req.url)){res.setHeader('content-type',req.url.endsWith('.js')?'text/javascript':'text/css');res.end(await readFile(new URL((target==='daily'?(req.url.endsWith('.js')?'../../daily-web/owners':'../../daily-web'):'..')+req.url,import.meta.url)));return;}
   res.end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><main class="shell card"></main></html>');
  });await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port;
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));await page.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());await page.goto(base+'/#account');await page.evaluate(async()=>{window.identity='synthetic.session';const {installMyChannels}=await import('/my-channels.js');installMyChannels({anchor:document.querySelector('main'),identity:()=>window.identity,api:async(path,options)=>(await fetch(path,options)).json()});});
@@ -32,3 +32,19 @@ test('subscriber controls alert consent independently, acknowledges only own rec
  await page.getByRole('button',{name:'Acknowledge my alert',exact:true}).click();await page.getByText('Acknowledged:',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Acknowledge my alert'}).count(),0);
  f.data.alertsAvailable=false;f.data.conversationsAvailable=false;await f.refresh();await page.getByRole('button',{name:'Disable alerts',exact:true}).click();await page.getByText('Alert delivery is disabled.',{exact:false}).waitFor();assert.equal(f.p.conversationsEnabled,true);assert.equal(await page.getByRole('button',{name:'Enable alerts',exact:true}).count(),0);await page.getByRole('button',{name:'Disable conversations',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('[data-mine-refresh]').disabled);assert.deepEqual(f.requests.map(r=>r.operation),['alerts','acknowledge','alerts','enable']);
 });
+
+for (const target of ['daily','control'])test(target+' explains one private test only after enablement and never sends on refresh',
+  {skip:!enabled},async t=>{
+    const f=await fixture(t,target);
+    await f.page.setViewportSize({width:360,height:720});
+    Object.assign(f.p,{state:'paired',revision:4,botId:'9999',conversationsEnabled:false});
+    Object.assign(f.data,{conversationsAvailable:true,configuredBotId:'9999'});
+    await f.refresh();
+    assert.equal(await f.page.getByText(/Send \/test/).count(),0);
+    await f.page.getByRole('button',{name:'Enable conversations',exact:true}).click();
+    const hint=f.page.getByText(/Send \/test/);
+    await hint.waitFor();
+    assert.match(await hint.innerText(),/five minutes.*\/privacy.*\/stop/);
+    await f.refresh();assert.deepEqual(f.requests.map(r=>r.operation),['enable']);
+    assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  });

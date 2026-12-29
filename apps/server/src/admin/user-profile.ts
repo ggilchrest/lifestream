@@ -41,9 +41,10 @@ export class UserProfileAdministration {
     const profile = this.active(principalId); if (!profile) return [];
     const scope = profile.assistantScopes.find(item => item.assistantId === assistantId);
     if (!scope || !scope.audiences.includes("authenticatedSession") || !["conversation", "personalization", "mention"].every(purpose => scope.purposes.includes(purpose))) return [];
-    return profile.declarations.filter(item => scope.allowedKeys.includes(item.key)).map(item => ({ id: `user-profile:${profile.profileId}:${item.key}`, revision: profile.revision, content: `${item.key}: ${item.value}`, sourceFamily: `user-declaration:${profile.userId}`, status: "approved", use: /^(?:communication|style|terminology|explanation|convention)[.:]/u.test(item.key) ? "baseline" : "relevant", personalization: true, mention: true, uncertainty: "attributed declaration, not independent verification" }));
+    const origin=profile.sourceRefs.find(value=>value.startsWith('administrative:'));
+    return profile.declarations.filter(item => scope.allowedKeys.includes(item.key)).map(item => ({ id: `user-profile:${profile.profileId}:${item.key}`, revision: profile.revision, content:(origin?'Administratively declared for this account. ':'')+`${item.key}: ${item.value}`, sourceFamily:origin??`user-declaration:${profile.userId}`, status: "approved", use: /^(?:communication|style|terminology|explanation|convention)[.:]/u.test(item.key) ? "baseline" : "relevant", personalization: true, mention: true, uncertainty: "attributed declaration, not independent verification" }));
   }
-  handle(method: string, operation: string | undefined, principalId: string, raw: Record<string, unknown>, canUseAssistant: (id: string) => boolean): { status: number; body: Record<string, unknown> } {
+  handle(method: string, operation: string | undefined, principalId: string, raw: Record<string, unknown>, canUseAssistant: (id: string) => boolean,assertedBy=principalId): { status: number; body: Record<string, unknown> } {
     try {
       if (method === "GET" && !operation) return { status: 200, body: { identity: this.identity(principalId), profiles: this.list(principalId), limitations: ["Only this authenticated subject's declarations are available. Relationship history, conversation, adaptations and grants are never shared.", "Current speaker and physical audience are not inferred from this mapping."] } };
       if (method === "GET" && operation === "export") return { status: 200, body: { profiles: this.list(principalId), scope: "authenticatedSubject", grantsIncluded: false, externalCopiesRevocable: false } };
@@ -56,7 +57,7 @@ export class UserProfileAdministration {
         requireValue(profiles.length < 32, "Retained profile revision capacity reached", 409);
         const declarations = previous?.declarations ?? raw.declarations, assistantScopes = previous?.assistantScopes ?? raw.assistantScopes;
         const now = new Date().toISOString();
-        const profile = { schemaVersion: "1.0.0", profileId: randomUUID(), userId: identity.userId, deploymentId: identity.deploymentId, revision: (profiles.at(-1)?.revision ?? 0) + 1, status: "draft", subjectRef: `authenticated-principal:${principalId}`, declarations, assistantScopes, consentRefs: [], sourceRefs: [`declaration:${principalId}`], createdAt: now, validFrom: now, revokedAt: null } as UserProfile;
+        const profile = { schemaVersion: "1.0.0", profileId: randomUUID(), userId: identity.userId, deploymentId: identity.deploymentId, revision: (profiles.at(-1)?.revision ?? 0) + 1, status: "draft", subjectRef: `authenticated-principal:${principalId}`, declarations, assistantScopes, consentRefs: [], sourceRefs: previous?.sourceRefs??[assertedBy===principalId?`declaration:${principalId}`:`administrative:${assertedBy}`], createdAt: now, validFrom: now, revokedAt: null } as UserProfile;
         requireValue(validator.validate("https://lifestream.dev/contracts/user-profile/1.0.0", profile).valid, "User Profile schema validation failed");
         requireValue(profile.declarations.length <= 64 && profile.assistantScopes.length <= 16 && new Set(profile.declarations.map(item => item.key)).size === profile.declarations.length, "Bounded unique declarations and Assistant subsets required");
         requireValue(profile.declarations.every(item => ["string", "number", "boolean"].includes(typeof item.value) && String(item.value).length <= 2000 && !/password|credential|private.key|access.token/iu.test(item.key)), "Only bounded scalar declarations without credential fields are supported");
@@ -72,7 +73,7 @@ export class UserProfileAdministration {
         requireValue(target!.assistantScopes.every(scope => canUseAssistant(scope.assistantId)), "Assistant permission was revoked", 403);
         this.db.transaction(tx => {
           if (active) {const payload=JSON.stringify({ ...active, status: "superseded" });invalidateCanonicalPresenceConfiguration(this.db);tx.run("UPDATE user_profile_revisions SET status='superseded',payload_json=? WHERE profile_id=?", payload, active.profileId);}
-          const payload=JSON.stringify({ ...target, status: "active", consentRefs: [`local-profile-review:${target!.profileId}:${principalId}`] });invalidateCanonicalPresenceConfiguration(this.db);tx.run("UPDATE user_profile_revisions SET status='active',payload_json=? WHERE profile_id=?", payload, target!.profileId);
+          const payload=JSON.stringify({ ...target, status: "active", consentRefs: [`local-profile-review:${target!.profileId}:${assertedBy}`] });invalidateCanonicalPresenceConfiguration(this.db);tx.run("UPDATE user_profile_revisions SET status='active',payload_json=? WHERE profile_id=?", payload, target!.profileId);
         });
       } else if (operation === "revoke") {
         requireValue(target!.status === "active", "Only the current active profile can be revoked", 409);

@@ -25,7 +25,7 @@ async function restoreWindow(page) {
   });
 }
 
-test('a returning Assistant manager can start a chat and reply after focus returns', {
+for(const access of ['admin','use'])test('a returning '+(access==='admin'?'Assistant manager':'chat member')+' can send and read a saved reply after focus and administrative expiry', {
   skip:!process.env.PLAYWRIGHT_MODULE, timeout:45000
 },async t=>{
   const old=process.umask(0o077);
@@ -60,7 +60,7 @@ test('a returning Assistant manager can start a chat and reply after focus retur
   const {assistantId,profile}=await post('/api/admin/v1/assistants',{displayName:'Aspen'});
   await post('/api/admin/v1/assistants/'+assistantId+'/activate',{profileId:profile.profileId,expectedActiveRevision:null});
   const {principalId}=await post('/api/auth/v1/accounts',{username:'member',password});
-  await post('/api/auth/v1/permissions',{assistantId,principalId,access:'admin'});
+  await post('/api/auth/v1/permissions',{assistantId,principalId,access});
 
   const page=await browser.newPage();
   page.setDefaultTimeout(7500);

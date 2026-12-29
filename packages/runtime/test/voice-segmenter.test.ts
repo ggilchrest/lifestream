@@ -69,7 +69,21 @@ test("complete input emits individual sentences and incomplete controls never le
   assert.deepEqual(segmenter.push(" [[private. unfinished"), []);
   assert.deepEqual(segmenter.flush(), []);
 });
-test("latency metrics use actual playback sample and one clock", () => { const milestones = [{ name: "turn.commit", clockId: "virtual", reading: 10 }, { name: "inference.first-token", clockId: "virtual", reading: 20 }, { name: "segment.first", clockId: "virtual", reading: 25 }, { name: "tts.first-audio", clockId: "virtual", reading: 30 }, { name: "playback.first-sample", clockId: "virtual", reading: 40 }]; assert.deepEqual(calculateLatency(milestones), { ttft: 10, ttfsw: 30, firstSegment: 15 }); assert.throws(() => calculateLatency([...milestones, { name: "x", clockId: "wall", reading: 1 }]), /clock/); });
+test("speech latency distinguishes control tokens, cue, first sample and audible answer", () => {
+  const at = (name: string, reading: number) => ({ name, clockId: "virtual", reading });
+  const milestones = [
+    at("turn.commit", 10), at("inference.first-token", 11), at("cue.onset", 13),
+    at("segment.first", 25), at("tts.first-audio", 30), at("playback.first-sample", 40)
+  ];
+  assert.deepEqual(calculateLatency(milestones), { ttft: null, ttfsw: null, firstSegment: 15, firstSample: 30 });
+  milestones.splice(3, 0, at("inference.first-useful-token", 20));
+  milestones.push(at("playback.first-audible-word", 100));
+  assert.deepEqual(calculateLatency(milestones), { ttft: 10, ttfsw: 90, firstSegment: 15, firstSample: 30 });
+  assert.throws(() => calculateLatency([...milestones, { name: "x", clockId: "wall", reading: 110 }]), /clock/);
+  for (const reading of [-1, 99, NaN, Infinity])
+    assert.throws(() => calculateLatency([...milestones, at("end", reading)]), /clock/);
+  assert.throws(() => calculateLatency([...milestones, at("turn.commit", 101)]), /turn/);
+});
 test('hidden reasoning stays suppressed at every delta split',()=>{
   const text='Hello. <think>Never speak this. Nor this! Another private thought.</think> Keep 3.14 mg, not 4 mg.';
   for(let split=0;split<=text.length;split++){

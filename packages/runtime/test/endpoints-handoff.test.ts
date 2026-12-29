@@ -20,3 +20,20 @@ test('output leases serialize speakers, expire, fence stale releases and preserv
 });
 
 test('an expired audio lease cannot become a new handoff owner',()=>{const service=new SessionHandoffService();service.seedLease(seed);assert.equal(service.handoff(request({occurredAt:seed.expiresAt})).reason,'lease_expired');});
+
+test('an idle two-session fence cannot overlap live output or admit a delayed release',()=>{
+ const owners=new SessionHandoffService(),at=Date.now();
+ const a=owners.acquire('here','first','old',new Date(at+200).toISOString(),at);
+ assert.equal(owners.fenceIdlePair('here','there',at),null);
+ assert.ok(owners.owns(a,at));
+ const check=owners.fenceIdlePair('here','there',at+201);
+ assert.ok(check?.());
+ assert.equal(owners.release(a),false);
+ assert.equal(owners.owns(a,at+201),false);
+ const next=owners.acquire('there','second','new',new Date(at+1200).toISOString(),at+201);
+ assert.equal(check!(),false);
+ assert.equal(owners.fenceIdlePair('here','there',at+201),null);
+ assert.equal(owners.owns(next,at+201),true);
+ owners.release(next);
+ assert.equal(check!(),false);
+});

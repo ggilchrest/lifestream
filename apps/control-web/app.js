@@ -11,7 +11,18 @@ const attentionManaged=d=>d&&(d.sensitive===true||d.activation!=='automatic'||d.
 function renderAttention(profile){for(const input of attentionPanel.querySelectorAll('input')){const d=profile?.adaptivePersonaPolicy?.dimensions?.find(d=>d.key===input.value);input.checked=!!d;input.disabled=!profile||attentionManaged(d);input.title=attentionManaged(d)?'This existing advanced policy is preserved; it cannot be broadened here.':'';}}
 function attentionPolicy(data){const prior=selectedProfile?.adaptivePersonaPolicy?.dimensions??[],selected=new Set(data.getAll('attentionTopic')),keys=new Set(attentionTopics.map(t=>'attention'+t));return {dimensions:[...prior.filter(d=>!keys.has(d.key)||attentionManaged(d)||selected.has(d.key)),...attentionTopics.map(t=>'attention'+t).filter(key=>selected.has(key)&&!prior.some(d=>d.key===key)).map(key=>({key,valueType:'number',minimum:-1,maximum:1,maxDeltaPerDreamingRun:.05,maxDeltaPer30Days:.20,minimumIndependentEvidence:2,sensitive:false,activation:'automatic'}))]};}
 const assistantNames=new Map();
-async function renderAssistantList(){if(window.lifestreamAuth.mode!=='local-password'||!window.lifestreamAuth.session)return;const principal=window.lifestreamAuth.session.principalId;try{const listed=await api('/api/admin/v1/assistants');if(window.lifestreamAuth.session?.principalId!==principal)return;const list=$('assistant-list');list.replaceChildren();assistantNames.clear();for(const item of listed.assistants){const button=document.createElement('button');button.type='button';button.className='assistant-item'+(item.assistantId===current?.assistantId?' selected':'');const profile=item.profiles.find(p=>p.status==='active')||item.profiles.at(-1);button.textContent=profile?.displayName||'Assistant';assistantNames.set(item.assistantId,button.textContent);button.onclick=async()=>{const ticket=++assistantSelectionVersion;current=null;selectedProfile=null;relationship=null;render();for(const element of document.querySelectorAll('.memory-tools .revisions'))element.replaceChildren();try{const selected=await api(`/api/admin/v1/assistants/${item.assistantId}`);if(ticket!==assistantSelectionVersion||window.lifestreamAuth.session?.principalId!==principal)return;current=selected;relationship=null;for(const element of document.querySelectorAll('.memory-tools .revisions'))element.replaceChildren();render();await refreshMemory();await refreshAdaptations();}catch(error){show(error.message,true)}};list.append(button);}}catch(error){show(error.message,true)}}
+let listingGeneration=0;
+function mayDisplayProfiles(){return document.documentElement.dataset.audienceProtected!=='true';}
+async function renderAssistantList(){
+ if(window.lifestreamAuth.mode!=='local-password'||!window.lifestreamAuth.session||!mayDisplayProfiles())return;
+ const {principalId:principal,sessionId}=window.lifestreamAuth.session,generation=++listingGeneration;
+ try{
+  const listed=await api('/api/admin/v1/assistants');
+  if(generation!==listingGeneration||sessionId!==window.lifestreamAuth.session?.sessionId||!mayDisplayProfiles())return;
+  const list=$('assistant-list');list.replaceChildren();assistantNames.clear();for(const item of listed.assistants){const button=document.createElement('button');button.type='button';button.className='assistant-item'+(item.assistantId===current?.assistantId?' selected':'');const profile=item.profiles.find(p=>p.status==='active')||item.profiles.at(-1);button.textContent=profile?.displayName||'Assistant';assistantNames.set(item.assistantId,button.textContent);button.onclick=async()=>{const ticket=++assistantSelectionVersion;current=null;selectedProfile=null;relationship=null;render();for(const element of document.querySelectorAll('.memory-tools .revisions'))element.replaceChildren();try{const selected=await api(`/api/admin/v1/assistants/${item.assistantId}`);if(ticket!==assistantSelectionVersion||window.lifestreamAuth.session?.principalId!==principal)return;current=selected;relationship=null;for(const element of document.querySelectorAll('.memory-tools .revisions'))element.replaceChildren();render();await refreshMemory();await refreshAdaptations();}catch(error){show(error.message,true)}};list.append(button);}
+  return listed.assistants;
+ }catch(error){if(generation===listingGeneration&&mayDisplayProfiles())show(error.message,true);}
+}
 function render(){
  $('save').disabled=!current;
  $('activate').hidden=!current||current.profiles.at(-1)?.status!=='draft';
@@ -127,9 +138,13 @@ async function submitProfile(applyOnly){
 }
 $('profile-form').addEventListener('submit',event=>{event.preventDefault();void submitProfile(false);});
 $('activate').addEventListener('click',()=>{if(!$('activate').hidden)void submitProfile(true);});
-$('export').addEventListener('click',async()=>{try{const body=await api(`/api/admin/v1/assistants/${current.assistantId}/export`);const blob=new Blob([JSON.stringify(body,null,2)],{type:'application/json'});const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=`assistant-${current.assistantId}.json`;link.click();URL.revokeObjectURL(link.href);show('Assistant export downloaded.')}catch(error){show(error.message,true)}});refresh();
-const importButton=document.createElement('button');importButton.type='button';importButton.className='quiet';importButton.textContent='Import definition';const importFile=document.createElement('input');importFile.type='file';importFile.accept='application/json,.json';importFile.hidden=true;document.querySelector('#profile-form .actions')?.append(importButton,importFile);importButton.addEventListener('click',()=>importFile.click());importFile.addEventListener('change',async event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file||!current||!selectedProfile)return;try{const definition=JSON.parse(await file.text());const imported=definition.profile||(Array.isArray(definition.profiles)?definition.profiles.at(-1):definition);const body=await api(`/api/admin/v1/assistants/${current.assistantId}/import`,{method:'POST',body:JSON.stringify({schemaVersion:'1.0.0',dataScope:'assistant-profiles',assistantId:current.assistantId,expectedRevision:selectedProfile.revision,profile:imported})});show(`Imported definition preview only — changed: ${body.changedFields.join(', ')||'none'}. Nothing was activated or saved.`)}catch(error){show(error.message,true)}});
-const rollbackPanel=document.createElement('section');rollbackPanel.className='revision-area';rollbackPanel.id='profile-rollback';rollbackPanel.innerHTML='<div class="section-head"><div><p class="eyebrow">ROLLBACK</p><h3>Prepare a historical revision</h3></div></div><p class="muted">Review an earlier version before restoring it.</p><div id="rollback-results" class="revisions"><p class="muted">No superseded revisions.</p></div>';$('profile-history').append(rollbackPanel);const refreshRollback=()=>{const results=document.querySelector('#rollback-results');if(!results||!current)return;const historical=current.profiles.filter(profile=>profile.status==='superseded');results.innerHTML=historical.length?historical.map(profile=>`<div class="revision"><div><strong>Revision ${profile.revision}</strong><span>Superseded</span></div><button type="button" class="quiet" data-rollback-id="${profile.profileId}">Prepare rollback</button></div>`).join(''):'<p class="muted">No superseded revisions.</p>'};document.querySelector('#rollback-results')?.addEventListener('click',async event=>{const button=event.target.closest('[data-rollback-id]');if(!button||!current)return;try{const body=await api(`/api/admin/v1/assistants/${current.assistantId}/rollback`,{method:'POST',body:JSON.stringify({profileId:button.dataset.rollbackId,expectedActiveRevision:current.activeProfile?.revision??null})});current=await api(`/api/admin/v1/assistants/${current.assistantId}`);render();refreshRollback();show(`Rollback draft prepared from revision ${body.profile.revision}. Review it and choose Apply changes.`)}catch(error){show(error.message,true)}});new MutationObserver(refreshRollback).observe(document.querySelector('#revisions'),{childList:true});refreshRollback();
+refresh();
+installations.push(import('./profile-import.js').then(({installProfileTransfer})=>installProfileTransfer({
+ api,show,selection:()=>({assistant:current,profile:selectedProfile,version:assistantSelectionVersion}),
+ updated:assistant=>{current=assistant;render();$('profile-advanced').open=true;}
+})).catch(()=>show('File review is unavailable. Reload to retry.',true)));
+const rollbackPanel=document.createElement('section');rollbackPanel.className='revision-area';rollbackPanel.id='profile-rollback';rollbackPanel.innerHTML='<div class="section-head"><div><p class="eyebrow">ROLLBACK</p><h3>Prepare a historical revision</h3></div></div><p class="muted">Review an earlier version before restoring it.</p><div id="rollback-results" class="revisions"><p class="muted">No superseded revisions.</p></div>';$('profile-history').append(rollbackPanel);const refreshRollback=()=>{const results=document.querySelector('#rollback-results');if(!results||!current)return;const historical=current.profiles.filter(profile=>profile.status==='superseded');results.innerHTML=historical.length?historical.map(profile=>`<div class="revision"><div><strong>Revision ${profile.revision}</strong><span>Superseded</span></div><button type="button" class="quiet" data-rollback-id="${profile.profileId}">Prepare rollback</button></div>`).join(''):'<p class="muted">No superseded revisions.</p>'};
+new MutationObserver(refreshRollback).observe(document.querySelector('#revisions'),{childList:true});refreshRollback();
 const relationshipTools=document.createElement('section');relationshipTools.className='memory-tools';relationshipTools.id='relationship-overview';relationshipTools.innerHTML='<div class="section-head"><div><p class="eyebrow">PEOPLE &amp; CONTEXT</p><h3>Assistant Relationships</h3></div></div><p class="muted">Review scoped relationship candidates before they affect ordinary replies.</p><div class="actions"><button id="relationship-create" type="button">Start relationship review</button><button id="relationship-refresh" type="button" class="secondary">Refresh</button><button id="relationship-skip" type="button" class="quiet">Skip setup</button></div><div id="relationship-results" class="revisions"><p class="muted">Create an Assistant first.</p></div>';document.querySelector('.editor').append(relationshipTools);
 let relationship=null,relationshipLoadVersion=0;const refreshRelationships=async()=>{if(!current)return;const ticket=++relationshipLoadVersion,assistantId=current.assistantId;try{const body=await api(`/api/admin/v1/assistants/${current.assistantId}/relationships`);if(current?.assistantId!==assistantId||ticket!==relationshipLoadVersion)return;relationship=body.relationships.find(item=>item.relationshipId===relationship?.relationshipId)||body.relationships[0]||null;$('relationship-create').hidden=!!relationship;$('relationship-skip').hidden=!relationship;window.dispatchEvent(new CustomEvent('lifestream-relationship'));if(!relationship){$('relationship-results').innerHTML='<p class="muted">No relationship review yet.</p>';return}$('relationship-results').innerHTML=`<div class="revision"><div><strong>Your relationship</strong><span>${esc(relationship.status)} · revision ${relationship.revision}</span></div><button type="button" class="quiet" id="relationship-add-candidate">Suggest a memory</button></div>${relationship.candidates.map(candidate=>`<div class="revision relationship-candidate"><div class="relationship-candidate-main"><strong>${esc(candidate.content)}</strong><div class="relationship-fields"><span><b>Status</b>${esc(candidate.status)}</span><span><b>Uncertainty</b>${esc(candidate.uncertainty)}</span><span><b>Source</b>${esc(candidate.source)}</span><span><b>Source Family</b>${esc(candidate.sourceFamily)}</span></div></div>${candidate.status==='pending'?`<div class="actions"><button type="button" data-candidate-id="${esc(candidate.candidateId)}" data-decision="approved">Approve</button><button type="button" class="quiet" data-candidate-id="${esc(candidate.candidateId)}" data-decision="rejected">Reject</button></div>`:''}</div>`).join('')||'<p class="muted">No candidates yet.</p>'}`;$('relationship-add-candidate').onclick=async()=>{const content=window.prompt('Candidate context');if(content?.trim()){await api(`/api/admin/v1/assistants/${current.assistantId}/relationships/${relationship.relationshipId}/candidates`,{method:'POST',body:JSON.stringify({content,source:'synthetic-note',sourceFamily:'fixture',uncertainty:'medium',expectedRevision:relationship.revision,idempotencyKey:crypto.randomUUID()})});await refreshRelationships();show('Candidate added for review.')}}}catch(error){show(error.message,true)}};
 $('relationship-create').onclick=async()=>{if(current){const body=await api(`/api/admin/v1/assistants/${current.assistantId}/relationships`,{method:'POST',body:JSON.stringify({})});relationship=body.relationship;await refreshRelationships();show('Relationship review started.')}};$('relationship-refresh').onclick=refreshRelationships;$('relationship-skip').onclick=async()=>{if(relationship){await api(`/api/admin/v1/assistants/${current.assistantId}/relationships/${relationship.relationshipId}/skip`,{method:'POST',body:JSON.stringify({expectedRevision:relationship.revision,idempotencyKey:crypto.randomUUID()})});await refreshRelationships();show('Setup skipped. You can still chat.')}};$('relationship-results').onclick=async event=>{const button=event.target.closest('[data-candidate-id]');if(button&&relationship){await api(`/api/admin/v1/assistants/${current.assistantId}/relationships/${relationship.relationshipId}/candidates/${button.dataset.candidateId}/decision`,{method:'POST',body:JSON.stringify({decision:button.dataset.decision,expectedRevision:relationship.revision,idempotencyKey:crypto.randomUUID()})});await refreshRelationships();show(`Candidate ${button.dataset.decision}.`)}};
@@ -140,10 +155,54 @@ const relationshipLab=document.createElement('section');relationshipLab.classNam
 installations.push(import('./relationship-lab.js').then(({installRelationshipLab})=>installRelationshipLab({anchor:relationshipLab,api,context:()=>current?{assistantId:current.assistantId,relationship}:null,show})).catch(error=>show(error.message,true)));
 
 // Clear subject-scoped state on sign-out/account change before any new view is shown.
-let administrationPrincipal=null;window.addEventListener('lifestream-auth',async event=>{const auth=event.detail;if(auth.mode!=='local-password')return;const principal=auth.session?.principalId||null;if(principal===administrationPrincipal)return;administrationPrincipal=principal;assistantNames.clear();const ticket=++assistantSelectionVersion;current=null;selectedProfile=null;relationship=null;render();for(const element of document.querySelectorAll('.memory-tools .revisions'))element.replaceChildren();if(principal){try{const listed=await api('/api/admin/v1/assistants');if(administrationPrincipal!==principal||ticket!==assistantSelectionVersion)return;if(listed.assistants.length){
- let initial=listed.assistants[0];
- try{const [prior,id]=JSON.parse(sessionStorage.getItem('lifestream.control.selection')||'[]');if(prior===auth.session.principalId)initial=listed.assistants.find(a=>a.assistantId===id)??initial;}catch{}
- const selected=await api(`/api/admin/v1/assistants/${initial.assistantId}`);if(administrationPrincipal!==principal||ticket!==assistantSelectionVersion)return;current=selected;render();}}catch(error){show(error.message,true)}}});
+let administrationSession=null,initialSelection=null;
+async function selectInitialAssistant(){
+ const selection=initialSelection,auth=window.lifestreamAuth;
+ if(!selection||current||!mayDisplayProfiles())return;
+ const {principalId,sessionId,ticket}=selection;
+ const active=()=>selection===initialSelection&&sessionId===auth.session?.sessionId&&
+   principalId===auth.session?.principalId&&ticket===assistantSelectionVersion&&!current&&mayDisplayProfiles();
+ if(!active())return;
+ const choices=await renderAssistantList();
+ if(!active()||!choices)return;
+ if(!choices.length){initialSelection=null;return;}
+ let initial=choices[0];
+ try{
+  const [actor,id]=JSON.parse(sessionStorage.getItem('lifestream.control.selection')||'[]');
+  if(actor===principalId)initial=choices.find(a=>a.assistantId===id)??initial;
+ }catch{}
+ try{
+  const generation=listingGeneration;
+  const selected=await api(`/api/admin/v1/assistants/${initial.assistantId}`);
+  if(!active()||generation!==listingGeneration)return;
+  initialSelection=null;current=selected;render();
+ }catch(error){if(active())show(error.message,true);}
+}
+function syncAdministration(auth){
+ if(auth.mode!=='local-password')return;
+ const sessionId=auth.session?.sessionId??null;
+ if(sessionId===administrationSession)return;
+ administrationSession=sessionId;
+ assistantNames.clear();listingGeneration++;
+ const ticket=++assistantSelectionVersion;
+ current=null;selectedProfile=null;relationship=null;initialSelection=null;
+ render();
+ for(const element of document.querySelectorAll('.memory-tools .revisions'))element.replaceChildren();
+ if(sessionId){
+  initialSelection={sessionId,principalId:auth.session.principalId,ticket};
+  void selectInitialAssistant();
+ }
+}
+window.addEventListener('lifestream-auth',event=>syncAdministration(event.detail));
+// The session request can finish before this script attaches its listener.
+// Deduplicate by the actual session so an older event cannot reset selection.
+void window.lifestreamAuth.ready.then(()=>syncAdministration(window.lifestreamAuth));
+window.addEventListener('lifestream-audience',event=>{
+ if(!event.detail?.privateAllowed){listingGeneration++;return;}
+ // Initial sign-in can finish before a fresh audience observation. Recheck
+ // only the outstanding startup selection, never a later manual choice.
+ if(initialSelection&&!current)void selectInitialAssistant();
+});
 
 $('memory-results').addEventListener('click',async event=>{const button=event.target.closest('[data-memory-history-id]');if(!button||!current)return;try{const body=await api(`/api/admin/v1/assistants/${current.assistantId}/memories/${button.dataset.memoryHistoryId}/history`);const container=document.createElement('div');container.className='revision';for(const item of body.history){const line=document.createElement('p');line.textContent=`Revision ${item.revision}: ${item.eventType} · ${item.payload.proposedContent||item.payload.status||''}`;container.append(line);}const pending=body.history.filter(item=>item.eventType==='correctionProposed').at(-1);if(pending&&!body.history.some(item=>item.eventType==='correctionApplied')){const apply=document.createElement('button');apply.type='button';apply.textContent='Apply reviewed correction';apply.onclick=async()=>{try{await api(`/api/admin/v1/assistants/${current.assistantId}/memories/${button.dataset.memoryHistoryId}/correction`,{method:'POST',body:JSON.stringify({applyRevision:pending.revision,expectedRevision:Number(button.dataset.memoryCurrentRevision)})});await refreshMemory();show('Correction applied as a new record; original retained as superseded.');}catch(error){show(error.message,true)}};container.append(apply);}$('memory-results').append(container);}catch(error){show(error.message,true)}});
 
@@ -200,6 +259,9 @@ for(const event of ['lifestream-control-view','lifestream-auth','lifestream-audi
 document.addEventListener('visibilitychange',updateEmail);
 window.addEventListener('pagehide',retireEmail);
 window.addEventListener('pageshow',updateEmail);
-const {installWorkspace}=await import('./workspace.js');installWorkspace();if(current)await refreshRelationships();}).catch(error=>show(error.message,true));
+const {installWorkspace}=await import('./workspace.js');installWorkspace();if(current)await refreshRelationships();}).catch(error=>{
+  window.dispatchEvent(new Event('lifestream-control-unavailable'));
+  show(error.message,true);
+});
 
 $('memory-results').addEventListener('click',async event=>{const button=event.target.closest('[data-memory-forget-id]');if(!button||!current)return;try{const path=`/api/admin/v1/assistants/${current.assistantId}/relationships/${button.dataset.memoryRelationship}`,value=await api(path);const result=await api(path+'/privacy',{method:'POST',body:JSON.stringify({action:'forget-derived-information',expectedRevision:value.relationship.revision,idempotencyKey:crypto.randomUUID(),targets:[{kind:'memory',id:button.dataset.memoryForgetId,revision:Number(button.dataset.memoryRevision)}]})});await refreshMemory();window.dispatchEvent(new CustomEvent('lifestream-relationship'));show(result.receipt.status==='completed'?'Memory payload forgotten; dependent context invalidated. External copies are not erased.':'Forgetting recorded; cleanup remains pending in Recovery & privacy.');}catch(error){show(error.message,true)}});

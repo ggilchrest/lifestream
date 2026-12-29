@@ -76,15 +76,21 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
   assertCurrent(binding: GrantOwnerBinding, principalId: string): void {
     if (!this.isSelected()) unavailable('capability_provider_changed', 409);
     if (binding.environmentId !== this.environmentId || !binding.sessionId || !Number.isFinite(this.now())) unavailable('authority_scope_changed', 409);
-    const session = this.database.connection.prepare('SELECT 1 FROM local_sessions WHERE session_id=? AND principal_id=? AND revoked=0').get(binding.sessionId, principalId);
-    const endpoint = readSessionEndpoint(this.database, binding.sessionId).endpoint;
-    if (!session || !endpoint || endpoint.endpointId !== binding.endpointId || endpoint.privacyClass !== 'personal' || endpoint.health !== 'healthy' ||
-      !this.database.connection.prepare('SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1').get(principalId, binding.assistantId)) unavailable('authority_scope_changed', 409);
+    const actor=this.auth.hostSessionContext(binding.sessionId);
+    const user=this.auth.effectiveUser(actor);
+    const endpoint=readSessionEndpoint(this.database,binding.sessionId).endpoint;
+    if(user!==principalId||!endpoint||endpoint.endpointId!==binding.endpointId||endpoint.privacyClass!=='personal'||endpoint.health!=='healthy'||
+       !this.auth.canAdminister(actor,binding.assistantId))unavailable('authority_scope_changed',409);
+    if(actor.principalId!==user&&!this.auth.isSystemAdministrator(actor))unavailable('authority_scope_changed',409);
+  }
+  private delegation(sessionId:string){
+    const actor=this.auth.hostSessionContext(sessionId),binding=actor.effectiveContext;
+    return binding&&actor.principalId!==binding.effectiveUserId?{acting:binding}:{};
   }
   private hostRevision(binding: GrantOwnerBinding, principalId: string): string {
     this.assertCurrent(binding, principalId);
     const owner = { assistantId: binding.assistantId, endpointId: binding.endpointId, environmentId: binding.environmentId, sessionId: binding.sessionId };
-    return hash({ owner, principalId, endpoint: readSessionEndpoint(this.database, binding.sessionId!), providerRef: this.providerRef });
+    return hash({ owner, principalId,...this.delegation(binding.sessionId!), endpoint: readSessionEndpoint(this.database, binding.sessionId!), providerRef: this.providerRef });
   }
   private ownerRevision(binding: GrantOwnerBinding, principalId: string, issuingRequestId: string | null = null): string {
     this.assertCurrent(binding, principalId);
@@ -93,7 +99,7 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
     // issuance from this final comparison; other grant changes still invalidate.
     const grants = this.database.connection.prepare("SELECT grant_id,sha256 FROM canonical_grants WHERE principal_id=? AND assistant_id=? AND (? IS NULL OR COALESCE(json_extract(payload_json,'$.grantRequestId'),'') != ?) ORDER BY grant_id").all(principalId, binding.assistantId, issuingRequestId, issuingRequestId);
     const owner = { assistantId: binding.assistantId, endpointId: binding.endpointId, environmentId: binding.environmentId, sessionId: binding.sessionId };
-    return hash({ binding: owner, principalId, endpoint, grants, providerRef: this.providerRef });
+    return hash({ binding: owner, principalId,...this.delegation(binding.sessionId!), endpoint, grants, providerRef: this.providerRef });
   }
   private authorityContext(binding: GrantOwnerBinding, principalId: string, revision: string) {
     const owner = hash({ binding: { assistantId: binding.assistantId, endpointId: binding.endpointId, environmentId: binding.environmentId, sessionId: binding.sessionId }, principalId, providerRef: this.providerRef });
@@ -134,13 +140,13 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
     guard(); const endpoint = readSessionEndpoint(this.database, local.sessionId).endpoint;
     if (!endpoint) unavailable('authority_scope_changed', 409);
     const binding = { assistantId, endpointId: endpoint.endpointId, sessionId: local.sessionId, environmentId: this.environmentId };
-    const revision = this.ownerRevision(binding, local.principalId);
-    const call = new CapabilityCall({ ...inputCall, isCurrent: () => { guard(); return inputCall.isCurrent() && this.ownerRevision(binding, local.principalId) === revision; } });
+    const revision = this.ownerRevision(binding, this.auth.effectiveUser(local));
+    const call = new CapabilityCall({ ...inputCall, isCurrent: () => { guard(); return inputCall.isCurrent() && this.ownerRevision(binding, this.auth.effectiveUser(local)) === revision; } });
     try {
       call.check();
       const session = this.database.connection.prepare("SELECT conversation_id,interaction_id FROM sessions WHERE id=? AND status='active'").get(local.sessionId) as { conversation_id: string; interaction_id: string } | undefined;
       if (!session) unavailable('authority_scope_changed', 409);
-      const scope: BoundScope = { ...binding, conversationId: session.conversation_id, interactionTraceId: session.interaction_id, authorityContextRef: this.authorityContext(binding, local.principalId, revision) };
+      const scope: BoundScope = { ...binding, conversationId: session.conversation_id, interactionTraceId: session.interaction_id, authorityContextRef: this.authorityContext(binding, this.auth.effectiveUser(local), revision) };
       const snapshot = await this.snapshot(scope, '', call), tools = [];
       for (const definition of snapshot.capabilities) {
         const adapter = this.adapters.get(keyFor(definition.capabilityId, definition.version));
@@ -162,7 +168,7 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
     guard();
     if (!valid(common + 'UUID', assistantId) || !valid(common + 'UUID', invocationId)) unavailable('invalid_preparation_reference', 422);
     const read = () => {
-      guard(); const record = this.retainedForResult(invocationId, local.principalId);
+      guard(); const record = this.retainedForResult(invocationId, this.auth.effectiveUser(local));
       if (record.scope.assistantId !== assistantId || record.scope.sessionId !== local.sessionId) unavailable('authority_not_found', 404);
       return record;
     };
@@ -195,19 +201,19 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
     const endpoint = readSessionEndpoint(this.database, local.sessionId).endpoint;
     if (!endpoint) unavailable('authority_scope_changed', 409);
     const binding = { assistantId, endpointId: endpoint.endpointId, sessionId: local.sessionId, environmentId: this.environmentId };
-    const currentRevision = this.ownerRevision(binding, local.principalId);
-    const current = () => { guard(); return inputCall.isCurrent() && this.ownerRevision(binding, local.principalId) === currentRevision; };
+    const currentRevision = this.ownerRevision(binding, this.auth.effectiveUser(local));
+    const current = () => { guard(); return inputCall.isCurrent() && this.ownerRevision(binding, this.auth.effectiveUser(local)) === currentRevision; };
     const call = new CapabilityCall({ ...inputCall, isCurrent: current });
     try {
       call.check(); const intentDigest = hash({ assistantId, capabilityId, binding, body });
-      const previous = this.read(local.principalId, 'idempotency_key', body.idempotencyKey);
+      const previous = this.read(this.auth.effectiveUser(local), 'idempotency_key', body.idempotencyKey);
       if (previous) {
         if (previous.intentDigest !== intentDigest) unavailable('authority_idempotency_conflict', 409);
         await this.verifyRecord(previous, call); return { preparation: structuredClone(previous.proposal), replayed: true };
       }
       const adapter = this.adapters.get(keyFor(capabilityId, body.capabilityVersion)); if (!adapter) unavailable('capability_adapter_unavailable');
       const session = this.database.connection.prepare('SELECT conversation_id,interaction_id FROM sessions WHERE id=? AND status=\'active\'').get(local.sessionId) as { conversation_id: string; interaction_id: string };
-      const scope: BoundScope = { ...binding, conversationId: session.conversation_id, interactionTraceId: session.interaction_id, authorityContextRef: this.authorityContext(binding, local.principalId, currentRevision) };
+      const scope: BoundScope = { ...binding, conversationId: session.conversation_id, interactionTraceId: session.interaction_id, authorityContextRef: this.authorityContext(binding, this.auth.effectiveUser(local), currentRevision) };
       const snapshot = await this.snapshot(scope, capabilityId, call);
       const definition = snapshot.capabilities.find(value => value.capabilityId === capabilityId && value.version === body.capabilityVersion);
       if (!definition || definition.providerRouteRef !== adapter.providerRouteRef || definition.inputSchemaRef !== adapter.inputSchema.reference || definition.outputSchemaRef !== adapter.outputSchema.reference) unavailable('capability_preparation_changed', 409);
@@ -225,14 +231,14 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
         !['validatedArguments','inputBoundOnly'].includes(proposal.scopeDerivation) || (proposal.scopeDerivation === 'inputBoundOnly' && body.requestedClass !== 'allowOnce') ||
         Date.parse(body.expiresAt) <= this.now() || Date.parse(body.expiresAt) > Date.parse(snapshot.expiresAt) || Date.parse(body.grantExpiresAt) <= this.now() ||
         (body.requestedClass === 'allowPersistent' && body.reviewAfter === null) || (body.reviewAfter !== null && (Date.parse(body.reviewAfter) <= this.now() || Date.parse(body.reviewAfter) > Date.parse(body.grantExpiresAt)))) unavailable('invalid_preparation_terms', 422);
-      const record: CapabilityPreparation = { principalId: local.principalId, idempotencyKey: body.idempotencyKey, intentDigest, providerRef: this.providerRef, adapterRevision: adapter.revision, scope, hostRevision: this.hostRevision(binding, local.principalId), ownerRevision: currentRevision, snapshot, definition, input: body.input, inputSchema: adapter.inputSchema, outputSchema: adapter.outputSchema, proposal };
+      const record: CapabilityPreparation = { principalId: this.auth.effectiveUser(local), idempotencyKey: body.idempotencyKey, intentDigest, providerRef: this.providerRef, adapterRevision: adapter.revision, scope, hostRevision: this.hostRevision(binding, this.auth.effectiveUser(local)), ownerRevision: currentRevision, snapshot, definition, input: body.input, inputSchema: adapter.inputSchema, outputSchema: adapter.outputSchema, proposal };
       this.assertRecord(record); call.check();
       const saved = this.database.transaction(tx => {
-        call.check(); const competing = this.read(local.principalId, 'idempotency_key', body.idempotencyKey);
+        call.check(); const competing = this.read(this.auth.effectiveUser(local), 'idempotency_key', body.idempotencyKey);
         if (competing) { if (competing.intentDigest !== intentDigest) unavailable('authority_idempotency_conflict', 409); this.assertRecord(competing); return competing; }
         if ((tx.get<{ count: number }>('SELECT COUNT(*) AS count FROM canonical_preparations')?.count ?? 0) >= 4096) unavailable('capability_preparation_capacity', 429);
         if (!boundedJson(record, 524288)) unavailable('capability_preparation_capacity', 429);
-        tx.run('INSERT INTO canonical_preparations VALUES (?,?,?,?,?)', local.principalId, body.idempotencyKey, proposal.request.invocationId, JSON.stringify(record), hash(record)); call.check(); return record;
+        tx.run('INSERT INTO canonical_preparations VALUES (?,?,?,?,?)', this.auth.effectiveUser(local), body.idempotencyKey, proposal.request.invocationId, JSON.stringify(record), hash(record)); call.check(); return record;
       });
       return { preparation: structuredClone(saved.proposal), replayed: saved !== record };
     } catch (error) { if (error instanceof AuthenticationError) throw error; return unavailable(); } finally { call.close(); }
@@ -259,13 +265,13 @@ export class CanonicalCapabilityPreparation implements CanonicalAuthorityHost {
   }
   /** Refresh authority after grant issuance without changing the approved input or material scope. */
   async refreshForDispatch(invocationId: string, idempotencyKey: string, local: LocalContext, call: CapabilityCall): Promise<CapabilityPreparation> {
-    const original = this.read(local.principalId, 'invocation_id', invocationId);
+    const original = this.read(this.auth.effectiveUser(local), 'invocation_id', invocationId);
     if (!original) return unavailable('authority_not_found', 404);
     if (original.idempotencyKey !== idempotencyKey) unavailable('authority_idempotency_conflict', 409);
-    if (!original.hostRevision || original.hostRevision !== this.hostRevision(original.proposal.request, local.principalId)) unavailable('capability_preparation_changed', 409);
+    if (!original.hostRevision || original.hostRevision !== this.hostRevision(original.proposal.request, this.auth.effectiveUser(local))) unavailable('capability_preparation_changed', 409);
     const record = structuredClone(original);
-    record.ownerRevision = this.ownerRevision(record.proposal.request, local.principalId);
-    record.scope.authorityContextRef = this.authorityContext(record.proposal.request, local.principalId, record.ownerRevision);
+    record.ownerRevision = this.ownerRevision(record.proposal.request, this.auth.effectiveUser(local));
+    record.scope.authorityContextRef = this.authorityContext(record.proposal.request, this.auth.effectiveUser(local), record.ownerRevision);
     record.snapshot = await this.snapshot(record.scope, record.definition.capabilityId, call);
     const definition = record.snapshot.capabilities.find(value => value.capabilityId === record.definition.capabilityId && value.version === record.definition.version);
     if (!isDeepStrictEqual(definition, original.definition)) unavailable('capability_preparation_changed', 409);

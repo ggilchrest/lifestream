@@ -13,10 +13,26 @@ export const semanticRecallInstruction='Select memories by the meaning of the su
  * Every eligible input is considered or the whole task fails closed. No first-N
  * candidate clipping, lexical synonym rules or persistent evidence changes. */
 export async function selectSemanticMemory(input:{scope:Scope;query:string;limit:number;deadlineAt:string;read:()=>MemoryRecord[];current:()=>boolean;generate:(request:InferenceRequest)=>Promise<string>}){
- const queryDigest=digest(input.query),records=input.read(),snapshot=digest(records);
- if(records.length>240)throw Error('Semantic recall inventory bound exceeded');
+ const deadline=Date.parse(input.deadlineAt);
+ const available=()=>Number.isFinite(deadline)&&Date.now()<deadline&&input.current()===true;
+ if(!available()||!Number.isSafeInteger(input.limit)||input.limit<1||!input.query.trim()||Buffer.byteLength(input.query)>2000)
+  throw Error('Semantic recall scope or request unavailable');
+ const source=input.read();
+ if(source.length>240)throw Error('Semantic recall inventory bound exceeded');
+ const records=structuredClone(source),queryDigest=digest(input.query),snapshot=digest(records);
+ const ids=new Set<string>();
+ for(const record of records){
+  const relationship=record.provenance.relationshipId;
+  if(typeof record.id!=='string'||!record.id.trim()||ids.has(record.id)||record.assistantId!==input.scope.assistantId||
+    record.provenance.actor!==input.scope.principalId||(relationship&&relationship!==input.scope.relationshipId)||
+    record.lifecycle.status!=='active'||!Number.isSafeInteger(record.lifecycle.revision))
+    throw Error('Invalid semantic recall inventory');
+  ids.add(record.id);
+ }
  const limit=Math.min(20,input.limit),candidates=records.map(record=>({id:record.id,revision:Number(record.lifecycle.revision),sourceFamily:String(record.provenance.sourceFamily??record.provenance.source??record.id),kind:String(record.lifecycle.kind??'unspecified'),factuality:String(record.lifecycle.factuality??'unverified'),origin:record.provenance.visualEpisodeId?'past-unverified-model-visual-interpretation':record.provenance.gameEpisodeId?'historical-simulated-game-experience':String(record.provenance.epistemicStatus??'reviewed-or-retained-participant-content'),content:proposalContextContent(record),proposedMeaning:String(record.provenance.proposedMeaning??'')}));
- const requireCurrent=()=>{if(!input.current()||Date.now()>=Date.parse(input.deadlineAt)||digest(input.read())!==snapshot)throw Error('Semantic recall source changed');};
+ const requireCurrent=()=>{
+  if(!available()||digest(input.read())!==snapshot||!available())throw Error('Semantic recall source changed');
+ };
  requireCurrent();
  const batches:typeof candidates[]=[];let batch:typeof candidates=[];
  for(const candidate of candidates){if(candidate.revision<1||!Number.isSafeInteger(candidate.revision))throw Error('Invalid semantic recall revision');
@@ -51,6 +67,9 @@ export async function selectSemanticMemory(input:{scope:Scope;query:string;limit
  // input closed and bounded, a large union fails rather than dropping a later
  // batch and pretending it was considered. At most nine serial provider calls.
  if(batches.length>1&&selected.length){const selectedIds=new Set(selected.map(item=>item.id)),pool=candidates.filter(candidate=>selectedIds.has(candidate.id));selected=await select(pool,'rank');}
- requireCurrent();const currentRecords=new Map(input.read().map(record=>[record.id,record]));requireCurrent();
- return {memories:selected.map(item=>currentRecords.get(item.id)!),selection:selected,candidateCount:records.length,sourceDigest:snapshot,queryDigest,providerCalls:calls};
+ // Return only the immutable selection snapshot. Never perform an unchecked
+ // extra read between two matching revision checks.
+ const byId=new Map(records.map(record=>[record.id,record]));
+ requireCurrent();
+ return {memories:selected.map(item=>byId.get(item.id)!),selection:selected,candidateCount:records.length,sourceDigest:snapshot,queryDigest,providerCalls:calls};
 }

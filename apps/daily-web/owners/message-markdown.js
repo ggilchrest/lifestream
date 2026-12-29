@@ -38,8 +38,17 @@ export function renderMessageContent(target,text,{markdown=true,document:doc=tar
     if(close<0||end<0)linksPossible=false;
     if(close>=0&&end>=0){const href=safeHref(value.slice(close+2,end));if(href){flush();const link=make('a');link.setAttribute('href',href);link.setAttribute('rel','noopener noreferrer');inline(link,value.slice(cursor+1,close),depth+1);parent.append(link);remaining--;cursor=end+1;continue;}}
    }
-   const marker=['**','__','*','_'].find(m=>value.startsWith(m,cursor));
-   if(marker){const end=value.indexOf(marker,cursor+marker.length);if(end>cursor+marker.length){flush();const node=make(marker.length===2?'strong':'em');inline(node,value.slice(cursor+marker.length,end),depth+1);parent.append(node);remaining--;cursor=end+marker.length;continue;}}
+   // Keep underscores inside identifiers literal in streamed and saved replies.
+   const c=value[cursor],word=/[\p{L}\p{N}_]/u;
+   const marker=c==='_'&&word.test(value[cursor-1]??'')?null:['**','__','*','_'].find(m=>value.startsWith(m,cursor));
+   if(marker){
+    let end=value.indexOf(marker,cursor+marker.length);
+    while(c==='_'&&end>=0&&word.test(value[end+marker.length]??''))end=value.indexOf(marker,end+marker.length);
+    if(end>cursor+marker.length){
+     flush();const node=make(marker.length===2?'strong':'em');
+     inline(node,value.slice(cursor+marker.length,end),depth+1);parent.append(node);remaining--;cursor=end+marker.length;continue;
+    }
+   }
    buffer+=value[cursor++];
   }
   flush();

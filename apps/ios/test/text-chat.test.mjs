@@ -21,7 +21,7 @@ async function probe(t){
  const bin=spawnSync('swift',[...buildArgs,'--show-bin-path'],{encoding:'utf8'}).stdout.trim(),objects=join(bin,'AssistantCore.build');
  const core=existsSync(join(bin,'AssistantCore.o'))?['-I',bin,join(bin,'AssistantCore.o')]:
   ['-I',join(bin,'Modules'),...(await readdir(objects)).filter(n=>n.endsWith('.o')).map(n=>join(objects,n))];
- const argumentsList=['-D','DEBUG',...core,source('NativeTransport.swift'),source('ConnectionStore.swift'),source('NativeText.swift'),join(root,'main.swift'),'-o',join(root,'probe')];
+ const argumentsList=['-D','DEBUG',...core,join(pkg,'../test/phone-session.swift'),source('NativeTransport.swift'),source('ConnectionStore.swift'),source('NativeText.swift'),join(root,'main.swift'),'-o',join(root,'probe')];
  const compiled=spawnSync('swiftc',argumentsList,{encoding:'utf8'});assert.equal(compiled.status,0,compiled.stderr);
  const run=configuration=>new Promise((resolve,reject)=>{const child=spawn(join(root,'probe'),[],{stdio:['pipe','pipe','pipe']});let out='',error='';child.stdout.on('data',x=>out+=x);child.stderr.on('data',x=>error+=x);child.on('error',reject);child.on('close',code=>{if(code!==0)return reject(Error(error||`Native text probe exited ${code}`));try{resolve(JSON.parse(out))}catch{reject(Error(out+error))}});child.stdin.end(JSON.stringify(configuration)+'\n');});
  return {root,run};
@@ -41,12 +41,24 @@ test('native typed chat completes the real isolated runtime SSE protocol without
 
 test('native text rejects incomplete, mismatched, failed and oversized replies and cancels stale requests',{timeout:90000},async t=>{
  const {run}=await probe(t),assistantId=randomUUID(),interactionId=randomUUID(),trace='b392061b-0300-46b9-ab89-aad7f611093c';let scenario='complete',closed=false,closedAt=0,requests=0;
+ const listSurfaceId=randomUUID(),control='done '+randomUUID();
  const frame=(event,data)=>`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
  const start=frame('interaction.started',{interactionId,assistantId,sessionId:randomUUID()}),delta=frame('message.delta',{interactionId,text:'Synthetic reply.'}),complete=frame('interaction.completed',{interactionId});
  const server=createServer(async(req,res)=>{
   if(req.url==='/api/auth/v1/sign-in'){res.writeHead(200,{'content-type':'application/json','set-cookie':'lifestream_123=syntheticCookie; Path=/; HttpOnly'}).end(JSON.stringify({session:{csrfToken:'synthetic-csrf'}}));return;}
   assert.equal(req.url,'/api/runtime/v1/messages');assert.equal(req.headers['x-lifestream-csrf'],'synthetic-csrf');assert.match(req.headers.cookie,/syntheticCookie/);requests++;res.on('close',()=>{closed=true;closedAt=Date.now()});
-  let body='';for await(const chunk of req)body+=chunk;assert.deepEqual(JSON.parse(body),{assistantId,userInput:'Synthetic typed question.',requestId:trace,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  let body='';for await(const chunk of req)body+=chunk;
+  if(scenario==='card'){
+    assert.deepEqual(JSON.parse(body),{assistantId,userInput:control,requestId:trace,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+      listSurfaceId,itemRevision:2,refreshListSurface:true});
+    res.writeHead(200,{'content-type':'text/event-stream'});
+    res.end(start+delta+frame('message.surface',{interactionId,messages:[],originalOperation:'saved'})+complete);
+    return;
+  }
+  assert.deepEqual(JSON.parse(body),{assistantId,userInput:'Synthetic typed question.',requestId:trace,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  if(scenario==='denied-list'){
+    res.writeHead(403,{'content-type':'application/json'}).end(JSON.stringify({code:'list_scope_unavailable'}));return;
+  }
   if(scenario==='context-preparation'||scenario==='context-changed'){
    const message=scenario==='context-preparation'?'Current world context is unavailable.':'Current interaction context is unavailable.';
    res.writeHead(409,{'content-type':'application/json'}).end(JSON.stringify({code:'runtime_context_changed',message}));return;
@@ -83,6 +95,14 @@ test('native text rejects incomplete, mismatched, failed and oversized replies a
  assert.equal(card.ok,true);assert.deepEqual(card.result.listPresentation,{intro:'Here it is.',fallbackText:'List: two tasks'});
  assert.equal(card.result.text,'List: two tasks');assert.deepEqual(card.result.surface,[]);
  const blank=await run({...input,input:' '});assert.equal(blank.ok,false);assert.equal(requests,18,'invalid blank input is rejected before network dispatch');
+ scenario='card';
+ const refreshed=await run({...input,listSurfaceId,itemRevision:'2',input:control,refreshListSurface:'true'});
+ assert.equal(refreshed.result.originalOperation,'saved');assert.equal(refreshed.result.trace,trace);
+ for(const invalid of [{refreshListSurface:'true'},{listSurfaceId:'unknown'}])
+  assert.equal((await run({...input,...invalid})).ok,false);
+ assert.equal(requests,19,'a malformed refresh must not become an ordinary chat command');
+ scenario='denied-list';
+ const denied=await run(input);assert.equal(denied.ok,false);assert.match(denied.message,/keep chatting/);
 });
 
 test('progressive text survives 45s, split UTF-8, idle comments, interrupted EOF and stale scope',{timeout:240000},async t=>{

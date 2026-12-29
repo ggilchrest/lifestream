@@ -209,7 +209,10 @@ export class ConversationHistoryRepository {
  contentBoundary(scope:ConversationHistoryScope,id:string):string{
   if(!this.privacyCurrent())return hash(['conversationSafetyUnknown']);
   try{this.catalog(scope,id);}catch(error){if(error instanceof ConversationHistoryError&&error.code==='notFound')return hash([[],[]]);throw error;}
-  for(const row of this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND content_state='retained'",id))this.expireContent(scope,row);
+  // A volatile guard runs for every output packet. Exclude only rows
+  // whose expiry check always returns immediately. IS NOT keeps NULL and
+  // any unrecognized mode on the ordinary fail-closed path.
+  for(const row of this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND content_state='retained' AND retention_mode IS NOT 'untilDeletion'",id))this.expireContent(scope,row);
   const fences=this.all<{entry_id:string;revision:number}>('SELECT entry_id,revision FROM conversation_content_fences WHERE conversation_id=? ORDER BY entry_id',id);
   return hash([fences,this.one<{revision:number}>('SELECT revision FROM conversation_message_clock WHERE conversation_id=?',id)?.revision??0]);
  }
@@ -327,7 +330,7 @@ export class ConversationHistoryRepository {
   if(!permitted)this.redact(scope,row.conversation_id,row.entry_id,row.revision,'unavailable');
  }
  private sweep(scope:ConversationHistoryScope,assistant:string){
-  const retained=this.all<EntryRow>('SELECT t.* FROM conversation_timeline t JOIN conversation_catalog c ON c.conversation_id=t.conversation_id WHERE c.effective_user_id=? AND c.assistant_id=? AND t.content_state=?',scope.effectiveUserId,assistant,'retained');
+  const retained=this.all<EntryRow>('SELECT t.* FROM conversation_timeline t JOIN conversation_catalog c ON c.conversation_id=t.conversation_id WHERE c.effective_user_id=? AND c.assistant_id=? AND t.content_state=? AND t.retention_mode IS NOT ?',scope.effectiveUserId,assistant,'retained','untilDeletion');
   for(const row of retained)this.expireContent(scope,row);
  }
  /** Explicit retention withdrawal only. Access/identity/audience loss never invokes this erasure. */
@@ -482,12 +485,43 @@ export class ConversationHistoryRepository {
   const catalog=this.catalog(scope,id);
   if(scope.actorId!==scope.effectiveUserId||catalog.assistant_id!==assistantId)throw new ConversationHistoryError('forbidden','Selected self-owned conversation scope required.');
   if(catalog.actor_id!==scope.actorId)return [];
-  const rows=this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND actor_id=? AND effective_user_id=? AND ((speaker='human' AND state='completed') OR (speaker='assistant' AND state IN ('completed','failed','interrupted'))) ORDER BY ordinal DESC LIMIT 20",id,scope.actorId,scope.effectiveUserId).reverse();
-  const turns=rows.flatMap(row=>{this.expireContent(scope,row);this.scope(scope);const fresh=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',row.entry_id)!;const entry=this.entry(fresh,scope);return entry.content.state==='retained'&&!this.privacySafety?.blocked(entry.entryId)?[{interactionId:entry.turnId,role:entry.speaker==='human'?'user' as const:'assistant' as const,text:entry.content.text}]:[];});
-  this.scope(scope);return turns;
+  const actor=scope.actorId,user=scope.effectiveUserId;
+  const selected=()=>this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND actor_id=? AND effective_user_id=? AND ((speaker='human' AND state='completed') OR (speaker='assistant' AND state IN ('completed','failed','interrupted'))) ORDER BY ordinal DESC LIMIT 20",id,actor,user).reverse();
+  return this.projectTurns(scope,catalog,selected).map(({interactionId,role,text})=>({interactionId,role,text}));
  }
  /** Only explicit forks import retained cutoff context. Ordinary history is not backfilled. */
- forkContext(scope:ConversationHistoryScope,id:string){this.catalog(scope,id);if(!this.one('SELECT 1 FROM conversation_forks WHERE conversation_id=?',id))return [];const rows=this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND ((speaker='human' AND state='completed') OR (speaker='assistant' AND state IN ('completed','failed','interrupted'))) ORDER BY ordinal DESC LIMIT 20",id).reverse();return rows.flatMap(row=>{this.expireContent(scope,row);const fresh=this.one<EntryRow>('SELECT * FROM conversation_timeline WHERE entry_id=?',row.entry_id)!,entry=this.entry(fresh,scope);return entry.content.state==='retained'?[{interactionId:entry.turnId,role:entry.speaker==='human'?'user' as const:'assistant' as const,state:entry.state,text:entry.content.text}]:[];});}
+ forkContext(scope:ConversationHistoryScope,id:string){
+  const catalog=this.catalog(scope,id);
+  if(!this.one('SELECT 1 FROM conversation_forks WHERE conversation_id=?',id))return [];
+  const selected=()=>this.all<EntryRow>("SELECT * FROM conversation_timeline WHERE conversation_id=? AND effective_user_id=? AND ((speaker='human' AND state='completed') OR (speaker='assistant' AND state IN ('completed','failed','interrupted'))) ORDER BY ordinal DESC LIMIT 20",id,catalog.effective_user_id).reverse();
+  return this.projectTurns(scope,catalog,selected);
+ }
+ private projectTurns(scope:ConversationHistoryScope,catalog:CatalogRow,selected:()=>EntryRow[]){
+  const id=catalog.conversation_id;
+  const actor=scope.actorId,user=scope.effectiveUserId,generation=scope.contextGeneration;
+  let rows=selected(),expected=catalog;
+  // Settle any expirations before opening the read window. Most entries
+  // use untilDeletion, which has no expiry scan. Every included row still
+  // passes its own policy, lineage and independent erasure checks.
+  const timed=rows.filter(row=>row.content_state==='retained'&&row.retention_mode!=='untilDeletion');
+  if(timed.length){
+   for(const row of timed)this.expireContent(scope,row);
+   expected=this.catalog(scope,id);rows=selected();
+  }
+  let expires=Infinity;
+  const turns=rows.flatMap(row=>{
+   if(row.content_state==='retained'&&row.retention_mode!=='untilDeletion')this.expireContent(scope,row);
+   const entry=this.entry(row,scope);
+   if(entry.content.state!=='retained'||this.privacySafety?.blocked(entry.entryId))return [];
+   if(row.retention_mode!=='untilDeletion')expires=Math.min(expires,Date.parse(row.expires_at!));
+   return [{interactionId:entry.turnId,role:entry.speaker==='human'?'user' as const:'assistant' as const,state:entry.state,text:entry.content.text}];
+  });
+  const current=this.catalog(scope,id);
+  if(scope.actorId!==actor||scope.effectiveUserId!==user||scope.contextGeneration!==generation||
+    current.actor_id!==catalog.actor_id||current.assistant_id!==catalog.assistant_id||current.event_sequence!==expected.event_sequence||
+    !(this.now()<expires))throw new ConversationHistoryError('restartPage','Selected conversation changed during projection.');
+  return turns;
+ }
  private timelineCursor(position:TimelinePosition){
   const body=Buffer.from(JSON.stringify(position)).toString('base64url'),signature=createHmac('sha256',this.cursorSecret).update(body).digest('base64url');return body+'.'+signature;
  }
@@ -504,9 +538,53 @@ export class ConversationHistoryRepository {
    return value;
   }catch{throw new ConversationHistoryError('invalidCursor','Cursor does not match this authenticated timeline snapshot.');}
  }
+ /** A change contains a pointer only. Several lifecycle events may point
+  * to the same message. As with timelineSnapshot, authorize this one
+  * synchronous page on both sides and retain per-entry privacy checks. */
+ deliveryEntries(scope:ConversationHistoryScope,id:string,pointers:readonly string[]):ReadonlyMap<string,TimelineEntry|null>{
+  if(pointers.length>100||pointers.some(key=>!uuid(key)))
+    throw new ConversationHistoryError('invalidRequest','Invalid delivery page.');
+  const actor=scope.actorId,user=scope.effectiveUserId,generation=scope.contextGeneration;
+  const start=this.catalog(scope,id);
+  const page=new Map<string,TimelineEntry|null>();
+  const query=this.database.connection.prepare('SELECT * FROM conversation_timeline WHERE entry_id=? AND conversation_id=? AND effective_user_id=?');
+  let bytes=0,expires=Infinity;
+  for(const key of new Set(pointers)){
+   const first=query.get(key,id,user) as EntryRow|undefined;
+   if(!first){page.set(key,null);continue;}
+   this.expireContent(scope,first);
+   const fresh=query.get(key,id,user) as EntryRow|undefined;
+   const value=fresh?this.entry(fresh,scope):null;
+   bytes+=Buffer.byteLength(JSON.stringify(value))+1;
+   if(bytes>240*1024){
+    if(!page.size)throw new ConversationHistoryError('backpressure','History update exceeds the page limit.');
+    break;
+   }
+   if(fresh?.retention_mode==='untilExpiry'&&value?.content.state==='retained')
+    expires=Math.min(expires,Date.parse(fresh.expires_at!));
+   page.set(key,value);
+  }
+  const end=this.catalog(scope,id);
+  if(actor!==scope.actorId||user!==scope.effectiveUserId||generation!==scope.contextGeneration||
+     start.assistant_id!==end.assistant_id||start.event_sequence!==end.event_sequence||
+     !(this.now()<expires))throw new ConversationHistoryError('restartPage','Refresh the authorized timeline before continuing.');
+  return page;
+ }
+ deliveryEntry(scope:ConversationHistoryScope,id:string,entryId:string):TimelineEntry|null{
+  return this.deliveryEntries(scope,id,[entryId]).get(entryId)??null;
+ }
+ deliverySequence(scope:ConversationHistoryScope,id:string):number{return this.catalog(scope,id).event_sequence;}
+ deliveryCursor(scope:ConversationHistoryScope,id:string){
+  // The catalog checks current authority and privacy before its scoped read.
+  const {assistant_id,event_sequence}=this.catalog(scope,id);
+  return {assistantId:assistant_id,eventSequence:event_sequence};
+ }
  page(scope:ConversationHistoryScope,id:string,direction:'older'|'newer',pageSize?:number,cursor?:string|null):TimelinePage{
+  return this.timelineSnapshot(scope,id,direction,this.pageSize(pageSize,50),cursor);
+ }
+ timelineSnapshot(scope:ConversationHistoryScope,id:string,direction:'older'|'newer',pageSize?:number,cursor?:string|null):TimelinePage{
   let row=this.catalog(scope,id);if(!['older','newer'].includes(direction))throw new ConversationHistoryError('invalidRequest','Timeline direction required.');this.sweep(scope,row.assistant_id);row=this.catalog(scope,id);
-  const position=this.timelinePosition(cursor,scope,row,direction),limit=this.pageSize(pageSize,50);
+  const position=this.timelinePosition(cursor,scope,row,direction),limit=this.pageSize(pageSize,100);
   // Unique per-conversation ordinals, not timestamps or offsets, are the stable
   // key. The first page captures an immutable upper bound; later appends stay
   // outside this snapshot until an explicit owner refresh.

@@ -64,6 +64,7 @@ public enum EndpointPolicy {
         guard !path.contains(".."), !path.contains("%"), !path.contains("?"), !path.contains("#"), !path.contains("\\"), !path.contains("//") else { return false }
         if permitsPrivateEmail(path,method:method){return true}
         if method == "GET" {
+            if path == "/api/runtime/v1/phone/assistants" { return true }
             if voicePath(path)||referencePath(path){return true}
             if ["/api/auth/v1/status", "/api/auth/v1/session", "/api/auth/v1/user-context", "/api/runtime/v1/session-context", "/api/runtime/v1/audience", "/api/runtime/v1/audience/personal-session", "/api/runtime/v1/presentation/mouth-settings", "/api/admin/v1/assistants"].contains(path) { return true }
             if path.range(of: "^/api/admin/v1/assistants/[a-fA-F0-9-]{36}/relationships$", options: .regularExpression) != nil { return true }

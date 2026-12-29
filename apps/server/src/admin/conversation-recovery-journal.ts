@@ -135,6 +135,13 @@ export class ConversationRecoveryJournal {
  }
  /** Selected restore must not initialize missing reaction custody. */
  selectedReactionCurrent(){return this.reactionsCurrent();}
+ static checkOrdinaryRestore(repository:ConversationHistoryRepository,previous:string,current:string){
+  this.inspectFirstAdmission(previous,true,{owner:repository,fresh:false});
+  if(readdirSync(current).sort().join()!=='head.json,journal.json')throw Error('Unknown current conversation custody');
+  const oldJournal=read(join(previous,'journal.json'));
+  const liveJournal=read(join(current,'journal.json'));
+  this.assertAppend(repository,oldJournal,liveJournal);
+ }
  static assertAppend(repository:ConversationHistoryRepository,oldValue:unknown,currentValue:unknown){
   // Validation does not initialize a journal or alter either safety input.
   const validator=Object.create(ConversationRecoveryJournal.prototype) as ConversationRecoveryJournal;Object.assign(validator,{repository});const old=validator.validate(oldValue),current=validator.validate(currentValue);

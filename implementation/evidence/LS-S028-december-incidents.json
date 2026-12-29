@@ -1,0 +1,82 @@
+{
+  "slice": "LS-S028",
+  "caseIds": [
+    "LS-TEST-032",
+    "LS-TEST-053"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "qualificationScope": "W-07 and W-08 software. Scoped incident views, dual permission and capture arbitration, cancellation, custody, expiry, production browser modules with synthetic media, real local HTTP and independent service restart.",
+  "checks": [
+    {
+      "command": "node scripts/workspace.mjs check && node scripts/sync-pwce-incidents.mjs && pnpm build && pnpm typecheck && pnpm lint && node --experimental-transform-types --test --test-concurrency=2 apps/server/test/incident-review-http.test.ts packages/providers-pwce/test/{incidents,incident-review}.test.ts apps/control-web/test/{incident-review,pwce-world-readiness}.test.mjs apps/daily-web/test/settings-migration.test.mjs",
+      "evidence": "Existing consumer compatibility, private owner, held media and logout, personal-to-shared audience transition, disabled recheck and denied scope. Rendered Daily at 390 px and Control, keyboard, same relationship, blur, navigation, collapse and revocation.",
+      "logSha256": "ff6e47735fd212f6b93ab6cbab2d2c2d101b833536ae1e22bf009bddf57abbaf",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../PWCE && PLAYWRIGHT_CHANNEL=chrome node --test --test-concurrency=2 test/{incident-*,synthetic-incident*,recording-*}.test.js && npm run validate && node scripts/generate-incident-contracts.mjs && node scripts/generate-incident-review.mjs",
+      "evidence": "Approved and withheld policy, quota, interruption, damaged media, legacy v1, review-only status, denial during audit, browser revocation and isolated backup.",
+      "logSha256": "1e493b6cfb0c663b6d09ce6dcb540759eed9e6bf2b62df9e4435ad767f234b24",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../orchestration && PLAYWRIGHT_CHANNEL=chrome node --test --test-concurrency=2 device-host/test/*.test.js integration/{local-incident-*,incident-*,recording-*,assistant-runtime,authorized-audience-source,endpoint-*}.test.mjs",
+      "evidence": "One generated still, two permitted downloads, no earlier review accepted after revocation or restart and no resumed capture. Single owner through alias conflict, startup and teardown races. Synthetic Windows close events. Native codec plus browser playback with generated frames.",
+      "logSha256": "b108e2714dc4a09514feb1d38a2519432ecab253ffa64295da5fe22f904f1fb2",
+      "result": "pass"
+    }
+  ],
+  "priorResults": [
+    "Original incident client 4/4 pass. Five open-view client failures and three HTTP route failures before the new contract was consumed.",
+    "Initial browser checks used an obsolete link, incomplete request matching and a network-idle wait on a subscribed page. Corrected to the registered discovery family and actual session state. A 409 retired the entire Daily section and a same-relationship refresh retired Control. Fixed both and rechecked cleanup of detached media.",
+    "Initial broker, activation and lifetime tests failed on aliases, interrupted startup, expiry, reservations, blocked outputs and held microphone. Legacy fixture cameras needed explicit capability and both permissions.",
+    "PWCE first browser run lacked the default browser executable. Repeated with installed Chrome. Initial policy, interruption, coverage, media integrity and session-bound checks failed before changes. JSON test cleanup required an optional close hook."
+  ],
+  "exclusions": [
+    "Real cameras, microphones and Windows devices",
+    "Physical echo cancellation and scene or audio quality",
+    "Production configuration, real recipient delivery, deployment and Human acceptance"
+  ],
+  "publishedBundles": [
+    {
+      "id": "pwce-incident-evidence.bundle.v1",
+      "version": "1.0.0",
+      "sha256": "04a53ca17bcfa9b37d6863c0612675cb590ea48e1c5b2228b498a716cb54cfc4"
+    },
+    {
+      "id": "pwce-incident-review.bundle.v1",
+      "version": "1.0.0",
+      "sha256": "72d3985da33041982d868d817ea28a8fc084942f8cda40c80e0b353c549f06f7"
+    }
+  ],
+  "generatedClip": {
+    "durationSeconds": 90,
+    "frames": 900,
+    "width": 640,
+    "height": 480,
+    "bytes": 54525,
+    "encodeAndCustodyMs": 2090,
+    "samples": 1,
+    "audioTracks": 0,
+    "playback": true,
+    "seeking": true,
+    "physicalCapture": false
+  },
+  "recordedAt": "2026-12-23T15:02:27+00:00",
+  "runId": "LS-S028-incidents-2026-12-23T15:02:27+00:00",
+  "revision": "92130bf0e9ec4df7c291d63d6ad1caf1fe98f0fe",
+  "specificationRevision": "f215fb085224d705b2c7dd8c9ce1bf73e6f8abf7",
+  "producer": "a13d1df3557d3c9613d2d1e1d95f8a12e079c626",
+  "producerSpecification": "c2fd4601601bcd084e9095ace681b6ee04ef5cae",
+  "composition": "cc9e97e2920e014ad31eaefb2e2a43a643fc8ce7",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "Darwin arm64",
+    "chromium": "159.0.8154.113"
+  },
+  "testRegistration": {
+    "rosterLines": 373,
+    "digest": "802a9e73ecf31730c3034383abaf331c2c86c0ed68c5f5bd34320034c13cf5cd"
+  }
+}

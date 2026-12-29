@@ -179,12 +179,19 @@ test('replacing public History.snapshot cannot fabricate a settled text receipt'
  }finally{history.snapshot=original;await h.close();}
 });
 
-for(const change of ['profile','authentication','protected-context'])test(`${change} turnover blocks old settled-text display provenance`,async()=>{
+for(const change of ['profile','authentication','protected-context'])test(`${change} turnover blocks old settled-text display provenance`,async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
  const h=await fixture();try{
   await settled(h);const original=[...localNodes(h.f)];
   if(change==='profile')h.f.changeProfile();else if(change==='authentication')h.f.win.lifestreamAuth={...h.f.win.lifestreamAuth};else h.f.protectContext();
   if(change==='protected-context')await assert.rejects(h.load(rows()),error=>error.stale===true);else await h.load(rows());
   assert(original.every(n=>!n.hidden));assert.deepEqual(original.map(text),[question,prefix]);
+  if(change==='authentication'){
+   t.mock.timers.tick(100);await settle();
+   assert.equal(h.f.doc.documentElement.dataset.audienceProtected,'true');
+   await assert.rejects(h.load(rows()),error=>error.stale===true);
+   assert.equal(h.posts().length,1);
+  }
  }finally{await h.close();}
 });
 
@@ -239,5 +246,32 @@ test('an interrupted receipt cannot borrow a changed private owner to retire fai
  const h=await fixture({partialText:finalAnswer.slice(0,1)});try{
   await settled(h,'read-error');h.f.win.lifestreamAuth={...h.f.win.lifestreamAuth};await h.load(rows('interrupted',trace,interruptedAnswer));
   assert.deepEqual(visible(h.f).local.map(text),[question,finalAnswer.slice(0,1)]);assert.equal(h.posts().length,1);
+ }finally{await h.close();}
+});
+
+for(const phase of ['interrupted','failed'])test('an empty settled placeholder yields to one exact saved '+phase+' status without a body',async()=>{
+ const h=await fixture({partial:false});
+ try{
+  await settled(h,'read-error');
+  const entries=rows(phase);entries[1].content={state:'unavailable'};
+  const shown=await h.load(entries);
+  assert.equal(shown.local.length,0);assert.equal(shown.canonical.length,2);
+  assert.equal(localNodes(h.f)[1].hidden,true);
+  assert.equal(shown.canonical[1].querySelector('.room-turn-state').textContent,phase==='failed'?'Failed · incomplete':'Interrupted');
+  assert.equal(h.f.shell.history.snapshot().entries[1].content.state,'unavailable');
+  assert.equal(h.posts().length,1);
+ }finally{await h.close();}
+});
+
+test('another user, turn, modality or in-progress record cannot replace an empty local interruption',async()=>{
+ const h=await fixture({partial:false});
+ try{
+  await settled(h,'read-error');
+  for(const change of [{actorId:id(97)},{turnId:id(98)},{modality:'voice'},{state:'generating'},{speaker:'human'}]){
+   const entry={...rows('interrupted')[1],content:{state:'unavailable'},...change};
+   const shown=await h.load([entry]);
+   assert.ok(shown.local.includes(localNodes(h.f)[1]));
+  }
+  assert.equal(h.posts().length,1);
  }finally{await h.close();}
 });

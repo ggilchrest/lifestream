@@ -23,13 +23,15 @@ Task { @MainActor in
         try transport.configure(config["endpoint"]!,username:"ios-text")
         _=try await request("/api/auth/v1/sign-in",["username":"ios-text","password":config["password"]!])
         if config["context"]=="true" {
-            let current=try await request("/api/runtime/v1/session-context")
-            _=try await request("/api/runtime/v1/session-context",["expectedRevision":current["revision"]!,"mode":"text","audienceScope":"authenticatedSession","endpointClass":"personalCompanion","bindingKey":UUID().uuidString.lowercased()])
-            _=try await request("/api/runtime/v1/audience",["mode":"solo","seconds":300])
+            _ = try await openFixturePhone(mode: "text", request: request)
         }
         let trace="b392061b-0300-46b9-ab89-aad7f611093c"
         let result=try await withCheckedThrowingContinuation {(c:CheckedContinuation<[String:Any],Error>) in
-            text.send(["assistantId":config["assistantId"]!,"userInput":config["input"] ?? "Synthetic typed question.","trace":trace],diagnosticTurn:config["diagnostics"]=="true" ? 23:nil,progress:{snapshot in
+            var input:[String:Any]=["assistantId":config["assistantId"]!,"userInput":config["input"] ?? "Synthetic typed question.","trace":trace]
+            if let id=config["listSurfaceId"] {input["listSurfaceId"]=id}
+            if let revision=Int(config["itemRevision"] ?? "") {input["itemRevision"]=revision}
+            if config["refreshListSurface"]=="true" {input["refreshListSurface"]=true}
+            text.send(input,diagnosticTurn:config["diagnostics"]=="true" ? 23:nil,progress:{snapshot in
                 if let text=snapshot["text"] as? String {paints.append(["ms":elapsed(),"bytes":text.utf8.count,"surface":snapshot["surface"] == nil ? 0:1,"presentation":snapshot["listPresentation"] == nil ? 0:1])}
             }){c.resume(with:$0)}
             if config["cancel"]=="true"{DispatchQueue.main.asyncAfter(deadline:.now()+0.15){text.stop()}}

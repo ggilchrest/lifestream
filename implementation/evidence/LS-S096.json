@@ -1,0 +1,41 @@
+{
+  "slice": "LS-S096",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-187",
+    "LS-TEST-188",
+    "LS-TEST-189",
+    "LS-TEST-190"
+  ],
+  "revision": "04007da0e8bb67a17c2ba463c8c7c940ec6d6e85",
+  "specificationRevision": "d3baacd6aaba6fbb198756c444b03f150031dd8f",
+  "qualificationScope": "Daily shell and synthetic browser components of LS-TEST-187 through 190. Authorized member and owner fixture, layout, keyboard navigation, focus, drafts, theme and reading position. Scope for downstream implementation only.",
+  "checks": [
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/{shell-navigation,pane-layout,pane-geometry,desktop-shell-browser,chat-timeline,settings-tabs,initiative-controls,memory-policy,temporary-context-draft,presentation-camera}.test.mjs",
+      "result": "pass",
+      "evidence": "244 passed, zero skipped with PLAYWRIGHT_MODULE and DAILY_AXE_SOURCE on macOS ARM64 Chrome. Prior red scroll case moved the selected entry by 120 pixels. Resizing and Settings now retain message offset within 2 px and draft selection, even with native anchoring off."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-name-pattern=\"Daily layout\" apps/daily-web/test/desktop-shell-browser.test.mjs",
+      "result": "pass",
+      "evidence": "Layout scenario on macOS WebKit 26.4 and Linux ARM64 Firefox 148.0.2, both passed. Locally installed Playwright 1.59.1 and fresh browser contexts. Firefox ran in a disposable offline container after macOS headless launch failed."
+    },
+    {
+      "command": "DAILY_AXE_SOURCE=<local axe-core> node --experimental-transform-types --test apps/daily-web/test/desktop-shell-browser.test.mjs",
+      "result": "pass",
+      "evidence": "Chrome axe-core 4.14.0, A and AA checks on Daily and Settings in light and dark. Zero reported violations. Main pane color contrast needs manual review. Token minimum text 5.74 and 7.52, focus 5.91 and 8.68."
+    },
+    {
+      "command": "pnpm lint && git diff --check",
+      "result": "pass",
+      "evidence": "Clean."
+    }
+  ],
+  "exclusions": [
+    "Manual screen reader, actual Windows, real OS zoom and input-method use, visual review and Human acceptance remain separate. Engine tests and simulated composition events have narrower scope.",
+    "Full user switching and administrator return belong to S100. Connected Browser and Computer belong to the host and control join. No external activation or installation migration."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending"
+}

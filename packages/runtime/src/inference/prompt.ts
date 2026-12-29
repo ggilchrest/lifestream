@@ -142,7 +142,7 @@ export type FinalizedTurn = Readonly<{
   sourceRevisions:Readonly<Record<string,string>>;
   sections:readonly Readonly<InputManifest['sections'][number]>[];
 }>;
-type FinalizedTurnEntry={request:InferenceRequest;current:()=>boolean;sourceCurrent:()=>boolean;deadlineCurrent:()=>boolean;retired:boolean};
+type FinalizedTurnEntry={request:InferenceRequest;guard:()=>boolean;current:()=>boolean;sourceCurrent:()=>boolean;deadlineCurrent:()=>boolean;retired:boolean};
 const finalizedTurns=new WeakMap<FinalizedTurn,FinalizedTurnEntry>();
 /** Read-only diagnostic provenance check; never evaluates currency or retires a turn. */
 export function isFinalizedTurnRequest(turn:unknown,request:unknown):turn is FinalizedTurn {
@@ -235,7 +235,7 @@ export function finalizePreparedTurn(input:PromptInput,current:()=>boolean):Fina
   const memoryIds=sources?.filter(source=>source.memoryRecord===true).map(source=>source.id);
   const knownMemoryIds=memoryIds&&memoryIds.length<=100&&new Set(memoryIds).size===memoryIds.length&&memoryIds.every(id=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(id))?Object.freeze(memoryIds):undefined;
   const turn:FinalizedTurn=Object.freeze({...(knownMemoryIds?{selectedMemoryIds:knownMemoryIds}:{}),binding,preparedContext,sourceRevisions:Object.freeze(inventory),sections:request.manifest.sections});
-  finalizedTurns.set(turn,{request,current:stillCurrent,sourceCurrent:sourcesCurrent,deadlineCurrent:beforeDeadline,retired:false});
+  finalizedTurns.set(turn,{request,guard:current,current:stillCurrent,sourceCurrent:sourcesCurrent,deadlineCurrent:beforeDeadline,retired:false});
   return turn;
 }
 
@@ -254,6 +254,8 @@ export function finalizedTurnSourcesCurrent(turn:FinalizedTurn,expectedBinding:P
 export function requestForFinalizedTurn(turn:FinalizedTurn,expectedBinding:PreparedTurnBinding|undefined,current:()=>boolean):InferenceRequest {
   const entry=finalizedTurns.get(turn);
   if(!entry||turn.binding!==(expectedBinding??null))throw unavailableTurn();
-  if(entry.retired||!currentTurn(entry.current)||!currentTurn(current)||!currentTurn(entry.current)){entry.retired=true;throw unavailableTurn();}
+  // Both outer checks invoke the original guard and its deadlines.
+  // A distinct admission callback must remain between them.
+  if(entry.retired||!currentTurn(entry.current)||(current!==entry.guard&&!currentTurn(current))||!currentTurn(entry.current)){entry.retired=true;throw unavailableTurn();}
   return entry.request;
 }

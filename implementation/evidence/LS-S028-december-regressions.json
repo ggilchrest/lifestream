@@ -1,0 +1,321 @@
+{
+  "slice": "LS-S028",
+  "caseIds": [
+    "LS-TEST-032",
+    "LS-TEST-053"
+  ],
+  "claimClass": "softwareIntegration",
+  "status": "implementationCompleteVerificationPending",
+  "qualificationScope": "Retired grants, original action expiry, bounded recovery on reconnect, supported core profile. No physical or live authority claimed.",
+  "revision": "aa3d258aadeb9e710a2af1d87e2d553e27e09313",
+  "specificationRevision": "f27eb9b0389d2780896d3dc6613202527e47e481",
+  "producer": "c17e5916abeb5e50b74ea04703c047c24f8023e1",
+  "node": "v24.14.1",
+  "checks": [
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "Current revision after starting a new stream before the end of the host lease."
+    },
+    {
+      "command": "node --experimental-transform-types scripts/check-pwce-dispatch-process.mjs",
+      "result": "pass",
+      "evidence": "Unadvertised after revocation. Preparation refused locally and direct producer evaluation denied with grant_missing. No new contact."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed> PWCE_HOST_HISTORICAL=1 node --experimental-transform-types scripts/check-pwce-host-process.mjs",
+      "result": "pass",
+      "evidence": "Combined real Chromium and HTTP, 36 checks. Four intended synthetic contacts, eight posts across admissions and invocations. Original results survive review expiry and restart without dispatcher configuration. One startup health scope. No replacement action authority."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/pwce-capabilities.test.ts packages/providers-pwce/test/{invalidation-streams,authority-preview,capability-catalog,invocation}.test.ts",
+      "result": "pass",
+      "evidence": "119 passed, zero failures, cancellations or skips."
+    }
+  ],
+  "initialPacket": {
+    "lifestream": "500884032755dd0c95f96afc2c6cf8bc26b977c8",
+    "pwce": "2fa6543ffed5a304217b6ede8e0c8bfc7eef5167",
+    "privateRevision": "baac305baa408f696a8d60b78e2732c112fd8fa7",
+    "checks": [
+      {
+        "index": 5,
+        "command": "pnpm build",
+        "exit": 0
+      },
+      {
+        "index": 2,
+        "command": "pnpm typecheck",
+        "exit": 0
+      },
+      {
+        "index": 4,
+        "command": "pnpm lint",
+        "exit": 0
+      },
+      {
+        "index": 7,
+        "command": "git diff --check",
+        "exit": 0
+      },
+      {
+        "index": 9,
+        "command": "node scripts/generate-pwce-dispatch-pin.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 11,
+        "command": "node scripts/generate-pwce-capability-pin.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 14,
+        "command": "node scripts/generate-pwce-admission-pin.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 16,
+        "command": "node scripts/generate-pwce-invocation-pin.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 18,
+        "command": "node scripts/generate-pwce-admission-recovery-pin.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 24,
+        "command": "node scripts/generate-pwce-approval-recovery-pin.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 30,
+        "command": "node scripts/sync-pwce-conditions.mjs --producer-root ../PWCE",
+        "exit": 0
+      },
+      {
+        "index": 0,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/client.test.ts packages/providers-pwce/test/transport.test.ts packages/providers-pwce/test/cache.test.ts packages/providers-pwce/test/context-session.test.ts packages/runtime/test/pwce-mapping.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 79,
+          "pass": 79,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 8,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/dispatch.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 12,
+          "pass": 12,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 12,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/capability-catalog.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 26,
+          "pass": 26,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 13,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/authority-preview.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 11,
+          "pass": 11,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 15,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/authority-admission.test.ts apps/server/test/pwce-admission-custody.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 33,
+          "pass": 33,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 17,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/invocation.test.ts apps/server/test/pwce-invocation-custody.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 25,
+          "pass": 25,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 19,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/authority-admission.test.ts packages/providers-pwce/test/admission-recovery-client.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 34,
+          "pass": 34,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 20,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/invalidation-streams.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 26,
+          "pass": 26,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 21,
+        "command": "node --test --experimental-transform-types apps/server/test/pwce-capabilities.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 37,
+          "pass": 37,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 23,
+        "command": "node --test --experimental-transform-types apps/server/test/pwce-action-journal.test.ts apps/server/test/pwce-admission-custody.test.ts apps/server/test/pwce-invocation-custody.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 26,
+          "pass": 26,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 26,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/approval-recovery-client.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 6,
+          "pass": 6,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 27,
+        "command": "node --test --experimental-transform-types apps/server/test/pwce-approval-custody.test.ts apps/server/test/pwce-action-journal.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 27,
+          "pass": 27,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 31,
+        "command": "node --test --experimental-transform-types packages/providers-pwce/test/conditions.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 11,
+          "pass": 11,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 33,
+        "command": "node --experimental-transform-types --test packages/providers-pwce/test/health.test.ts packages/providers-pwce/test/trace.test.ts apps/server/test/pwce-world-reconnect.test.ts",
+        "exit": 0,
+        "counts": {
+          "tests": 13,
+          "pass": 13,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 34,
+        "command": "node --experimental-transform-types --test apps/control-web/test/capability-list-refresh.test.mjs apps/control-web/test/pwce-world-readiness.test.mjs",
+        "exit": 0,
+        "counts": {
+          "tests": 11,
+          "pass": 11,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "index": 1,
+        "command": "node scripts/check-pwce-context-process.mjs",
+        "exit": 0
+      },
+      {
+        "index": 10,
+        "command": "node --experimental-transform-types scripts/check-pwce-dispatch-process.mjs",
+        "exit": 1
+      },
+      {
+        "index": 22,
+        "command": "node --experimental-transform-types scripts/check-pwce-host-process.mjs",
+        "exit": 0
+      },
+      {
+        "index": 25,
+        "command": "node --experimental-transform-types scripts/check-pwce-approval-recovery.mjs",
+        "exit": 0
+      },
+      {
+        "index": 28,
+        "command": "node --experimental-transform-types scripts/check-pwce-host-approval.mjs",
+        "exit": 0
+      },
+      {
+        "index": 29,
+        "command": "PWCE_HOST_APPROVAL_RESUME=1 PWCE_HOST_APPROVAL_EXPIRY=1 node --experimental-transform-types scripts/check-pwce-host-approval.mjs",
+        "exit": 0
+      },
+      {
+        "index": 32,
+        "command": "PWCE_HOST_HISTORICAL=1 node --experimental-transform-types scripts/check-pwce-host-process.mjs",
+        "exit": 1
+      }
+    ],
+    "deviations": [
+      "10 assumed a revoked descriptor remained visible. The current checks require both correct absence and direct permission denial.",
+      "32 counted the unbound restart health probe as action authority. The current check asserts exactly one health-only scope and isolates the reads on both sides of restart.",
+      "On c51463b two combined runs failed initial confirmation with HTTP 500. A diagnostic attempt with a custom import failed validation and a separate server run passed 32/32. A controlled expiry regression demonstrated that a full operation could start too late in a stream. After the lifecycle fix the same full combined command passed. This does not independently attribute every earlier HTTP failure."
+    ]
+  },
+  "exclusions": [
+    "Separate synthetic stores and deadlines, no physical actions, user messaging, real access, provider deployment or Human acceptance. Broader application suites have independent recorded revisions."
+  ]
+}

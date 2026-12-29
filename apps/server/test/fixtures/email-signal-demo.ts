@@ -15,7 +15,7 @@ import { snapshotCandidate, restoreCandidate } from '../../dist/admin/candidate-
 import { createEmailProviders } from '../../dist/email/providers/index.js';
 import { openEmailProtectedStorage } from '../../dist/email/protected-storage.js';
 import type { EmailDisplayProjection } from '../../src/email/service.ts';
-import { measureEmailQuality, parseEmailTriage } from '../../dist/email/triage.js';
+import { measureEmailQuality, qualifyEmailSelection, selectEmailExcerpt } from '../../dist/email/triage.js';
 import { startSyntheticImap, syntheticMail } from './email-imap.ts';
 
 export const EMAIL_PATH = '/api/runtime/v1/email/';
@@ -55,9 +55,9 @@ export function deterministicEmailTriage(text: string) {
 
 export function evaluateDeterministicEmail() {
   return measureEmailQuality(emailExamples.map(label => {
-    const excerpt = label.text.slice(0, 4096);
-    return { ...label, truncated: label.text.length > excerpt.length,
-      result: parseEmailTriage(deterministicEmailTriage(excerpt), excerpt,
+    const selected=selectEmailExcerpt(label.text);
+    return { ...label, truncated: selected.coverage.partial,
+      result: qualifyEmailSelection(deterministicEmailTriage(selected.excerpt), selected,
         { timeZone: 'America/Chicago', receivedAt: REFERENCE_CLOCK }) };
   }));
 }
@@ -233,7 +233,7 @@ export async function startEmailSignalDemo(options: { oauth?: boolean } = {}) {
     await json('/api/runtime/v1/session-context', {
       expectedRevision: 0, mode: 'text', audienceScope: 'authenticatedSession', endpointClass: 'desktopCompanion', bindingKey: randomUUID(),
     });
-    const assistant = await json('/api/admin/v1/assistants', { displayName: 'Synthetic Tifa' }, 201);
+    const assistant = await json('/api/admin/v1/assistants', { displayName: 'Sample Assistant' }, 201);
     owner.assistantId = assistant.assistantId;
     await json(`/api/admin/v1/assistants/${owner.assistantId}/activate`, {
       profileId: assistant.profile.profileId, expectedActiveRevision: null,

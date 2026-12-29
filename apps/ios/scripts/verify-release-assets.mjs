@@ -1,6 +1,6 @@
 // Fail-closed, offline all-assets release gate. All outputs remain outside Git.
 import assert from 'node:assert/strict';
-import {readFile,writeFile,mkdir,lstat,realpath,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,lstat,stat,realpath,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -15,12 +15,25 @@ for(let p=out;;p=dirname(p)){try{await lstat(join(p,'.git'));throw Error('Releas
 await mkdir(out,{recursive:false,mode:0o700});
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const read=async path=>{const full=resolve(root,path),actual=await realpath(full);assert(actual===full&&!relative(root,actual).startsWith('..'+sep),'Asset must be a regular in-package file.');assert((await lstat(full)).isFile());return readFile(full);};
-const expected=await readFile(options['expected-catalog']),catalogBytes=await read('bundled-appearances.json');
+async function independent(file,packaged){
+ const expected=await realpath(file),inside=relative(root,expected);
+ assert(inside==='..'||inside.startsWith('..'+sep),'Select independent expected inputs outside the package.');
+ const a=await stat(expected),b=await stat(join(root,packaged));
+ assert(a.isFile()&&(a.dev!==b.dev||a.ino!==b.ino),'Expected input aliases the packaged file.');
+ return readFile(expected);
+}
+const expected=await independent(options['expected-catalog'],'bundled-appearances.json'),catalogBytes=await read('bundled-appearances.json');
 assert.equal(sha(catalogBytes),sha(expected),'Packaged catalog differs from the independently selected required catalog.');
 const catalog=JSON.parse(catalogBytes),manifest=JSON.parse(await read('shared-renderer-manifest.json'));
 assert(Array.isArray(catalog.packages)&&catalog.neutral?.id==='neutral');
+// The default web build has only the neutral appearance. Copying a catalog
+// on top of that build leaves a stale asset declaration even if all model
+// files and rendered images still match. Require the packager's own record.
+assert.equal(manifest.schemaVersion,'1.0.0','Unsupported renderer manifest version.');
+assert.equal(manifest.privateAssetsIncluded,catalog.packages.length>0,
+ 'Renderer manifest does not match the selected appearances. Rebuild the full web package.');
 const plan=releaseAppearancePlan(JSON.parse(expected));
-const expectedRendererFiles=['constellation.js','constellation.svg','constellation-license.md','animation-playlist.js','presentation-runtime.js','presentation-transfer.js','presentation-core.js','presentation-mouth-settings.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js','packages/runtime/src/embodiment/controller.ts'];
+const expectedRendererFiles=['chat-surface.js','constellation.js','constellation.svg','constellation-license.md','animation-playlist.js','presentation-runtime.js','presentation-transfer.js','presentation-core.js','presentation-mouth-settings.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js','packages/runtime/src/embodiment/controller.ts'];
 assert.deepEqual(manifest.shared.map(x=>x.path).sort(),expectedRendererFiles.sort(),'Renderer inventory is incomplete.');
 for(const pin of manifest.shared){const path=pin.path.startsWith('packages/')?pin.path:'apps/control-web/'+pin.path;assert.equal(sha(await readFile(join(source,path))),pin.sha256,`Renderer source pin mismatch: ${pin.path}`);}
 const declared=new Set(),assetPins={};
@@ -38,10 +51,16 @@ async function collect(directory,prefix='appearances'){
   else {assert(entry.isFile()&&declared.has(name),'Unlisted file in packaged appearance resources.');packaged.add(name);}
  }
 }
-if(declared.size){await collect(join(root,'appearances'));assert.deepEqual([...packaged].sort(),[...declared].sort());}
+const resourceRoot=join(root,'appearances');
+const inventory=await lstat(resourceRoot).catch(error=>{if(error.code!=='ENOENT')throw error;});
+if(inventory){
+ assert(inventory.isDirectory()&&!inventory.isSymbolicLink(),'Packaged appearance root must be a directory.');
+ await collect(resourceRoot);
+}
+assert.deepEqual([...packaged].sort(),[...declared].sort());
 for(const path of ['index.html','app.css']){const bytes=await read(path);assert.equal(sha(bytes),sha(await readFile(join(source,'apps/ios/web',path))),'Packaged first-paint asset differs from source: '+path);assetPins[path]=sha(bytes);}
 const wav=await read('audio-probe.wav');assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.toString('ascii',8,12),'WAVE');assert.equal(wav.readUInt16LE(20),1);assert.equal(wav.readUInt16LE(22),1);assert.equal(wav.readUInt32LE(24),48000);assert.equal(wav.readUInt16LE(34),16);
-assert.equal(sha(wav),sha(await readFile(options['expected-audio'])),'Packaged audio differs from the independently selected test clip.');
+assert.equal(sha(wav),sha(await independent(options['expected-audio'],'audio-probe.wav')),'Packaged audio differs from the independently selected test clip.');
 const require=createRequire(join(options.dependencies,'..','release-check.cjs')),{build}=require('esbuild'),{chromium}=require('playwright');
 const entry=fileURLToPath(new URL('./release-asset-probe.js',import.meta.url));
 const plugins=()=>[{name:'same-shared-loaders',setup(b){b.onResolve({filter:/^three$/},()=>({path:join(options.dependencies,'three/build/three.module.js')}));b.onResolve({filter:/^\.\/behavior-controller\.js$/},()=>({path:join(source,'packages/runtime/src/embodiment/controller.ts')}));b.onResolve({filter:/^\.\/(GLTFLoader|RoomEnvironment)\.js$/},args=>({path:join(options.dependencies,'three/examples/jsm',args.path.includes('GLTF')?'loaders/GLTFLoader.js':'environments/RoomEnvironment.js')}));}}];

@@ -37,6 +37,21 @@ export function bindSemanticVerifier(adapter:IndependentSemanticVerifier|undefin
 /** A late, partial, mismatched or malformed decision never authorizes text. */
 export async function verifySemanticBatch(adapter:IndependentSemanticVerifier,pairs:readonly SemanticPair[],context:readonly SemanticEvidence[],signal:AbortSignal,deadline:number,current:()=>boolean):Promise<readonly boolean[]|undefined> {
  const bound=Math.min(deadline,Date.now()+1000);
+ // A locator in a particular source revision must identify one immutable
+ // body and edition. An ambiguous packet cannot support a paraphrase.
+ if(!Array.isArray(context)||!Array.isArray(pairs)||context.length>8||pairs.length>3||
+    !semanticProfileIdentity(adapter.profile))return;
+ const bodies=new Map<string,string>();
+ for(const evidence of context){
+   if(!evidence || typeof evidence.text!=='string'||!evidence.sourceRevision||!evidence.locator||
+      !evidence.edition||!evidence.title||!evidence.digest)return;
+   const key=JSON.stringify([evidence.sourceRevision,evidence.locator]);
+   const identity=JSON.stringify([evidence.digest,evidence.edition,evidence.title]);
+   if(bodies.has(key)&&bodies.get(key)!==identity)return;
+   bodies.set(key,identity);
+ }
+ for(const pair of pairs)if(!pair||typeof pair.statement!=='string'||!pair.statement.trim()||
+   typeof pair.quote!=='string'||!pair.quote.trim())return;
  if(!pairs.length||pairs.length>3||pairs.some(p=>Buffer.byteLength(p.statement)>900||Buffer.byteLength(p.quote)>900||!Number.isSafeInteger(p.start)||!Number.isSafeInteger(p.end)||p.start<0||p.end<=p.start||!context.some(e=>e.sourceRevision===p.sourceRevision&&e.locator===p.sourceLocator&&e.digest===p.sourceDigest&&p.end<=e.text.length&&e.text.slice(p.start,p.end)===p.quote&&(p.antecedentStart===undefined||Number.isSafeInteger(p.antecedentStart)&&p.antecedentStart>=0&&p.antecedentStart<p.start&&Buffer.byteLength(e.text.slice(p.antecedentStart,p.end))<=900&&!/[\r\n]/u.test(e.text.slice(p.antecedentStart,p.start)))))||context.length>8||context.some(e=>createHash('sha256').update(e.text).digest('hex')!==e.digest)||Buffer.byteLength(JSON.stringify(context))>40000||!Number.isFinite(bound)||bound<=Date.now()||signal.aborted||!current()||!adapter.current())return undefined;
  const controller=new AbortController(),combined=AbortSignal.any([signal,controller.signal]);
  const timer=setTimeout(()=>controller.abort(),Math.max(1,bound-Date.now()));

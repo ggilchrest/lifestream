@@ -1,0 +1,1889 @@
+{
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-222",
+    "LS-TEST-223",
+    "LS-TEST-224"
+  ],
+  "claimClass": "softwareIntegration",
+  "status": "implementationCompleteVerificationPending",
+  "collectedAt": "2026-12-24T23:51:18.652195+00:00",
+  "revision": "912ab697b14863c917800985aa58c5dbc6595a56",
+  "specificationRevision": "0f865050e771b1dc53e239a4238de8e393c256aa",
+  "broadSuiteRevision": "912ab697b14863c917800985aa58c5dbc6595a56",
+  "typedRevision": "b2830ca2399662ab4e9548520108369ef5c665ea",
+  "dailySuiteRevision": "912ab697b14863c917800985aa58c5dbc6595a56",
+  "laterChanges": [],
+  "subsequentVerification": "The broad application suite and the signed-in Linux journeys use identical product sources. The later server suite also checks deadline handling in the synthetic Telegram case. Only test and proof records changed between the hosted run and the later recovery and composition checks. The earlier fixture issues were repaired before the full Daily run. The latest source also resolves a blank duplicate on a stopped message. Earlier browser shutdown and role-admission results remain separately attributed.",
+  "compositionRevision": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+  "worldRevision": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+  "worldSpecificationRevision": "660ebf579b070abe89d232470fd0d95987594d0f",
+  "qualificationScope": "Local workspace, selected profiles and applicable joined journeys with synthetic accounts. Each referenced report gives its own inputs, comparisons and limitations.",
+  "checks": [
+    {
+      "command": "pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm build && pnpm typecheck && pnpm lint",
+      "result": "pass",
+      "evidence": "Clean installation and application build, type checking and lint on macOS arm64. Node 24.14.1, pnpm 10.0.0."
+    },
+    {
+      "command": "node scripts/generate-unified-desktop-contracts.mjs --check && node scripts/ci-application.mjs verify",
+      "result": "pass",
+      "evidence": "All seven desktop consumers match the producer. Discovered 383 TypeScript and 77 JavaScript application test files. Browser runs are separate."
+    },
+    {
+      "command": "pnpm test",
+      "result": "pass",
+      "evidence": "3986 of 3999 passed. 0 failed, 0 cancelled, 13 skipped and 0 todo. Log SHA-256 346647aa1f6f92c6ff6882184c5e1dbca07b5f72e04b91aa5a5e11b63b367395. Individual reruns retain their own outcomes."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> pnpm test:browser-surface",
+      "result": "pass",
+      "evidence": "265 of 265 passed. 0 failed, 0 cancelled, 0 skipped and 0 todo. Log SHA-256 e1a7bb9d7efe5759de79d45d0f6352099cf3191fceb8314af878db44cfeecff8. Individual reruns retain their own outcomes."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> DAILY_AXE_SOURCE=<installed axe> node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/daily-web/test/*.test.mjs",
+      "result": "pass",
+      "evidence": "1266 of 1275 passed. 0 failed, 0 cancelled, 9 skipped and 0 todo. Log SHA-256 506848f236590aee3f704b0b192a482ccff3e0c16c668227923ddd1b27531fb8. Individual reruns retain their own outcomes."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern=\"the built owner entry|first phone opt-in imports|queued old-policy event|accepted private Telegram conversations\" apps/server/test/{candidate-snapshot,health-production-consent,health-and-calendar-production,health-sharing-network,telegram-experience-http}.test.ts",
+      "result": "pass",
+      "evidence": "Recovery, mobile and conversation checks. 6/6 passed with 0 skipped. Log SHA-256 438d7cbcd6733d96ae7c7d52f97130c4caf5ed56c37ddc8c1e0de37efa1fd3d5."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-input,visual-browser-frames,visual-compatibility,visual-multipart,visual-route-lifecycle,camera-presence-lifecycle}.test.ts packages/{runtime/test/perception,contracts/test/visual-input,providers-sglang/test/perception}.test.ts apps/control-web/test/conversation-camera{,-frames}.test.mjs apps/server/test/{visual-routes,conversation-vision-binding}.test.mjs packages/contracts/test/contract-validation.test.ts",
+      "result": "pass",
+      "evidence": "Camera and protocol tests. 167/167 passed with 0 skipped. Log SHA-256 9058646a0b011bc186b31b4e392dbaade6681fd8649cbf4520520105af5de792."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/daily-web/test/conversation-camera-browser.test.mjs",
+      "result": "pass",
+      "evidence": "Signed-in browser with synthetic frames. 8/8 passed with 0 skipped. Log SHA-256 5c74f6d39faa529dbd502939b1a66f0cad4922f02dfe9d80c4551c4c2b7f53c1."
+    },
+    {
+      "command": "DAILY_AXE_SOURCE=\"<installed axe>\" node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/{desktop-shell-browser,desktop-activity-browser,desktop-journeys,desktop-rollback}.test.mjs",
+      "result": "pass",
+      "evidence": "Chrome 159 workspace. 12/12 passed with 0 skipped. Log SHA-256 12ffca907a8f0b6f52c6b18973f657082f376082ff45bc83e61cf464f63f760a."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 --test-name-pattern=\"browser navigation|retiring Daily|carry a populated\" apps/daily-web/test/{desktop-journeys,desktop-rollback}.test.mjs",
+      "result": "pass",
+      "evidence": "Chrome 159 reload and rollback. 3/3 passed with 0 skipped. Log SHA-256 9c846ecd2799235a9901c3330ff37caa07f01dd270204d04db6d950162d12e62."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 --test-name-pattern=\"browser navigation|retiring Daily|carry a populated\" apps/daily-web/test/{desktop-journeys,desktop-rollback}.test.mjs",
+      "result": "pass",
+      "evidence": "Chrome 158 reload and rollback. 3/3 passed with 0 skipped. Log SHA-256 5529d5f91ba517482583fc0a9d5eaba4e27c1fc1a158a78bdcfba551f7134c97."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 --test-name-pattern=\"browser navigation|retiring Daily|carry a populated\" apps/daily-web/test/{desktop-journeys,desktop-rollback}.test.mjs",
+      "result": "pass",
+      "evidence": "WebKit reload and rollback. 3/3 passed with 0 skipped. Log SHA-256 2cb933164d5d2f3e06a9e6dcfcec0e325c7cb3dc9b3c8c72024f54db2f600ba4."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/{bootstrap-context-draft,covered-context-draft,temporary-context-draft,daily-submit-preparation,daily-text-currency,daily-text-settled-history,daily-text-stop-history,daily-voice-history,daily-voice-preparation,personal-phone-session,personal-session-input}.test.mjs",
+      "result": "pass",
+      "evidence": "Daily draft consumers. 268/268 passed with 0 skipped. Log SHA-256 f35782e46a8492e2c62ea2647f7537d3c655ff0c52babb78c25c696c55a6de53."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test apps/daily-web/test/daily-text-currency.test.mjs",
+      "result": "pass",
+      "evidence": "Protected text after the fixture repair. 23/23 passed with 0 skipped. Log SHA-256 316d6728cca395598207ed2232e4f8d93ec6da6b444412f98db66af2262acce1."
+    },
+    {
+      "command": "node scripts/qualify-unified-desktop.mjs settings DAILY_LOG",
+      "result": "pass",
+      "evidence": "All 34 rendered paths across 31 Settings families and 22 direct destinations passed. The two split families have distinct destinations. See the field map in docs/unified-settings-migration.md."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/desktop-session-browser.test.mjs",
+      "result": "pass",
+      "evidence": "Seven authenticated browser journeys with the isolated Linux host. One separately selected motion test. See the candidate record for revisions, role changes, failure controls and application tests."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/desktop/test/{connection,daily-wrapper,runtime}.test.mjs",
+      "result": "pass",
+      "evidence": "The installed local Electron runtime and a separate packaged macOS build both opened loopback Control. The browser tests cover the retained launcher, sign-in, reload and offline retry. No Windows claim."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"displayed motion\" apps/daily-web/test/desktop-session-browser.test.mjs && node scripts/qualify-unified-desktop.mjs probe MEASUREMENT",
+      "result": "fail",
+      "evidence": "Only 1 of 10 browser and workload combinations met every local limit. 9 complete measurement windows in 21 default-output attempts. Misses, interruptions, missing clock data and silent comparisons are preserved in LS-S103-december-desktop.json. No stable LAN claim."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"isolated foreground speech\" apps/daily-web/test/desktop-pressure.test.mjs",
+      "result": "fail",
+      "evidence": "Chrome 159 completed 210 scheduled replies within the software limits. Both Chrome 158 attempts completed all 210 requests but exceeded the maximum gap. These are independent of the connected turn benchmark."
+    },
+    {
+      "command": "node --experimental-transform-types scripts/qualify-turns.mjs with the registered synthetic inventory and 24 pairs per condition",
+      "result": "pass",
+      "evidence": "All five local conditions passed. See LS-S103-turn-pressure.json for input versions, packet counts, earlier failures and clock exclusions. No acoustic measurement was made."
+    },
+    {
+      "command": "node --experimental-transform-types --test integration/paired-recovery.test.mjs with the separate volume and earlier reader",
+      "result": "pass",
+      "evidence": "Four isolated recovery cases passed, including an active desktop and a later change. See LS-S103-recovery.json for exact inputs and scope."
+    }
+  ],
+  "evidenceDigests": {
+    "LS-S103-december-desktop.json": "0ff1d001f082614ab330683467790461a9ae52635eae65602d51ef2e5b825e90",
+    "LS-S103-turn-pressure.json": "82bafb240bfae0c699fecc8d125b51c1ce6148a91fc7fb2613826ca53d239647",
+    "LS-S103-render-synchronization.json": "9506c8049ae199bdc8b039e35924fadffd9d5c664b1eb46622c3439928e2fbb5",
+    "LS-S103-recovery.json": "c8426fc0c40dc626cd329b7153f33a6fde8f39beba598b193695e8d155be84ef",
+    "unified-desktop-candidate.json": "406a4b18ec46dc2c36638229ad968fe809e6b81bdcffff67966afd3f45ad2329"
+  },
+  "testRoster": {
+    "jsFiles": 77,
+    "jsSha256": "64831126c8a35599da2f249fb3a097a74b5d38e659c3e55ef2722bd3029d5bdd",
+    "files": 383,
+    "sha256": "85c94e7ca7d284531e50be815bcc962ce0d7fa28790056bd9aa3a9e9f3bd4407",
+    "scheduleSha256": "8262a339a750d3ca78a2762b3f933c150af20ebbdcbfbcd78e2ad10aa9e7bc97"
+  },
+  "platforms": [
+    {
+      "browser": "chromium 159.0.8154.113 darwin arm64",
+      "completed": 13,
+      "attempts": 13,
+      "record": "cf7358170641588991a659c8161fb4fe0676223ffd795571698af927462ef1cc"
+    },
+    {
+      "browser": "chromium 158.0.8127.18 darwin arm64",
+      "completed": 13,
+      "attempts": 13,
+      "record": "d8767d840afc41d2d6504ac60aad256a3f7396e7062947e61569107b727cf184"
+    },
+    {
+      "browser": "webkit 26.4 darwin arm64",
+      "completed": 13,
+      "attempts": 13,
+      "record": "321f8788ad7c4cbd837fab4119e3af5090c2c2bcab5d7c7714382fb8728f02a3"
+    },
+    {
+      "browser": "firefox 148.0.2 linux arm64",
+      "completed": 13,
+      "attempts": 13,
+      "record": "7e8642f01a14b591b7984a1c2fd5aa4e5f33c77344b9db7b14940c639b6146e0"
+    }
+  ],
+  "procedures": [
+    "docs/unified-desktop-acceptance.md",
+    "docs/desktop-performance.md",
+    "docs/turn-pressure.md",
+    "docs/desktop-activities.md",
+    "docs/candidate-recovery.md"
+  ],
+  "cases": [
+    {
+      "case": "LS-TEST-222",
+      "status": "implementationCompleteVerificationPending",
+      "observed": "Seven joined workflows, saved links, migration, single-writer files, isolated compatible rollback and policy read-back. Separate decisions for the installation and physical readers."
+    },
+    {
+      "case": "LS-TEST-223",
+      "status": "implementationCompleteVerificationPending",
+      "observed": "Named browsers, local keyboard and reflow, incomplete platform matrix, local loopback comparisons, emulated Linux and controlled foreground speech."
+    },
+    {
+      "case": "LS-TEST-224",
+      "status": "implementationCompleteVerificationPending",
+      "observed": "Release evidence, setup and recovery guides. A separate Human decision remains outstanding."
+    }
+  ],
+  "historicalFindings": [
+    "A stale source could blank the frame while leaving obsolete control instructions. An interruption could preserve a pending approval or re-enable input on a later health check. The viewer now explains the affected capability. Recovery requires fresh confirmation. A mismatched session update closes the old view.",
+    "Restoring a page in WebKit initially attempted new requests during cleanup. Calls now retire before the first cleanup callback. The server response already in transit was discarded.",
+    "The previous browser also requested fresh data after a shutdown event while running two Chrome versions. The application now registers shutdown before the first conversation owner.",
+    "A previous isolated Firefox run lacked a usable output device. The same engine now exercises an explicit failure case separately from a working private software sink.",
+    "Two initial browser comparisons recorded a difference smaller than one floating point unit at the callback. The schedule, handoff and stop stamps were identical. The updated comparison rejects even a fractional sample discrepancy beyond representational precision.",
+    "The first joined camera rerun encountered a timing refusal before capture. A later synthetic device fixture was missing device change events. The corrected fixture supports those events and reports the timing refusal without automatic restart.",
+    "An earlier loaded room test could lose its entire sample sequence before reaching the intended fault. The new cases confirm the actual dwell, final location read and release while retaining separate gap rejection tests.",
+    "A Discovery deadline miss originally expired ordinary prepared context. The corrected selector preserves the real source limits and withholds the transient omission from the cache. A second identical request can select the optional detail.",
+    "A storage failure could briefly leave a writer eligible. The corrected host withdraws writer access before checking asynchronous display health.",
+    "An earlier rollback guard trusted only the migration and saving versions. The corrected check refuses a reader unable to read current mobile safety decisions in an isolated copy."
+  ],
+  "earlierQualification": {
+    "macOSPackage": "a38d9268787942e513fb5049f6af10f0f7fb8369",
+    "configuration": "Generic test identities and synthetic input only. No user deployment material.",
+    "initial": {
+      "q3-full-a": {
+        "typed": {
+          "tests": 3996,
+          "pass": 3983,
+          "fail": 0,
+          "skipped": 13,
+          "cancelled": 0,
+          "sha256": "78033faa5c7ad9fad3b6a60e187dee68a94652b3981898252f9833589311b82d"
+        },
+        "control": {
+          "tests": 262,
+          "pass": 262,
+          "fail": 0,
+          "skipped": 0,
+          "cancelled": 0,
+          "sha256": "c6aa2aebfdd7f5266ceed47590b1a7bb399a8089f67c00e041f781f62c5156cc"
+        },
+        "daily": {
+          "tests": 1256,
+          "pass": 1247,
+          "fail": 0,
+          "skipped": 9,
+          "cancelled": 0,
+          "sha256": "860798a1742b2fae6072106421538a2b46f4c9875209fb1b54eb39b4d4c88919"
+        }
+      },
+      "q3-full-b": {
+        "typed": {
+          "tests": 3996,
+          "pass": 3981,
+          "fail": 2,
+          "skipped": 13,
+          "cancelled": 0,
+          "sha256": "28451e2a493bcebc5d9172b28985ca602d7be461bb1b2f948aeabc06f926bf99"
+        },
+        "control": {
+          "tests": 262,
+          "pass": 261,
+          "fail": 1,
+          "skipped": 0,
+          "cancelled": 0,
+          "sha256": "da0202b2beb8471ab69bde549313f510ab868f5dff86631307115747f27cb8e9"
+        },
+        "daily": {
+          "tests": 1262,
+          "pass": 1251,
+          "fail": 2,
+          "skipped": 9,
+          "cancelled": 0,
+          "sha256": "d4d77c8906ec2d5b770a104a2eb59a1024d1d71072e0b27369bab076eddc5025"
+        }
+      }
+    },
+    "priorCandidate": {
+      "revision": "5b0793c5228f93f844999c6e35ffebbf869c1ef3",
+      "roster": {
+        "jsFiles": 77,
+        "jsSha256": "64831126c8a35599da2f249fb3a097a74b5d38e659c3e55ef2722bd3029d5bdd",
+        "files": 383,
+        "sha256": "85c94e7ca7d284531e50be815bcc962ce0d7fa28790056bd9aa3a9e9f3bd4407",
+        "scheduleSha256": "8262a339a750d3ca78a2762b3f933c150af20ebbdcbfbcd78e2ad10aa9e7bc97"
+      },
+      "results": {
+        "typed": {
+          "tests": 3997,
+          "pass": 3979,
+          "fail": 5,
+          "skipped": 13,
+          "cancelled": 0,
+          "todo": 0,
+          "sha256": "74ab076063204113f7a3ad641b00f2b2f96ca228ad0f1fb6c980cfe325d75967",
+          "initialFailures": [
+            "the built owner entry preserves external imports and reads quarantine without creating custody",
+            "queued old-policy event is reconsidered under current narrowing instead of inheriting old or pending authority",
+            "first phone opt-in imports a synthetic sleep record and preserves the configured storage policy on retry",
+            "queued old-policy event is reconsidered under current narrowing instead of inheriting old or pending authority",
+            "accepted private Telegram conversations learn from retained experience, affect later choices and survive restart"
+          ]
+        },
+        "control": {
+          "tests": 265,
+          "pass": 265,
+          "fail": 0,
+          "skipped": 0,
+          "cancelled": 0,
+          "todo": 0,
+          "sha256": "373c6fc7062a90650bf6ded7514da3a631ab6241ca3612af73dc3b5be8f93833",
+          "initialFailures": []
+        },
+        "daily": {
+          "tests": 1263,
+          "pass": 1252,
+          "fail": 2,
+          "skipped": 9,
+          "cancelled": 0,
+          "todo": 0,
+          "sha256": "879daeeef224efd2d61260ed23f4d117205add5c9017c91a593a6503aeb063e1",
+          "initialFailures": [
+            "Daily shows the approved camera before use, interprets generated pixels and stops locally before host withdrawal",
+            "browser navigation never asks for fresh workspace data after pagehide"
+          ]
+        }
+      }
+    },
+    "currentRepeats": {
+      "typed": {
+        "logDigest": "346647aa1f6f92c6ff6882184c5e1dbca07b5f72e04b91aa5a5e11b63b367395",
+        "previousFailures": [
+          {
+            "case": "the built owner entry preserves external imports and reads quarantine without creating custody",
+            "laterPassed": true
+          },
+          {
+            "case": "queued old-policy event is reconsidered under current narrowing instead of inheriting old or pending authority",
+            "laterPassed": true
+          },
+          {
+            "case": "first phone opt-in imports a synthetic sleep record and preserves the configured storage policy on retry",
+            "laterPassed": true
+          },
+          {
+            "case": "queued old-policy event is reconsidered under current narrowing instead of inheriting old or pending authority",
+            "laterPassed": true
+          },
+          {
+            "case": "accepted private Telegram conversations learn from retained experience, affect later choices and survive restart",
+            "laterPassed": true
+          }
+        ]
+      },
+      "control": {
+        "logDigest": "e1a7bb9d7efe5759de79d45d0f6352099cf3191fceb8314af878db44cfeecff8",
+        "previousFailures": []
+      },
+      "daily": {
+        "logDigest": "506848f236590aee3f704b0b192a482ccff3e0c16c668227923ddd1b27531fb8",
+        "previousFailures": [
+          {
+            "case": "Daily shows the approved camera before use, interprets generated pixels and stops locally before host withdrawal",
+            "laterPassed": true
+          },
+          {
+            "case": "browser navigation never asks for fresh workspace data after pagehide",
+            "laterPassed": true
+          }
+        ]
+      }
+    },
+    "retainedFailures": {
+      "typed": [
+        "the built owner entry preserves external imports and reads quarantine without creating custody",
+        "queued old-policy event is reconsidered under current narrowing instead of inheriting old or pending authority",
+        "first phone opt-in imports a synthetic sleep record and preserves the configured storage policy on retry",
+        "queued old-policy event is reconsidered under current narrowing instead of inheriting old or pending authority",
+        "accepted private Telegram conversations learn from retained experience, affect later choices and survive restart"
+      ],
+      "control": [],
+      "daily": [
+        "Daily shows the approved camera before use, interprets generated pixels and stops locally before host withdrawal",
+        "browser navigation never asks for fresh workspace data after pagehide"
+      ]
+    },
+    "qualificationBoundary": "Rechecks did not alter the original outcomes. Isolated repeats, unsupported or retired profiles and untested platforms remain separate."
+  },
+  "discoveryLookup": [
+    {
+      "revision": "2d0c8818ec81f507438ed4d169f84881515a58ec",
+      "recordSHA256": "870425fa4f0046bb286a37ab023101d96ae4db912e315d59ad661d8dee1eb502",
+      "at": "2026-12-24T01:56:09.957Z",
+      "groups": [
+        {
+          "size": 100,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0021,
+              "p95": 0.0117,
+              "maximum": 0.237
+            },
+            "warm": {
+              "p50": 0.0689,
+              "p95": 0.1385,
+              "maximum": 2.5084
+            },
+            "background": {
+              "p50": 0.1933,
+              "p95": 0.3528,
+              "maximum": 0.8208
+            },
+            "cold": {
+              "p50": 0.4267,
+              "p95": 0.6905,
+              "maximum": 2.8585
+            }
+          }
+        },
+        {
+          "size": 10000,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0015,
+              "p95": 0.0023,
+              "maximum": 0.0458
+            },
+            "warm": {
+              "p50": 0.0405,
+              "p95": 0.0614,
+              "maximum": 0.3046
+            },
+            "background": {
+              "p50": 0.0519,
+              "p95": 0.1003,
+              "maximum": 0.3002
+            },
+            "cold": {
+              "p50": 0.1947,
+              "p95": 0.2948,
+              "maximum": 0.4432
+            }
+          }
+        },
+        {
+          "size": 100000,
+          "status": "failedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [
+            {
+              "condition": "warm",
+              "pair": "pair:125",
+              "outcome": "deadline",
+              "elapsedMs": 35.301,
+              "threadCpuMs": 1.012
+            },
+            {
+              "condition": "warm",
+              "pair": "pair:129",
+              "outcome": "deadline",
+              "elapsedMs": 17.144,
+              "threadCpuMs": 1.198
+            },
+            {
+              "condition": "warm",
+              "pair": "pair:133",
+              "outcome": "deadline",
+              "elapsedMs": 34.559,
+              "threadCpuMs": 1.671
+            },
+            {
+              "condition": "warm",
+              "pair": "pair:134",
+              "outcome": "deadline",
+              "elapsedMs": 11.673,
+              "threadCpuMs": 1.705
+            }
+          ],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0031,
+              "p95": 0.007,
+              "maximum": 0.0211
+            },
+            "warm": {
+              "p50": 0.1157,
+              "p95": 0.971,
+              "maximum": 35.3013
+            },
+            "background": {
+              "p50": 0.0981,
+              "p95": 0.221,
+              "maximum": 0.565
+            },
+            "cold": {
+              "p50": 0.2834,
+              "p95": 0.5928,
+              "maximum": 6.0965
+            }
+          }
+        }
+      ]
+    },
+    {
+      "revision": "2d0c8818ec81f507438ed4d169f84881515a58ec",
+      "recordSHA256": "5f6623631f9386ee3ff12238f8ea5e6931687eaf4ef5b07cd9892f827824405f",
+      "at": "2026-12-24T01:57:21.637Z",
+      "groups": [
+        {
+          "size": 100,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0019,
+              "p95": 0.0108,
+              "maximum": 0.2062
+            },
+            "warm": {
+              "p50": 0.0459,
+              "p95": 0.0673,
+              "maximum": 2.1263
+            },
+            "background": {
+              "p50": 0.0873,
+              "p95": 0.1305,
+              "maximum": 0.3021
+            },
+            "cold": {
+              "p50": 0.2662,
+              "p95": 0.4623,
+              "maximum": 0.5586
+            }
+          }
+        },
+        {
+          "size": 10000,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0015,
+              "p95": 0.0022,
+              "maximum": 0.05
+            },
+            "warm": {
+              "p50": 0.0397,
+              "p95": 0.0496,
+              "maximum": 0.2532
+            },
+            "background": {
+              "p50": 0.05,
+              "p95": 0.0766,
+              "maximum": 0.302
+            },
+            "cold": {
+              "p50": 0.2508,
+              "p95": 0.4261,
+              "maximum": 0.621
+            }
+          }
+        },
+        {
+          "size": 100000,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.002,
+              "p95": 0.0057,
+              "maximum": 0.0175
+            },
+            "warm": {
+              "p50": 0.0555,
+              "p95": 0.128,
+              "maximum": 0.3683
+            },
+            "background": {
+              "p50": 0.0552,
+              "p95": 0.1157,
+              "maximum": 0.3707
+            },
+            "cold": {
+              "p50": 0.2506,
+              "p95": 0.3955,
+              "maximum": 1.4928
+            }
+          }
+        }
+      ]
+    },
+    {
+      "revision": "2d0c8818ec81f507438ed4d169f84881515a58ec",
+      "recordSHA256": "801278482e2986f85a1ba7dbc8f1ec6b1ba137a82260123286245d064c11ecb8",
+      "at": "2026-12-24T01:58:30.290Z",
+      "groups": [
+        {
+          "size": 100,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.002,
+              "p95": 0.0124,
+              "maximum": 0.2396
+            },
+            "warm": {
+              "p50": 0.0489,
+              "p95": 0.0727,
+              "maximum": 2.4744
+            },
+            "background": {
+              "p50": 0.085,
+              "p95": 0.1315,
+              "maximum": 0.3065
+            },
+            "cold": {
+              "p50": 0.1867,
+              "p95": 0.3164,
+              "maximum": 0.3996
+            }
+          }
+        },
+        {
+          "size": 10000,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0016,
+              "p95": 0.0023,
+              "maximum": 0.0542
+            },
+            "warm": {
+              "p50": 0.0419,
+              "p95": 0.0615,
+              "maximum": 0.3378
+            },
+            "background": {
+              "p50": 0.0633,
+              "p95": 0.1036,
+              "maximum": 0.3237
+            },
+            "cold": {
+              "p50": 0.256,
+              "p95": 0.582,
+              "maximum": 0.8782
+            }
+          }
+        },
+        {
+          "size": 100000,
+          "status": "passedLocalObjectives",
+          "countPerCondition": 200,
+          "missingDetail": [],
+          "selectionMs": {
+            "disabled": {
+              "p50": 0.0016,
+              "p95": 0.0033,
+              "maximum": 0.0151
+            },
+            "warm": {
+              "p50": 0.0398,
+              "p95": 0.1145,
+              "maximum": 0.3575
+            },
+            "background": {
+              "p50": 0.0581,
+              "p95": 0.1457,
+              "maximum": 0.4156
+            },
+            "cold": {
+              "p50": 0.2914,
+              "p95": 0.3973,
+              "maximum": 0.5707
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "desktopAssessment": {
+    "allAttempts": 41,
+    "currentDefaultAttempts": 21,
+    "metEveryLimit": 1,
+    "fullDefaultWindows": 9,
+    "inputsRecorded": 1890,
+    "completedWholeTests": 8,
+    "validDisplayRecords": 9,
+    "validPlaybackRecords": 8,
+    "metIndividualNumbers": {
+      "input": 6,
+      "age": 9,
+      "motion": 8,
+      "continuity": 4,
+      "alignment": 1
+    },
+    "failedCriteriaByAttempt": {
+      "audioVideoSkew": 8,
+      "audioGap": 5,
+      "incomplete": 12,
+      "inputLatency": 3,
+      "playbackClock": 1,
+      "browserJourneyFailed": 1,
+      "motionRate": 1
+    },
+    "softwareComparisons": 2,
+    "target": "Loopback with isolated Linux desktop and synthetic speech. Each call was through the actual viewer. Physical output and stable LAN are unverified.",
+    "metEveryLimitByCondition": 1,
+    "recordedConditions": 8,
+    "targetConditions": 10
+  },
+  "turnAssessment": {
+    "run": "plan03-current4",
+    "conditions": {
+      "standalone": {
+        "attempts": 49,
+        "ordinary": 25,
+        "interruptions": 24,
+        "failed": 0,
+        "other": 0,
+        "issues": [],
+        "latePackets": 3,
+        "retired": 3,
+        "scheduledAfterStop": 0,
+        "warmFirstTokenMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 228.253,
+          "p95": 389.188,
+          "max": 424.356
+        },
+        "warmRenderedMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 352,
+          "p95": 525.1,
+          "max": 575.7
+        }
+      },
+      "connected": {
+        "attempts": 49,
+        "ordinary": 25,
+        "interruptions": 24,
+        "failed": 0,
+        "other": 0,
+        "issues": [],
+        "latePackets": 27,
+        "retired": 27,
+        "scheduledAfterStop": 0,
+        "warmFirstTokenMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 411.216,
+          "p95": 510.412,
+          "max": 517.23
+        },
+        "warmRenderedMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 582,
+          "p95": 670.8,
+          "max": 712.9
+        }
+      },
+      "worker": {
+        "attempts": 49,
+        "ordinary": 25,
+        "interruptions": 24,
+        "failed": 0,
+        "other": 0,
+        "issues": [],
+        "latePackets": 24,
+        "retired": 24,
+        "scheduledAfterStop": 0,
+        "warmFirstTokenMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 417.439,
+          "p95": 586.518,
+          "max": 617.318
+        },
+        "warmRenderedMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 591.2,
+          "p95": 774.9,
+          "max": 792.3
+        }
+      },
+      "history": {
+        "attempts": 49,
+        "ordinary": 25,
+        "interruptions": 24,
+        "failed": 0,
+        "other": 0,
+        "issues": [],
+        "latePackets": 25,
+        "retired": 25,
+        "scheduledAfterStop": 0,
+        "warmFirstTokenMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 393.977,
+          "p95": 553.092,
+          "max": 570.739
+        },
+        "warmRenderedMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 551.9,
+          "p95": 705.7,
+          "max": 730
+        }
+      },
+      "backup": {
+        "attempts": 49,
+        "ordinary": 25,
+        "interruptions": 24,
+        "failed": 0,
+        "other": 0,
+        "issues": [],
+        "latePackets": 25,
+        "retired": 25,
+        "scheduledAfterStop": 0,
+        "warmFirstTokenMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 399.104,
+          "p95": 605.437,
+          "max": 773.743
+        },
+        "warmRenderedMs": {
+          "count": 24,
+          "missing": 0,
+          "p50": 557.6,
+          "p95": 806.5,
+          "max": 944.5
+        }
+      }
+    },
+    "perceptual": false,
+    "providerAcceptance": false
+  },
+  "exclusions": [
+    "Stable LAN and physical device motion and sound are unverified. Retain all failed, short and incomplete attempts. A silent comparison has no acoustic interpretation.",
+    "The current and previous actual Windows versions of Edge and Chrome, Windows launcher, Safari, VoiceOver and a Windows screen reader remain unverified here. A WebKit engine run is a separate result.",
+    "Production recognition, inference, generation, chosen appearance, intelligible speech, hardware timing and perceptual judgment require the relevant environment and a separate review.",
+    "The exact predecessor mobile consent reader was unavailable. A previous ordinary reader was explicitly refused and cannot replace the missing compatibility test.",
+    "The independent full LS-TEST-084 qualification remains open. Prior device, selected-provider and Human decisions retain their original scope and versions.",
+    "No live credentials, external messaging, real camera, physical sensor, personal package, physical action, live migration or change of deployment profile. The retired game activity is outside the selected delivery.",
+    "No release, distribution, cutover, production acceptance, launch-default change or new Human acceptance."
+  ],
+  "stableLanAcceptance": false,
+  "humanAcceptance": false,
+  "deployment": false,
+  "withdrawal": {
+    "revision": "dce953c535ac5a19009114c5c3b0c7ada9fa8215",
+    "files": [
+      "apps/daily-web/owners/desktop-task.js",
+      "apps/daily-web/owners/desktop-viewer.js",
+      "apps/daily-web/test/desktop-session-browser.test.mjs",
+      "apps/daily-web/test/desktop-task-status.test.mjs",
+      "apps/daily-web/test/desktop-viewer.test.mjs"
+    ],
+    "invocation": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/desktop-viewer.test.mjs apps/daily-web/test/desktop-task-status.test.mjs apps/daily-web/test/{desktop-audio,desktop-playback-clock,desktop-pressure}.test.mjs && pnpm exec eslint apps/daily-web/owners/desktop-task.js apps/daily-web/owners/desktop-viewer.js apps/daily-web/test/desktop-session-browser.test.mjs apps/daily-web/test/desktop-task-status.test.mjs apps/daily-web/test/desktop-viewer.test.mjs",
+    "covered": [
+      {
+        "check": "a stale picture is blanked and described before an explicit fresh attachment",
+        "durationMs": 3.11
+      },
+      {
+        "check": "changing the selected source or withdrawing picture access retires the previous view",
+        "durationMs": 5.779
+      },
+      {
+        "check": "a storage interruption keeps the picture but disables input until a new takeover",
+        "durationMs": 1.928
+      },
+      {
+        "check": "an unready input bridge ends control while sound loss alone keeps control available",
+        "durationMs": 3.16
+      },
+      {
+        "check": "an updated task chat link closes the former chat viewer without acquiring control",
+        "durationMs": 0.993
+      },
+      {
+        "check": "an event for the requested session cannot install a snapshot of another session or endpoint",
+        "durationMs": 4.096
+      },
+      {
+        "check": "a submission review reaches the header on receipt and retires synchronously on takeover or scope loss",
+        "durationMs": 80.679
+      }
+    ],
+    "scope": "The desktop client tests intentionally supply controlled failures on an established session, including a delayed approval. The speech reference uses its own browser run. A separate integrated browser test uses a storage-unavailable status on the disposable host.",
+    "after": {
+      "tests": 35,
+      "pass": 34,
+      "fail": 0,
+      "skipped": 1,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "0a838e4e499b6caafbbed09d55fe74a12803008dacbd7dbc87f2e9f88a671020"
+    },
+    "earlierRuns": [
+      {
+        "tests": 15,
+        "pass": 9,
+        "fail": 6,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "c4ee82ae64a7e079ce20f2ed4fe8c058071a9d02ccbda6275b8de7c1af414364"
+      },
+      {
+        "tests": 16,
+        "pass": 15,
+        "fail": 1,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "850b6e95b740be5730b7d58f8e7aa777b9aee45af3e6a1d5416fcb3b2030c198"
+      }
+    ]
+  },
+  "attemptRecording": {
+    "files": [
+      "apps/daily-web/test/desktop-pressure.test.mjs",
+      "apps/daily-web/test/desktop-session-browser.test.mjs",
+      "apps/daily-web/test/fixtures/desktop-pressure.mjs",
+      "docs/desktop-performance.md",
+      "scripts/qualify-unified-desktop.mjs",
+      "scripts/qualify-unified-desktop.test.mjs"
+    ],
+    "initial": {
+      "tests": 35,
+      "pass": 32,
+      "fail": 2,
+      "skipped": 1,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "113bf6ff0f20e6bb554d11d83189ff94c6b8baedefe2f7d98f29d63bb9667646"
+    },
+    "after": {
+      "tests": 35,
+      "pass": 34,
+      "fail": 0,
+      "skipped": 1,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "475e609e96f7030e311168222d911a8ea8cb96978b70b4017332b261e3f06aaa"
+    },
+    "command": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/{desktop-pressure,desktop-viewer,desktop-task-status,desktop-playback-clock}.test.mjs scripts/qualify-unified-desktop.test.mjs && pnpm exec eslint apps/daily-web/test/fixtures/desktop-pressure.mjs apps/daily-web/test/desktop-pressure.test.mjs apps/daily-web/test/desktop-session-browser.test.mjs scripts/qualify-unified-desktop.mjs scripts/qualify-unified-desktop.test.mjs && node scripts/ci-application.mjs verify",
+    "revision": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+    "scope": "The initial report kept the number of failed requests and its first exception. No cause is inferred for all other failures. Each new attempt stores only input number, duration and an allowed status. The scoring limits are unchanged."
+  },
+  "admissionTiming": {
+    "before": "ee8f7b89ca00593583787023278868dae3ff46f1",
+    "after": "f82258a95d52650765f626fb785f68226b826a1f",
+    "files": [
+      "apps/server/src/auth/system-administrator.ts",
+      "apps/server/test/effective-subject-http.test.ts"
+    ],
+    "setup": "Four consecutive alternating repetitions per candidate. Synthetic enrolled owner with one secondary account. Sixteen warmups per reading. Summary is the median of four percentiles in microseconds. This isolates local admission and does not qualify end-to-end speech or desktop performance.",
+    "scriptSha256": "7f4699e4f5e5fe5f667a71e5d848e11cba0d1614168653f4986d002827ee09ab",
+    "results": [
+      {
+        "journalOperations": 0,
+        "method": "session",
+        "previous": {
+          "checks": 3200,
+          "cpuUs": 155.5,
+          "p50Us": 146.5,
+          "p95Us": 175.9
+        },
+        "current": {
+          "checks": 3200,
+          "cpuUs": 141.4,
+          "p50Us": 135.2,
+          "p95Us": 167.2
+        }
+      },
+      {
+        "journalOperations": 4,
+        "method": "session",
+        "previous": {
+          "checks": 1600,
+          "cpuUs": 262.4,
+          "p50Us": 248.8,
+          "p95Us": 335.9
+        },
+        "current": {
+          "checks": 1600,
+          "cpuUs": 147.7,
+          "p50Us": 140.4,
+          "p95Us": 155.9
+        }
+      },
+      {
+        "journalOperations": 16,
+        "method": "session",
+        "previous": {
+          "checks": 400,
+          "cpuUs": 569.5,
+          "p50Us": 525.9,
+          "p95Us": 683.0
+        },
+        "current": {
+          "checks": 400,
+          "cpuUs": 177.6,
+          "p50Us": 173.9,
+          "p95Us": 189.9
+        }
+      },
+      {
+        "journalOperations": 64,
+        "method": "session",
+        "previous": {
+          "checks": 320,
+          "cpuUs": 1795.7,
+          "p50Us": 1665.8,
+          "p95Us": 2266.2
+        },
+        "current": {
+          "checks": 320,
+          "cpuUs": 355.0,
+          "p50Us": 288.4,
+          "p95Us": 332.7
+        }
+      },
+      {
+        "journalOperations": 0,
+        "method": "actor",
+        "previous": {
+          "checks": 3200,
+          "cpuUs": 26.4,
+          "p50Us": 25.4,
+          "p95Us": 29.1
+        },
+        "current": {
+          "checks": 3200,
+          "cpuUs": 26.7,
+          "p50Us": 25.9,
+          "p95Us": 30.1
+        }
+      },
+      {
+        "journalOperations": 4,
+        "method": "actor",
+        "previous": {
+          "checks": 1600,
+          "cpuUs": 25.5,
+          "p50Us": 24.4,
+          "p95Us": 28.9
+        },
+        "current": {
+          "checks": 1600,
+          "cpuUs": 25.6,
+          "p50Us": 24.5,
+          "p95Us": 28.2
+        }
+      },
+      {
+        "journalOperations": 16,
+        "method": "actor",
+        "previous": {
+          "checks": 400,
+          "cpuUs": 27.1,
+          "p50Us": 24.9,
+          "p95Us": 30.1
+        },
+        "current": {
+          "checks": 400,
+          "cpuUs": 25.5,
+          "p50Us": 24.9,
+          "p95Us": 27.5
+        }
+      },
+      {
+        "journalOperations": 64,
+        "method": "actor",
+        "previous": {
+          "checks": 320,
+          "cpuUs": 26.0,
+          "p50Us": 24.9,
+          "p95Us": 28.1
+        },
+        "current": {
+          "checks": 320,
+          "cpuUs": 25.0,
+          "p50Us": 24.4,
+          "p95Us": 26.5
+        }
+      },
+      {
+        "journalOperations": 0,
+        "method": "role",
+        "previous": {
+          "checks": 3200,
+          "cpuUs": 54.9,
+          "p50Us": 51.7,
+          "p95Us": 62.6
+        },
+        "current": {
+          "checks": 3200,
+          "cpuUs": 45.0,
+          "p50Us": 42.5,
+          "p95Us": 50.8
+        }
+      },
+      {
+        "journalOperations": 4,
+        "method": "role",
+        "previous": {
+          "checks": 1600,
+          "cpuUs": 170.3,
+          "p50Us": 158.8,
+          "p95Us": 209.7
+        },
+        "current": {
+          "checks": 1600,
+          "cpuUs": 55.4,
+          "p50Us": 53.5,
+          "p95Us": 60.5
+        }
+      },
+      {
+        "journalOperations": 16,
+        "method": "role",
+        "previous": {
+          "checks": 400,
+          "cpuUs": 468.0,
+          "p50Us": 438.5,
+          "p95Us": 554.0
+        },
+        "current": {
+          "checks": 400,
+          "cpuUs": 86.3,
+          "p50Us": 84.9,
+          "p95Us": 91.1
+        }
+      },
+      {
+        "journalOperations": 64,
+        "method": "role",
+        "previous": {
+          "checks": 320,
+          "cpuUs": 1670.4,
+          "p50Us": 1591.1,
+          "p95Us": 1890.2
+        },
+        "current": {
+          "checks": 320,
+          "cpuUs": 206.3,
+          "p50Us": 204.0,
+          "p95Us": 216.1
+        }
+      }
+    ],
+    "regression": {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{local-auth,effective-subject-http,administrator-grants-http,administrator-repair-http,admin-access,memory-effective-subject,desktop-session-http,conversation-access,desktop-control,desktop-viewer,desktop-task-http,desktop-migration-rollback,personal-audience-session,personal-audience-http,audio,voice-response,session-handoff}.test.ts apps/server/test/{desktop-audience-http,canonical-audio-history-http,audio-continuation-http}.test.mjs",
+      "result": "pass",
+      "evidence": "The earlier version checked the operations individually. The new regression checks one batch per admission. It covers removal, replacement, invalid edits and a change to the first, middle or last approval. Current enrollment and the current projection are required every time. A returned role list cannot change any later decision. No skips.",
+      "initialRegressionSHA256": "bcaf7def112352665ce7f3f33f5e04fce068316678ce4a44a03b02f61ffbde7f",
+      "tests": 220,
+      "passed": 220,
+      "logSHA256": "b8a0ba2593d73f3e885b1e0d1074afe9086c1c5789fd2574e065a13b3dd7b03d"
+    }
+  },
+  "concurrentInput": {
+    "source": "ff2391f7d8da4c1d47396ab611855095a4663a01",
+    "commands": [
+      "node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern='voice startup gives|a voice turn sheds' apps/server/test/{audio,desktop-session-http}.test.ts",
+      "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{audio,voice-response,desktop-session-control,desktop-session-http,desktop-task-http,conversation-access,personal-audience-session,personal-audience-http,session-handoff}.test.ts apps/server/test/{desktop-audience-http,canonical-audio-history-http,audio-continuation-http}.test.mjs"
+    ],
+    "checks": {
+      "initial": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "22e33353ebd94738ead0ff57d6a1ac0d4eacdb17cbc980aae90867ebbe61ddf6"
+      },
+      "focused": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "19fc972ed12226d2f230013f487f4351db0a033dc6a8f998666966a126efd843"
+      },
+      "wider": {
+        "tests": 200,
+        "pass": 200,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "601903fd760fda5d5a4cb5c6912219fce19a7a59d8918ac6a578b964b6d5ceb6"
+      }
+    },
+    "scope": "The three short opportunities for the driver to respond were the only pilot tested under the input target on both browser versions. No sleep is added to playback frames, no driver is called by the speech path and the scheduling hint carries no identity. The final implementation checks for active human control and rechecks interruption before proceeding.",
+    "trials": [
+      {
+        "label": "q7-service-a-baseline",
+        "seconds": 117.0,
+        "browser": "158.0.8127.18",
+        "variant": "baseline",
+        "variantDigest": "54f860dc0e2927cb47ee5b8fa06ca85bb57422e112ee445f3a58d4268eb96244",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 0,
+        "attempts": 40,
+        "completed": 40,
+        "missed": [],
+        "p95InputMs": 179.1,
+        "inputOver150": 9,
+        "warmRenderP95Ms": 578.9,
+        "issues": [
+          "shortMotion",
+          "incompleteInputs",
+          "inputLatency"
+        ],
+        "measurementDigest": "dbb6126ffe08a0ade056f429687bace181781e0d7c4b7916fa1a15f1542cd7d6"
+      },
+      {
+        "label": "q7-service-a-prepare",
+        "seconds": 117.0,
+        "browser": "158.0.8127.18",
+        "variant": "prepare",
+        "variantDigest": "9a3e25587817918b40607495923fdc9240b11e7588bf042bdc91cf0f8c12383e",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 3,
+        "attempts": 40,
+        "completed": 40,
+        "missed": [],
+        "p95InputMs": 110.4,
+        "inputOver150": 1,
+        "warmRenderP95Ms": 608.9,
+        "issues": [
+          "shortMotion",
+          "incompleteInputs"
+        ],
+        "measurementDigest": "e80e6b4df3c2af8576d5076a74610fbbedf01c44015fc8c71219819987286e37"
+      },
+      {
+        "label": "q7-service-b-prepare",
+        "seconds": 117.0,
+        "browser": "159.0.8154.113",
+        "variant": "prepare",
+        "variantDigest": "9a3e25587817918b40607495923fdc9240b11e7588bf042bdc91cf0f8c12383e",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 3,
+        "attempts": 40,
+        "completed": 40,
+        "missed": [],
+        "p95InputMs": 113.8,
+        "inputOver150": 1,
+        "warmRenderP95Ms": 676.9,
+        "issues": [
+          "shortMotion",
+          "incompleteInputs",
+          "audioVideoSkew"
+        ],
+        "measurementDigest": "72721326c7dfc0058385ccf4005681461546019139dd8feb9257a2183bd7937a"
+      },
+      {
+        "label": "q7-service-b-reserve",
+        "seconds": 117.0,
+        "browser": "159.0.8154.113",
+        "variant": "reserve",
+        "variantDigest": "64831befd89ca5843548b360fabbb9d985bd32fdb3675827657685452d44d92e",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 1,
+        "attempts": 40,
+        "completed": 40,
+        "missed": [],
+        "p95InputMs": 135.4,
+        "inputOver150": 1,
+        "warmRenderP95Ms": 659.1,
+        "issues": [
+          "shortMotion",
+          "incompleteInputs"
+        ],
+        "measurementDigest": "e95709b7d72d5b2c5245c2318b7751841e52ff9499ec5de181a32710c76a1096"
+      },
+      {
+        "label": "q7-service-b-baseline",
+        "seconds": 117.0,
+        "browser": "159.0.8154.113",
+        "variant": "baseline",
+        "variantDigest": "54f860dc0e2927cb47ee5b8fa06ca85bb57422e112ee445f3a58d4268eb96244",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 0,
+        "attempts": 40,
+        "completed": 40,
+        "missed": [],
+        "p95InputMs": 145.5,
+        "inputOver150": 2,
+        "warmRenderP95Ms": 608.1,
+        "issues": [
+          "shortMotion",
+          "incompleteInputs",
+          "audioGap",
+          "audioVideoSkew"
+        ],
+        "measurementDigest": "de888fab38a8914c386ba7060461a73f43e289f10d925ccaeb282831107cfd73"
+      },
+      {
+        "label": "q7-service-c-reserve",
+        "seconds": 117.0,
+        "browser": "158.0.8127.18",
+        "variant": "reserve",
+        "variantDigest": "64831befd89ca5843548b360fabbb9d985bd32fdb3675827657685452d44d92e",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 1,
+        "attempts": 40,
+        "completed": 40,
+        "missed": [],
+        "p95InputMs": 161.3,
+        "inputOver150": 4,
+        "warmRenderP95Ms": 670.5,
+        "issues": [
+          "shortMotion",
+          "incompleteInputs",
+          "inputLatency",
+          "audioGap",
+          "audioVideoSkew"
+        ],
+        "measurementDigest": "a289b3b0722bea5e89acd82ae309bf77e2e43e67277caf6411d333a82a23519e"
+      },
+      {
+        "label": "q7-service-c-begin",
+        "seconds": 117.0,
+        "browser": "158.0.8127.18",
+        "variant": "begin",
+        "variantDigest": "7faf869c77f1af2cb8b8844904667f99996c53913496c928b94c4729083637aa",
+        "source": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+        "schedulingPoints": 1,
+        "attempts": 40,
+        "completed": 27,
+        "missed": [
+          {
+            "input": 3,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.7963749999980791
+          },
+          {
+            "input": 5,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.29354199999943376
+          },
+          {
+            "input": 8,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.24479199999768753
+          },
+          {
+            "input": 12,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.21241700000246055
+          },
+          {
+            "input": 15,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.32487500000570435
+          },
+          {
+            "input": 20,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.2726249999977881
+          },
+          {
+            "input": 22,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.3568749999976717
+          },
+          {
+            "input": 24,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.35158299999602605
+          },
+          {
+            "input": 29,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.48420799999439623
+          },
+          {
+            "input": 31,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.2902499999909196
+          },
+          {
+            "input": 33,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.3285829999949783
+          },
+          {
+            "input": 37,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.23066700002527796
+          },
+          {
+            "input": 40,
+            "outcome": "previousReplyActive",
+            "elapsedMs": 0.33045800001127645
+          }
+        ],
+        "p95InputMs": 876.8,
+        "inputOver150": 30,
+        "warmRenderP95Ms": 1631.8,
+        "issues": [
+          "challengeFailed",
+          "speechLoad",
+          "foregroundGap",
+          "foregroundRender",
+          "shortMotion",
+          "incompleteInputs",
+          "inputLatency",
+          "frameAge",
+          "motionRate",
+          "audioGap",
+          "audioVideoSkew"
+        ],
+        "measurementDigest": "790b533b4fa4d7e13a98a13908a5cfd71a7621ede62cc30b094e4ff00217fbfe"
+      }
+    ],
+    "comparison": "Short controlled comparisons on disposable data only. The baseline retains unmodified scheduling. Other variants give I/O an additional two milliseconds before selected preparation steps in a private test process. Each variant keeps its own source digest. These comparisons cannot qualify the ten-minute target.",
+    "variantRunnerDigest": "3c68d1eec57344da1547333b821ab1c23c9b7d9c4ebca09e662bdf7112c7a1ab",
+    "constraints": "Earlier browser timing reports and short tests retain their original observations. Scores in the separate full-length desktop file apply to the actual application."
+  },
+  "interruptedReply": {
+    "files": [
+      "apps/daily-web/owners/conversation-history.js",
+      "apps/daily-web/owners/conversation-room.js",
+      "apps/daily-web/test/daily-text-settled-history.test.mjs",
+      "apps/daily-web/test/daily-text-stop-history.test.mjs",
+      "apps/daily-web/test/desktop-journeys.test.mjs"
+    ],
+    "revision": "912ab697b14863c917800985aa58c5dbc6595a56",
+    "earlierOwner": {
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "lifestream": "d06b19616a4579ab903a18b76101bfa20f655db9",
+      "lifestreamSpecs": "39fe879f3d773ca1c6cadcb0d4f907e18a39e67a",
+      "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "earlierJoined": {
+      "tests": 8,
+      "pass": 6,
+      "fail": 1,
+      "skipped": 1,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "d67b046686de5c9045d5e0eff17dab9eadcf6290a35ccd4af93f82524a8c442d"
+    },
+    "observations": "One hosted test interrupted before any browser write. Only observe had been requested. The exact interruption cause was not identified. Its screenshot showed both a saved empty status and a local placeholder. The duplicate was reproduced by stopping before the first word in a separate chat.",
+    "initialReal": {
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "1e61d76445686291a77b71a106877ed1ad355c4164e44d36c17690cd7b6e8bc8"
+    },
+    "initialFixture": {
+      "tests": 67,
+      "pass": 64,
+      "fail": 3,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "53fec87535416c722e1023b90013466885c31bae7bb36128dfa1b8c546d4dafd"
+    },
+    "afterFirstFix": {
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "5fc85aa148e5601130a3c30f7b75f749d89d8dfa3635794f9501b6058ec6bc95"
+    },
+    "ownerClock": {
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "a50aa54ff55b6d1a3bfac2e7147b6978ac5c7a4071be7609035549f7b05183f3"
+    },
+    "isolated": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "1e5e64ae5207fc8e91dab71b13365b0fc67b9f87a482ceb38ec654613601efa1"
+    },
+    "isolatedFixture": {
+      "tests": 67,
+      "pass": 67,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "c0a6bb60f82119d0b13d149404aaf706107e814cd6b03e7c37fb8a926d31704f"
+    },
+    "disposition": "A saved interrupted or failed text status can retire only the same user, conversation, turn, modality and speaker’s empty placeholder. A local prefix stays if there is no retained text. The read-only Check again action resolves a Stop racing its commit. The two owner checks run before and after the audience timer, including the stale read refusal after a sign-in change.",
+    "tests": [
+      "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/daily-web/test/daily-text-settled-history.test.mjs apps/daily-web/test/daily-text-stop-history.test.mjs",
+      "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/desktop-journeys.test.mjs"
+    ]
+  },
+  "channelTiming": {
+    "firstRevision": "912ab697b14863c917800985aa58c5dbc6595a56",
+    "finalRevision": "b2830ca2399662ab4e9548520108369ef5c665ea",
+    "firstTypedRun": {
+      "tests": 3999,
+      "pass": 3985,
+      "fail": 1,
+      "skipped": 13,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "37c779931023a86aa3e909d588cf41c5c5492bf2d8265ac80109cc8fae03ca40"
+    },
+    "deliberateExpiry": {
+      "deadline": 10,
+      "withheld": "deadline",
+      "selected": false,
+      "reason": "selection_deadline_exceeded",
+      "skips": 1
+    },
+    "originalExpectationWithExpiry": {
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "b9fff7899fa1a9c7626c1f7da54db7af511aad82a56a1d782811412de4c444cc"
+    },
+    "focused": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "2e8fa29e3c830ddaa3b7b573590ea48934ac2a58c15f2508c6f732fdd4915308"
+    },
+    "suite": {
+      "tests": 77,
+      "pass": 77,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "f4939a7378e6b4474a6883a2131ee4e9772199df3d1eab9907bc32a976a7f787"
+    },
+    "actualAttempts": {
+      "q12-telegram-a": {
+        "forcedDeadline": true,
+        "naturalSelections": [
+          "selected"
+        ]
+      },
+      "q12-telegram-group": {
+        "forcedDeadline": true,
+        "naturalSelections": [
+          "selected"
+        ]
+      },
+      "q12-typed": {
+        "forcedDeadline": true,
+        "naturalSelections": [
+          "selected"
+        ]
+      }
+    },
+    "correctedTests": [
+      "apps/server/test/telegram-experience-http.test.ts"
+    ],
+    "fullRepeat": {
+      "tests": 3999,
+      "pass": 3986,
+      "fail": 0,
+      "skipped": 13,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "346647aa1f6f92c6ff6882184c5e1dbca07b5f72e04b91aa5a5e11b63b367395"
+    },
+    "commands": [
+      "node --experimental-transform-types --test apps/server/test/telegram-experience-http.test.ts",
+      "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{experience,telegram-experience-http,telegram-memory-http,telegram-conversation,telegram-runtime}.test.ts packages/{runtime,storage-sqlite}/test/experience.test.ts packages/performance/test/experience.test.ts scripts/qualify-s086-local.test.mjs",
+      "pnpm test"
+    ],
+    "scope": "The original generic reply was reproduced by consuming exactly 10 ms in the synthetic selection clock. The original run did not record the reason, so no cause is assumed. The real deadline and runtime did not change. The updated test requires both a verified deadline omission and the actual learned reply. At most three separate synthetic turns are allowed. A further turn is allowed only after a proven deadline miss with no learned output or receipt. No external account or message was used.",
+    "instrumentedRuns": [
+      {
+        "recordSHA256": "c47d5f45785fd3d3635e6f23fc76006f4dc586528ed8299bfa7769fb9c65447c",
+        "observed": [
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 4.071
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 4.48
+          },
+          {
+            "reason": "complete",
+            "included": true,
+            "ms": 2.695
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 1.359
+          }
+        ]
+      },
+      {
+        "recordSHA256": "32971bbddcb831111073a23b3f593984469c2d0e152fc7b3d965bace34a0902b",
+        "observed": [
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 8.338
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 9.659
+          },
+          {
+            "reason": "complete",
+            "included": true,
+            "ms": 2.764
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 1.587
+          }
+        ]
+      },
+      {
+        "recordSHA256": "84367751e981ec6a71f95dc0d262fb1a647601dff471c97155ff09493eba1f92",
+        "observed": [
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 4.521
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 2.514
+          },
+          {
+            "reason": "complete",
+            "included": true,
+            "ms": 3.028
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 5.175
+          }
+        ]
+      },
+      {
+        "recordSHA256": "0d80504fffc41b2ffdbcfa3628677b311e4071ac3af9905e8bdd576797afff19",
+        "observed": [
+          {
+            "reason": "deadline",
+            "included": false,
+            "ms": 20.302
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 8.582
+          },
+          {
+            "reason": "complete",
+            "included": true,
+            "ms": 1.318
+          },
+          {
+            "reason": "complete",
+            "included": false,
+            "ms": 5.456
+          }
+        ]
+      }
+    ]
+  },
+  "earlierFullRun": {
+    "revision": "ff2391f7d8da4c1d47396ab611855095a4663a01",
+    "roster": {
+      "jsFiles": 77,
+      "jsSha256": "64831126c8a35599da2f249fb3a097a74b5d38e659c3e55ef2722bd3029d5bdd",
+      "files": 383,
+      "sha256": "85c94e7ca7d284531e50be815bcc962ce0d7fa28790056bd9aa3a9e9f3bd4407",
+      "scheduleSha256": "8262a339a750d3ca78a2762b3f933c150af20ebbdcbfbcd78e2ad10aa9e7bc97"
+    },
+    "results": {
+      "typed": {
+        "tests": 3999,
+        "pass": 3986,
+        "fail": 0,
+        "skipped": 13,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "dc7cb1429121103216f305138fcd30d31a38bafe23eb9cb678e3382887012814",
+        "initialFailures": []
+      },
+      "control": {
+        "tests": 265,
+        "pass": 265,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "a6019bd8968264f8cc5805567c519a97250135637e330202344247940b2ca897",
+        "initialFailures": []
+      },
+      "daily": {
+        "tests": 1270,
+        "pass": 1261,
+        "fail": 0,
+        "skipped": 9,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "0c38657ead13d49a8018e9fd7ce9829f61e4becd48fda01c104b28a94aa496a8",
+        "initialFailures": []
+      }
+    }
+  },
+  "visualComparison": [
+    {
+      "scope": "Nonpersonal, preselected test images and recorded phrases, scripted providers and isolated software rendering. A stalled or saturated provider deliberately has no usable capture clock. No camera, microphone or physical playback was measured.",
+      "name": "as14-pairs7",
+      "revision": "f767159d0511d26518a21f4cd046e99bb19bec4c",
+      "attempted": 2526,
+      "failures": 0,
+      "matchedWarm": 220,
+      "claims": {
+        "pass": 49,
+        "unverified": 2
+      },
+      "overall": "incompleteEvidence",
+      "class": "fixtureOnly",
+      "measurementDigest": "31039cdc4a9959aaacbf843a87d69eeda8c245f20e9996aead7b70031740b2ae",
+      "attemptDigest": "148579c0117f8bd41884bd4340404bb26d5e5b0c4ad65305841eaaaad9b90e1a",
+      "rescoreDigest": "291733c2bb59c15cffab46a249e38e3ba11ac98a32fb59718f7c1265676b4bab"
+    },
+    {
+      "scope": "Nonpersonal, preselected test images and recorded phrases, scripted providers and isolated software rendering. A stalled or saturated provider deliberately has no usable capture clock. No camera, microphone or physical playback was measured.",
+      "name": "as14-pairs8",
+      "revision": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "attempted": 2526,
+      "failures": 0,
+      "matchedWarm": 220,
+      "claims": {
+        "pass": 49,
+        "unverified": 2
+      },
+      "overall": "incompleteEvidence",
+      "class": "fixtureOnly",
+      "measurementDigest": "df71ac58e358bc6f2fa04c20282fcd1ada2541f2c53c4acf6a131eb25c22537d",
+      "attemptDigest": "1c5d58b4e8a333ea258e7ce01f221fc50082d38bb9eb34f5d91b9b38a46813d8",
+      "rescoreDigest": "96d71347466fcb2624aa91836864e77282b23c0a7cbea62fdb6260218483fafb"
+    }
+  ],
+  "draftFixtureRepair": {
+    "selection": {
+      "at": "2026-12-24T05:25:54.549138+00:00",
+      "server": "ff2391f7d8da4c1d47396ab611855095a4663a01",
+      "daily": "faa82010ebe1edd945c9e90a307a5713c38f7c3d",
+      "files": [
+        "apps/daily-web/test/fixtures/bootstrap-context-draft-owner-join.mjs",
+        "apps/daily-web/test/fixtures/context-draft-owner-join.mjs",
+        "apps/daily-web/test/fixtures/daily-context-declaration.mjs"
+      ],
+      "tests": "pnpm test:daily equivalent with axe, installed Playwright and two workers",
+      "prior": [
+        "q8-defects-text",
+        "q9-draft-red"
+      ],
+      "reason": "Both partial draft helpers loaded a pagehide listener during context selection. The browser code and all test assertions are unchanged."
+    },
+    "scope": "The old helper also executed the newly moved page exit handler outside the application, without its setup state. The corrected helpers select the real context declaration only. Page exit remains covered separately in the rendered browsers. No product source, expected result or threshold changed.",
+    "original": {
+      "tests": 23,
+      "pass": 0,
+      "fail": 23,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "bee3740540139dca0d8116974bf7e3e594d2ba157120ae10da8390156d4d36c7"
+    },
+    "secondFixture": {
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "096523ece905d89b0ed5ea7ae57c1d83a150e00f5054638c46c2d0c940a62ff8"
+    },
+    "allConsumers": {
+      "tests": 268,
+      "pass": 268,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "f35782e46a8492e2c62ea2647f7537d3c655ff0c52babb78c25c696c55a6de53"
+    },
+    "directRetest": {
+      "startedAt": "2026-12-24T05:25:24Z",
+      "endedAt": "2026-12-24T05:25:29Z",
+      "exitCode": 0,
+      "expected": 0,
+      "revisions": {
+        "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "lifestream": "faa82010ebe1edd945c9e90a307a5713c38f7c3d",
+        "lifestreamSpecs": "39fe879f3d773ca1c6cadcb0d4f907e18a39e67a",
+        "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      },
+      "tests": 23,
+      "pass": 23,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "sha256": "316d6728cca395598207ed2232e4f8d93ec6da6b444412f98db66af2262acce1"
+    }
+  },
+  "changesAfterEarlierRuns": {
+    "broadSuites": "5b0793c5228f93f844999c6e35ffebbf869c1ef3",
+    "browserFix": "ee8f7b89ca00593583787023278868dae3ff46f1",
+    "admission": "f82258a95d52650765f626fb785f68226b826a1f",
+    "withdrawal": "dce953c535ac5a19009114c5c3b0c7ada9fa8215",
+    "workloadRecording": "a7a598f5d8cabb80d8698c8c59a6b8f859d7dbe4",
+    "scheduling": "ff2391f7d8da4c1d47396ab611855095a4663a01",
+    "dailyFixtures": "faa82010ebe1edd945c9e90a307a5713c38f7c3d",
+    "application": "912ab697b14863c917800985aa58c5dbc6595a56",
+    "changes": [
+      "apps/daily-web/app.js",
+      "apps/daily-web/owners/conversation-history.js",
+      "apps/daily-web/owners/conversation-room.js",
+      "apps/daily-web/owners/desktop-task.js",
+      "apps/daily-web/owners/desktop-viewer.js",
+      "apps/daily-web/test/daily-text-settled-history.test.mjs",
+      "apps/daily-web/test/daily-text-stop-history.test.mjs",
+      "apps/daily-web/test/desktop-journeys.test.mjs",
+      "apps/daily-web/test/desktop-pressure.test.mjs",
+      "apps/daily-web/test/desktop-session-browser.test.mjs",
+      "apps/daily-web/test/desktop-task-status.test.mjs",
+      "apps/daily-web/test/desktop-viewer.test.mjs",
+      "apps/daily-web/test/fixtures/bootstrap-context-draft-owner-join.mjs",
+      "apps/daily-web/test/fixtures/context-draft-owner-join.mjs",
+      "apps/daily-web/test/fixtures/daily-context-declaration.mjs",
+      "apps/daily-web/test/fixtures/desktop-pressure.mjs",
+      "apps/server/src/auth/system-administrator.ts",
+      "apps/server/src/index.ts",
+      "apps/server/src/runtime/audio.ts",
+      "apps/server/src/runtime/desktop-http.ts",
+      "apps/server/src/runtime/desktop-session.ts",
+      "apps/server/test/audio.test.ts",
+      "apps/server/test/desktop-session-http.test.ts",
+      "apps/server/test/effective-subject-http.test.ts",
+      "docs/desktop-performance.md",
+      "docs/turn-pressure.md",
+      "scripts/qualify-unified-desktop.mjs",
+      "scripts/qualify-unified-desktop.test.mjs"
+    ],
+    "scope": "The later Daily change registers browser shutdown before conversation cleanup. The server change validates recorded administrator decisions in one fresh query on each request. The final viewer change closes stale views, withdraws input on workspace failure and requires a fresh review after recovery. The subsequent pressure test records individual failure reasons. Speech preparation then allowed a short opportunity for a concurrent controller to deliver input. The latest suites include the updated draft fixtures and an interrupted turn before any visible text. The earlier passing server and Control runs retain their original revision. Each revision has its own test results. The mobile, wrapper and host sources are unchanged between these runs."
+  }
+}

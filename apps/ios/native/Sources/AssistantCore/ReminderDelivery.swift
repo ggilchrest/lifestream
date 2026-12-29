@@ -40,8 +40,13 @@ public struct ReminderSnapshot: Decodable {
         fileprivate var wellFormed: Bool {
             guard surface.count == 2, let update = surface[0].surfaceUpdate, let rendering = surface[1].beginRendering,
                   surface[0].beginRendering == nil, surface[1].surfaceUpdate == nil,
-                  !update.surfaceId.isEmpty, update.surfaceId == rendering.surfaceId,
-                  update.components.contains(where: { $0.id == rendering.root && !$0.id.isEmpty }) else { return false }
+                  !update.surfaceId.isEmpty, update.surfaceId.count <= 160, update.surfaceId == rendering.surfaceId,
+                  update.components.count == 1, let notice = update.components.first,
+                  notice.id == rendering.root, !notice.id.isEmpty, notice.id.count <= 160,
+                  rendering.catalogId == nil || rendering.catalogId == "https://a2ui.org/specification/v0_8/standard_catalog_definition.json"
+            else { return false }
+            // The native notification surface is a single generic notice. No
+            // server text is displayed or decoded into an actionable control.
             return true
         }
         private struct Surface: Decodable {
@@ -49,15 +54,19 @@ public struct ReminderSnapshot: Decodable {
                 struct Component: Decodable { let id: String }
                 let surfaceId: String, components: [Component]
             }
-            struct Rendering: Decodable { let surfaceId: String, root: String }
+            struct Rendering: Decodable { let surfaceId: String, root: String, catalogId: String? }
             let surfaceUpdate: Update?, beginRendering: Rendering?
         }
     }
     public let activeKeys: Set<String>
     public let cards: [Card]
-    private enum CodingKeys: String, CodingKey { case activeKeys, cards }
+    private enum CodingKeys: String, CodingKey { case version, leaseMs, activeKeys, cards }
     public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
+        // Older v1 hosts omitted both fields. A superseded or unknown reply
+        // must never retire a locally pending dismissal or managed notification.
+        if fields.contains(.version), try fields.decode(Int.self, forKey: .version) != 1 { throw ReminderFailure.invalid }
+        if fields.contains(.leaseMs), try fields.decode(Double.self, forKey: .leaseMs) <= 0 { throw ReminderFailure.invalid }
         let keys = try fields.decode([String].self, forKey: .activeKeys)
         let cards = try fields.decode([Card].self, forKey: .cards)
         let active = Set(keys)
@@ -134,6 +143,13 @@ public struct ReminderLedger: Codable, Equatable {
         return known.isEmpty && !ambiguousRemoteOrigin ? registeredScope : nil
     }
     public init() {}
+    /// An unknown APNs key after a rebind has no safe recipient. Neither an
+    /// explicit action nor a background hint may assume the newest account.
+    public mutating func dismissRemote(_ key: String) throws -> ReminderScope? {
+        guard let scope = remoteOwner(for:key) else { return nil }
+        try dismiss(key,scope:scope)
+        return scope
+    }
     public mutating func dismiss(_ key: String, scope: ReminderScope) throws {
         guard ReminderOccurrence.valid(key) else { throw ReminderFailure.invalid }
         partitions[scope, default: Partition()].pendingDismiss.insert(key)

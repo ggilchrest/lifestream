@@ -42,13 +42,28 @@ test('built server authorizes TLS preview, exact original and one private alert'
   await eventually(account, row => row.previewStatus === 'complete');
   const preview = await api('preview', { accountId });
   assert.equal(preview.scanned, 6);
-  assert.equal(preview.signals.length, 3);
-  assert.equal(preview.suppressed.length, 3);
+  assert.equal(preview.signals.length, 4);
+  assert.equal(preview.suppressed.length, 2);
+  assert.equal(preview.partial,1);
+  assert.deepEqual(preview.review,[]);
+  const volunteer=preview.signals.find(x=>x.subject==='Re: Volunteer schedule');
+  assert.equal(volunteer.classification,'briefing');
+  assert.equal(volunteer.coverage.partial,true);
+  assert.ok(volunteer.coverage.start>0 && volunteer.coverage.end-volunteer.coverage.start<=4096);
+  assert.equal(volunteer.alert,false);assert.equal(volunteer.deadline,null);
+  assert.doesNotMatch(JSON.stringify(volunteer),/Previous thread|Please send the volunteer|sourceDigest/i);
+  const reviewed=await request(EMAIL_PATH+'original',{accountId,signalId:volunteer.id});
+  assert.equal(reviewed.status,200,await reviewed.clone().text());
+  assert.equal(reviewed.headers.get('cache-control'),'no-store');
+  const detail=await reviewed.json();
+  assert.equal(detail.text.slice(detail.actionRange.start,detail.actionRange.end),'Please send the volunteer schedule.');
+  assert.equal((await request(EMAIL_PATH+'original',{accountId,signalId:preview.signals[0].id})).status,404);
+  assert.ok(fixture.flags().every(message=>message.flags.length===0));
   assert.equal(preview.signals[0].deadline, '2026-12-20T22:00:00.000Z');
   assert.equal(preview.signals[0].deadlinePending, true);
   assert.equal(preview.signals[0].why, 'Confirm the proposed delivery window by the requested time');
   assert.deepEqual((await api('signals')).signals, []);
-  assert.equal(evaluateDeterministicEmail().missed, 1);
+  assert.equal(evaluateDeterministicEmail().missed, 0);
   await api('feedback', { accountId, signalId: preview.suppressed[0].id, value: 'not_important' });
   await manage('reviewQuality');
   fixture.state.append(syntheticMail(8, REFERENCE_CLOCK, NORTHFIELD_EXCERPT));
@@ -58,7 +73,7 @@ test('built server authorizes TLS preview, exact original and one private alert'
   assert.equal(promotedReview.signals.length, preview.signals.length);
   assert.equal(promotedReview.suppressed.length, preview.suppressed.length);
   await manage('enableUrgent');
-  const briefing = await eventually(() => api('signals'), value => value.signals.length === 4);
+  const briefing = await eventually(() => api('signals'), value => value.signals.length === 5);
   assert.ok(briefing.signals.every(signal => !signal.alert));
   const signalId = preview.signals[0].id;
   const originalRequest = { accountId, signalId };
@@ -253,4 +268,41 @@ test('a replacement generation fences old cards and a retried preview clears sta
   assert.equal(recovered.status, 'connected');
   assert.equal(recovered.lastSyncAt, previous.lastSyncAt);
   assert.deepEqual((await api('signals')).signals, []);
+});
+
+test('partial mail without supported action has a private read path and no fabricated signal or deadline',
+  { timeout:30000 },async t=>{
+  const demo=await startEmailSignalDemo();t.after(demo.close);
+  const {fixture}=demo;
+  const text='Notes attached. '.repeat(360)+'The meeting starts at 4 PM today.';
+  const received='2026-12-20T15:44:00.000Z';
+  fixture.state.append(syntheticMail(8,received,text));
+  const api=(path:string,body?:unknown)=>demo.json(EMAIL_PATH+path,body);
+  const tested=await api('test',fixture.credential);
+  const account=(await api('connect',{testId:tested.testId})).account;
+  const accountId=account.id;
+  await api('manage',{accountId,revision:account.revision,action:'preview'});
+  let ready=false;
+  for(let attempt=0;attempt<50;attempt++){
+    if((await api('accounts')).accounts[0].previewStatus==='complete'){ready=true;break;}
+    await delay(200);
+  }
+  assert.ok(ready);
+  const review=await api('preview',{accountId});
+  assert.equal(review.partial,2);assert.equal(review.review.length,1);
+  const pending=review.review[0]!;
+  assert.equal(pending.classification,'review');
+  assert.equal(pending.coverage.action,undefined);
+  assert.equal(pending.deadline,null);assert.equal(pending.alert,false);
+  assert.ok(![...review.signals,...review.suppressed].some(r=>r.id===pending.id));
+  assert.deepEqual((await api('signals')).signals,[]);
+  const request={accountId,signalId:pending.id};
+  const original=await api('original',request);
+  assert.equal(original.text,text);
+  assert.equal(original.actionRange,undefined);
+  assert.equal((await demo.request(EMAIL_PATH+'original',{...request,scope:'other'})).status,404);
+  fixture.state.replaceSource(8,syntheticMail(8,received,'Different original at the same identifier.').source);
+  assert.equal((await demo.request(EMAIL_PATH+'original',request)).status,404);
+  assert.ok(fixture.flags().every(message=>message.flags.length===0));
+  assert.equal((await api('accounts')).accounts[0].urgent,false);
 });

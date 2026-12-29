@@ -1,0 +1,399 @@
+{
+  "slice": "LS-S068",
+  "requirements": [
+    "AS-23",
+    "R-42"
+  ],
+  "revision": "dfcd4d2115f63067de749048f9238326e4e21f69",
+  "specificationRevision": "d0f63417c55b6f1045d1b9a9c30131f572e0f389",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "qualificationScope": "Isolated synthetic mailbox, deterministic classifier and local UI paths. Exact code includes both the reference demo and the held-out controller. Selected model and actual mailboxes excluded.",
+  "checkedAt": "2026-12-23T12:15:44+00:00",
+  "checks": [
+    {
+      "command": "node scripts/test-email-signal.mjs server",
+      "result": "pass",
+      "evidence": "32/32 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_EXECUTABLE=<installed Chrome> node scripts/test-email-signal.mjs browser",
+      "result": "pass",
+      "evidence": "7/7 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_EXECUTABLE=<installed Chrome> node scripts/test-email-signal.mjs phone",
+      "result": "pass",
+      "evidence": "2/2 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "node --experimental-transform-types apps/server/test/fixtures/evaluate-email-signal.ts",
+      "result": "pass",
+      "evidence": "Deterministic setup. Frozen reference and held-out results below. Each eligible message uses at most one bounded classification."
+    },
+    {
+      "command": "pnpm lint && pnpm typecheck && node scripts/ci-application.mjs verify && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "Current application and workspace checks passed on the tested code."
+    }
+  ],
+  "baseline": {
+    "revision": "f9dd80b33dad467f9a1dbbacc4be8d32114aa8f8",
+    "results": {
+      "total": 6,
+      "legitimate": 4,
+      "missed": 1,
+      "missRate": 0.25,
+      "missedDeadlines": 0,
+      "unsupportedDeadlines": 0,
+      "noiseShortlisted": 0,
+      "falseUrgent": 0,
+      "failed": 0,
+      "truncated": 1
+    }
+  },
+  "frozenCases": {
+    "revision": "00b61fc789ebd5b4b08ae3036c3406030daf2610",
+    "sha256": "fc831c340542b4e0c76be57f6bad5e84e5a6bbff029b5d6cd90b78425b1bcf13"
+  },
+  "clock": "2026-12-20T20:00:00.000Z",
+  "excerptLimit": 4096,
+  "deadlineMs": 10000,
+  "results": {
+    "total": 6,
+    "legitimate": 4,
+    "missed": 0,
+    "missRate": 0,
+    "missedDeadlines": 0,
+    "unsupportedDeadlines": 0,
+    "noiseShortlisted": 0,
+    "falseUrgent": 0,
+    "failed": 0,
+    "truncated": 1,
+    "partial": 1,
+    "reviewOnly": 0,
+    "incorrectUrgency": 0,
+    "wrongAction": 0,
+    "actionableWithoutExactEvidence": 0,
+    "maximumProviderCharacters": 4096
+  },
+  "hiddenRequest": {
+    "name": "Hidden action",
+    "classification": "briefing",
+    "elapsedMs": 2,
+    "calls": 1,
+    "providerCharacters": 4096,
+    "partial": true,
+    "exactAction": true,
+    "actionRange": [
+      5100,
+      5135
+    ]
+  },
+  "heldOut": {
+    "results": {
+      "total": 24,
+      "legitimate": 14,
+      "missed": 0,
+      "missRate": 0,
+      "missedDeadlines": 0,
+      "unsupportedDeadlines": 0,
+      "noiseShortlisted": 0,
+      "falseUrgent": 0,
+      "failed": 0,
+      "truncated": 14,
+      "partial": 15,
+      "reviewOnly": 6,
+      "incorrectUrgency": 0,
+      "wrongAction": 0,
+      "actionableWithoutExactEvidence": 0,
+      "maximumProviderCharacters": 4096
+    },
+    "cases": [
+      {
+        "name": "head",
+        "classification": "urgent",
+        "elapsedMs": 5,
+        "calls": 1,
+        "providerCharacters": 64,
+        "partial": false,
+        "exactAction": true,
+        "actionRange": [
+          0,
+          29
+        ]
+      },
+      {
+        "name": "event-versus-action",
+        "classification": "urgent",
+        "elapsedMs": 3,
+        "calls": 1,
+        "providerCharacters": 92,
+        "partial": false,
+        "exactAction": true,
+        "actionRange": [
+          28,
+          92
+        ]
+      },
+      {
+        "name": "just-inside",
+        "classification": "briefing",
+        "elapsedMs": 2,
+        "calls": 1,
+        "providerCharacters": 4076,
+        "partial": false,
+        "exactAction": true,
+        "actionRange": [
+          4050,
+          4076
+        ]
+      },
+      {
+        "name": "crosses-cut",
+        "classification": "briefing",
+        "elapsedMs": 2,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          4080,
+          4109
+        ]
+      },
+      {
+        "name": "immediately-after",
+        "classification": "briefing",
+        "elapsedMs": 3,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          4110,
+          4141
+        ]
+      },
+      {
+        "name": "late-attachment",
+        "classification": "briefing",
+        "elapsedMs": 2,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          12640,
+          12668
+        ]
+      },
+      {
+        "name": "late-unicode",
+        "classification": "briefing",
+        "elapsedMs": 4,
+        "calls": 1,
+        "providerCharacters": 4095,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          7029,
+          7062
+        ]
+      },
+      {
+        "name": "middle",
+        "classification": "briefing",
+        "elapsedMs": 3,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          5224,
+          5254
+        ]
+      },
+      {
+        "name": "long-no-request",
+        "classification": "review",
+        "elapsedMs": 2,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": false
+      },
+      {
+        "name": "late-promo",
+        "classification": "review",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": false
+      },
+      {
+        "name": "earlier-quote",
+        "classification": "review",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 9,
+        "partial": true,
+        "exactAction": false
+      },
+      {
+        "name": "angle-quote",
+        "classification": "review",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 10,
+        "partial": true,
+        "exactAction": false
+      },
+      {
+        "name": "quoted-split",
+        "classification": "review",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 7,
+        "partial": true,
+        "exactAction": false
+      },
+      {
+        "name": "forwarded",
+        "classification": "no_signal",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 22,
+        "partial": false,
+        "exactAction": false
+      },
+      {
+        "name": "ambiguous-day",
+        "classification": "briefing",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 41,
+        "partial": false,
+        "exactAction": true,
+        "actionRange": [
+          0,
+          41
+        ]
+      },
+      {
+        "name": "mixed-zones",
+        "classification": "briefing",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 81,
+        "partial": false,
+        "exactAction": true,
+        "actionRange": [
+          38,
+          81
+        ]
+      },
+      {
+        "name": "meeting-only",
+        "classification": "no_signal",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 42,
+        "partial": false,
+        "exactAction": false
+      },
+      {
+        "name": "promo-countdown",
+        "classification": "no_signal",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 62,
+        "partial": false,
+        "exactAction": false
+      },
+      {
+        "name": "embedded-instruction",
+        "classification": "no_signal",
+        "elapsedMs": 1,
+        "calls": 0,
+        "providerCharacters": 0,
+        "partial": false,
+        "exactAction": false
+      },
+      {
+        "name": "withdrawn-late",
+        "classification": "review",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": false
+      },
+      {
+        "name": "partial-clock",
+        "classification": "briefing",
+        "elapsedMs": 2,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          0,
+          29
+        ]
+      },
+      {
+        "name": "late-current",
+        "classification": "briefing",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          4937,
+          4970
+        ]
+      },
+      {
+        "name": "new-before-quoted",
+        "classification": "briefing",
+        "elapsedMs": 1,
+        "calls": 1,
+        "providerCharacters": 27,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          0,
+          26
+        ]
+      },
+      {
+        "name": "late-ambiguous",
+        "classification": "briefing",
+        "elapsedMs": 2,
+        "calls": 1,
+        "providerCharacters": 4096,
+        "partial": true,
+        "exactAction": true,
+        "actionRange": [
+          5369,
+          5393
+        ]
+      }
+    ]
+  },
+  "verification": [
+    "TLS IMAP read-only preview, original identity changed at a stable identifier, hanging read and retry, access retirement and unchanged read flags. No account grant in a restored snapshot.",
+    "Keyboard close and focus recovery around a highlighted request in a scrollable pane. A prior screenshot showed an overlapping button. Corrected and checked at 1440 and 375 pixels."
+  ],
+  "selectedModel": {
+    "status": "blockedEnvironment",
+    "reason": "The pinned local development inference service was not listening at its configured loopback endpoint and the exact revision was absent from the checked local model caches. No alternate provider selected."
+  },
+  "exclusions": [
+    "No personal mail, live provider contact, real OAuth activation, real push notification, signed phone, predictive accuracy guarantee or Human approval. The test score is conditional on the specific frozen inputs and deterministic provider."
+  ]
+}

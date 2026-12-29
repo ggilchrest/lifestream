@@ -1,0 +1,64 @@
+{
+  "slice": "LS-S064",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-082"
+  ],
+  "revision": "4aaf86c75e8582b1bd28439249641fbb99715c3d",
+  "specificationRevision": "0acae04a559e1cf9e54af404ebd5af2bb4856a9f",
+  "qualificationScope": "AS-01. Inactive candidates, source, mode and revision guards, explicit activation and voice-only rollback, permission changes and retry-safe playback under the selected synthetic loopback adapters.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{saved-voices.test.ts,voice-settings.test.ts,voice-derive-mobile.test.ts,voice-debug-audio.test.mjs,voice-reference-library.test.ts,voice-process-restart.test.ts,preview-speech.test.ts} apps/server/test/{voice-rollback,voice-access}.test.ts",
+      "result": "pass",
+      "evidence": "30 passed. Includes mobile SwiftPM AssistantCore build, authenticated preview with simulated playback, role-aware selection, concurrent activation, stale or missing sources, managed provider loss, restart, canceled save, delayed audition and queued live segments."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/voice-selection-browser.test.mjs apps/daily-web/test/{current-voice-preview,voice-candidates-optional,member-chat-focus,voice-debug}.test.mjs apps/control-web/test/saved-voices.test.mjs",
+      "result": "pass",
+      "evidence": "16 passed on isolated Chromium 159.0.8154.113 plus focused model cases. Includes a 390 CSS pixel private selector, separate users, rollback to default and saved playback after editor timeout."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/ios/test/voice-settings.test.mjs",
+      "result": "pass",
+      "evidence": "7 passed in the mobile web owner."
+    },
+    {
+      "command": "node --experimental-transform-types --test packages/providers-voxcpm/test/provider.test.ts",
+      "result": "pass",
+      "evidence": "18 adapter checks passed. Includes pre- and post-probe identity, canceled work and unsupported combination."
+    },
+    {
+      "command": "cd packages/providers-voxcpm/sidecar && python3 -m unittest test_voxcpm_sidecar",
+      "result": "pass",
+      "evidence": "28 passed with CPython 3.12.8 and NumPy 2.5.5 in a disposable environment. The first attempt lacked NumPy and had four import errors."
+    },
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && git diff --check",
+      "result": "pass",
+      "evidence": "Passed. Application roster 364 typed files."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/voice-access.test.ts apps/server/test/{saved-voices.test.ts,voice-debug-audio.test.mjs} && node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/voice-selection-browser.test.mjs",
+      "result": "pass",
+      "evidence": "Final mapping-specific rerun 13 plus 2 passed. Earlier red tests demonstrated denied member playback, late candidate output, absent rollback, capability probing and missing selectors. No retry of unknown writes."
+    }
+  ],
+  "exclusions": [
+    "Neutral generated PCM, measured loopback and fixture outputs only. Physical mobile playback, selected model identity, listening and human judgment are separate.",
+    "Voice training remains deferred. No live model, credentials, assignments or personal data changed. Wider suites are tracked independently."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "profile": "test / two isolated local-password accounts",
+  "fixture": {
+    "runtime": "19b6bf7590025418821a86dcb817504e0ad7e5df",
+    "model": "32279effe8c19989596f05d353d1447f51d9e915",
+    "mappings": [
+      "voxcpm2-map-2",
+      "voxcpm2-map-3"
+    ],
+    "bundleRevision": 1,
+    "realWeights": false
+  }
+}

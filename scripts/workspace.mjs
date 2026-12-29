@@ -68,12 +68,49 @@ function immutableSuccessor(root, path, bytes) {
     assert(gitBytes(root, revision, path).equals(bytes), "qualification successor was overwritten");
   }
 }
+// Read literal, already validated paths in groups. Git frames each blob by
+// byte length. Delimiters, NULs and non-UTF8 bytes inside a blob are data.
+function artifactBlobs(root, revision, paths) {
+  const input = paths.map((path) => revision + ":" + path + "\n").join("");
+  const batch = (format, maxBuffer) => execFileSync("git", ["-C", root, "cat-file", format], {
+    input, maxBuffer, stdio: ["pipe", "pipe", "pipe"]
+  });
+  const headers = batch("--batch-check", 1024 * 1024).toString("ascii").trimEnd().split("\n");
+  assert(headers.length === paths.length, "missing effective input");
+  const sizes = headers.map((header) => {
+    const match = /^[a-f0-9]{40} blob ([0-9]+)$/.exec(header);
+    assert(match && Number.isSafeInteger(Number(match[1])), "invalid effective input blob");
+    return Number(match[1]);
+  });
+  const length = headers.reduce((sum, header, i) => sum + header.length + 2 + sizes[i], 0);
+  const bytes = batch("--batch", length);
+  assert(bytes.length === length, "incomplete effective input");
+  let offset = 0;
+  return headers.map((header, i) => {
+    const start = offset + header.length + 1;
+    const end = start + sizes[i];
+    assert(bytes.subarray(offset, start).equals(Buffer.from(header + "\n")) && bytes[end] === 10, "invalid effective input framing");
+    offset = end + 1;
+    return bytes.subarray(start, end);
+  });
+}
 function verifyArtifacts(root, revision, artifacts) {
   assert(Array.isArray(artifacts) && artifacts.length > 0 && new Set(artifacts.map((item) => item?.path)).size === artifacts.length, "missing or duplicate effective inputs");
-  for (const artifact of artifacts) {
-    assert(safePath(artifact?.path) && digest(artifact.sha256), "invalid effective input");
-    assert(sha256(gitBytes(root, revision, artifact.path)) === artifact.sha256, "tested input digest mismatch");
-    assert(sha256(committedBytes(root, artifact.path)) === artifact.sha256, "effective input changed since qualification");
+  for (const artifact of artifacts) assert(safePath(artifact?.path) && digest(artifact.sha256), "invalid effective input");
+  const prefix = realpathSync(root) + "/";
+  for (let offset = 0; offset < artifacts.length; offset += 64) {
+    const group = artifacts.slice(offset, offset + 64);
+    const paths = group.map((item) => item.path);
+    const tested = artifactBlobs(root, revision, paths);
+    const current = artifactBlobs(root, "HEAD", paths);
+    assert(!git(root, "status", "--porcelain", "-z", "--", ...paths), "evidence is uncommitted or modified");
+    for (const [i, artifact] of group.entries()) {
+      assert(sha256(tested[i]) === artifact.sha256, "tested input digest mismatch");
+      const fullPath = join(root, artifact.path);
+      assert(realpathSync(fullPath).startsWith(prefix), "evidence escapes owner repository");
+      assert(current[i].equals(readFileSync(fullPath)), "evidence is uncommitted or modified");
+      assert(current[i].equals(tested[i]), "effective input changed since qualification");
+    }
   }
 }
 

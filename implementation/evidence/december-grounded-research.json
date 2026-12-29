@@ -1,0 +1,50 @@
+{
+  "slice": "LS-S068",
+  "requirements": [
+    "AS-24",
+    "AS-25",
+    "R-43",
+    "R-44"
+  ],
+  "revision": "a56fb3493c59ec608a1e34825fa6c3ff064b8f73",
+  "specificationRevision": "4eb9546f4f25e61555b8730dfd950965b4fb072a",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "qualificationScope": "Controlled local research, actual text and speech routing with controlled inference and synthetic public source adapters, saved-state admission and exclusion, historical HTTP and Daily browser behavior, and no generic mobile enrollment.",
+  "checkedAt": "2026-12-23T12:24:43+00:00",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{grounded-turn,grounded-semantic-verifier,grounded-voice-route,grounded-wiki-http,grounded-ack-host}.test.mjs apps/server/test/{public-research-port,research-acquisition}.test.ts packages/storage-sqlite/test/research-library.test.ts",
+      "result": "pass",
+      "evidence": "153/153 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "a56fb3493c59ec608a1e34825fa6c3ff064b8f73"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/daily-web/test/{saved-research-browser,saved-research-joined-browser}.test.mjs",
+      "result": "pass",
+      "evidence": "2/2 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "a56fb3493c59ec608a1e34825fa6c3ff064b8f73"
+    },
+    {
+      "command": "node_modules/.bin/tsc -b --pretty false apps/server && node scripts/ci-application.mjs verify",
+      "result": "pass",
+      "evidence": "Application typecheck and test inventory passed.",
+      "revision": "a56fb3493c59ec608a1e34825fa6c3ff064b8f73"
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/channel-subscriptions-http.test.ts",
+      "result": "pass",
+      "evidence": "6/6 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "2ba5345acd7ef461d2404197c4a7cefd5d41c67a"
+    }
+  ],
+  "initialFailures": [
+    "The existing 147 cases passed before expansion. Four new failures exposed partial acceptance of malformed checker results, duplicate candidates, stalled cancellation and a shared outstanding library snapshot.",
+    "Additional checks exposed inconsistent source bodies at a shared locator and invalid date fallback to a current query. The ordinary voice route already rejected duplicate IDs and retained earlier checked speech.",
+    "The first deferred-channel test used desktop disclosure on a phone and received personal_session_controls_required. The test now opens a real disposable personal session before registration."
+  ],
+  "exclusions": [
+    "Generic channel enrollment remains deferred. No mail, bot or production mobile connection, remote source lookup, actual model/verifier quality, physical speech or Human acceptance.",
+    "Each browser, transport and provider result has the controlled scope in its command. A stale or missing proof never authorizes new output."
+  ]
+}

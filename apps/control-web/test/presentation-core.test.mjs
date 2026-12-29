@@ -88,3 +88,119 @@ test('shared core selects native render timing only through the host and leaves 
  applyPresentationFrame(value,{sample:{...cue,sampleOffset:4800},delta:.1});assert.equal(value.speechMotion.scope,'turn');
  applyPresentationFrame(value,{sample:{playing:false},delta:.1,speechClock:'AVAudioPlayerNode.playerTime'});assert.equal(value.speechMotion.scope,null);assert.equal(f.mouth.scale.y,1);releasePresentation(value);
 });
+
+test('a failed first frame leaves the replacement with the caller and restores the current scene, camera and view',async()=>{
+ const {commitPresentation}=await import('../presentation-core.js');
+ const previous={id:'first',root:new THREE.Group()},next={id:'second',root:new THREE.Group()};
+ const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+ camera.position.set(3,2,1);scene.background=new THREE.Color('#223344');scene.add(previous.root);
+ const released=[],rendered=[];
+ const runtime={current:previous,camera,scene,state:'listening',view:{zoom:1.5},renderer:{
+    domElement:{dataset:{constellationVisible:'true'}},render(){rendered.push(runtime.current.id);}},
+    release:value=>released.push(value.id),invalidateFrame(){},endPreview(){},
+    renderState(state){this.state=state;},frame(){this.camera.position.set(9,8,7);}};
+ assert.throws(()=>commitPresentation(runtime,next,()=>{
+  runtime.renderer.domElement.dataset.constellationVisible='false';
+  scene.background.set('#ff0000');
+  assert.deepEqual(released,[]);
+  throw Error('Synthetic draw failed');
+ }),/draw failed/);
+ assert.equal(previous.root.parent,scene);assert.equal(next.root.parent,null);
+ assert.equal(runtime.current,previous);assert.equal(runtime.state,'listening');
+ assert.equal(runtime.view.zoom,1.5);assert.deepEqual(camera.position.toArray(),[3,2,1]);
+ assert.equal(scene.background.getHexString(),'223344');
+ assert.deepEqual(rendered,['first']);assert.deepEqual(released,[]);
+ assert.equal(runtime.renderer.domElement.dataset.constellationVisible,'true');
+ // The caller owns failed candidates. On success the old value is
+ // released by the runtime, once and only after the transition.
+ commitPresentation(runtime,next,()=>assert.deepEqual(released,[]));
+ assert.deepEqual(released,['first']);assert.equal(runtime.current,next);
+ assert.equal(previous.root.parent,null);
+ assert.equal(next.root.parent,scene);
+});
+test('a loss or retirement during a replacement never restores old pixels',async()=>{
+ const {commitPresentation}=await import('../presentation-core.js');
+ for(const cause of ['disposed','contextLost']){
+  const previous={id:'prior',root:new THREE.Group()},next={id:'next',root:new THREE.Group()};
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+  scene.add(previous.root);
+  let rendered=false;
+  const runtime={current:previous,camera,scene,state:'idle',renderer:{domElement:{dataset:{}},render(){rendered=true;}},
+   release(){},endPreview(){},renderState(){},frame(){runtime[cause]=true;}};
+  assert.throws(()=>commitPresentation(runtime,next,()=>{rendered=true;}),/retired/);
+  assert.equal(rendered,false);assert.equal(next.root.parent,null);
+ }
+});
+
+test('body callbacks cannot publish a cue that was withdrawn during animation',()=>{
+ const f=fixture(),value=createPresentation({scene:f.root,animations:f.animations},f.manifest);
+ let live=true,reads=0;
+ applyPresentationFrame(value,{sample:cue,delta:.1,
+  applyBody:()=>{live=false;},
+  recheckPlayback:()=>{reads++;return live?cue:{playing:false,amplitude:0};}});
+ assert.equal(reads,1);
+ assert.equal(value.speechMotion.scope,null);assert.equal(value.mouthLevel,0);
+ assert.equal(f.mouth.scale.y,1);
+ releasePresentation(value);
+});
+
+test('the final draw sees the latest playback sample after a synchronous view update and advances the body only once',()=>{
+ const f=fixture(),value=createPresentation({scene:f.root,animations:f.animations},f.manifest);
+ let bodySteps=0,playback=cue;
+ const initial={...cue,sampleOffset:0,cueStartSample:0,playbackEpoch:1,outputOwner:'endpoint-slot',voiceRevision:1};
+ playback=initial;
+ const reference=fixture(),once=createPresentation({scene:reference.root,animations:reference.animations},reference.manifest);
+ const newest={...initial,sampleOffset:1200};
+ applyPresentationFrame(once,{sample:newest,delta:.02});
+ applyPresentationFrame(value,{sample:initial,delta:.02,applyBody:()=>bodySteps++,
+  recheckPlayback:()=>playback,prepareView:()=>{playback=newest;}});
+ assert.equal(bodySteps,1);
+ assert.equal(value.speechMotion.previousOffset,1200);
+ assert.equal(value.mouthLevel,once.mouthLevel,'an updated sample must not integrate amplitude twice');
+ assert.equal(f.mouth.scale.y,reference.mouth.scale.y);
+ releasePresentation(value);releasePresentation(once);
+});
+
+for(const reason of ['stop','mute','clock','owner','voice','rewind'])test('withdrawal before render clears the pose and preserves gaze · '+reason,()=>{
+ const f=fixture(),value=createPresentation({scene:f.root,animations:f.animations},f.manifest);
+ let live={...cue,outputOwner:'original',playbackEpoch:2,voiceRevision:3,sampleOffset:4800,cueStartSample:0};
+ const change={stop:{playing:false},mute:{muted:true},clock:{clock:'other'},owner:{outputOwner:'other'},
+  voice:{voiceRevision:4},rewind:{playbackEpoch:1}}[reason];
+ let gaze=0,saved;
+ value.faceMotion={
+  beginFrame(){if(saved!==undefined)gaze=saved;saved=undefined;},
+  apply({gazeX}){assert.equal(saved,undefined);saved=gaze;gaze+=gazeX;},
+  reset(){this.beginFrame();}
+ };
+ applyPresentationFrame(value,{sample:live,delta:.1,face:{gazeX:.3},recheckPlayback:()=>live,
+  prepareView:()=>{live={...live,...change};}});
+ assert.equal(value.speechMotion.cue,null);
+ assert.equal(value.mouthLevel,0);
+ assert.equal(f.mouth.scale.y,1);
+ assert.equal(gaze,.3,'eye motion remains independent and applied exactly once');
+ releasePresentation(value);
+});
+
+for(const stage of ['body','view'])test(stage+' cannot swap playback owners under a reused interaction identifier',()=>{
+ for(const change of [{outputOwner:'different'},{clock:'other'},{playbackEpoch:3},{playbackEpoch:1},
+   {adapterId:'changed'},{adapterRevision:4},{mappingRevision:'other'},{voiceRevision:5},{sampleRateHz:24000}]){
+  const f=fixture(),value=createPresentation({scene:f.root,animations:f.animations},f.manifest);
+  const sample={...cue,playbackEpoch:2,outputOwner:'screen',voiceRevision:4,
+   adapterId:'ordinary',adapterRevision:3,mappingRevision:'known',sampleRateHz:48000};
+  let output=sample;
+  const swap=()=>{output={...sample,...change};};
+  applyPresentationFrame(value,{sample,delta:.08,applyBody:()=>{if(stage==='body')swap();},
+   prepareView:()=>{if(stage==='view')swap();},recheckPlayback:()=>output});
+  assert.equal(value.speechMotion.cue,null,Object.keys(change)[0]);
+  assert.equal(value.mouthLevel,0);assert.equal(f.mouth.scale.y,1);
+  releasePresentation(value);
+ }
+});
+
+test('a renderer retired during animation cannot touch a released speech or framing adapter',()=>{
+ const pose={};
+ let overlays=0;
+ const draw=()=>applyPresentationFrame(pose,{sample:cue,delta:.05,
+  applyBody:()=>{pose.released=true;},applySpeech:()=>overlays++,prepareView:()=>overlays++});
+ draw();draw();assert.equal(overlays,0);
+});

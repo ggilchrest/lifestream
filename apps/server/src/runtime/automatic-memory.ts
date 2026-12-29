@@ -1,6 +1,6 @@
 import {selectSemanticMemory} from './semantic-memory-recall.ts';
 export type SemanticMemoryLease={references:readonly {id:string;revision:number}[];freshUntil:string;providerCalls:number;isSourceCurrent?:()=>boolean;isCurrent:()=>boolean};
-export type ConversationRecallResult={state:'selected'|'empty'|'fallback';coverage:'idleWarm'|'fresh'|'miss';reason:string;lease?:SemanticMemoryLease};
+export type ConversationRecallResult={state:'selected'|'empty'|'fallback';coverage:'idleWarm'|'fresh'|'miss';reason:string;lease?:SemanticMemoryLease;providerCalls?:number};
 import {createHash} from 'node:crypto';
 import {VisualMemoryRepository,retireVisualProjections,retireGameExperience,type VisualMemoryAdmission,type Database,type MemoryRepository,type MemoryRecord} from '@lifestream/storage-sqlite';
 import type {VisualTransformationConfidence} from '@lifestream/contracts/visual-memory';
@@ -9,6 +9,7 @@ import type {InferenceProvider} from '@lifestream/runtime/inference';
 import {visualPublicationEpisode,type VisualMemoryPublication,type VisualMemorySelection} from './visual-memory-intake.ts';
 import {VisualMemoryEvidence} from './visual-memory-evidence.ts';
 import {VisualMemoryCandidateEvidence,isVisualMemoryLifecycleTrace,type VisualMemoryCandidateTrace} from './visual-memory-candidate-evidence.ts';
+import {visualAppearanceRevision,readVisualAppearance} from '@lifestream/storage-sqlite';
 export type MemoryScope={principalId:string;assistantId:string;relationshipId:string};
 type Item={key:string;kind:'preference'|'proceduralHint'|'conversationSummary'|'relational'|'experiential';quote:string;subject:'owner';epistemic:'userStatement'};
 export type MemoryActorAttribution={actorId:string;effectiveUserId:string;sessionId:string;contextRef:string;generation:number;authorityRevision:number};
@@ -243,6 +244,24 @@ export class AutomaticMemory {
   if(!policy.enabled||!this.visualEpisodesCurrent(scope,eligible,policy.revision)||this.visual.policy(scope).revision!==inventory.policy.revision||!inventory.policy.enabled)return [];
   return eligible;
  }
+ visualReviewAllowed(scope:MemoryScope,text:string){
+  return !!this.visualProcessing(scope)&&!secret.test(text)&&this.contentAllowed(scope,text);
+ }
+ visualProcessing(scope:MemoryScope){
+  if(this.closed||!this.scopeAllowed(scope))return null;
+  const ordinary=this.policy(scope),visual=this.visual.policy(scope);
+  if(!ordinary.enabled||!visual.enabled||!visual.retentionMs||!Number.isSafeInteger(visual.retentionMs)||visual.retentionMs<=0)return null;
+  return {ordinary:ordinary.revision,visual:visual.revision};
+ }
+ visualAppearanceEpoch(scope:MemoryScope){
+  return this.visualProcessing(scope)?visualAppearanceRevision(this.database,scope):null;
+ }
+ visualAssessment(scope:MemoryScope,episode:import('@lifestream/contracts/visual-memory').VisualObservationEpisode){
+  const policy=this.visualProcessing(scope);
+  if(!policy||policy.visual!==episode.processingPolicyRevision||scope.assistantId!==episode.scope.assistantId||
+    scope.relationshipId!==episode.scope.relationshipId||scope.principalId!==episode.scope.principalId)return null;
+  return readVisualAppearance(this.database,episode);
+ }
  visualHistory(scope:MemoryScope,fromMs:number,toMs:number){
   const policy=this.policy(scope),allowed=()=>this.policy(scope).enabled&&this.policy(scope).revision===policy.revision&&this.scopeAllowed(scope),window=this.visual.retainedWindow(scope,allowed(),fromMs,toMs);
   const content=()=>window.episodes.every(episode=>this.contentAllowed(scope,episode.summary)&&episode.observations.every(o=>this.contentAllowed(scope,o.description)));let retired=!window.complete;
@@ -402,24 +421,40 @@ private cacheRecall(scope:MemoryScope,query:string,lease:SemanticMemoryLease){
  }
 async conversationRecall(scope:MemoryScope,query:string,waitBudgetMs:number,call:{signal?:AbortSignal;current:()=>boolean}):Promise<ConversationRecallResult>{
   if(!Number.isSafeInteger(waitBudgetMs)||waitBudgetMs<0||waitBudgetMs>10000)throw Error('Invalid conversation recall wait budget');
-  const fallback=(reason:string):ConversationRecallResult=>({state:'fallback',coverage:'miss',reason});
+  const started=performance.now();
+  const fallback=(reason:string,providerCalls=0):ConversationRecallResult=>({state:'fallback',coverage:'miss',reason,providerCalls});
+  const inBudget=()=>{
+   const elapsed=performance.now()-started;
+   return Number.isFinite(elapsed)&&elapsed>=0&&elapsed<waitBudgetMs;
+  };
   if(call.signal?.aborted||!call.current())return fallback('scope_unavailable');
-  const cached=this.cachedRecall(scope,query);if(cached&&call.current()&&!call.signal?.aborted)return {state:cached.references.length?'selected':'empty',coverage:'idleWarm',reason:'completed_idle_result',lease:cached};
+  const cached=this.cachedRecall(scope,query);
+  if(waitBudgetMs>0&&!inBudget())return fallback('preparation_budget');
+  if(cached&&call.current()&&!call.signal?.aborted)return {state:cached.references.length?'selected':'empty',coverage:'idleWarm',reason:'completed_idle_result',lease:cached,providerCalls:0};
   if(waitBudgetMs===0)return fallback('no_completed_idle_result');
-  const budget=new AbortController(),signal=call.signal?AbortSignal.any([budget.signal,call.signal]):budget.signal,timer=setTimeout(()=>budget.abort('preparation_budget'),waitBudgetMs);
+  const budget=new AbortController(),signal=call.signal?AbortSignal.any([budget.signal,call.signal]):budget.signal;
+  const timer=setTimeout(()=>budget.abort('preparation_budget'),Math.max(0,waitBudgetMs-(performance.now()-started)));
+  let prepared=false;
+  const current=()=>{
+   if(!prepared&&!inBudget())budget.abort('preparation_budget');
+   return !signal.aborted&&call.current();
+  };
   try{
-   const result=await this.selectRecall(scope,query,20,{signal,current:call.current},true);
-   if(signal.aborted||!call.current()||!result.complete||!('lease' in result)||!result.lease.isCurrent())return fallback(budget.signal.aborted?'preparation_budget':'selector_unavailable');
+   const result=await this.selectRecall(scope,query,20,{signal,current},true);
+   if(!current()||!result.complete||!('lease' in result)||!result.lease.isCurrent()||!current())
+    return fallback(budget.signal.aborted?'preparation_budget':'selector_unavailable',result.providerCalls);
+   prepared=true;
    // Fresh results are request-bound; only independently queued idle results
    // enter the volatile warm cache, so disconnect cannot leave a usable lease.
-   return {state:result.memories.length?'selected':'empty',coverage:'fresh',reason:'bounded_fresh_selection',lease:result.lease};
+   return {state:result.memories.length?'selected':'empty',coverage:'fresh',reason:'bounded_fresh_selection',lease:result.lease,providerCalls:result.providerCalls};
   }finally{clearTimeout(timer);}
  }
 async recall(scope:MemoryScope,query:string,limit=20,call:{signal?:AbortSignal;current?:()=>boolean}={}){
   return this.selectRecall(scope,query,limit,call,false);
  }
  private async selectRecall(scope:MemoryScope,query:string,limit:number,call:{signal?:AbortSignal;current?:()=>boolean},foreground:boolean){
-  const unavailable=(reason:string)=>({state:'unavailable' as const,reason,memories:[] as MemoryRecord[],selection:[],complete:false});
+  let providerCalls=0;
+  const unavailable=(reason:string)=>({state:'unavailable' as const,reason,memories:[] as MemoryRecord[],selection:[],complete:false,providerCalls});
   if(typeof query!=='string'||!query.trim()||Buffer.byteLength(query)>2000||!Number.isSafeInteger(limit)||limit<1||limit>100)return unavailable('invalid_query');
   scope=Object.freeze({...scope});
   const policy=this.policy(scope),allowed=()=>!this.closed&&this.policy(scope).enabled&&this.policy(scope).revision===policy.revision&&this.scopeAllowed(scope)&&(call.current?.()??true);
@@ -428,11 +463,17 @@ async recall(scope:MemoryScope,query:string,limit=20,call:{signal?:AbortSignal;c
   const controller=this.controller=new AbortController(),signal=call.signal?AbortSignal.any([controller.signal,call.signal]):controller.signal,deadlineAt=new Date(Date.now()+55000).toISOString(),timeout=setTimeout(()=>controller.abort('deadline'),60000);
   const current=()=>{signal.throwIfAborted();return allowed();};
   try{
-   const sourceRead=()=>this.memories.contextRecords(scope.assistantId,scope.principalId,scope.relationshipId);
-   const read=()=>{const records=sourceRead().filter(record=>this.contentAllowed(scope,JSON.stringify(record))),confirmed=new Map(sourceRead().map(record=>[record.id,hash(record)]));return records.filter(record=>confirmed.get(record.id)===hash(record));};
+   const sourceRead=()=>this.memories.contextRecords(scope.assistantId,scope.principalId,scope.relationshipId,'complete');
+   const read=()=>{
+    const source=sourceRead(),revision=hash(source);
+    const records=source.filter(record=>this.contentAllowed(scope,JSON.stringify(record)));
+    if(hash(sourceRead())!==revision)throw Error('Semantic recall source changed during review');
+    return records;
+   };
    const runtime=this.provider();if(!current())throw Error('Semantic recall scope changed');
    const result=await selectSemanticMemory({scope,query:query.trim(),limit,deadlineAt,read,current,generate:async request=>{
     if(!current()||this.provider().revision!==runtime.revision)throw Error('Semantic recall provider changed');let output='',done=false;
+    providerCalls++;
     for await(const chunk of bounded(runtime.provider.generate(request,{signal}),signal)){if(!current()||done)throw Error('Semantic recall scope/output changed');if(chunk.kind==='text')output+=chunk.text??'';else if(chunk.kind==='done')done=true;else throw Error('Semantic recall provider failed');if(Buffer.byteLength(output)>4096)throw Error('Semantic recall output bound exceeded');}
     if(!done||secret.test(output)||!this.contentAllowed(scope,output))throw Error('Semantic recall response unavailable');return output;
    }});

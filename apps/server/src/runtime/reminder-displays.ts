@@ -1,7 +1,7 @@
 import type { Database } from '@lifestream/storage-sqlite';
 import { reminderSurface } from './list-surface.ts';
-import type { ListItem } from './personal-lists.ts';
-import type { ReminderEndpoint } from './reminder-host.ts';
+import type { Command, ListItem } from './personal-lists.ts';
+import type { ReminderEndpoint, ReminderHost } from './reminder-host.ts';
 
 export type DisplayBinding = {
   owner: string;
@@ -66,39 +66,83 @@ export class ReminderDisplays {
         disclosure, present: async () => false };
     });
   }
-  poll(db: Database, b: DisplayBinding, policy: () => Disclosure, action:DisplayAction) {
-    const disclosure=policy(),now=this.now();
-    if(disclosure==='denied'||(action.dismiss && disclosure!=='private'))throw Error('Display unavailable.');
-    // Reachability follows the authenticated session. Multiple tabs share one entry.
-    for(const [id,c] of this.connections)if(c.expires<=now)this.connections.delete(id);
-    this.connections.set(action.holder.split('/')[0]!,{phone:action.phone===true,binding:b,expires:now+6000,policy});
+  /** Resolve current presence outside the transaction. The returned guard is
+   * synchronous and re-reads the exact holder and item at the mutation boundary. */
+  async actionGuard(db: Database, host:ReminderHost,
+    viewer:{sessionId:string;owner:string;assistantId:string;clientId:string;surfaceId:string},command:Command) {
+    if ((command.kind!=='done' && command.kind!=='snooze') ||
+        command.kind==='snooze' && command.value!=='10' || !command.revision ||
+        viewer.surfaceId!=='reminder-'+command.target+'-'+command.revision) return;
+    const {target,revision}=command;
+    const first=this.connections.get(viewer.sessionId);
+    if (!first || first.phone || first.binding.owner!==viewer.owner ||
+        first.binding.assistantId!==viewer.assistantId || first.expires<=this.now() || first.policy()!=='private') return;
+    const endpoint=first.binding.endpointId;
+    const deadline=await host.displayDeadline(viewer.owner,endpoint);
+    return ()=>{
+      const now=this.now(),connection=this.connections.get(viewer.sessionId);
+      if (!connection || connection.phone || connection.binding.endpointId!==endpoint ||
+          connection.binding.owner!==viewer.owner || connection.binding.assistantId!==viewer.assistantId ||
+          connection.expires<=now || connection.policy()!=='private') return false;
+      const row=db.connection.prepare(
+        `SELECT i.trigger_kind FROM reminder_targets t JOIN personal_list_items i
+           ON t.owner=i.owner AND t.item=i.id AND t.revision=i.revision
+         WHERE t.owner=? AND t.item=? AND t.revision=? AND t.endpoint=? AND t.lease=? AND t.lease_until>?
+           AND t.shown_at IS NOT NULL AND i.done=0 AND i.delivery='delivered'`
+      ).get(viewer.owner,target,revision,endpoint,viewer.sessionId+'/'+viewer.clientId,now);
+      return !!row && deadline(row.trigger_kind as string|null)>now;
+    };
+  }
+  async poll(db: Database, b: DisplayBinding, policy: () => Disclosure, action:DisplayAction, host: ReminderHost) {
+    const allowed = () => {
+      const scope = policy();
+      if (scope === 'denied' || (action.dismiss && scope !== 'private')) throw Error('Display unavailable.');
+      return scope;
+    };
+    allowed();
+    const session = action.holder.split('/')[0]!;
+    const now = this.now();
+    for (const [id,c] of this.connections) if (c.expires <= now) this.connections.delete(id);
+    const connection = { phone: action.phone === true, binding:b, expires:now+6000, policy };
+    this.connections.set(session, connection);
+    const deadline = action.phone ? () => Infinity : await host.displayDeadline(b.owner,b.endpointId);
+    const disclosure=allowed(), at=this.now();
+    if (this.connections.get(session)!==connection || at>=connection.expires) {
+      return {version:1,cards:[],activeKeys:[],leaseMs:0};
+    }
     return db.transaction(tx=>{
-      const key=action.shown??action.dismiss;
-      if(key){
-        const [id,raw]=key.split('/'),revision=Number(raw);
-        const target=tx.get<{shown_at:number|null;lease:string|null;lease_until:number}>(
-          'SELECT shown_at,lease,lease_until FROM reminder_targets WHERE owner=? AND endpoint=? AND item=? AND revision=?',
-          b.owner,b.endpointId,id!,revision);
-        if(target && action.dismiss){
-          tx.run("UPDATE personal_list_items SET delivery='acknowledged',acknowledged_at=? WHERE owner=? AND id=? AND revision=? AND done=0 AND delivery IN ('pending','delivered')",now,b.owner,id!,revision);
-        }else if(target && target.lease===action.holder && target.lease_until>now && action.shown){
-          const open=tx.get("SELECT 1 FROM personal_list_items WHERE owner=? AND id=? AND revision=? AND delivery IN ('pending','delivered') AND done=0",b.owner,id!,revision);
-          if(open && target.shown_at===null){
-            tx.run('UPDATE reminder_targets SET shown_at=? WHERE item=? AND revision=? AND endpoint=? AND shown_at IS NULL',now,id!,revision,b.endpointId);
-            tx.run("UPDATE personal_list_items SET delivery='delivered',delivered_at=?,delivered_to=? WHERE owner=? AND id=? AND revision=? AND delivery='pending'",now,b.endpointId,b.owner,id!,revision);
-          }
-        }
-      }
       const rows=tx.all<ListItem & {shown_at:number|null;lease:string|null;lease_until:number}>(
         `SELECT i.*, t.shown_at,t.lease,t.lease_until FROM reminder_targets t JOIN personal_list_items i
          ON i.id=t.item AND i.revision=t.revision AND i.owner=t.owner
          WHERE t.owner=? AND t.endpoint=? AND i.delivery IN ('pending','delivered') AND i.done=0 ORDER BY t.rowid`,b.owner,b.endpointId);
+      const activeKeys:string[]=[];
+      let expiry=connection.expires;
       const cards=rows.flatMap(item=>{
-        if(item.lease && item.lease!==action.holder && item.lease_until>now)return [];
-        tx.run('UPDATE reminder_targets SET lease=?,lease_until=? WHERE item=? AND revision=? AND endpoint=?',action.holder,now+6000,item.id,item.revision,b.endpointId);
-        return [{key:item.id+'/'+item.revision,disclosure,delivered:item.shown_at!==null,surface:reminderSurface(item,action.phone?'generic':disclosure)}];
+        const key=item.id+'/'+item.revision;
+        const until=Math.min(connection.expires,deadline(item.trigger_kind));
+        if (!(until>at)) {
+          if (item.lease) tx.run('UPDATE reminder_targets SET lease=NULL,lease_until=0 WHERE item=? AND revision=? AND endpoint=?',item.id,item.revision,b.endpointId);
+          return [];
+        }
+        const holder=item.lease===action.holder && item.lease_until>at;
+        if (action.dismiss===key && (action.phone || holder)) {
+          tx.run("UPDATE personal_list_items SET delivery='acknowledged',acknowledged_at=? WHERE owner=? AND id=? AND revision=? AND done=0 AND delivery IN ('pending','delivered')",at,b.owner,item.id,item.revision);
+          tx.run('UPDATE reminder_targets SET lease=NULL,lease_until=0 WHERE owner=? AND item=? AND revision=?',b.owner,item.id,item.revision);
+          return [];
+        }
+        activeKeys.push(key);
+        if (item.lease && item.lease!==action.holder && item.lease_until>at) return [];
+        let delivered=item.shown_at!==null;
+        if (action.shown===key && holder && !delivered) {
+          tx.run('UPDATE reminder_targets SET shown_at=? WHERE item=? AND revision=? AND endpoint=? AND shown_at IS NULL',at,item.id,item.revision,b.endpointId);
+          tx.run("UPDATE personal_list_items SET delivery='delivered',delivered_at=?,delivered_to=? WHERE owner=? AND id=? AND revision=? AND delivery='pending'",at,b.endpointId,b.owner,item.id,item.revision);
+          delivered=true;
+        }
+        tx.run('UPDATE reminder_targets SET lease=?,lease_until=? WHERE item=? AND revision=? AND endpoint=?',action.holder,until,item.id,item.revision,b.endpointId);
+        expiry=Math.min(expiry,until);
+        return [{key,disclosure,delivered,surface:reminderSurface(item,action.phone?'generic':disclosure)}];
       });
-      return {version:1,cards,activeKeys:rows.map(i=>i.id+'/'+i.revision)};
+      return {version:1,cards,activeKeys,...(action.phone?{}:{leaseMs:expiry-at})};
     });
   }
 }

@@ -33,3 +33,32 @@ test("recovery needs neither lost factor, consumes atomically, preserves unused 
 test("interrupted recovery resumes and an older database cannot restore consumed codes or credentials",async t=>{const e=environment(t),p=password();const setup=await e.auth.setup("owner",p,e.options.installerToken,origin);const backup=join(e.root,"before.sqlite");await e.database.backup(backup);const next=password();const interrupted=new LocalAuthentication(e.database,{...e.options,afterSafetyWrite:()=>{throw new Error("synthetic interrupted commit");}});await assert.rejects(interrupted.recover("owner",setup.recoveryCodes[0]!,next,"loopback"),/interrupted/);const recovered=new LocalAuthentication(e.database,e.options);assert.ok(await recovered.signIn("owner",next,"",origin,"loopback"));await assert.rejects(recovered.recover("owner",setup.recoveryCodes[0]!,password(),"loopback"));e.database.close();copyFileSync(backup,e.path);const restored=new Database({path:e.path});restored.migrate();t.after(()=>restored.close());const auth=new LocalAuthentication(restored,e.options);await assert.rejects(auth.signIn("owner",p,"",origin,"loopback"));assert.ok(await auth.signIn("owner",next,"",origin,"loopback"));await assert.rejects(auth.recover("owner",setup.recoveryCodes[0]!,password(),"loopback"));assert.equal(auth.context(setup.session.token,origin,false),undefined);});
 
 test("Owner provisions accounts without scope; proposal approval is content/session/revision bound and one-use",async t=>{const e=environment(t),p=password();const setup=await e.auth.setup("owner",p,e.options.installerToken,origin),owner=e.auth.context(setup.session.token,origin)!;const userPassword=password();const user=await e.auth.provision(owner,"member",userPassword);assert.deepEqual(user.assistantPermissions,[]);const session=await e.auth.signIn("member",userPassword,"",origin,"loopback"),member=e.auth.context(session.token,origin)!;await assert.rejects(e.auth.provision(member,"intruder",password()),error=>error instanceof AuthenticationError&&error.status===403&&error.code==='system_administrator_required');assert.equal(e.auth.assertCurrent(member,false),member);assert.equal(member.principalId,session.principalId);assert.throws(()=>e.auth.accounts(member),error=>error instanceof AuthenticationError&&error.status===403&&error.code==='system_administrator_required');const operation:ProposedOperation={method:"POST",path:"/api/admin/v1/assistants",body:{displayName:"Synthetic"},expectedRevision:null};const proposal=e.auth.propose(owner,operation);let applied=0;assert.throws(()=>e.auth.approve(member,proposal.proposalId,proposal.digest,true,()=>++applied));assert.throws(()=>e.auth.approve(owner,proposal.proposalId,'0'.repeat(64),true,()=>++applied));assert.throws(()=>e.auth.approve(owner,proposal.proposalId,proposal.digest,false,()=>++applied));assert.equal(e.auth.approve(owner,proposal.proposalId,proposal.digest,true,()=>++applied),1);assert.throws(()=>e.auth.approve(owner,proposal.proposalId,proposal.digest,true,()=>++applied));const stale=e.auth.propose(owner,operation);const reauth=await e.auth.signIn("owner",p,"",origin,"loopback");assert.throws(()=>e.auth.review(e.auth.context(reauth.token,origin)!,stale.proposalId),/fresh review/);e.auth.revokeAccount(owner,user.principalId);assert.equal(e.auth.context(session.token,origin,false),undefined);});
+
+test("ordinary input rechecks one live account and session snapshot without fetching credential columns",async t=>{
+ const e=environment(t);
+ const {session}=await e.auth.setup('owner',password(),e.options.installerToken,origin);
+ const current=e.auth.context(session.token,origin,false)!;
+ const select=e.database.readGet.bind(e.database);
+ const fields:string[][]=[];
+ t.mock.method(e.database,'readGet',function(sql:string,...values:unknown[]){
+  const row=select(sql,...values);
+  if(/\blocal_(?:accounts|sessions)\b/i.test(sql)&&row)fields.push(Object.keys(row));
+  return row;
+ });
+ for(let check=1;check<=2;check++){
+  assert.equal(e.auth.assertCurrent(current,false),current);
+  assert.equal(fields.length,check,'read both records together on each check');
+  assert.ok(fields.at(-1)?.includes('session_id')&&fields.at(-1)?.includes('owner'));
+  assert.equal(fields.flat().some(key=>/password|totp|csrf|token|recovery/i.test(key)),false);
+ }
+ const db=e.database.connection;
+ db.prepare('UPDATE local_accounts SET disabled=1 WHERE principal_id=?').run(current.principalId);
+ assert.equal(e.auth.context(session.token,origin,false),undefined);
+ assert.throws(()=>e.auth.assertCurrent(current,false),AuthenticationError);
+ db.prepare('UPDATE local_accounts SET disabled=0,epoch=epoch+1 WHERE principal_id=?').run(current.principalId);
+ assert.throws(()=>e.auth.assertCurrent(current,false),AuthenticationError);
+ db.prepare('UPDATE local_accounts SET epoch=epoch-1 WHERE principal_id=?').run(current.principalId);
+ assert.equal(e.auth.assertCurrent(current,false),current);
+ e.auth.logout(current);
+ assert.throws(()=>e.auth.assertCurrent(current,false),AuthenticationError);
+});

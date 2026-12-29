@@ -14,3 +14,24 @@ test('declared private owner chat automatically persists and recalls memory afte
  await request('/api/runtime/v1/memory',{...scope,enabled:false,expectedRevision:1});await say('My bicycle code word is amber maple.');await new Promise(r=>setTimeout(r,300));assert.equal(db.connection.prepare("SELECT count(*) AS n FROM automatic_memory_work WHERE state='saved'").get()!.n,1);
  assert.ok(requests.filter(r=>r.scope.sessionId!=='automatic-memory-worker').every(r=>r.sections.filter(s=>s.kind==='capabilities').every(s=>!s.content.includes('notification.telegram'))));
 });
+
+test('the setup check has no model or memory input and Stop retires only the sender’s private dialogue',{timeout:30000},async t=>{
+ const f=await telegramMemoryFixture(t);
+ const initial=f.requests.length;
+ const answer=await f.say('/test','5678');
+ assert.equal(answer,'Your private chat connection works.');
+ assert.equal(f.requests.length,initial);
+ assert.equal(f.sent.length,1);assert.equal(f.sent[0]!.chat,'5678');
+ assert.match(await f.say('/private','5678'),/own relationship|permission/i);
+ assert.match(await f.say('/private'),/collection is off/i);
+ await f.say('My nickname is violet cloud.');
+ await f.say('Keep the other thread open.','5678');
+ const canceled=f.enqueue('/stop');
+ await wait(()=>f.db.connection.prepare('SELECT state FROM telegram_deliveries WHERE update_id=?').get(canceled)?.state==='cancelled');
+ assert.match(await f.say('/privacy'),/shared or unknown/);
+ await f.say('What was my nickname?');
+ assert.doesNotMatch(JSON.stringify(f.requests.at(-1)!.sections),/violet cloud/);
+ await f.say('What did I ask?','5678');
+ assert.match(JSON.stringify(f.requests.at(-1)!.sections),/other thread open/);
+ assert.equal(f.db.connection.prepare('SELECT COUNT(*) n FROM automatic_memory_work').get()!.n,0);
+});

@@ -18,8 +18,8 @@ export async function evaluateVisualPerformanceFile(inputPath,outputPath){
     if(used>maximum)throw new Error('Measurement input exceeds32MiB.');bytes=buffer.subarray(0,used);
   }finally{await file.close();}
   const input=JSON.parse(bytes.toString('utf8'));
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='environment,runs')throw new Error('Input must contain only environment and runs.');
-  const result=benchmarkVisualConversation(input.environment,input.runs);
+  if(!input||typeof input!=='object'||Array.isArray(input)||!['environment,runs','environment,interruptions,runs'].includes(Object.keys(input).sort().join(',')))throw new Error('Input must contain only environment and runs, with optional interruptions.');
+  const result=benchmarkVisualConversation(input.environment,input.runs,input.interruptions);
   const sha=value=>createHash('sha256').update(value).digest('hex');
   const sources=await Promise.all(['../packages/performance/src/benchmark.ts','./qualify-visual-performance.mjs'].map(async path=>({path,sha256:sha(await readFile(new URL(path,import.meta.url)))})));
   const report={schemaVersion:'1.0.0',kind:'supplied-visual-performance-measurements',collectedAt:new Date().toISOString(),inputSha256:sha(bytes),evaluatorSources:sources,...result};

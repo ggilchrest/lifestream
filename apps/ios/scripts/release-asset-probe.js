@@ -25,8 +25,10 @@ export function installAssetProbe({MobilePresentationRuntime,bundledAppearances,
  globalThis.checkAppearance=async (id,exerciseAnimations=true)=>{
   const catalog=await bundledAppearances(),item=[catalog.neutral,...catalog.packages].find(x=>x.id===id);
   if(!item)throw Error('Expected appearance is absent.');
-  runtime.currentItem=item;
   const value=await runtime.prepare(item,AbortSignal.timeout(60000));
+  // Preparation deliberately switches to neutral to release the old graph.
+  // Install the reviewed camera metadata at commit, exactly as the phone does.
+  runtime.currentItem=item;
   runtime.commit(value);render();
   let meshes=0;value.root.traverse(node=>{if(node.isMesh)meshes++;});
   if(!meshes)throw Error('The prepared appearance has no renderable meshes.');
@@ -57,7 +59,7 @@ export function installAssetProbe({MobilePresentationRuntime,bundledAppearances,
   let visiblePixels=0;for(let n=0;n<pixels.length;n+=4)if(Math.abs(pixels[n]-pixels[0])+Math.abs(pixels[n+1]-pixels[1])+Math.abs(pixels[n+2]-pixels[2])>12)visiblePixels++;
   if(visiblePixels<100)throw Error('The rendered appearance is blank.');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  return {id,schema:item.manifest?.schemaVersion??'neutral',meshes,visiblePixels,declaredAnimationsTested:tested,adapter:!!value.adapter};
+  return {id,mobileView:runtime.currentItem.mobileView??null,schema:item.manifest?.schemaVersion??'neutral',meshes,visiblePixels,declaredAnimationsTested:tested,adapter:!!value.adapter};
  };
  // Direct user transitions: no harness unload between the two Apply actions.
  globalThis.checkAppearanceTransition=async({from,to})=>{

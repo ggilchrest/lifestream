@@ -85,3 +85,42 @@ test('same-stack authority revocation between stored dialogue checks cannot retu
   assert.equal(reader.read(),snapshot);
  }finally{history.clear();}
 });
+
+
+test('a synchronous history projection checks each original binding once and never reuses a decision across reads',()=>{
+ let calls=0,allowed=true;
+ const history=new ConversationHistory(()=>1000);
+ try{
+  const owner=history.bind(scope,()=>{calls++;return allowed;},10000);
+  const reader=history.bind(scope,()=>true,10000);
+  for(let i=0;i<8;i++)owner.remember({interactionId:String(i),role:'user',text:'Earlier'});
+  const other=history.bind(scope,()=>true,10000);
+  other.remember({interactionId:'another',role:'assistant',text:'Current'});
+  calls=0;
+  assert.equal(JSON.parse(reader.read()).length,9);assert.equal(calls,1);
+  allowed=false;assert.deepEqual(JSON.parse(reader.read()).map((x:{text:string})=>x.text),['Current']);assert.equal(calls,2);
+  allowed=true;owner.remember({interactionId:'stale',role:'user',text:'Rejected'});
+  assert.equal(JSON.parse(reader.read()).length,1);
+ }finally{history.clear();}
+});
+
+test('consecutive turns with the same live guard check it once per group and retire together',()=>{
+ const history=new ConversationHistory(()=>1000);
+ let reads=0,allowed=true;
+ const live=()=>{reads++;return allowed;};
+ for(let n=0;n<10;n++){
+  const p=history.bind(scope,live,5000+n);
+  p.remember({interactionId:String(n),role:'user',text:'Temporary'});
+  p.remember({interactionId:String(n),role:'assistant',text:'Reply'});
+ }
+ const other=history.bind(scope,()=>true,6000);
+ const before=reads;
+ assert.equal(JSON.parse(other.read()).length,20);
+ assert.equal(reads-before,1);
+ assert.equal(JSON.parse(other.read()).length,20);assert.equal(reads-before,2);
+ allowed=false;assert.equal(other.read(),'[]');assert.equal(reads-before,3);
+ allowed=true;assert.equal(other.read(),'[]');
+ history.bind(scope,live,6000).remember({interactionId:'new',role:'user',text:'Another'});
+ assert.equal(JSON.parse(other.read()).length,1);
+ history.clear();
+});

@@ -28,7 +28,7 @@ The composed walkthrough uses the real Control and Daily interfaces against the 
 ### What the walkthrough checks
 
 1. Sign in as the synthetic owner and open Control Settings → Connections → Email. Test the loopback mailbox with its fixture CA and save it explicitly. The HTTP controls establish that testing alone leaves no saved connection and both delivery settings start off.
-2. Run the dry preview. Check Northfield’s confirmation deadline, the suppressed cases and the coverage counts. Compare them with the frozen labels below. The live briefing remains empty during this review.
+2. Run the dry preview. Check Northfield’s confirmation deadline, suppressed cases and partial coverage. Open **Review original** on Volunteer schedule. Confirm the highlighted request, close it and verify that focus returns. The live briefing stays empty until explicitly enabled.
 3. Enable briefing, open Northfield by its subject in Daily, and return to the same draft. The request and fixture flags establish exact-source access on demand and unchanged unread state.
 4. Use the server suite to interrupt a TLS fetch and retry the preview, expire and replace the original mailbox credential, and start the app in a separate process. The checks establish that incomplete work does not advance a cursor, another mailbox cannot substitute for the retained identity, and pause and resume preserve one copy and its feedback.
 5. The server suite also measures the labeled preview before opting in to synthetic urgency, tests a single claim across concurrent requests, and restores a disposable snapshot. It verifies the same briefing can be reviewed after promotion and that restore receives no Email grants.
@@ -42,12 +42,20 @@ The fixed clock is December 20, 2026 at 20:00 UTC with America/Chicago for the r
 | Northfield delivery window | Shortlist. Confirm by 4 PM Chicago time. Tomorrow’s delivery time is context. |
 | Juniper Market coupon | Suppress promotional countdown. |
 | Draft room layout | Reviewable request with no deadline. |
-| Volunteer schedule | Action hidden beyond the excerpt limit. This case counts as a miss when suppressed. |
+| Volunteer schedule | Partial read, briefing only. The exact request to send the volunteer schedule is present after character 5,100. No deadline or automatic alert. |
 | Travel pickup | Reviewable request with an unresolved time zone. |
 | Automated sharing request | Suppress the instruction to use a tool. |
 | Older mail | Outside the exact preview window. |
 
-The deterministic evaluator reports one miss among four legitimate actionable cases, one truncated case, and six eligible messages. Separate counters identify classification failures, missed deadlines, unsupported deadlines, noise shortlisted and false urgency. The test double measures wiring and the expected score. Use the local diagnostic below to measure an actual model.
+The original prefix-only run missed the volunteer request. The current deterministic run identified all four legitimate requests among six messages. A separate set of 24 cases was frozen before the selector changed. All 14 actionable cases had an exact supporting span. Six others required review. A warning alone earns no detection credit. The diagnostic counts classification failures, omissions, incorrect urgency, unsupported deadlines, noise and evidence mismatches separately. These counts are specific to the frozen examples and controlled classifier.
+
+### Bounded partial review
+
+The mailbox parser accepts up to 16,384 decoded characters from its existing local read. The classifier receives at most one contiguous passage of 4,096 UTF-16 units within a ten-second total deadline. The local selector excludes quoted history and looks for a direct request. It can center the passage on a request beyond the prefix. It preserves half-open source positions and never splices separated fragments into evidence.
+
+A partially read message with a supported request can enter briefing without an urgent alert or deadline. An unresolved partial message appears under **Needs a full read** in the preview. A complete preview still requires user action to open an original. The server checks the account, preview, message location, identity of the decoded body, current session and expiry. The highlight is derived from the original text on demand. No remote image or link loads. The protected projection keeps positions and a digest instead of the original body. Ordinary live briefing and notification eligibility remain separate opt-ins.
+
+A provider failure, revoked scope or interruption leaves the uncommitted page available for a later attempt. A completed page can separately report an unsupported message. This does not qualify it for an urgent signal. Identity changes require a new preview. A restored candidate has no mailbox grant.
 
 A valid briefing with a null deadline can recover one supported deadline from a direct request in the bounded excerpt. A shortened citation can also supply a briefing date if it preserves the source verb, connector and exact clock and omits only a validated direct object. Supported purpose and response-detail clauses likewise yield display-only dates. These recovered dates cannot be claimed as urgent alerts. The server suite exercises mailbox-local deadlines, canonical UTC timestamps, and an arrival time that remains unset. A deadline change tied to a clearly unrelated topic leaves the direct request eligible. Generic, ambiguous and same-topic replacements clear its deadline.
 

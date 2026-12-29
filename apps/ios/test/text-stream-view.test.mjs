@@ -44,7 +44,7 @@ test('private typed conversation paints once, labels saved lifecycle, and fences
   if(path.endsWith('/user-context'))return ok({});
   if(path.endsWith('/session-context'))return ok({revision:1,endpoint,selectedConversation:selected});
   if(path.endsWith('/personal-session'))return ok({enforced:true,personalSessionPolicy:'personalApp',personalSessionState:'authenticated',privateAllowed:true,principalId:principal,authenticatedSessionId:session,leaseId:null,leaseExpiresAt:null,expiresAt:null,revision:1});
-  if(path.endsWith('/assistants'))return ok({assistants:[{assistantId:assistant}]});
+  if(path==='/api/runtime/v1/phone/assistants')return ok({assistants:[{assistantId:assistant,displayName:'Example Assistant'}]});
   if(path.endsWith('/conversations')){const {request}=JSON.parse(body);
    if(!['list','page'].includes(request.operation))throw Error('Unexpected write');
    return ok({producerPin:unifiedDesktopConsumerPins['conversation-history'],result:request.operation==='list'?{conversations:[selected]}:{conversationId:conversation,entries:rows}});

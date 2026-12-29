@@ -89,7 +89,7 @@ export class PresentationPackages {
     this.options=options;
     if (!options) return;
     if(options.trustedRuntime){try{captureTrustedRuntime(options.trustedRuntime);this.trustedRuntime=structuredClone(options.trustedRuntime);}catch{this.trustedRuntime=undefined;}}
-    const root = realpathSync(options.directory), indexBytes = readFileSync(join(root,'index.json'));
+    const root = realpathSync(options.directory), indexBytes = this.readBounded(this.contained(root,'index.json'),8192);
     if (indexBytes.length > 8192) throw new Error('Presentation index is too large');
     const index: unknown = JSON.parse(indexBytes.toString());
     if (!Array.isArray(index) || index.length > 16 || index.some(id => typeof id !== 'string' || !identifier.test(id)) || new Set(index).size !== index.length) throw new Error('Invalid presentation index');
@@ -116,7 +116,7 @@ export class PresentationPackages {
     return resolved;
   }
   private readBounded(path: string, max: number): Buffer { if (!statSync(path).isFile() || statSync(path).size > max) throw new Error('Presentation file bound exceeded'); const bytes=readFileSync(path); if(bytes.length>max)throw new Error('Presentation file bound exceeded'); return bytes; }
-  private validateModel(bytes: Buffer, path: string, manifest: PresentationManifest): void {
+  private validateModel(bytes: Buffer, path: string, manifest: PresentationManifest,selecting=false): void {
     let data: unknown;
     if (path.endsWith('.glb')) {
       if (bytes.length < 20 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length || bytes.readUInt32LE(16) !== 0x4e4f534a || bytes.readUInt32LE(12) > bytes.length-20) throw new Error('Invalid GLB');
@@ -124,11 +124,36 @@ export class PresentationPackages {
     } else data=JSON.parse(bytes.toString());
     const model=object(data);
     if (object(model.asset).version !== '2.0' || (Array.isArray(model.extensionsRequired) && model.extensionsRequired.some(name=>!['KHR_texture_transform','KHR_materials_clearcoat','KHR_materials_sheen','KHR_materials_specular','KHR_materials_ior','KHR_materials_transmission','KHR_materials_volume','KHR_materials_unlit'].includes(String(name))))) throw new Error('Unsupported model extension');
+    if(selecting&&path===manifest.model){
+      // Match the renderer's exact semantic names. Missing or ambiguous
+      // names cannot be recovered by choosing a different clip implicitly.
+      const occurrences=(values:unknown,name:string)=>{
+        if(!Array.isArray(values))return 0;
+        return values.filter(value=>object(value).name===name).length;
+      };
+      const clips=manifest.worldDelta?[manifest.animations.mouthAmplitude]:
+        [...Object.values(manifest.animations),...(manifest.animationLibrary??[]).map(item=>item.clip)];
+      for(const name of [...clips,manifest.face?.blink?.clip,...Object.values(manifest.speech?.poses??{})]){
+        if(name!==undefined&&occurrences(model.animations,name)!==1)throw Error('Missing or ambiguous presentation clip');
+      }
+      for(const name of [manifest.framing.motionAnchor,manifest.mouth?.node,...(manifest.face?.gaze?.nodes??[]).map(v=>v.node)]){
+        if(name!==undefined&&occurrences(model.nodes,name)!==1)throw Error('Missing or ambiguous presentation node');
+      }
+      if(manifest.mouth){
+        const node=(model.nodes as Record<string,unknown>[]).find(n=>n.name===manifest.mouth!.node);
+        const mesh=Array.isArray(model.meshes)&&Number.isInteger(node?.mesh)?model.meshes[Number(node?.mesh)]:undefined;
+        const names=mesh?.extras?.targetNames;
+        if(!Array.isArray(names)||names.filter(name=>name===manifest.mouth!.morph).length!==1)
+          throw Error('Missing or ambiguous presentation mouth');
+      }
+    }
     const parent=path.includes('/')?path.slice(0,path.lastIndexOf('/')+1):'';
     const walk=(value: unknown, depth=0):void=>{
       if(depth>64)throw new Error('Model nesting bound exceeded');
       if(!value||typeof value!=='object')return;
-      for(const [key,item] of Object.entries(value)) { if(key==='uri' && (typeof item!=='string' || !assetPath.test(item) || item.split('/').some(p=>p==='..'||p==='.'||!p) || !manifest.resources.some(r=>r.path===parent+item)))throw new Error('Undeclared model resource'); walk(item,depth+1); }
+      for(const [key,item] of Object.entries(value)) {
+        if(/^(?:script|scripts|javascript|onload|executable)$/iu.test(key))throw Error('Unsupported executable presentation data');
+        if(key==='uri' && (typeof item!=='string' || !assetPath.test(item) || item.split('/').some(p=>p==='..'||p==='.'||!p) || !manifest.resources.some(r=>r.path===parent+item)))throw new Error('Undeclared model resource'); walk(item,depth+1); }
     }; walk(model);
   }
   private owner():string|undefined {const owner=this.options?.ownerPrincipalId;return typeof owner==='function'?owner():owner;}
@@ -150,6 +175,8 @@ export class PresentationPackages {
     if (!options || !this.isCatalogOwner(actorId) || id === 'neutral' || !entry || entry.digest !== digest) {
       throw Error('Appearance unavailable');
     }
+    // A broken asset cannot be granted, but must remain revocable.
+    if(shared)this.requireSelectable(actorId,id,digest);
     changeSharing(options, actorId, {principalId, id, digest}, shared, expectedRevision);
   }
   private permitted(principalId: string): (id: string, digest: string) => boolean {
@@ -180,6 +207,31 @@ export class PresentationPackages {
   matches(principalId: string, id: string, digest: string): boolean {
     const entry = this.authorizedEntry(principalId, id);
     return !!entry && entry.digest === digest;
+  }
+  /** Admission checks run on an explicit selection or sharing grant, never
+   * on a renderer tick. A metadata-only registry has no local asset files.
+   * It can persist the intent but cannot establish an applied appearance. */
+  requireSelectable(principalId:string,id:string,packageDigest:string):void {
+    const entry=this.authorizedEntry(principalId,id);
+    if(!entry||!this.options||entry.digest!==packageDigest)throw Error('Presentation selection unavailable');
+    const root=realpathSync(this.options.directory);
+    const indexed:unknown=JSON.parse(this.readBounded(this.contained(root,'index.json'),8192).toString());
+    if(!Array.isArray(indexed)||indexed.length>16||new Set(indexed).size!==indexed.length||
+      !indexed.every(key=>typeof key==='string'&&identifier.test(key))||!indexed.includes(id)||
+      this.contained(root,id)!==entry.directory)throw Error('Presentation catalog changed');
+    const bytes=this.readBounded(this.contained(entry.directory,'manifest.json'),131072);
+    if(digest(bytes)!==entry.digest)throw Error('Presentation manifest changed');
+    const manifest=validatePresentation(JSON.parse(bytes.toString()));
+    if(!this.options.catalogOnly){
+      if(manifest.schemaVersion==='1.5.0')this.runtime(principalId,id,packageDigest,'world-delta.v1');
+      for(const resource of manifest.resources){
+        const payload=this.readBounded(this.contained(entry.directory,resource.path),resource.bytes);
+        if(payload.length!==resource.bytes||digest(payload)!==resource.sha256)throw Error('Presentation resource changed');
+        if(/\.(gltf|glb)$/u.test(resource.path))this.validateModel(payload,resource.path,manifest,true);
+        if(resource.path===manifest.physics?.profileResource)validatePhysicsProfile(JSON.parse(payload.toString('utf8')));
+      }
+    }
+    if(!this.matches(principalId,id,packageDigest))throw Error('Appearance access changed');
   }
   runtime(principalId:string,id:string,packageDigest:string,kind:string):Buffer {
     const entry=this.authorizedEntry(principalId,id),config=this.trustedRuntime;
@@ -258,6 +310,7 @@ export class PresentationSelection {
     if (clear) selection = {id:'@inherit', digest:'inherit-v1'};
     else if (typeof id === 'string' && typeof digest === 'string' &&
         (id === 'neutral' ? digest === 'neutral-v1' : catalog.matches(principalId, id, digest))) {
+      if(id!=='neutral')catalog.requireSelectable(principalId,id,digest);
       selection = {id, digest};
     } else throw new Error('Presentation selection unavailable');
     const scope=!clear&&input.scope==='default'?'default':sessionId;

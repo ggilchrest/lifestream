@@ -7,9 +7,12 @@ import { createContractValidator } from "../src/validator.ts";
 const expectedSchemaIds = [
   "https://lifestream.dev/contracts/assistant-profile/2.0.0",
   "https://lifestream.dev/contracts/capability-snapshot/2.0.0",
+  "https://lifestream.dev/contracts/conversation-delivery/1.0.0",
   "https://lifestream.dev/contracts/conversation-history/1.0.0",
   "https://lifestream.dev/contracts/conversational-vision/1.0.0",
+  "https://lifestream.dev/contracts/desktop-activity/1.0.0",
   "https://lifestream.dev/contracts/desktop-session/1.0.0",
+  "https://lifestream.dev/contracts/desktop-workspace/1.0.0",
   "https://lifestream.dev/contracts/dreaming/1.0.0",
   "https://lifestream.dev/contracts/effective-subject/1.0.0",
   "https://lifestream.dev/contracts/embodiment-state/1.0.0",

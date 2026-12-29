@@ -73,7 +73,7 @@ export function createSettingsDirectory({api,scope,navigate,navigateExternal=asy
   scopeIsCurrent(){return !disposed&&!!admitted&&key===scopeKey();},
   search(value){sync();query=String(value??'').slice(0,200);emit();return snapshot().results;},
   invalidate(){reset('Scope changed. Check availability for your current account and selected Assistant.');},
-  async open(familyId,destination){sync();const family=snapshot().results.find(item=>item.id===familyId);if(!family||!eligible(family))return false;const route=settingsRoutes.find(item=>item.id===(destination??family.destination));if(!route||!family.relatedDestinations.includes(route.id))return false;const ticket={generation,key},isCurrent=()=>current(ticket)&&eligible(family);const result=route.external?await navigateExternal(route.href,{isCurrent}):await navigate(route.id,{isCurrent,settingsFamily:family.id});return result!==false&&isCurrent();},
+  async open(familyId,destination,requestId=null){sync();const family=snapshot().results.find(item=>item.id===familyId);if(!family||!eligible(family))return false;const route=settingsRoutes.find(item=>item.id===(destination??family.destination));if(!route||!family.relatedDestinations.includes(route.id))return false;const ticket={generation,key},isCurrent=()=>current(ticket)&&eligible(family);const result=route.external?await navigateExternal(route.href,{isCurrent,requestId,settingsFamily:family.id}):await navigate(route.id,{isCurrent,requestId,settingsFamily:family.id});return result!==false&&isCurrent();},
   dispose(){disposed=true;generation++;listeners.clear();}
  };
 }

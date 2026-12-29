@@ -1,3 +1,6 @@
+import {randomUUID} from 'node:crypto';
+import {SegmentTiming,type TimingAdapter} from '@lifestream/runtime/voice/segment-timing';
+
 /** Endpoint software settlement is separate from synthesis and physical audibility. */
 export class AudioPlayback {
   readonly settled: Promise<void>;
@@ -10,6 +13,8 @@ export class AudioPlayback {
   private stopped = false;
   private samples = 0;
   private expired = false;
+  private timing:SegmentTiming|undefined;
+  private timingOwner:{endpoint:string;revision:number;adapter:TimingAdapter|undefined}|undefined;
   private readonly progressTimeoutMs:number|undefined;
   get deadlineExpired(): boolean { return this.expired; }
 
@@ -26,14 +31,30 @@ export class AudioPlayback {
     if(this.progressTimeoutMs===undefined||this.stopped)return;
     clearTimeout(this.timer);this.timer=setTimeout(()=>{const stop=!this.stopped;this.expired=true;this.endpointSettled=true;this.stopped=true;if(stop)this.stop();this.finish();},this.progressTimeoutMs);this.timer.unref?.();
   }
+  /** Only the active output owner may publish timing. The optional adapter
+   * sees frame coordinates, never sample data or voice reference material. */
+  project(segmentId:string,frame:{frameId:string;sampleCount:number;sampleOffset:number;format:{sampleRateHz:number}},
+    endpoint:string,revision:number,adapter?:TimingAdapter) {
+    if(this.stopped||this.produced||this.endpointSettled||this.synthesisCompleted)throw Error('Playback retired');
+    if(!this.timing){
+      this.timing=new SegmentTiming({interactionTraceId:this.trace,endpointId:endpoint,voiceRevision:revision,outputOwner:randomUUID()},adapter);
+      this.timingOwner={endpoint,revision,adapter};
+    }
+    const owner=this.timingOwner;
+    if(!owner||owner.endpoint!==endpoint||owner.revision!==revision||owner.adapter!==adapter)throw Error('Playback owner changed');
+    const projected=this.timing.frame({segmentId,frameId:frame.frameId,sampleRateHz:frame.format.sampleRateHz,
+      sampleCount:frame.sampleCount,sampleOffset:frame.sampleOffset});
+    if(this.stopped||this.produced||this.endpointSettled||this.synthesisCompleted)throw Error('Playback retired');
+    return projected;
+  }
   emittedOutput(samples = 0): void {
-    if (this.stopped) throw new Error('Endpoint playback already stopped');
+    if (this.stopped||this.produced||this.endpointSettled||this.synthesisCompleted) throw new Error('Endpoint playback already stopped');
     this.emitted = true;
     this.samples += samples;
   }
-  interrupt(): void { if (!this.stopped) { this.stopped = true; this.stop(); } }
-  synthesized(): void { this.synthesisCompleted = true; }
-  producerSettled(): void { this.produced = true; if (!this.emitted) this.endpointSettled = true; this.finish(); }
+  interrupt(): void { if (!this.stopped) { this.stopped = true; this.timing?.retire(); this.stop(); } }
+  synthesized(): void { this.synthesisCompleted = true; this.timing?.retire(); }
+  producerSettled(): void { this.produced = true; this.timing?.retire(); if (!this.emitted) this.endpointSettled = true; this.finish(); }
   acknowledge(message: unknown): boolean {
     if (!message || typeof message !== 'object' || Array.isArray(message)) return false;
     const value = message as Record<string, unknown>;

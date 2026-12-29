@@ -182,7 +182,9 @@ import Foundation
                         lastRegistered = (desired,token,environment,topic)
                     } catch { guard current() else { throw ReminderFailure.stale }; provider = "unavailable" }
                 }
-                pushReady = lastRegistered?.0 == desired && lastRegistered?.1 == token && provider == "configured"
+                pushReady = lastRegistered?.0 == desired && lastRegistered?.1 == token && lastRegistered?.2 == environment &&
+                    lastRegistered?.3 == topic && provider == "configured" &&
+                    notifications.deviceToken == token && notifications.environment == environment
             }
         }
         var snapshot: ReminderSnapshot
@@ -199,8 +201,17 @@ import Foundation
             snapshot = try await api.display(.dismiss(pending))
             try accept(snapshot)
         }
+        // A registration result may refer to a token retired while display
+        // or dismissal was in flight. Recheck before both fallback and publication.
+        func stillRegistered() -> Bool {
+            guard let saved = lastRegistered else { return false }
+            return saved.0 == desired && saved.1 == notifications.deviceToken &&
+                saved.2 == notifications.environment && saved.3 == topic
+        }
+        pushReady = pushReady && stillRegistered()
         try await notifications.reconcile(snapshot,scope:desired,localFallback:enabled && allowedOS && !pushReady,previous:state,current:current)
         guard current() else { throw ReminderFailure.stale }
+        pushReady = pushReady && stillRegistered()
         lastCards.formIntersection(snapshot.activeKeys)
         lastCards.formUnion(snapshot.cards.map(\.key))
         let pending = try notifications.ledger().partitions[desired]?.pendingDismiss ?? []

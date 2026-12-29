@@ -61,3 +61,55 @@ test('original personal audience owner protects registration, scopes explicit co
   now+=20000;assert.equal(phone.snapshot(phoneWho).privateAllowed,false);fails(()=>phone.lease(phoneWho,{operation:'renew',leaseId,expectedAudienceRevision:phone.snapshot(phoneWho).revision},()=>true),'audience_lease_inactive');
  }finally{for(const c of instances)c.close();}
 });
+
+test('acting on a private display cannot outlive newly observed coverage, role loss or an explicit restriction',()=>{
+ let now=Date.parse('2026-10-14T00:00:00Z');
+ const c=new AudienceCoordinator({sourceIds:['desk'],now:()=>now});
+ try{
+  for(const prior of [true,false]){
+   const id={principalId:randomUUID(),sessionId:randomUUID(),endpointId:randomUUID()};
+   const snap=c.personalSnapshot(id);
+   const req={operation:'unlock' as const,operationId:randomUUID(),declarationId:randomUUID(),expectedAudienceRevision:snap.revision,
+    expectedPersonalSessionEpoch:snap.personalSessionEpoch!,expectedSessionRevision:1,endpointId:id.endpointId,expectedEndpointRevision:1};
+   const update=()=>c.observe(id,{...id,sourceId:'desk',evidenceRef:'synthetic',observedAt:new Date(now).toISOString(),
+    expiresAt:new Date(now+3500).toISOString(),coverageKnown:true,ownerPresent:true,occupants:1});
+   c.personalSession(id,req,()=>true);
+   if(prior)update();
+   let authorized=true;
+   c.confirmAdministrativeDisplay(id,()=>authorized);
+   if(!prior)update();
+   assert.ok(c.snapshot(id).privateAllowed);now+=3500;
+   assert.equal(c.snapshot(id).privateAllowed,false);
+   assert.throws(()=>c.confirmAdministrativeDisplay(id,()=>true),AudienceLeaseError);
+   update();assert.equal(c.snapshot(id).privateAllowed,true);
+   if(prior)c.desktopMixed(id);else authorized=false;
+   assert.equal(c.snapshot(id).privateAllowed,false);
+   authorized=true;update();assert.equal(c.snapshot(id).privateAllowed,false);
+  }
+ }finally{c.close();}
+});
+
+
+for(const first of ['legacy','registered','saved'])test('reading personal policy cannot erase an explicit shared audience ('+first+')',()=>{
+ let now=Date.parse('2026-12-01T00:00:00Z');
+ const guard=new AudienceCoordinator({now:()=>now});
+ const who={principalId:randomUUID(),sessionId:randomUUID(),endpointId:randomUUID()};
+ try{
+  if(first==='legacy')guard.declare(who,'solo');
+  if(first==='registered')guard.personalSnapshot(who);
+  if(first==='saved')assert.equal(guard.restoreSavedPersonal(who,1,()=>true).privateAllowed,true);
+  const shared=guard.declare(who,'shared',3);
+  assert.equal(shared.privateAllowed,false);
+  for(const view of [guard.personalSnapshot(who),guard.reserveReturning(who),guard.desktopDefault(who,()=>true)]){
+   assert.equal(view.privateAllowed,false);
+   assert.equal(view.classification,'shared');
+   assert.equal(view.expiresAt,shared.expiresAt);
+  }
+  assert.throws(()=>guard.restoreSavedPersonal(who,1,()=>true),{code:'saved_personal_policy_restricted'});
+  assert.throws(()=>guard.desktopResume(who,()=>true),{code:'personal_session_restricted'});
+  now+=3100;
+  assert.equal(guard.personalSnapshot(who).privateAllowed,false);
+  assert.throws(()=>guard.restoreSavedPersonal(who,1,()=>true),{code:'saved_personal_policy_restricted'});
+  assert.equal(guard.desktopResume(who,()=>true).privateAllowed,true);
+ }finally{guard.close();}
+});

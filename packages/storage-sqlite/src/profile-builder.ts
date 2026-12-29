@@ -118,7 +118,7 @@ export class ProfileBuilderRepository {
     const next = { ...job, revision: job.revision + 1, status: "cancelled" as const, collectionAccess: "closed" as const, retryable: false, updatedAt: new Date().toISOString() };
     this.database.transaction(() => { this.database.connection.prepare("DELETE FROM profile_builder_snapshots WHERE job_id=?").run(jobId); this.saveJob(next); }); return next;
   }
-  review(jobId: string, revision: number, actor: string, items: Array<{ candidateId: string; expectedRevision: number; decision: "approved" | "rejected"; value?: string; use?: { personalization: boolean; mention: boolean; training: false }; retainConflicts?: boolean }>): ProfileBuilderJob {
+  review(jobId: string, revision: number, actor: string, items: Array<{ candidateId: string; expectedRevision: number; decision: "approved" | "rejected"; value?: string; use?: { personalization: boolean; mention: boolean; training: false }; retainConflicts?: boolean }>,reviewer=actor): ProfileBuilderJob {
     const job = this.current(jobId, revision); ensure(job.status === "review" && actor === job.userId, "Only the owned review job can be changed", 409); ensure(Array.isArray(items) && items.length > 0 && items.length <= PROFILE_BUILDER_LIMITS.records && new Set(items.map((i) => i.candidateId)).size === items.length, "Review requires unique bounded candidate selections");
     this.database.transaction(() => {
       for (const item of items) {
@@ -126,7 +126,7 @@ export class ProfileBuilderRepository {
         ensure(["approved", "rejected"].includes(item.decision), "Review requires an explicit approve or reject decision");
         if (item.decision === "approved") { ensure(item.use && typeof item.use.personalization === "boolean" && typeof item.use.mention === "boolean" && item.use.training === false, "Explicit use scope is required; import never grants training consent"); ensure(!item.use!.personalization || item.use!.mention, "Mention-restricted personalization is not supported by this intake; retain for review only"); ensure(!candidate!.conflicts.length || item.retainConflicts === true, "Conflicting candidates require explicit retain-conflict review"); }
         ensure(item.value === undefined || boundedText(item.value, PROFILE_BUILDER_LIMITS.valueCharacters), "Corrected value exceeds bounded limits");
-        this.saveCandidate({ ...candidate!, revision: candidate!.revision + 1, status: item.decision, value: item.value ?? candidate!.value, approvedUse: item.decision === "approved" ? { ...item.use!, assistantId: job.assistantId, relationshipId: job.relationshipId } : null, reviewedBy: actor, reviewedAt: new Date().toISOString(), ...(item.retainConflicts ? { conflictDisposition: "retain" as const } : {}) });
+        this.saveCandidate({ ...candidate!, revision: candidate!.revision + 1, status: item.decision, value: item.value ?? candidate!.value, approvedUse: item.decision === "approved" ? { ...item.use!, assistantId: job.assistantId, relationshipId: job.relationshipId } : null, reviewedBy: reviewer, reviewedAt: new Date().toISOString(), ...(item.retainConflicts ? { conflictDisposition: "retain" as const } : {}) });
       }
       this.saveJob({ ...job, revision: job.revision + 1, updatedAt: new Date().toISOString() });
     }); return this.getJob(jobId)!;

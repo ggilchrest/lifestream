@@ -3,6 +3,10 @@
 // Give startup a small scheduling cushion. Once queued, preserve the PCM clock;
 // arrival jitter must not reinsert a startup delay between contiguous frames.
 const START_LEAD_SECONDS=.08, RECOVERY_LEAD_SECONDS=.02;
+export function speechFrameStart(cursor, now, first) {
+ if(first)return Math.max(cursor,now+START_LEAD_SECONDS);
+ return cursor>now?cursor:now+RECOVERY_LEAD_SECONDS;
+}
 export class ConversationOutput {
  constructor({onStopped,onComplete,onState,onMessage,onReplyText,onReplyComplete,onReplyAudio,onClosed,onError}){Object.assign(this,{onStopped,onComplete,onState,onMessage,onReplyText,onReplyComplete,onReplyAudio,onClosed,onError});this.retired=new Set();this.sources=new Set();this.socket=null;this.audio=null;this.turn=null;this.waiting=false;this.cursor=0;this.generation=0;this.playbackFrames=[];this.playbackScheduledSamples=0;}
  // Metadata only: observers cannot change the direct playback graph or protocol.
@@ -55,8 +59,18 @@ export class ConversationOutput {
    if(turn.reply&&message.chunk?.segmentId!==turn.segment){const segment=message.chunk?.segmentId;if(typeof segment!=='string'||!segment||segment.length>200||turn.segments.has(segment)||turn.segments.size>=128)throw new Error('Invalid voice speech segment.');turn.segments.add(segment);turn.segment=segment;turn.sequence=0;turn.segmentSamples=0;}
    if(frame?.format?.encoding!=='pcm_s16le'||frame.format.sampleRateHz!==48000||frame.format.channels!==1||frame.sequence!==turn.sequence||frame.sampleOffset!==(turn.reply?turn.segmentSamples:turn.samples)||!Number.isInteger(frame.sampleCount)||frame.sampleCount<1||frame.sampleCount>4800||turn.samples+frame.sampleCount>48000*(turn.reply?180:60))throw new Error('Invalid speech frame sequence or format.');
    const bytes=Uint8Array.from(atob(frame.dataBase64),c=>c.charCodeAt(0));if(bytes.length!==frame.sampleCount*2)throw new Error('Invalid speech frame length.');
+   // Store metadata beside each PCM buffer. A later segment can arrive
+   // before this one reaches the scheduling window.
+   const {segmentId,timing}=message.chunk;
+   if(turn.frameSegment!==segmentId){turn.frameSegment=segmentId;turn.frameSegmentStart=turn.samples;}
+   if(timing && !turn.timingPin && frame.sequence===0)turn.timingPin={
+    outputOwner:timing.outputOwner,voiceRevision:timing.voiceRevision,adapterId:timing.adapterId,
+    adapterRevision:timing.adapterRevision,mappingRevision:timing.mappingRevision,cueSet:timing.cueSet
+   };
+   const coordinates={segmentId,frameId:frame.frameId,frameOffset:turn.samples-(turn.frameSegmentStart??0),
+    frameCount:frame.sampleCount,sampleRateHz:frame.format.sampleRateHz,...(timing?{timing,...turn.timingPin}:{})};
    turn.samples+=frame.sampleCount;turn.sequence++;if(turn.reply)turn.segmentSamples+=frame.sampleCount;
-   if(turn.accepted)this.play(bytes);else{if(turn.frames.length>=64)throw new Error('Speech metadata buffer exceeded its limit.');turn.frames.push(bytes);}
+   if(turn.accepted)this.play(bytes,false,coordinates);else{if(turn.frames.length>=64)throw new Error('Speech metadata buffer exceeded its limit.');turn.frames.push({bytes,coordinates});}
   }
   this.bind();
  }
@@ -71,21 +85,30 @@ export class ConversationOutput {
   const turn=this.turn;if(!this.connected||!turn||turn.stopped||turn.trace!==delivery.interactionId||turn.text!==delivery.text||Date.parse(delivery.expiresAt)<=Date.now())throw new Error('Speech receipt does not match current output.');
   clearTimeout(turn.timer);turn.accepted=true;this.waiting=false;
   turn.timer=setTimeout(()=>this.stop('Speech playback expired before a completion receipt.'),Math.max(1,Date.parse(delivery.expiresAt)-Date.now()));
-  for(const bytes of turn.frames)this.play(bytes);turn.frames=[];this.maybeComplete();resolve();
+  for(const {bytes,coordinates} of turn.frames)this.play(bytes,false,coordinates);turn.frames=[];this.maybeComplete();resolve();
   }catch(error){reject(error);this.stop(error.message);}
  }
- play(bytes){
+ play(bytes,segmentStart=false,coordinates={}){
   if(!this.connected||!this.turn||this.turn.stopped)throw new Error('Speech output is unavailable.');
   const turn=this.turn,audio=this.audio;if(this.cursor-audio.currentTime>3)throw new Error('Speech playback exceeded its bounded lookahead.');
   const buffer=audio.createBuffer(1,bytes.length/2,48000),view=new DataView(bytes.buffer),channel=buffer.getChannelData(0);
   for(let i=0;i<channel.length;i++)channel[i]=view.getInt16(i*2,true)/32768;
-  const source=audio.createBufferSource();source.buffer=buffer;source.connect(audio.destination);this.cursor=Math.max(this.cursor,audio.currentTime+(this.playbackScheduledSamples===0?START_LEAD_SECONDS:this.cursor<=audio.currentTime?RECOVERY_LEAD_SECONDS:0));this.sources.add(source);
+  const priorCursor=this.cursor;
+  const source=audio.createBufferSource();source.buffer=buffer;source.connect(audio.destination);
+  this.cursor=speechFrameStart(this.cursor,audio.currentTime,this.playbackScheduledSamples===0);
+  this.sources.add(source);
   source.addEventListener('ended',()=>{this.sources.delete(source);source.disconnect();if(this.turn===turn)this.maybeComplete();},{once:true});
-  this.playbackFrames=this.playbackFrames.filter(frame=>frame.end>audio.currentTime);this.playbackFrames.push({offset:this.playbackScheduledSamples,start:this.cursor,end:this.cursor+buffer.duration,samples:buffer.getChannelData(0),trace:turn.trace,rate:48000});this.playbackScheduledSamples+=bytes.length/2;
-  if(turn.reply&&!turn.firstScheduledAudio){turn.firstSegmentId=turn.segment;this.acknowledgments?.stopAt?.(turn.trace,this.cursor);}this.observeAnswer(turn,source,audio);source.start(this.cursor);if(turn.reply&&!turn.firstScheduledAudio){turn.firstScheduledAudio=true;this.onReplyAudio?.({kind:'response-audio-scheduled',trace:turn.trace,outputGeneration:turn.trace,connectionGeneration:this.generation,segmentId:turn.segment,audioTime:this.cursor,observedAt:performance.now(),clockDomain:'performance.now',clockCalibration:turn.clockCalibration,...this.audioClock(audio)});}this.cursor+=buffer.duration;this.onState('Playing speech');
+  if(turn.playbackEpoch===undefined||this.cursor>priorCursor+1/48000)turn.playbackEpoch=(turn.playbackEpoch??0)+1;
+  this.playbackFrames=this.playbackFrames.filter(frame=>frame.end>audio.currentTime);
+  this.playbackFrames.push({coordinates,playbackEpoch:turn.playbackEpoch,offset:this.playbackScheduledSamples,
+   start:this.cursor,end:this.cursor+buffer.duration,samples:buffer.getChannelData(0),trace:turn.trace,
+   rate:coordinates.sampleRateHz??48000});this.playbackScheduledSamples+=bytes.length/2;
+  if(turn.reply&&!turn.firstScheduledAudio){turn.firstSegmentId=coordinates.segmentId??turn.segment;this.acknowledgments?.stopAt?.(turn.trace,this.cursor);}this.observeAnswer(turn,source,audio);source.start(this.cursor);if(turn.reply&&!turn.firstScheduledAudio){turn.firstScheduledAudio=true;this.onReplyAudio?.({kind:'response-audio-scheduled',trace:turn.trace,outputGeneration:turn.trace,connectionGeneration:this.generation,segmentId:turn.firstSegmentId,audioTime:this.cursor,observedAt:performance.now(),clockDomain:'performance.now',clockCalibration:turn.clockCalibration,...this.audioClock(audio)});}this.cursor+=buffer.duration;this.onState('Playing speech');
  }
  maybeComplete(){const turn=this.turn;if(!turn||turn.stopped||turn.completed||!turn.accepted||!turn.terminal||!turn.samples||this.sources.size)return;turn.completed=true;this.releaseAnswerTap(turn);clearTimeout(turn.timer);this.turn=null;this.retire(turn.trace);this.settled(turn,'completed');if(turn.reply)this.onReplyComplete?.(turn.trace);else this.onComplete(turn.trace);}
- playbackSample(){const audio=this.audio,turn=this.turn;if(!audio||!turn||audio.state!=='running')return {playing:false,amplitude:0};if(this.acknowledgments?.playing){const cue=this.acknowledgments.sample();if(cue.playing)return cue;}const now=audio.currentTime;this.playbackFrames=this.playbackFrames.filter(frame=>frame.end>now);const frame=this.playbackFrames.find(frame=>frame.trace===turn.trace&&frame.start<=now&&now<frame.end);if(!frame)return {playing:false,amplitude:0};const start=Math.max(0,Math.floor((now-frame.start)*frame.rate)),end=Math.min(frame.samples.length,start+480);let energy=0;for(let i=start;i<end;i++)energy+=frame.samples[i]**2;return {playing:true,amplitude:Math.sqrt(energy/Math.max(1,end-start)),trace:turn.trace,sampleOffset:frame.offset+start,clock:'AudioContext.currentTime'};}
+ playbackSample(){const audio=this.audio,turn=this.turn;if(!audio||!turn||audio.state!=='running')return {playing:false,amplitude:0};if(this.acknowledgments?.playing){const cue=this.acknowledgments.sample();if(cue.playing)return cue;}const now=audio.currentTime;this.playbackFrames=this.playbackFrames.filter(frame=>frame.end>now);const frame=this.playbackFrames.find(frame=>frame.trace===turn.trace&&frame.start<=now&&now<frame.end);if(!frame)return {playing:false,amplitude:0};const start=Math.max(0,Math.floor((now-frame.start)*frame.rate)),end=Math.min(frame.samples.length,start+480);let energy=0;for(let i=start;i<end;i++)energy+=frame.samples[i]**2;return {...frame.coordinates,playing:true,amplitude:Math.sqrt(energy/Math.max(1,end-start)),trace:turn.trace,
+   playbackEpoch:frame.playbackEpoch,sampleRateHz:frame.rate,sampleOffset:(frame.coordinates?.frameOffset??frame.offset)+start,
+   outputSampleOffset:frame.offset+start,clock:'AudioContext.currentTime'};}
  settled(turn,outcome){if(!turn||this.socket?.readyState!==WebSocket.OPEN||!Number.isSafeInteger(turn.samples))return;try{this.socket.send(JSON.stringify({type:'playbackSettled',interactionTraceId:turn.trace,outcome,receivedSamples:turn.samples}));}catch{/* The runtime retains ownership until expiry when the report cannot arrive. */}}
  stop(reason='Stopped locally'){this.acknowledgments?.stop();this.playbackFrames=[];this.playbackScheduledSamples=0;const binding=this.binding;this.binding=null;binding?.reject(new Error(reason));const turn=this.turn;this.waiting=false;if(turn){this.releaseAnswerTap(turn);this.retire(turn.trace);turn.stopped=true;clearTimeout(turn.timer);if(this.socket?.readyState===WebSocket.OPEN){try{this.socket.send(JSON.stringify({type:'interrupt',interactionTraceId:turn.trace,reason}));}catch{/* Always stop local sources even when transport fails. */}}}for(const source of this.sources){try{source.stop();}catch{}source.disconnect();}this.sources.clear();if(turn?.reply)this.measure({kind:'response-audio-stopped',trace:turn.trace,outputGeneration:turn.trace,scheduled:!!turn.firstScheduledAudio,rendered:!!turn.firstRenderedAudio,audioTime:this.audio?.currentTime??null,observedAt:performance.now(),...this.audioClock(this.audio)});this.settled(turn,'stopped');this.turn=null;this.cursor=this.audio?.currentTime??0;this.onStopped(turn?.trace,reason);}
  close(){this.acknowledgments?.clear();this.generation++;this.stop();const socket=this.socket;this.socket=null;socket?.close();const audio=this.audio;this.audio=null;void audio?.close();this.onClosed?.();}

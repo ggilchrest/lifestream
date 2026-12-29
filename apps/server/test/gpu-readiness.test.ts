@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {expectedGpuReady} from '../src/composition/gpu-readiness.ts';
+import {expectedGpuReady,probeLinuxGpu} from '../src/composition/gpu-readiness.ts';
 import {ProviderRegistry} from '../src/composition/providers.ts';
 import {loadConfig} from '../src/config/loader.ts';
 import {sameHostInferenceEndpoint} from '../src/config/local-inference-endpoint.ts';
@@ -22,20 +22,27 @@ function runner(overrides:{devices?:string;processes?:string;changed?:boolean;fa
   return overrides.processes??'GPU-abcd-1234, 123\n';
  };
 }
+test('platform entry point cannot run Linux commands elsewhere',async()=>{
+ const simulated=runner();let calls=0;
+ const ready=await expectedGpuReady(required,signal(),async(...args)=>{calls++;return simulated(...args);});
+ assert.equal(ready,process.platform==='linux');
+ assert.equal(calls,process.platform==='linux'?4:0);
+});
+
 test('expected device and stable provider service PID with GPU context are required',async()=>{
- assert.equal(await expectedGpuReady(required,signal(),runner()),true);
+ assert.equal(await probeLinuxGpu(required,signal(),runner()),true);
  for(const value of [{devices:''},{devices:'00000000:03:00.0, GPU-abcd-1234\n'},{processes:''},{processes:'GPU-abcd-1234, 999\n'},{processes:'GPU-other, 123\n'},{changed:true},{fail:true}])
-  assert.equal(await expectedGpuReady(required,signal(),runner(value)),false,JSON.stringify(value));
+  assert.equal(await probeLinuxGpu(required,signal(),runner(value)),false,JSON.stringify(value));
 });
 test('cancelled device probe fails closed without retry',async()=>{
  const c=new AbortController();c.abort();let calls=0;
- const result=await expectedGpuReady(required,c.signal,async(_f,_a,s)=>{calls++;s.throwIfAborted();return '';});
+ const result=await probeLinuxGpu(required,c.signal,async(_f,_a,s)=>{calls++;s.throwIfAborted();return '';});
  assert.equal(result,false);assert.equal(calls,1);
 });
 test('deadline during a device query fails closed without retry',async()=>{
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),20);let calls=0;
  try{
-  assert.equal(await expectedGpuReady(required,c.signal,async(_f,_a,s)=>{
+  assert.equal(await probeLinuxGpu(required,c.signal,async(_f,_a,s)=>{
    calls++;return new Promise((_resolve,reject)=>s.addEventListener('abort',()=>reject(Error('synthetic deadline')),{once:true}));
   }),false);
   assert.equal(calls,1);

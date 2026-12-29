@@ -11,7 +11,7 @@ await mkdir(output,{recursive:true});await bundleWeb({outfile:fileURLToPath(new 
 for(const f of ['index.html','app.css'])await copyFile(new URL(`web/${f}`,root),new URL(f,output));
 await copyFile(new URL('../control-web/constellation.svg',root),new URL('constellation.svg',output));
 await copyFile(new URL('../control-web/constellation-license.md',root),new URL('constellation-license.md',output));
-const files=['constellation.js','constellation.svg','constellation-license.md','animation-playlist.js','presentation-runtime.js','presentation-transfer.js','presentation-core.js','presentation-mouth-settings.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js'];
+const files=['chat-surface.js','constellation.js','constellation.svg','constellation-license.md','animation-playlist.js','presentation-runtime.js','presentation-transfer.js','presentation-core.js','presentation-mouth-settings.js','presentation-motion.js','presentation-speech.js','presentation-state.js','presentation-trusted-adapter.js'];
 const shared=[];for(const path of files){const bytes=await readFile(new URL(`../control-web/${path}`,root));shared.push({path,sha256:createHash('sha256').update(bytes).digest('hex')});}
 const behavior=await readFile(new URL('../../packages/runtime/src/embodiment/controller.ts',root));shared.push({path:'packages/runtime/src/embodiment/controller.ts',sha256:createHash('sha256').update(behavior).digest('hex')});
 await writeFile(new URL('shared-renderer-manifest.json',output),JSON.stringify({schemaVersion:'1.0.0',shared,privateAssetsIncluded:!!appearances.ids?.length},null,2)+'\n');

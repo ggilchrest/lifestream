@@ -25,3 +25,67 @@ test('slower usable vision fails capture objective and cold latency stays separa
 test('invalid identities, times, duplicate observations and disabled work are rejected',()=>{for(const mutate of [(r:ReturnType<typeof runs>)=>{r.warm[1]!.pairId='p0';},(r:ReturnType<typeof runs>)=>{r.warm[0]!.firstAudioAt=NaN;},(r:ReturnType<typeof runs>)=>{r.warm[0]!.preparedCompletedAt=9999;},(r:ReturnType<typeof runs>)=>{r.warm[1]!.visualBatches[0]!.batchId='b0';},(r:ReturnType<typeof runs>)=>{r.disabled[0]!.visualBatches=trial(0,'warm').visualBatches;},(r:ReturnType<typeof runs>)=>{r.warm[0]!.visualBatches[0]!.admitted=false;}]){const input=runs();mutate(input);assert.throws(()=>benchmarkVisualConversation(environment,input));}assert.throws(()=>benchmarkVisualConversation({...environment,configurationDigest:'not-pinned'},runs()));});
 test('empty and cancelled-only experiments never qualify',()=>{assert.equal(benchmarkVisualConversation(environment,runs(0)).status,'incompleteEvidence');const input=runs();input.warm.forEach(t=>t.status='cancelled');const r=benchmarkVisualConversation(environment,input);assert.equal(gate(r,'warm','foregroundCompletion').status,'unverified');assert.equal(r.reports.warm.metrics.firstSpokenWord,null);});
 test('cold visual failures and stale usable context remain reported separately without weakening freshness',()=>{const input=runs();const cold={...trial(1000,'warm'),temperature:'cold' as const};cold.visualBatches[0]!.usableAt=15001;input.warm.push(cold);const failed={...trial(1001,'warm'),temperature:'cold' as const};failed.visualBatches=[{batchId:'cold-timeout',admitted:true,capturedAt:9000,usableAt:null,outcome:'timedOut'}];input.warm.push(failed);const r=benchmarkVisualConversation(environment,input);assert.equal(r.reports.warm.visual.lateUsable,0);assert.equal(r.reports.warm.cold.visual.lateUsable,1);assert.equal(r.reports.warm.cold.visual.outcomes.timedOut,1);assert.equal(gate(r,'warm','captureFreshness').status,'fail');});
+
+function separated(){
+  const speech=runs(205),stops=runs(200);
+  for(const key of visualPerformanceConditions){
+    for(const row of speech[key]){
+      row.bargeInDetectedAt=null;row.audibleStoppedAt=null;
+    }
+    for(const row of stops[key]){
+      row.status='cancelled';row.pairId='stop-'+row.pairId;
+      for(const batch of row.visualBatches)batch.batchId='stop-'+batch.batchId;
+    }
+  }
+  return {speech,stops};
+}
+
+test('separate interruptions measure time to quiet but never fill missing completed speech pairs',()=>{
+  const {speech,stops}=separated();
+  const good=benchmarkVisualConversation(environment,speech,stops);
+  assert.equal(good.status,'passedMeasuredObjectives');
+  assert.equal(good.reports.warm.completed,205);
+  assert.equal(good.reports.warm.cancelled,0);
+  assert.equal(good.interruptionReports?.warm?.cancelled,200);
+  assert.equal(good.interruptionReports?.warm?.measured?.count,200);
+  assert.equal(good.reports.warm.metrics.audibleStop?.p95,100);
+  assert.equal(good.reports.warm.attempts,205);
+  assert.equal(good.raw.warm[0]!.bargeInDetectedAt,null);
+  assert.equal(good.rawInterruptions?.warm[0]!.status,'cancelled');
+  assert.equal(gate(benchmarkVisualConversation(environment,speech),'warm','audibleStop').status,'unverified');
+  speech.warm[0]!.status='failed';
+  assert.equal(gate(benchmarkVisualConversation(environment,speech,stops),'warm','foregroundCompletion').status,'fail');
+});
+
+test('separate stop cohorts keep failures, late interruptions and missing or mismatched pair identities',()=>{
+  const {speech,stops}=separated();
+  stops.warm[0]!.pairId='another';
+  assert.equal(gate(benchmarkVisualConversation(environment,speech,stops),'warm','interruptionCoverage').status,'unverified');
+  stops.sceneChanging[0]!.audibleStoppedAt=null;
+  const missing=benchmarkVisualConversation(environment,speech,stops);
+  assert.equal(missing.interruptionReports?.sceneChanging?.attempts,200);
+  assert.equal(missing.reports.sceneChanging.metrics.audibleStop?.count,199);
+  assert.equal(gate(missing,'sceneChanging','audibleStop').status,'unverified');
+  stops.warm[0]!.status='timedOut';
+  stops.disabled[0]!.underruns=1;
+  stops.optionalMemory[1]!.duplicateAudioOwners=1;
+  for(const trial of stops.hung)trial.audibleStoppedAt=11400;
+  const failed=benchmarkVisualConversation(environment,speech,stops);
+  for(const key of ['disabled','warm','optionalMemory'])assert.equal(gate(failed,key,'interruptionCoverage').status,'fail');
+  assert.equal(gate(failed,'hung','audibleStop').status,'fail');
+  assert.equal(failed.status,'failedObjectives');
+});
+
+test('a stop must be distinct, bounded, closed and tied to requested speech',()=>{
+  const {speech,stops}=separated();
+  for(const patch of [
+    {temperature:'cold'}, {pairId:speech.warm[0]!.pairId}, {status:'completed'},
+    {bargeInDetectedAt:-1}, {firstAudioKind:'acknowledgment'}, {arbitrary:'not measurement metadata'},
+  ]){
+    const changed=structuredClone(stops);
+    Object.assign(changed.warm[0]!,patch);
+    assert.throws(()=>benchmarkVisualConversation(environment,speech,changed));
+  }
+  assert.throws(()=>benchmarkVisualConversation(environment,runs(),stops),/mix/);
+  assert.throws(()=>benchmarkVisualConversation(environment,speech,{...stops,debug:[]} as typeof stops),/closed/);
+});

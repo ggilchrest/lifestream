@@ -847,7 +847,7 @@ final class NativeHealthRuntime: NativeHealthPolicySuspending {
         guard calendarReadPermissionRun==nil,permissionRun==nil,permissionReservation==nil,admissionRun==nil,calendarRun==nil,!retired,adopted,root.available,!root.inStorage,let config=fresh(),config.configuration.valid,config.configuration.matches(supplied.configuration),
               config.configuration.human==rootConfiguration.human,config.configuration.session==rootConfiguration.session,config.configuration.endpoint==rootConfiguration.endpoint,config.configuration.origin==rootConfiguration.origin else{completion(.notApplied(.unavailable));return}
         let run=CalendarRun(completion);calendarRun=run
-        root.acquireCalendar(custody:config.custody,drain:{[self] done in calendarDrainRequest=done;pumpCalendarDrain()}){[self] result in
+        root.acquireCalendar(custody:config.custody,drain:{[self] done in calendarDrainRequest=done;pumpCalendarDrain()}){[self,run] result in
             guard case .success(let lease)=result else{
                 run.report(.notApplied(run.cancelled ? .cancelled:.unavailable));calendarRun=nil;publishDrain();return
             }

@@ -27,3 +27,39 @@ test("reviewed correction supersedes atomically, retains provenance and survives
 });
 
 test("forget after multiple proposals removes history payload and allocates an independent journal revision",()=>{for(const persisted of [false,true]){const db=persisted?new Database({path:":memory:"}):undefined;db?.migrate();const repo=new MemoryRepository(db);repo.save({id:"m",assistantId:"a",content:"SYNTHETIC_SECRET",provenance:{actor:"owner",copied:"SYNTHETIC_SECRET"},lifecycle:{status:"active",revision:1,note:"SYNTHETIC_SECRET"},createdAt:new Date().toISOString()});repo.proposeCorrection("a","m","SYNTHETIC_SECRET revised","owner");repo.proposeCorrection("a","m","SYNTHETIC_SECRET again","owner");repo.forget("a","m","owner","SYNTHETIC_SECRET reason",1);assert.doesNotMatch(JSON.stringify([repo.get("a","m"),repo.history("a","m")]),/SYNTHETIC_SECRET/);assert.equal(repo.history("a","m").at(-1)?.revision,4);assert.equal(repo.proposeCorrection("a","m","stale resurrection","owner"),undefined);assert.throws(()=>repo.applyCorrection("a","m",3,2,"owner"),/conflict/);db?.close();}});
+
+test("bounded context follows owner, memory and correction indexes with no full inventory sort",t=>{
+ const db=new Database({path:":memory:"});t.after(()=>db.close());db.migrate();
+ const repo=new MemoryRepository(db);
+ const approved=JSON.stringify({status:"active",revision:2});
+ const owned=JSON.stringify({actor:"owner",relationshipId:"relationship"});
+ const at="2026-12-23T00:00:00Z";
+ db.transaction(tx=>{
+  for(let n=0;n<300;n++){
+   const id="memory-"+String(n).padStart(4,"0");
+   tx.run("INSERT INTO memories VALUES (?,?,?,?,?,?)",id,"assistant","Synthetic",owned,approved,at);
+   tx.run("INSERT INTO memory_lifecycle_events(memory_id,assistant_id,revision,event_type,payload_json,occurred_at) VALUES (?,?,2,'lifecycleChanged',?,?)",id,"assistant",approved,at);
+  }
+ });
+ const proposal=repo.proposeCorrection("assistant","memory-0299","Reviewed final exception","owner")!;
+ const corrected=repo.applyCorrection("assistant","memory-0299",proposal.revision,2,"owner");
+ const plans:string[]=[];
+ const read=db.readAll.bind(db);
+ t.mock.method(db,"readAll",(sql:string,...parameters:unknown[])=>{
+  const plan=db.connection.prepare("EXPLAIN QUERY PLAN "+sql).all(...parameters as never[]);
+  plans.push(...plan.map(row=>String(row.detail)));
+  return read(sql,...parameters);
+ });
+ let overflow=false;
+ const result=repo.contextRecords("assistant","owner","relationship","bounded",()=>{overflow=true;});
+ assert.equal(overflow,true);
+ assert.deepEqual(result.map(r=>r.id),[corrected.id]);
+ const before=repo.contextBoundaryRows("assistant","owner","relationship");
+ assert.ok(before.some(row=>row.id===corrected.id));
+ assert.match(plans.join("\n"),/memories_context_owner_active/);
+ assert.match(plans.join("\n"),/memory_id=\?/);
+ assert.match(plans.join("\n"),/memory_correction_context .*<expr>=\?/);
+ assert.doesNotMatch(plans.join("\n"),/TEMP B-TREE FOR ORDER BY|SCAN (?:memories|memory_lifecycle_events)\b/);
+ repo.forget("assistant",corrected.id,"owner");
+ assert.notDeepEqual(repo.contextBoundaryRows("assistant","owner","relationship"),before);
+});

@@ -8,7 +8,7 @@ const minuteValue=value=>{if(!/^\d{2}:\d{2}$/.test(value))throw Error('Choose bo
 
 /** Urgent output shares the room's ConversationOutput. This module owns only
  * its explicit event subscription, settings editor and transient alert text. */
-export function installUrgentAttention({anchor,api,scope,output,prepareOutput,stopCurrent,alertAnchor,draftCoordinator=getSettingsDraftCoordinator()}){
+export function installUrgentAttention({listen=(node,...args)=>node.addEventListener(...args),embedded=false,anchor,api,scope,output,prepareOutput,stopCurrent,alertAnchor,draftCoordinator=getSettingsDraftCoordinator()}){
  const section=element('section');section.className='room-history room-urgent';section.setAttribute('aria-label','Urgent attention');
  section.innerHTML=`<h3>Urgent attention</h3><p>Choose which configured sources may interrupt this private conversation. Every source class starts off. Listening uses this page only; it does not start the microphone or configure remote delivery.</p>
  <p data-urgent-status role="status" aria-live="polite">Refresh to review the available sources. Listening is off.</p>
@@ -21,7 +21,7 @@ export function installUrgentAttention({anchor,api,scope,output,prepareOutput,st
  const regions=createSettingsOwnerRegions(section,{'notifications':['[data-urgent-form]','[data-urgent-status]','[data-urgent-refresh]','[data-urgent-summary]']});
  anchor.append(section);const $=name=>regions.query(`[data-urgent-${name}]`);
  let generation=0,actionRevision=0,readRevision=0,preparing=null,data=null,stream=null,streamScope='',busy=false,dirty=false;const active=new Map(),seen=new Set();
- const identity=()=>{if(document.hidden||!['#conversation','#notifications'].includes(location.hash)||!readSettingsOwnerScope(window)||document.documentElement.dataset.audienceProtected!=='false')throw Error('Use a visible private conversation before reviewing urgent attention.');return JSON.stringify([readSettingsOwnerScope(window)?.key,scope()]);};
+ const identity=()=>{if(document.hidden||(embedded?!embedded.current():!['#conversation','#notifications'].includes(location.hash))||!readSettingsOwnerScope(window)||document.documentElement.dataset.audienceProtected!=='false')throw Error('Use a visible private conversation before reviewing urgent attention.');return JSON.stringify([readSettingsOwnerScope(window)?.key,scope()]);};
  const current=(ticket,key)=>{try{return ticket===generation&&key===identity();}catch{return false;}};
  const path=()=>'/api/runtime/v1/urgent?'+new URLSearchParams({assistantId:scope().assistantId});
  const status=(text,error=false)=>{$('status').textContent=text;$('status').classList.toggle('error',error);};
@@ -29,7 +29,7 @@ export function installUrgentAttention({anchor,api,scope,output,prepareOutput,st
  const receipt=(entry,stage)=>api(entry.path,{method:'POST',body:JSON.stringify({operation:'receipt',deliveryId:entry.id,receiptToken:entry.receiptToken,stage})});
  const retire=(id,{notify=false,reason='Urgent alert cleared.'}={})=>{const entry=active.get(id);if(!entry)return;active.delete(id);clearTimeout(entry.timer);entry.node?.remove();if(output.turn?.trace===id||output.binding?.delivery.interactionId===id)output.stop(reason);else if(entry.modality==='speech'&&!entry.node&&!output.turn)output.waiting=false;if(notify)void receipt(entry,'stopped').catch(()=>{});buttons();};
  const stop=(message='Listening stopped. Start listening explicitly to resume.')=>{generation++;readRevision++;preparing=null;const old=stream;stream=null;streamScope='';old?.close();for(const id of [...active.keys()])retire(id,{notify:true});seen.clear();status(message);buttons();};
- draftCoordinator.register({id:'urgent-notifications',destination:'notifications',scope:()=>{try{return identity();}catch{return null;}},isDirty:()=>dirty,discard:()=>{if(data)render(data,{force:true});else dirty=false;},focus:()=>$('modality').focus()});
+ const unregister=draftCoordinator.register({id:'urgent-notifications',destination:'notifications',scope:()=>{try{return identity();}catch{return null;}},isDirty:()=>dirty,discard:()=>{if(data)render(data,{force:true});else dirty=false;},focus:()=>$('modality').focus()});
  const reset=(message='Scope changed. Urgent attention is cleared and listening is off.')=>{actionRevision++;stop(message);data=null;busy=false;dirty=false;$('rules').replaceChildren();$('recent').replaceChildren();$('modality').value='text';$('quiet').checked=false;$('hours').hidden=true;$('summary').textContent='No local settings loaded. Remote delivery has separate settings above.';buttons();};
  const render=(next,{force=false}={})=>{
   const changed=force||!data||data.settings.revision!==next.settings.revision;data=next;
@@ -58,7 +58,7 @@ export function installUrgentAttention({anchor,api,scope,output,prepareOutput,st
  $('snooze').onclick=run(()=>mutate({operation:'control',action:'snooze',expectedRevision:data.settings.revision,until:new Date(Date.now()+Number($('minutes').value)*60000).toISOString()},'Urgent attention is snoozed. No missed alert will replay.'));
  $('disable').onclick=run(async()=>{stop();await mutate({operation:'control',action:'disable',expectedRevision:data.settings.revision},'All urgent classes are disabled. Listening is off.');});
  $('listen').onclick=run(async()=>{
-  if(location.hash!=='#conversation')throw Error('Return to the visible Conversation before starting session listening.');
+  if(embedded||location.hash!=='#conversation')throw Error('Return to the visible Conversation before starting session listening.');
   if(!data?.configured||dirty||!data.settings.rules.some(r=>r.enabled))throw Error('Save at least one enabled class first.');
   const key=identity(),ticket=generation,mode=data.settings.modality;
   // prepareOutput invokes AudioContext.resume synchronously in this click stack.
@@ -81,8 +81,8 @@ export function installUrgentAttention({anchor,api,scope,output,prepareOutput,st
   connection.addEventListener('urgent.cancel',event=>{try{if(!valid())return;const value=read(event);if(preparing===value.id)preparing=null;retire(value.id);status('Urgent alert cancelled or no longer current.');}catch(error){fail(error);}});
   connection.addEventListener('urgent.completed',event=>{try{if(!valid())return;const value=read(event),entry=active.get(value.id);if(entry)entry.completed=true;if(entry?.node)entry.node.querySelector('[data-urgent-observation]').textContent='Playback completion reported. Human acknowledgment is separate.';}catch(error){fail(error);}});
  });
- for(const event of ['lifestream-user-context','lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-session-context','lifestream-audience'])window.addEventListener(event,()=>reset());
- for(const event of ['hashchange','lifestream-navigation'])window.addEventListener(event,()=>{if(location.hash!=='#conversation')reset('Conversation left. Listening is off.');});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)reset('Page hidden. Listening is off.');});window.addEventListener('pagehide',()=>reset());
- return {reset,stop,stopped(trace){if(!active.has(trace))return false;retire(trace,{notify:true});return true;},completed(trace){const entry=active.get(trace);if(!entry)return false;entry.completed=true;if(entry.node)entry.node.querySelector('[data-urgent-observation]').textContent='Playback finished locally. Human acknowledgment is separate.';return true;},audioClosed(){if(stream&&data?.settings.modality==='speech')stop('Speech connection closed. Start listening explicitly to reconnect.');}};
+ for(const event of ['lifestream-user-context','lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-session-context','lifestream-audience'])listen(window,event,()=>reset());
+ for(const event of ['hashchange','lifestream-navigation'])listen(window,event,()=>{if(location.hash!=='#conversation')reset('Conversation left. Listening is off.');});
+ listen(document,'visibilitychange',()=>{if(document.hidden)reset('Page hidden. Listening is off.');});listen(window,'pagehide',()=>reset());
+ return {reset,stop,refresh,dispose(){unregister?.();reset();},stopped(trace){if(!active.has(trace))return false;retire(trace,{notify:true});return true;},completed(trace){const entry=active.get(trace);if(!entry)return false;entry.completed=true;if(entry.node)entry.node.querySelector('[data-urgent-observation]').textContent='Playback finished locally. Human acknowledgment is separate.';return true;},audioClosed(){if(stream&&data?.settings.modality==='speech')stop('Speech connection closed. Start listening explicitly to reconnect.');}};
 }

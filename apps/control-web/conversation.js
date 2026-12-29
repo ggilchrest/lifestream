@@ -1,4 +1,5 @@
 import {previewPlayback,previewDeliveryFeedback} from './preview-playback.js';
+import {speechFrameStart} from './conversation-output.js';
 import {VadStream} from './vad-stream.js';
 let vadStream=null,captureContext=null;
 import {SpeechGate,PRE_ROLL_FRAMES,END_SILENCE_SECONDS} from './speech-gate.js';
@@ -21,7 +22,9 @@ function readVoiceSettings(){
 }
 function renderProviders(providers,profile){
   $("provider-status-title").textContent=`Readiness check: ${profile}`;
-  $("provider-status").replaceChildren(...["inference","stt","tts"].map(name=>{const item=document.createElement("li"),provider=providers?.[name];item.textContent=`${name.toUpperCase()}: ${provider?.status||"unknown"}${provider?.reason?` — ${provider.reason}`:""}`;return item;}));
+  const names=["inference","stt","tts"];
+  if(providers?.world?.implementation==="@lifestream/providers-pwce")names.push("world");
+  $("provider-status").replaceChildren(...names.map(name=>{const item=document.createElement("li"),provider=providers?.[name];item.textContent=`${name.toUpperCase()}: ${provider?.status||"unknown"}${provider?.reason?` — ${provider.reason}`:""}`;return item;}));
 }
 async function checkSelectedProfile(){
   $("check-profile").disabled=true;setStatus("events","Events: checking selected profile…");
@@ -92,14 +95,16 @@ async function speakerTest(){audioContext??=new AudioContext();await audioContex
 const pcmToBuffer=(base64,sampleRate)=>{const bytes=Uint8Array.from(atob(base64),character=>character.charCodeAt(0)),view=new DataView(bytes.buffer),buffer=audioContext.createBuffer(1,bytes.byteLength/2,sampleRate),channel=buffer.getChannelData(0);for(let index=0;index<channel.length;index++)channel[index]=view.getInt16(index*2,true)/32768;return buffer};
 const pcmBase64=samples=>{const bytes=new Uint8Array(samples.length*2),view=new DataView(bytes.buffer);for(let index=0;index<samples.length;index++)view.setInt16(index*2,Math.max(-32768,Math.min(32767,Math.round(samples[index]*32767))),true);let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary)};
 const resample16k=(samples,inputRate)=>{if(inputRate===16000)return samples;const output=new Float32Array(Math.floor(samples.length*16000/inputRate));for(let index=0;index<output.length;index++)output[index]=samples[Math.min(samples.length-1,Math.floor(index*inputRate/16000))];return output};
-const stopPlayback=()=>{clearCue();for(const source of playingSources){try{source.stop()}catch{}source.disconnect()}playingSources.clear();settleVoicePlayback('stopped');if(ttsPreview){ttsTestController?.abort();ttsPreviewSettlement=ttsPreview.finish('stopped');ttsPreview=null;}ttsCursor=audioContext?.currentTime||0};
+const stopPlayback=()=>{clearCue();for(const source of playingSources){try{source.stop()}catch{}source.disconnect()}playingSources.clear();settleVoicePlayback('stopped');if(ttsPreview){ttsTestController?.abort();ttsPreviewSettlement=ttsPreview.finish('stopped');ttsPreview=null;}ttsCursor=0};
 const playVoiceChunk=chunk=>{clearCue();
   if(!audioContext)throw new Error("Audio output is not initialized");
   if(audioContext.state!=="running")throw new Error("Audio output is suspended; click Speaker test to resume");
   if(ttsCursor-audioContext.currentTime>3)throw new Error("Browser audio lookahead exceeded 3 seconds; stop and retry");
   const buffer=pcmToBuffer(chunk.frame.dataBase64,chunk.frame.format.sampleRateHz),source=audioContext.createBufferSource();
   source.buffer=buffer;source.connect(audioContext.destination);
-  ttsCursor=Math.max(ttsCursor,audioContext.currentTime+.25);source.start(ttsCursor);ttsCursor+=buffer.duration;
+  const start=speechFrameStart(ttsCursor,audioContext.currentTime,ttsCursor===0);
+  source.start(start);
+  ttsCursor=start+buffer.duration;
   playingSources.add(source);setStatus("events",`Events: playing speech (${playingSources.size} audio chunks queued)`);
   source.addEventListener("ended",()=>{
     playingSources.delete(source);source.disconnect();

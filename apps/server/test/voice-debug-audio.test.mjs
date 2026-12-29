@@ -13,10 +13,12 @@ const settings = {
   reference:{sampleRateHz:16000, dataBase64:Buffer.alloc(64000,7).toString('base64'), transcript:'Synthetic private reference.', consent:true},
 };
 
-async function answer(t, {permission, fail = false} = {}) {
+async function answer(t, {permission, fail = false,delayedWithdrawal=false} = {}) {
   const remote = await savedVoiceFixture();
   t.after(() => remote.close());
   remote.state.fail = fail;
+  if(delayedWithdrawal)remote.state.delayMs=120;
+  let outputCurrent=true;
   const {profile,requests} = remote;
   const tts = new VoxCpmProvider({
     baseUrl:profile.endpoint, voiceBundleKey:'synthetic-private-bundle', voiceBundleRevision:1,
@@ -38,7 +40,7 @@ async function answer(t, {permission, fail = false} = {}) {
       yield {kind:'done'};
     }},
     outputLease:()=>({current:()=>true,release(){}}),
-    resolveVoice:()=>({settings,voiceProfile:{voiceRef:'private-voice-id',revision:1},current:()=>true}),
+    resolveVoice:()=>({settings,voiceProfile:{voiceRef:'private-voice-id',revision:1},current:()=>outputCurrent}),
     prepare:()=>({
       assistantId, endpointId, isCurrent:()=>true, conversation,
       ...(permission ? {voiceDebugCurrent:()=>permission(requests)} : {}),
@@ -61,7 +63,15 @@ async function answer(t, {permission, fail = false} = {}) {
   await send({type:'frame',audioInputId,frame:{
     frameId:randomUUID(),sequence:0,format,sampleOffset:0,sampleCount:4800,dataBase64:Buffer.alloc(9600,4).toString('base64'),
   }});
-  await send({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800});
+  const pending=send({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800});
+  if(delayedWithdrawal){
+   for(let n=0;n<100&&!requests.length;n++)await new Promise(resolve=>setTimeout(resolve,5));
+   assert.equal(requests.length,1);
+   outputCurrent=false;session.invalidateIfStale();
+   await pending;
+   return {events,requests,history,debug:events.filter(e=>e.type==='voiceDebug')};
+  }
+  await pending;
   const terminal = events.findLast(e=>e.event?.payload.type==='terminal');
   assert.equal(terminal?.event.payload.state,fail?'failed':'completed');
   const debug = events.filter(e=>e.type==='voiceDebug');
@@ -108,4 +118,12 @@ test('a rejected synthesis POST without preAudio never appears as accepted voice
   const {requests,debug} = await answer(t,{permission:()=>true,fail:true});
   assert.ok(requests.length>0);
   assert.deepEqual(debug,[]);
+});
+
+test('replacing the selected voice during a delayed segment invalidates queued speech and its debug event',async t=>{
+ const result=await answer(t,{permission:()=>true,delayedWithdrawal:true});
+ assert.equal(result.debug.length,0);
+ assert.equal(result.events.some(e=>e.type==='audio'),false);
+ assert.equal(result.events.some(e=>e.problem?.code==='audio_input_scope_changed'),true);
+ assert.doesNotMatch(JSON.stringify(result.history),/voiceDebug|private reference|private voice description/);
 });

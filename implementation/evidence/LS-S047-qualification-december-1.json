@@ -1,0 +1,118 @@
+{
+  "slice": "LS-S047",
+  "status": "verified",
+  "claimClass": "structural-contract",
+  "caseIds": [
+    "LS-TEST-060",
+    "LS-TEST-061",
+    "LS-TEST-062",
+    "LS-TEST-063",
+    "LS-TEST-064"
+  ],
+  "revision": "b69927bf2ddcc887b35a8069e4f7b591aac9582c",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 packages/contracts/test/{provider-types,contract-validation}.test.ts packages/runtime/test/{segment-timing,voice-pipeline,voice-segmenter}.test.ts",
+      "result": "pass",
+      "evidence": "28/28 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "npm --prefix .private run validate",
+      "result": "pass",
+      "evidence": "365/365 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    }
+  ],
+  "qualification": {
+    "kind": "prospective-qualification",
+    "sourceRepository": "ggilchrest/lifestream",
+    "testedRevision": "b69927bf2ddcc887b35a8069e4f7b591aac9582c",
+    "supersedes": "implementation/evidence/LS-S047.json",
+    "supersedesSha256": "23c747fa2aed9eb9b0153d16f0a753af5890ffcd16c3a991af0e4bc379da35d8",
+    "sourceArtifacts": [
+      {
+        "path": "packages/contracts/src/provider-messages.ts",
+        "sha256": "b9d87897f59c1cd324795a2e9ba4b953b161c5e12f1e82aedc7a1d883af07974"
+      },
+      {
+        "path": "packages/contracts/src/schemas/interaction-trace-event.schema.json",
+        "sha256": "135c611137e2f69b6d164d0313116de1d67bc7494538491da40103ea30938f3c"
+      },
+      {
+        "path": "packages/contracts/src/schemas/provider-messages.schema.json",
+        "sha256": "f73a90a63d5e70d3e366516b2628f4bac84a0fa690fb9b4a4ba883fde870cf8b"
+      },
+      {
+        "path": "packages/contracts/test/contract-validation.test.ts",
+        "sha256": "180797dd67f0996e29bc0768450b312fac285d4663416437702231586182e1e2"
+      },
+      {
+        "path": "packages/contracts/test/provider-types.test.ts",
+        "sha256": "8a81330930fb2cfb3618f54496cde12e862d98d2417f24cd46c96ab6cb4d8186"
+      },
+      {
+        "path": "packages/runtime/src/voice/pipeline.ts",
+        "sha256": "9c62ee3121f406b937a34403ae942c39cbadac1dc7a6ebe09a187855a37576fd"
+      },
+      {
+        "path": "packages/runtime/src/voice/segment-timing.ts",
+        "sha256": "64fca46e4c21878d379ea7855a14cb3ca3913f75476fe9c66c9967ec1e392655"
+      },
+      {
+        "path": "packages/runtime/test/segment-timing.test.ts",
+        "sha256": "c0b9d6f9d036670e3a34bc61471ddad6a5fff64acfb2fedd204e3692d556af63"
+      },
+      {
+        "path": "packages/runtime/test/voice-pipeline.test.ts",
+        "sha256": "9b6e158fd7d281d9ad9556100a98ea2c171ff5d0e00c84783a9ff0d097720926"
+      },
+      {
+        "path": "packages/runtime/test/voice-segmenter.test.ts",
+        "sha256": "d730bb6a49afd400dcd48d1352a8f3ce30f8d23b865929fa650123f9b0447a40"
+      }
+    ],
+    "effectiveSpecification": {
+      "sourceRepository": "ggilchrest/lifestream-specs",
+      "revision": "85e4b55b94a290910175747d215a23cdb898ec10",
+      "artifacts": [
+        {
+          "path": "contracts/provider-messages-2.0.0.schema.json",
+          "sha256": "5590cda5aafdd37a2132922efa2241e077ca850fd4e0662be6c056a950d900e0"
+        },
+        {
+          "path": "docs/09-real-time-performance.md",
+          "sha256": "836c1df3a80b9e6d02738edbc4b97c213a26d3fa9ca7e2dd5d8cf302bf6626ba"
+        },
+        {
+          "path": "docs/11-provider-interfaces.md",
+          "sha256": "c3b3bd87cd8d1beccfefffba9f25756aaf5beb20dcb1f2ccafb81b4f6289a0bd"
+        },
+        {
+          "path": "docs/14-acceptance-strategy.md",
+          "sha256": "4c142eeabb23cd55490b4272f55c4de086f7fbc76c7f709d9ad1766ae9c81c7a"
+        },
+        {
+          "path": "docs/20-concrete-port-and-transport-contracts.md",
+          "sha256": "b7bd5e988b96678363c731b6b603663300b72d51ad91aba3e30030c3f3531fce"
+        },
+        {
+          "path": "docs/23-expressive-speech.md",
+          "sha256": "772243b874f4297426735e9068818fae2b5830df4dce6ed0be9e8ff2fddc8478"
+        },
+        {
+          "path": "fixtures/requirement-traceability.json",
+          "sha256": "5c46c594fdf19319ce599e66b6b05066907de195eeed0787c69b5d74b0add22a"
+        }
+      ]
+    }
+  },
+  "collectedAt": "2026-12-23T09:10:55.570Z",
+  "priorQualification": {
+    "path": "implementation/evidence/LS-S047-qualification-certification-4.json",
+    "sha256": "d2840d400765b8f3d0d4d589089e5b29486ec206ff6a5e037c4205815bedd097",
+    "noLongerPresent": []
+  },
+  "qualificationScope": "LS-TEST-060 through 064 structural scope for the neutral speech types, contract validators, runtime segmentation and timing vectors. No voice evaluation, live generation or recommendation of a different provider.",
+  "exclusions": [
+    "Suites overlap. No production, live provider, new Human, perceptual, physical, device, publication or deployment acceptance. No historical claim is broadened."
+  ]
+}

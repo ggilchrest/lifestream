@@ -54,3 +54,41 @@ test('cancelled reviews and failed selection writes never enable a destination',
  const f=await fixture(t),p=f.request();assert.equal(f.authority.cancel(f.binding,f.local,p.requestId,p.revision).state,'cancelled');assert.throws(()=>f.approve(p));assert.equal(f.authority.authority(f.binding,f.session),undefined);
  const next=f.request();f.db.exec("CREATE TRIGGER synthetic_selection_failure BEFORE INSERT ON telegram_notice_authority BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");assert.throws(()=>f.approve(next));assert.equal(f.authority.authority(f.binding,f.session),undefined);assert.equal(f.db.connection.prepare('SELECT count(*) AS n FROM canonical_grants').get()!.n,1);assert.equal(f.db.connection.prepare('SELECT count(*) AS n FROM telegram_notice_authority').get()!.n,0);
 });
+
+test('a pending permission cannot follow a session replacement or disclosure revision, even at the same endpoint',async t=>{
+  for(const change of ['session','revision']){
+    const f=await fixture(t),pending=f.request();
+    assert.equal(Date.parse(pending.expiresAt)-f.now(),300000);
+    if(change==='session')f.session.sessionId=randomUUID();
+    else f.session.revision++;
+    assert.throws(()=>f.approve(pending),'the reviewed recipient binding changed');
+    assert.equal(f.authority.authority(f.binding,f.session),undefined);
+    assert.equal(f.db.connection.prepare('SELECT count(*) n FROM telegram_notice_authority').get()!.n,0);
+    const newRequest=f.request();
+    f.approve(newRequest);
+    assert.ok(f.authority.authority(f.binding,f.session)?.current());
+  }
+});
+
+test('grant windows are one, seven or thirty days and a held initial dispatch expires before use',async t=>{
+  const f=await fixture(t);
+  for(const days of [1,7,30]){
+    const expiresAt=new Date(f.now()+days*86400000).toISOString();
+    const request=f.authority.request(f.binding,f.local,{expiresAt,reviewAfter:expiresAt});
+    assert.equal(request.grantExpiresAt,expiresAt);
+    assert.equal(Date.parse(request.expiresAt)-f.now(),300000);
+    f.authority.cancel(f.binding,f.local,request.requestId,request.revision);
+  }
+  for(const days of [0,0.25,2,8,15,31]){
+    const expiresAt=new Date(f.now()+days*86400000).toISOString();
+    assert.throws(()=>f.authority.request(f.binding,f.local,{expiresAt,reviewAfter:expiresAt}));
+  }
+  const expired=f.request();f.advance(300001);
+  assert.throws(()=>f.approve(expired));
+  const grant=f.approve(),route=f.authority.authority(f.binding,f.session)!;
+  const invoke=f.invocation();
+  f.advance(Date.parse(grant.reviewAfter!)-f.now());
+  assert.equal(route.current(),false);
+  assert.equal(await route.dispatch(invoke,telegramNoticeCapability,f.call()),undefined);
+  assert.equal(f.db.connection.prepare('SELECT count(*) n FROM canonical_dispatch_admissions').get()!.n,0);
+});

@@ -1,0 +1,86 @@
+{
+  "slice": "LS-S028",
+  "caseIds": [
+    "LS-TEST-032",
+    "LS-TEST-053"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "qualificationScope": "W-06 and W-09, bounded software for SCN-004, SCN-005 and SCN-006 across profiles A–E. Authenticated Studio, deployment resource broker and Lifestream application with isolated stores, synthetic stills and identification. Rendered Daily and Control plus integrated Daily.",
+  "checks": [
+    {
+      "command": "node scripts/workspace.mjs check && node scripts/sync-pwce-objects.mjs && pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=2 packages/runtime/test/pwce-mapping.test.ts packages/providers-pwce/test/{objects,incidents,incident-review}.test.ts apps/server/test/{objects-http,object-memory,incident-review-http}.test.ts packages/storage-sqlite/test/{object-assistance-migration,mobile-*-migrations,personal-list-migration}.test.ts apps/control-web/test/{objects,incident-review}.test.mjs scripts/candidate-configuration.test.mjs",
+      "evidence": "Reproducible published artifacts, build, roster, type and lint checks. Scoped watch invalidation and renewal, frozen selections, independent enrollment memory, journal recovery, private audience and self-only checks. Rendered keyboard and disclosure behavior, mobile sizing and text contrast.",
+      "logSha256": "ac66ef98ef09166e88d00b152ec7ea8fcd0d85820be740466010859429321770",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../PWCE && node scripts/generate-object-contracts.mjs && npm run validate && node --test --test-concurrency=3 test/{object-*,recording-studio-startup-close,studio-*,gateway-*}.test.js",
+      "evidence": "Publisher reproducibility, closed contract, Studio startup and cleanup, Gateway, selector and owner binding, expiry, cancellation, versioned lookup, coverage, bounded search and refused capture.",
+      "logSha256": "705382c15276cdb5473a7d953130c80f39dd56477d1264f1b49d78d9eccca2bf",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../orchestration && node --test --test-concurrency=2 device-host/test/{object-capture-host,physical-lease,recording-policy-host}.test.js integration/{object-host,object-journeys,objects-rendered,assistant-runtime,recording-*,endpoint-*}.test.mjs",
+      "evidence": "All fifteen profile and object cases, dual restart after lost enrollment response, resource contention, rendered owner workflow, broker scope and quarantine. No real hardware or media.",
+      "logSha256": "b9b3c22ee966e0c99875ed9b7d4e25a00b25c5d5404b499f0e5069b7b8cb9c89",
+      "result": "pass"
+    }
+  ],
+  "priorResults": [
+    "Studio profile initially absent, confirmed shutdown returned an abort, and approval depended on a private hash. Revised the published profile to 1.0.1 and checked both artifacts. Unknown selectors and stale grants remain unavailable.",
+    "Mapping, consumer, opt-in migration 102, sealed memory, HTTP authorization, broker teardown and UI were missing. Fixed an order-dependent negative test fixture. Corrected the qualification server import, a test cleanup failure and a substring check that matched a fixture site label.",
+    "The first rendered contrast check observed 1.102:1. A separate Control launch timed out during that run. Rechecked both surfaces with explicit foregrounds. Initial post-restart and withdrawal checks distinguished a returned refusal from an uncertain outcome. The latter had incorrectly reported an unknown result on a changed target."
+  ],
+  "exclusions": [
+    "Live capture, physical identification, real source enrollment and provider quality",
+    "Physical device handoff, service deployment, release approval and Human acceptance"
+  ],
+  "publishedBundles": [
+    {
+      "id": "pwce-object-assistance.bundle.v1",
+      "version": "1.0.1",
+      "sha256": "d0feefda7aac62880225671badbb4b3aeb957781016e71c9f65ee51396fa6405",
+      "producerRevision": "0ca3af32df907ff29ee0e00c4e29a3a06419bbee",
+      "requiresCore": "32c555ba675b61b4c1ec82245e314a8f6ca537484defbeb48b9fe1b6bdf4e2e2"
+    }
+  ],
+  "restart": {
+    "captures": 1,
+    "stops": 1,
+    "physicalItems": 1,
+    "relationshipMemories": 1,
+    "visibleBeforePrivateReconfirmation": false
+  },
+  "priorRegression": {
+    "revision": "a2d11784a3887ba0f5b61d01b1d78e1b0aba2489",
+    "typed": {
+      "passed": 3873,
+      "skipped": 13
+    },
+    "control": {
+      "passed": 247
+    },
+    "daily": {
+      "passed": 1223,
+      "skipped": 4
+    },
+    "scope": "Prior to item changes, with native and local desktop exclusions. No qualification of skipped cases from these runs."
+  },
+  "recordedAt": "2026-12-23T16:22:55+00:00",
+  "runId": "LS-S028-objects-2026-12-23T16:22:55+00:00",
+  "revision": "3e88976d750892d9e068656cf63eed40d7d036d3",
+  "specificationRevision": "c37245ba49ff602a246f6c7e4289b6c96a1bcb70",
+  "producer": "6ada36038e04783dc670b7cbf8dcdcd91662ec93",
+  "producerSpecification": "b263e058634c64378c50da2301f0c22ddf1a39ba",
+  "composition": "93f593ec291a28e3c3824bb52de2f98dea6d1dd7",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "Darwin arm64",
+    "chromium": "159.0.8154.113"
+  },
+  "testRegistration": {
+    "rosterLines": 377,
+    "digest": "ffc4c1852ab58b6eb44da03caa92a51e357e0092f11842cf800265cb4d00fb6d"
+  }
+}

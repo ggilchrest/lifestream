@@ -47,3 +47,23 @@ The owner can share individual packages with enabled accounts. Each grant binds 
 A host may explicitly configure `presentationPackages.catalogOnly: true` with a directory containing only `index.json` and the corresponding package manifests. This mode validates manifest schemas, identity, paths and size bounds, and uses the same account permissions and saved choices as a full installation. It does not validate model bytes or prove that a renderer has observed the appearance. Runtime self-context remains `configuredNotObserved`. The default mode still validates every resource and model.
 
 A catalog-only server never serves resource bytes, even if files are present. A local endpoint adapter must fully validate its own packages, authorize every resource request against the server's current authenticated and audience-filtered catalog, and require an exact manifest digest match. Recheck authorization before returning bytes, reject unavailable/revoked access, and disable caching. Do not create a second selection database or bypass canonical selection, revision, CSRF, busy-turn or audience checks. Package manifests and assets remain deployment-local; no private package enters source control or publishable archives.
+
+## Changing a displayed appearance
+
+When selecting or newly sharing a package, the catalog rechecks membership,
+manifest and asset digests, required mapping names and the trusted adapter.
+The metadata-only profile checks the manifest and leaves byte and renderer
+admission to the endpoint. Revocation remains available for a broken package.
+
+Daily lists both the saved choice and the actual display. The previous scene
+remains available while the new one loads. A shared appearance gets a final
+authorization check after decoding. If a replacement fails its first draw,
+the renderer restores the prior scene and camera unless the display has
+been retired. Loss of authorization clears private content.
+
+Choose **Appearance settings** and **Restart display** after a graphics
+failure. This retries the existing saved selection with a fresh canvas
+without a preference write. Text stays available. **Preview animations**
+uses the applied model's own state and gaze mappings. It discloses the idle
+fallback and reduced motion and never generates speech or changes a grant.
+A preview is temporary and can be stopped early.

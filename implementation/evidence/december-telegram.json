@@ -1,0 +1,43 @@
+{
+  "slice": "LS-S068",
+  "status": "verified",
+  "requirements": [
+    "AS-21",
+    "R-40"
+  ],
+  "claimClass": "technical-core",
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "qualificationScope": "Disabled launcher, verification, private claim, subscriber intent, paired test response, principal-owned memory and dialogue, revocation, actor isolation, independent subscribers and generation replacement.",
+  "revision": "ff706fa940e8469f67285ce5e22e467be3ff9b35",
+  "specificationRevision": "fba0b3dfe428447db288f8c781b81bdd7f5a21bd",
+  "checkedAt": "2026-12-23T12:04:43+00:00",
+  "checks": [
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{telegram-*,channel-*,urgent-*}.test.ts packages/storage-sqlite/test/{channel-*,telegram-*,urgent-*}.test.ts",
+      "result": "pass",
+      "evidence": "204/204 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "ff706fa940e8469f67285ce5e22e467be3ff9b35"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{telegram-memory-http,telegram-experience-http,telegram-runtime,telegram-conversation,channel-personal-context-http,channel-subscriptions-http}.test.ts",
+      "result": "pass",
+      "evidence": "26/26 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "31fbcb67902cf3424a001c61a1153ff5c059a0c6"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{my-channels,channel-personal-context,channel-subscriptions}.test.mjs",
+      "result": "pass",
+      "evidence": "13/13 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "31fbcb67902cf3424a001c61a1153ff5c059a0c6"
+    }
+  ],
+  "initialFailures": [
+    "An obsolete worker settled a recovered unknown. A send that ignored abort retained the worker slot. Batch validation and superseded long polls also failed. A mixed unsupported tool chunk could release prose. Initial run passed 11 of 16.",
+    "The first cursor repair incorrectly assumed the storage writer returned a count. It now reads the same connection change count. The corrected run passed all 29 cases.",
+    "The original setup command entered ordinary inference, malformed setup content reached inference and the old history window aged out unresolved sends. Final tests cover retained unknowns past 600 later updates, private test routing and an independent second actor."
+  ],
+  "exclusions": [
+    "Activation requires a separate authorized deployment. There is no generic mobile subscription enrollment.",
+    "Only local synthetic chat, fixture identity and controlled condition transports. No bot login, live condition enrollment, real recipients, provider calls to an outside account, production grants, activation or Human acceptance."
+  ]
+}

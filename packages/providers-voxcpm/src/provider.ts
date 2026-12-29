@@ -72,6 +72,43 @@ export class VoxCpmProvider implements TextToSpeechProvider {
     // dependency-wide cancellation or an independently qualified time bound.
     return undefined;
   }
+  /** Administrative reads and changes use a fresh capability check. The
+   * hot path keeps its negotiated controls while a worker is occupied. */
+  async probeConditioning(cancellation?:AbortSignal) {
+    cancellation?.throwIfAborted();
+    const unavailable={ready:false,combined:false,controls:{description:false,reference:false,deliveryHints:false}};
+    const timeout=AbortSignal.timeout(3000);
+    const signal=cancellation?AbortSignal.any([cancellation,timeout]):timeout;
+    const read=async(path:string)=>{
+      const response=await this.requestFetch(this.options.baseUrl.replace(/\/$/u,'')+path,
+        {signal,redirect:'error',cache:'no-store'});
+      if(!response.ok)throw Error('Voice provider not ready');
+      const value:unknown=await response.json();
+      signal.throwIfAborted();
+      if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid voice provider reply');
+      return value as Record<string,unknown>;
+    };
+    const pinned=async()=>{
+      const status=await read('/readyz');
+      return status.runtimeRevision===this.options.runtimeRevision&&status.modelRevision===this.options.modelRevision&&
+        status.mappingRevision===this.options.mappingRevision&&(status.status===undefined||status.status==='ready');
+    };
+    try{
+      if(!await pinned())return unavailable;
+      const value=await read('/v1/capabilities');
+      if(value.ready===false||!await pinned())return unavailable;
+      const hints=value.deliveryHintsControl as {version?:string;referenceStyle?:boolean}|undefined;
+      const controls={description:value.voiceDesignControl==='voxcpm.voice-design.v1',
+        reference:value.voiceReferenceControl==='voxcpm.voice-reference.v1',
+        deliveryHints:hints?.version==='voxcpm.delivery-hints.v1'&&hints.referenceStyle===true};
+      return {ready:true,controls,combined:controls.reference&&controls.description&&
+        value.voiceCombinedControl==='voxcpm.combined.v1'};
+    }catch{
+      cancellation?.throwIfAborted();
+      return unavailable;
+    }
+  }
+
   async voiceControls(): Promise<{ description: boolean; reference: boolean; deliveryHints?: boolean }> {
     if (this.controls) return { ...this.controls };
     try { const response = await this.requestFetch(`${this.options.baseUrl}/v1/capabilities`, { signal: AbortSignal.timeout(2000) }); const body = await response.json() as { voiceDesignControl?: string; voiceReferenceControl?: string; deliveryHintsControl?: {version?:string;referenceStyle?:boolean} }; if (response.ok) this.controls = { description: body.voiceDesignControl === "voxcpm.voice-design.v1", reference: body.voiceReferenceControl === "voxcpm.voice-reference.v1", deliveryHints: body.deliveryHintsControl?.version === "voxcpm.delivery-hints.v1" && body.deliveryHintsControl.referenceStyle === true }; return this.controls ? { ...this.controls } : { description: false, reference: false }; } catch { return { description: false, reference: false }; }

@@ -88,3 +88,16 @@ for(const mode of ['valid','ambiguous','erased','extraFact','overlength','missin
  const port=createGroundedResearchPort({topics:[topic],provider,semanticVerifier:verifier,scope:{assistantId:randomUUID(),sessionId:randomUUID()},authority:()=>({scopeKey:'fixture',policyRevision:'fixture',mode:'approvedTopics',approvedTopics:[topic.topicRef],spoilerBoundary:'full',current:()=>true,admits:()=>true,sourceLineage:(_e,q)=>({version:1,digests:[hash(q)]}),claimAdmits:c=>mode!=='erased'||!c.sourceLineage?.digests.includes(hash(contextualOpening))}),lookup:async()=>[source],saveChecked:(_t,_a,_i,claims)=>{saved=claims;}});
  const controller=new AbortController(),turn=await port.start({userText:'Summarize the story of Harbor Station.',interactionId:randomUUID(),deadlineAt:new Date(Date.now()+5000).toISOString(),signal:controller.signal,current:()=>true});const chunks=[];for await(const c of turn.generate(provider,{}, {signal:controller.signal}))chunks.push(c);const wire=chunks.filter(c=>c.kind==='text').map(c=>c.text).join('');assert.equal(wire.includes(contextualRenderings[1]),mode==='valid',wire);assert.ok(!wire.includes(contextualRenderings[0]));assert.match(wire,/could not|cannot|did not|lacked/iu);assert.equal(saved.length,mode==='valid'?1:0);if(mode==='valid')assert.ok(saved[0].clause.sourceLineage.digests.includes(hash(contextualOpening)));if(['valid','ambiguous','extraFact','overlength'].includes(mode))assert.equal(checked,1);else assert.equal(checked,0);
 });
+
+test('two different source bodies for one revision and locator cannot authorize a paraphrase',async()=>{
+ const fixture=semanticFixture(()=>true);let calls=0;
+ const adapter=bindSemanticVerifier({...fixture,verify:async request=>{calls++;return fixture.verify(request);}});
+ const pair={statement,quote,sourceRevision:passage.sourceRevisionId,locator:passage.locator,sourceLocator:passage.locator,start:0,end:quote.length,sourceDigest:passage.digest};
+ const first={title:passage.title,edition:passage.edition,locator:passage.locator,sourceRevision:passage.sourceRevisionId,digest:passage.digest,text:quote};
+ const conflicting=quote.replace('two','three');
+ for(const conflict of [{...first,text:conflicting,digest:hash(conflicting)},{...first,edition:'another edition'}]){
+  const result=await verifySemanticBatch(adapter,[pair],[first,conflict],new AbortController().signal,Date.now()+1000,()=>true);
+  assert.equal(result,undefined);
+ }
+ assert.equal(calls,0);
+});

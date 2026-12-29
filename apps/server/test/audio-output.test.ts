@@ -173,3 +173,19 @@ test('output-only cancellation without an endpoint report keeps ownership only u
 test('output-only and read-aloud voice projection honors both saved reference modes',async()=>{
  for(const mode of ['reference','continuation'] as const){const f=fixture(),reference={sampleRateHz:16000 as const,dataBase64:Buffer.alloc(64000,9).toString('base64'),transcript:'Synthetic source',consent:true as const},settings={description:'',seed:9,deliveryMode:'neutral' as const,pace:.5,energy:.4,reference,conditioningMode:mode},designs:any[]=[];f.tts.withVoiceDesign=(v:any)=>{designs.push(v);return f.tts;};f.deps.resolveVoice=()=>({settings,voiceProfile:{voiceRef:'saved-voice:synthetic',revision:1},language:'en',current:()=>true});await f.session.speakOutputOnly(f.input);assert.equal(designs[0].reference.dataBase64,reference.dataBase64);assert.equal(designs[0].reference.transcript,mode==='reference'?'':'Synthetic source');assert.equal(settings.reference.transcript,'Synthetic source');assert.equal(designs[0].seed,9);f.session.close();}
 });
+
+test('read-aloud uses one settlement count and a separate sample origin for every canonical speech segment',async()=>{
+ const f=fixture();
+ const text=Array.from({length:9},(_,i)=>'This is a separate sentence of the longer test utterance '+i+'.').join(' ');
+ const result=await f.session.speakOutputOnly({...f.input,text});
+ const chunks=f.events.filter(e=>e.type==='audio').map(e=>e.chunk);
+ assert.ok(chunks.length>1);
+ assert.equal(result.samples,chunks.length*10);
+ assert.equal(new Set(chunks.map(c=>c.timing.outputOwner)).size,1);
+ for(const [i,chunk] of chunks.entries()){
+  assert.equal(chunk.frame.sampleOffset,i*10);
+  assert.equal(chunk.timing.sampleOffset,0);
+  assert.equal(chunk.timing.segmentId,f.requests[i].segmentId);
+  assert.equal(chunk.timing.mode,'amplitude');
+ }
+});

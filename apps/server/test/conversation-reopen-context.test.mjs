@@ -31,7 +31,7 @@ test('actual Auth/selection/voice assembly retains framing across blank and rich
 
 test('nonself host gate preserves the baseline fork merge and never invokes self history import',async()=>{
  const f=await fixture();try{
-  const context=f.app.localAuth.hostSessionContext(f.owner.sessionId),access=f.app.historyReadAccess(context);
+  const context=f.app.localAuth.hostSessionContext(f.owner.sessionId),access=f.app.historyReadAccess(context,'conversation');
   const imported=[{interactionId:randomUUID(),role:'assistant',state:'completed',text:'Synthetic delegated fork context'}];let forkReads=0;
   // Model an already-authorized delegated access at this host boundary. Existing
   // authorization/currentness callbacks stay real; no delegated authority is granted.
@@ -47,7 +47,7 @@ test('nonself host gate preserves the baseline fork merge and never invokes self
 test('retained context excludes redacted, disabled, unrelated, stale and revoked scope',async()=>{
  const f=await fixture();try{
   const voice=await f.connect(f.owner.contextRef,{continuationMode:'ordered-v1'});await voice.start();voice.turn();await voice.complete();voice.socket.close();await settle();
-  const port=()=>{const context=f.app.localAuth.hostSessionContext(f.owner.sessionId),access=f.app.historyReadAccess(context);return {access,value:f.app.conversationPort(f.assistantId,undefined,context,true,{access,conversationId:f.conversationId})};};
+  const port=()=>{const context=f.app.localAuth.hostSessionContext(f.owner.sessionId),access=f.app.historyReadAccess(context,'conversation');return {access,value:f.app.conversationPort(f.assistantId,undefined,context,true,{access,conversationId:f.conversationId})};};
   let saved=port();assert.equal(JSON.parse(saved.value.read()).length,2);
   const entries=await f.page(),human=entries.find(x=>x.speaker==='human');saved.access.repository.redact(saved.access.scope,f.conversationId,human.entryId,human.revision,'redacted');
   assert.equal(saved.value.read(),'[]');saved=port();assert.ok(!JSON.parse(saved.value.read()).some(x=>x.interactionId===human.turnId&&x.role==='user'));

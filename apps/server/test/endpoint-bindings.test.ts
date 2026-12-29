@@ -65,3 +65,21 @@ test('mobile endpoint class is explicit and immutable across sign-ins and disclo
  assert.equal(readSessionEndpoint(db,'phone-b').revision,1);assert.equal(readSessionEndpoint(db,'phone-a').endpoint!.privacyClass,'personal');
  assert.equal(reviseSessionEndpoint(db,'desktop',{expectedRevision:0,mode:'text',audienceScope:'unknown'},false,'owner').endpoint!.endpointClass,'desktopCompanion');
 });
+
+test('an audio-only route persists its class without granting a display, text or the next sign-in private audience',t=>{
+ const db=new Database({path:':memory:'});db.migrate();t.after(()=>db.close());
+ const bindingKey=randomUUID();
+ const request={expectedRevision:0,endpointClass:'voiceOnly',mode:'audio',bindingKey,audienceScope:'authenticatedSession'};
+ assert.throws(()=>reviseSessionEndpoint(db,'missing',request,false,'owner'),/not configured/);
+ assert.throws(()=>reviseSessionEndpoint(db,'text',{...request,mode:'text'},true,'owner'),/audio/);
+ assert.deepEqual(readSessionEndpoint(db,'text'),{revision:0,endpoint:null});
+ const first=reviseSessionEndpoint(db,'speaker',request,true,'owner');
+ assert.deepEqual(first.endpoint?.inputModalities,['audio']);assert.deepEqual(first.endpoint?.outputModalities,['audio']);
+ assert.equal(first.endpoint?.rendererCapabilities,null);assert.equal(first.endpoint?.speakerIdentity,'unavailable');
+ assert.deepEqual(readSessionEndpoint(db,'speaker'),first);
+ const next=reviseSessionEndpoint(db,'next',{...request,audienceScope:'unknown'},true,'owner');
+ assert.equal(next.endpoint?.endpointId,first.endpoint?.endpointId);
+ assert.equal(next.endpoint?.privacyClass,'public');assert.equal(next.endpoint?.endpointClass,'voiceOnly');
+ assert.throws(()=>reviseSessionEndpoint(db,'next',{expectedRevision:1,mode:'text',audienceScope:'unknown'},true,'owner'),/audio/);
+ assert.equal(readSessionEndpoint(db,'speaker').endpoint?.privacyClass,'personal');
+});

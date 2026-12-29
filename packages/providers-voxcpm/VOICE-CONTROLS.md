@@ -29,3 +29,16 @@ Verification: `pnpm test`, `pnpm test:browser-surface`, and `python3 scripts/sid
 `GET /v1/capabilities` advertises `synthesisSettingsControl.version: "voxcpm.synthesis-settings.v1"`. Requests may include `synthesisSettings: {inferenceTimesteps: 32, cfgValue: 2.5}`. Steps must be an integer from 10 through 50; guidance must be finite and between 2.0 and 4.0. Omission preserves the existing 10-step / 2.0 defaults. Invalid or incomplete settings are rejected before admission. `preAudio.effectiveSynthesis` reports the applied values. Both backends and synthesized voice anchors use these settings; anchor cache identity includes them. No canonical Assistant records change.
 
 Higher settings increase synthesis cost and do not guarantee perceptual quality. The existing request deadline and cancellation limits remain in effect.
+
+## Saved voice administration
+
+The saved voice directory uses `probeConditioning` for a fresh identity check
+around capability discovery. A combined description and reference requires
+the explicit `voxcpm.combined.v1` extension in addition to the individual
+controls. The selected map-3 sidecar advertises this combination for
+reference mode. Transcript continuation does not apply additional styling.
+Active speech retains the bounded negotiated controls for its own worker.
+
+[Daily voice selection](../../docs/voice-selection.md) describes the
+separate managed library, revision checks and rollback. The ephemeral
+conversation overrides above never import a sample into that library.

@@ -55,5 +55,24 @@ export function watchSharedAppearances({visible,read,retire,refresh,active}) {
   }else clear();
   return true;
  };
- return {accept,clear};
+ // A grant may be revoked after the last resource response and before
+ // its asynchronous decoder completes. Check the actual owner again.
+ const confirm=async(item,endpointId,signal)=>{
+  const before=shared;
+  if(!before||item?.id==='neutral')return true;
+  if(!visible()||missing(before,item)||signal?.aborted)return false;
+  let next;
+  try{next=await read(signal);}catch{
+    if(before===shared&&!signal?.aborted)retire();
+    return false;
+  }
+  if(signal?.aborted||!visible()||before!==shared)return false;
+  if(!next?.sharedCatalog||next.endpointId!==endpointId||missing(next,item)||revoked(next)){
+   retire();return false;
+  }
+  const selected=next.selection?.override??next.selection?.default;
+  if(selected?.id!==item.id||selected.digest!==item.digest)return false;
+  return accept(next);
+ };
+ return {accept,clear,confirm};
 }

@@ -1,0 +1,79 @@
+{
+  "slice": "LS-S068",
+  "requirements": [
+    "AS-16",
+    "AS-17",
+    "AS-18",
+    "SHOP-01 through SHOP-10"
+  ],
+  "status": "verified",
+  "claimClass": "technical-core",
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "qualificationScope": "Bound speaker proof, validity and audience, ordered and ordinary audio turns, withdrawal rollback, host deadlines and deduplication, offline phone and real wall rendering, expiry, location loss, competing action and dismissal, synthetic provider and native reconciliation.",
+  "revision": "0c992efd91164cac48af1839d3c1029e6439be1a",
+  "specificationRevision": "1222cdd75155824e8ce2c33351909909cba1d381",
+  "ownerRevisions": {
+    "composition": "86c8fae1f362c0c3d47d8ced55f25436cf9585d4",
+    "world": "3e6726ea36aec64946bd897d068a75bb575093ed",
+    "worldSpecifications": "3c4318f490234bb618ecca56edded4622c217403"
+  },
+  "checkedAt": "2026-12-23T11:47:02+00:00",
+  "checks": [
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node_modules/.bin/tsc -b --pretty false apps/server && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{reminder-freshness,personal-lists,personal-lists-http,reminder-fanout,reminder-apns,reminder-wall-http}.test.ts apps/server/test/{reminder-endpoint-races,list-surface-summary,list-speaker,list-voice-authority}.test.mjs packages/providers-pwce/test/{cache,context-session}.test.ts",
+      "result": "pass",
+      "evidence": "51/51 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "0c992efd91164cac48af1839d3c1029e6439be1a"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --test integration/shop-reminder.test.mjs",
+      "result": "pass",
+      "evidence": "6/6 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "86c8fae1f362c0c3d47d8ced55f25436cf9585d4",
+      "cwd": "composition/orchestration"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{list-speaker,list-voice-authority,audio-continuation-http,audio-history-lifecycle,canonical-audio-history-http}.test.mjs apps/server/test/{audio,personal-lists,personal-lists-http}.test.ts",
+      "result": "pass",
+      "evidence": "149/149 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "f171c5725e58a55df05acdc4a2246d20f4fdc20f"
+    },
+    {
+      "command": "swift test --package-path apps/ios/native --filter ReminderDeliveryTests",
+      "result": "pass",
+      "evidence": "9 of 9 passed in the AssistantCore Swift package on macOS."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/ios/test/{native-reminder-client,reminder-notifications}.test.mjs",
+      "result": "pass",
+      "evidence": "2/2 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "0c992efd91164cac48af1839d3c1029e6439be1a"
+    },
+    {
+      "command": "node --test --experimental-transform-types apps/server/test/urgent-attention-http.test.ts",
+      "result": "pass",
+      "evidence": "8/8 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "npm --prefix .private run validate",
+      "result": "pass",
+      "evidence": "365/365 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "Workspace structure and whitespace passed. No runtime inference from these checks."
+    }
+  ],
+  "initialFailures": [
+    "Five initial audio failures included two mismatched input saves, a revoked turn reported as a failed response, a verified card without provenance and an ordered turn marked for review despite verification.",
+    "Future home observation accepted, duplicate phone offered twice in one scan, stale lease after dismissal, invalid occurrence shape accepted by display route. All reproduced before repair.",
+    "A new transaction check initially looked for the obsolete wall revision after saving. Original browser test failed. The guard now checks the lease before mutation. The same test and paired shop tests passed again.",
+    "The first composition expiry check used a mutable narrowed field inside a closure. Capture of the validated expiry fixed the type error. A strip-only urgent HTTP command failed before any assertion and the corrected transform command ran the same tests."
+  ],
+  "exclusions": [
+    "Only synthetic accounts, generated notifications, fixtures for verified speaker identity, isolated PWCE observations and disposable databases. No new sensor, external provider, actual terminated phone, signed wake, online account, delivery, acoustic or Human proof.",
+    "Without a trusted per-turn identity provider voice mutations remain unavailable. Private transcript review and explicit typed submission remain available.",
+    "The complete application suites are recorded separately. The current material does not change prior mobile or production acceptance."
+  ]
+}

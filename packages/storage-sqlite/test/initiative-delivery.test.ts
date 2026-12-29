@@ -329,3 +329,100 @@ test('S083 speech playback remains pending after endpoint acceptance and recover
   }finally{f.database.close();}
  }
 });
+
+test('an unanswered topic follows a linked conversation to a new session after recovery',()=>{
+ const f=fixture();
+ try {
+  const first=opportunity(f.now());
+  const row=emit(f.ledger,queue(f.ledger,first)).record;
+  const nextSession=randomUUID(),nextEndpoint=randomUUID();
+  f.advance(20*60*1000);
+  const reopened=new InitiativeDeliveryRepository(f.database,f.now);
+  reopened.recover();
+  assert.equal(reopened.get(scope,row.opportunity.opportunityId)?.outcome.state,'unknown');
+  const next={sessionId:nextSession,endpointId:nextEndpoint,topicKey:first.topicKey};
+  assert.throws(()=>reopened.admit(scope,opportunity(f.now(),next),current),/Unanswered/u);
+  const unrelated=opportunity(f.now(),{...next,sessionId:randomUUID(),conversationId:randomUUID()});
+  assert.equal(reopened.admit(scope,unrelated,current).outcome.state,'pending');
+ }finally{f.database.close();}
+});
+
+test('a delayed first frame starts the gap at actual emission, including after restart',()=>{
+ const f=fixture();
+ try{
+  const friendly={perHour:2,perDay:8,minimumGapMs:1_200_000};
+  const r=change(f.ledger,generate(f.ledger,opportunity(f.now())),{type:'queue',current,limits:friendly});
+  f.advance(40_000);
+  const issued=emit(f.ledger,r).record;
+  change(f.ledger,issued,{type:'finish',state:'unknown',reasons:['ackTimeout']});
+  f.advance(friendly.minimumGapMs-1);
+  const next=new InitiativeDeliveryRepository(f.database,f.now);
+  next.recover();
+  assert.equal(next.openingRestriction(scope,friendly),'cooldown');
+  f.advance(1);
+  assert.equal(next.openingRestriction(scope,friendly),undefined);
+ }finally{f.database.close();}
+});
+
+test('level five rolling ceilings, lower limits, and a prior occurrence survive day change',()=>{
+ const f=fixture();
+ try{
+  const friendly={perHour:2,perDay:8,minimumGapMs:1_200_000};
+  const issue=()=>{
+    const queued=change(f.ledger,generate(f.ledger,opportunity(f.now())),{type:'queue',current,limits:friendly});
+    const sent=emit(f.ledger,queued);
+    const receipt=change(f.ledger,sent.record,{type:'acknowledge',sessionId,receiptId:sent.receiptId,kind:'endpointAccepted'});
+    return change(f.ledger,receipt,{type:'respond',sessionId,response:'replied'});
+  };
+  const first=issue();
+  f.advance(20*60_000);
+  assert.equal(f.ledger.openingRestriction(scope,{...friendly,perHour:1}),'openingBudget');
+  issue();f.advance(40*60_000-1);
+  assert.equal(f.ledger.openingRestriction(scope,friendly),'openingBudget');
+  f.advance(1);
+  for(let n=2;n<8;n++){
+    assert.equal(f.ledger.openingRestriction(scope,friendly),undefined);issue();
+    f.advance(n%2===0?20*60_000:40*60_000);
+  }
+  f.advance(start+86_400_000-f.now()-1);
+  f.ledger.recover();
+  assert.equal(f.ledger.openingRestriction(scope,friendly),'openingBudget');
+  const redated=opportunity(f.now(),{sessionId:randomUUID(),endpointId:randomUUID(),dedupKey:first.opportunity.dedupKey});
+  assert.throws(()=>f.ledger.admit(scope,redated,current),/already consumed/u);
+  f.advance(1);
+  assert.equal(f.ledger.openingRestriction(scope,friendly),undefined);
+  assert.equal(f.ledger.list(scope).length,8);
+ }finally{f.database.close();}
+});
+
+test('legacy session keys suppress redated arrivals and old reply retries cannot clear a newer topic',()=>{
+ const f=fixture();try{
+  const legacy=(id:string)=>'legacy:'+id;
+  const first=emit(f.ledger,queue(f.ledger,opportunity(f.now(),{dedupKey:legacy(sessionId)})));
+  const answer=change(f.ledger,first.record,{type:'respond',response:'replied',sessionId});
+  f.advance(120_000);
+  const duplicate=opportunity(f.now(),{sessionId:randomUUID(),dedupKey:'occurrence:after-upgrade'});
+  assert.throws(()=>f.ledger.admit(scope,duplicate,current,undefined,legacy),/already consumed/u);
+  const topicKey=first.record.opportunity.topicKey;
+  const later=emit(f.ledger,queue(f.ledger,opportunity(f.now(),{topicKey})));
+  change(f.ledger,answer,{type:'respond',response:'replied',sessionId});
+  assert.equal(f.ledger.latestOpening(scope,conversationId)?.opportunity.opportunityId,later.record.opportunity.opportunityId);
+  f.advance(120_000);
+  assert.throws(()=>f.ledger.admit(scope,opportunity(f.now(),{topicKey}),current),/Unanswered/u);
+ }finally{f.database.close();}
+});
+
+test('capacity is rechecked against other openings before a held turn can emit',()=>{
+ const f=fixture();
+ try {
+  const waiting=queue(f.ledger,opportunity(f.now()));
+  f.advance(limits.minimumGapMs);
+  const currentFrame=queue(f.ledger,opportunity(f.now()));
+  const first=()=>change(f.ledger,waiting,{type:'beginEmission',receiptId:randomUUID(),limits,current});
+  assert.throws(first,/cooldown/u);
+  assert.equal(f.ledger.get(scope,waiting.opportunity.opportunityId)?.budget,'held');
+  change(f.ledger,currentFrame,{type:'finish',state:'cancelled',reasons:['cancelled']});
+  assert.throws(()=>change(f.ledger,waiting,{type:'beginEmission',receiptId:randomUUID(),limits:{...limits,perHour:0},current}),/budget exhausted/u);
+  assert.equal(first().budget,'charged');
+ }finally{f.database.close();}
+});

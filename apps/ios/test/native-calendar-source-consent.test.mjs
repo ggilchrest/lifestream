@@ -1,4 +1,4 @@
-import test from 'node:test';
+import {retainedTest} from '../scripts/qualify-current.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {readFileSync,writeFileSync,mkdtempSync,copyFileSync,mkdirSync,readdirSync,existsSync} from 'node:fs';
@@ -9,8 +9,18 @@ import {createHash} from 'node:crypto';
 import {createInterface} from 'node:readline';
 const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
 function exec(cmd,args,options,log){const r=spawnSync(cmd,args,{encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024,...options});writeFileSync(log,r.stdout+r.stderr);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-5000));return r}
-test('Native source consent uses one original store and survives actual Native process exits against frozen production',{timeout:900000},async t=>{
+retainedTest('CONSENT_CONTRACT_FREEZE and CONSENT_PRODUCER_FREEZE','Native source consent uses one original store and survives actual Native process exits against frozen production',{timeout:900000},async t=>{
  assert.equal(process.platform,'darwin');const ios=fileURLToPath(new URL('../',import.meta.url)),work=process.env.CONSENT_TEST_EVIDENCE??mkdtempSync(join(tmpdir(),'native-consent-'));mkdirSync(work,{recursive:true});t.diagnostic(work);
+ const contract=process.env.CONSENT_CONTRACT_FREEZE;
+ assert.ok(contract,'Supply the frozen synthetic Calendar consent vectors via CONSENT_CONTRACT_FREEZE');
+ const inputsManifest=JSON.parse(readFileSync(join(contract,'MANIFEST.json'),'utf8'));
+ assert.equal(inputsManifest.sourceOnly,true);
+ assert.equal(inputsManifest.noRealGrants,true);
+ assert.equal(inputsManifest.producerPin?.digest,'97ef1a3167c4ed9e0c48f1046e3f423894f317d5c9932e36f6880b61a056aca7',
+  'The selected archive predates the Calendar consent contract used by this reader.');
+ const vectorDigest=inputsManifest.files?.['ACTUAL-VECTORS.json'];
+ assert.match(vectorDigest??'',/^[a-f0-9]{64}$/);
+ assert.equal(hash(join(contract,'ACTUAL-VECTORS.json')),vectorDigest);
  const core=join(work,'core'),products=join(core,'Build/Products/Debug');
  exec('xcodebuild',['-scheme','AssistantCore','-configuration','Debug','-destination','platform=macOS','-derivedDataPath',core,'CODE_SIGNING_ALLOWED=NO','build'],{cwd:join(ios,'native')},join(work,'core-build.log'));
  const native=join(ios,'ios/App/CapApp-SPM/Sources/CapApp-SPM'),names=['ConnectionStore','NativeTransport','NativeHealthInventory','NativeHealthPolicy','NativeHealthDelivery','NativeHealthSessionOwner','HealthKitCollector','NativeCalendarAdmission','NativeCalendarPolicy','NativeCalendarAcquisitionOwner','NativeSharedOutboxOwner','NativeHealthRuntime','NativeHealthHost','NativeHealthConnectionOwner','NativeCalendarReadPermission','NativeCalendarSourceOwner','NativeCalendarSelectionSDK','NativeProtectedCalendarStorage','NativeCalendarAppComposition'];
@@ -51,7 +61,7 @@ test('Native source consent uses one original store and survives actual Native p
  writeFileSync(join(work,'actual-producer-wire.json'),JSON.stringify({schemaVersion:'1.0.0',syntheticOnly:true,manifestSHA256:hash(join(freeze,'MANIFEST.json')),entries:evidence,noAuthBodiesOrHeaders:true,noDeviceOrLiveAcceptance:true},null,2)+'\n');
 });
 
-test('actual prior readers refuse new consent semantics and latest compiled disabled recovery reads them without writes',{timeout:480000},t=>{
+retainedTest('CONSENT_JOIN_EVIDENCE and prior native components','actual prior readers refuse new consent semantics and latest compiled disabled recovery reads them without writes',{timeout:480000},t=>{
  const work=process.env.CONSENT_JOIN_EVIDENCE??process.env.CONSENT_TEST_EVIDENCE;assert.ok(work,'Supply actual joined qualification evidence');
  const prior=process.env.CONSENT_PRIOR_NATIVE;assert.ok(prior,'Supply actual immutable prior native candidate');assert.equal(hash(join(prior,'CANDIDATE-MANIFEST.json')),'c9f2a9158297815d07e8f25d4762015d319caf52e3fde060383cef39aa3b5788');
  const manifest=JSON.parse(readFileSync(join(prior,'CANDIDATE-MANIFEST.json'))),states=[];

@@ -1,6 +1,7 @@
 export { Database } from "./database.js";
 export * from './game-starts.ts';
-export { loadMigrations, loadCoreMigrations, loadResearchMigrations, loadMessageReactionMigrations, loadDiscoveryMigrations, loadEmailSignalMigrations } from "./migrations/index.js";
+export { loadMigrations, loadCoreMigrations, loadResearchMigrations, loadMessageReactionMigrations, loadDiscoveryMigrations, loadEmailSignalMigrations, loadConversationDeliveryMigrations, loadVisualAppearanceMigrations, loadObjectAssistanceMigrations } from "./migrations/index.js";
+export * from "./visual-appearance.ts";
 export type { Transaction } from "./database.js";
 export { AssistantProfileRepository } from "./assistant-profile.js";
 export type { AssistantProfile } from "./assistant-profile.js";
@@ -48,6 +49,8 @@ export type {GameEpisodeAdviceSource} from './game-advice-custody.ts';
 
 export {GameHostDispatchRepository,type GameHostDispatchIdentity} from './game-host-dispatch.ts';
 
+export { ConversationDeliveryRepository, commitListDelivery } from './conversation-delivery.ts';
+export type { DeliveryScope, SubmissionReservation } from './conversation-delivery.ts';
 export { ConversationHistoryRepository, ConversationHistoryError } from './conversation-history.ts';
 export type { ConversationHistoryScope, ConversationRetentionPolicy, ObservedTimelineEntry } from './conversation-history.ts';
 
@@ -63,3 +66,5 @@ export {loadCalendarBasicMigrations,assertCalendarMigrationInventory} from './mo
 export {loadHealthConsentMigrations,assertHealthConsentMigrationInventory} from './mobile-health-migrations.ts';
 export * from "./research-library.ts";
 export * from "./discovery-state.ts";
+export * from './desktop-sessions.ts';
+export * from './desktop-tasks.ts';

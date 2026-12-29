@@ -211,3 +211,15 @@ test('parallel logical capability and authority subscribers each receive the pro
   const [capability,authority]=await Promise.all([collect(f.subscribe()),collect(f.subscribe('authority'))]);
   for(const events of [capability,authority]){assert.equal(events.length,2);assert.equal(events[0].payload.eventId,raw.eventId);assert.equal(events.at(-1).outcome.status,'succeeded');}
 });
+
+test('an action update asks the owner for the original status once without turning it into authority',async()=>{
+  const calls=[];
+  const f=fixture({onActionUpdated(scope,actionRef){calls.push({scope,actionRef});}});
+  const actionRef=randomUUID(),item=f.event(9,'action.updated',{affectedRef:actionRef});
+  f.state.produce=async function*(){yield frame(item);yield frame(item);yield end();};
+  const events=await collect(f.subscribe());
+  conform(events);
+  assert.equal(events.length,1);
+  assert.deepEqual(calls,[{scope:f.scope,actionRef}]);
+  assert.ok(f.state.sent.every(r=>r.operation==='events.subscribe'));
+});

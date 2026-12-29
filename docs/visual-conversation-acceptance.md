@@ -293,3 +293,22 @@ eligibility, corrected truth and response fencing remain unproved. Replay cannot
 become a normal original source. Erasure projection, durable trace retention,
 remaining provider/native lifecycle joins and real integrated qualification stay
 incomplete.
+
+## Local performance runbook
+
+Keep the [registered synthetic protocol](visual-local-qualification.md) immutable. The following steps reproduce the separate diagnostic.
+
+### Repeatable muted endpoint run
+
+In a clean detached build of the measured commit, supply `VISION_DATA`, `VISION_REGISTRATION_SHA256`, `VISION_SAMPLES`, `VISION_RECORDINGS_SHA256` and `PLAYWRIGHT_MODULE` from local custody. The first two select frozen media and the second two select the registered spoken waveforms. The browser must have a local Chrome channel. Choose a fresh external directory for each run and a new file outside the directory for rescoring.
+
+```sh
+node --experimental-transform-types scripts/visual-performance-local.mjs "$RUN" 220 200
+node --experimental-transform-types scripts/qualify-visual-performance.mjs --input "$RUN/measurements.json" --output "$RESCORE"
+```
+
+The first command collects six cold trials, 220 groups of six completed-turn attempts and 200 separate groups of six planned interruptions. A group uses the same pair ID in every condition. Interruption IDs cannot overlap normal IDs. Start the interruption 110 ms after observing requested speech. Measure actual time from the host interruption signal to the sink's second silent block. Preserve absent stops as missing evidence. Only actual completed turns count toward completed-turn comparisons. A planned cancellation supplies a stop measurement and remains a cancellation.
+
+The endpoint renders through an AudioBufferSourceNode and an AudioWorklet into a muted MediaStream destination. It compares every delivered PCM16 value in arrival order with the registered source up to the stop boundary. A second worklet produces a reference channel indexed by the browser clock. Require silence on both channels while starting the graph. For clock mapping version 4, log startup discontinuities separately and begin the comparison at the last four scheduled silent blocks. A clock jump at the boundary must still leave at least three full blocks before speech. Never move the scheduled start, search for a match in the waveform or shift a delivered sample. This setup time counts in the measured latency. During comparison, a one-block repeated timestamp followed immediately by the original timeline is recorded independently of the waveform. Allow at most eight such corrections per trial, retaining the affected offsets and raw discrepancy counts. Reject an unmatched clock discontinuity, missing sample, nonzero PCM16 difference, reference mismatch or additional owner. Never shift the reference until it matches the output.
+
+Retain `attempts.ndjson`, `run.json`, `measurements.json` and `report.json` for each attempt. The collector exits with code 2 on measured failures, unaccounted interruptions or missed objectives. The independent scorer also reports incomplete evidence with a nonzero status. Inspect its per-condition gates. Saturation and deliberate nonresponse are expected to leave visual usability unverified. They must never erase the original denominator. Neither a successful foreground turn nor a muted stop measurement establishes a selected-provider or audible result.

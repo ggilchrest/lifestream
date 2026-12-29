@@ -4,7 +4,7 @@ import {createNativeAuthJSONFixture} from './fixtures/native-auth-json-fixture.m
 import {scene,id,settle} from './fixtures/context-draft-owner-join.mjs';
 const text='Owned same-context draft remains unsent';
 const within=async(promise,label)=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Owned fixture wait: '+label)),1500))]);}finally{clearTimeout(timer);}};
-const row={conversationId:id(5),effectiveUserId:id(1),actorId:id(1),createdAt:'2026-10-17T00:00:00Z',entryId:id(20),turnId:id(21),order:1,speaker:'human',modality:'text',state:'completed',content:{state:'retained',text:'Owned previously saved text'},revision:1};
+const row={reaction:null,conversationId:id(5),effectiveUserId:id(1),actorId:id(1),createdAt:'2026-10-17T00:00:00Z',entryId:id(20),turnId:id(21),order:1,speaker:'human',modality:'text',state:'completed',content:{state:'retained',text:'Owned previously saved text'},revision:1};
 const input=f=>f.doc.getElementById('room-message');
 async function seed(){const f=await scene({retentionEnabled:true,entries:[row]});input(f).value=text;input(f).oninput();assert.equal(f.shell.history.readDraft().text,text);return f;}
 async function unavailable(f){f.watchCaptures.at(-1).onUnavailable();await settle();assert.equal(f.originalUC.read(),null);assert.equal(f.originalUC.snapshot().phase,'protected');assert.equal(f.shell.history.readDraft().text,'');assert.equal(f.shell.history.readInputBinding(),null);assert.equal(f.shell.history.snapshot().entries.length,0);assert.equal(input(f).value,'');assert.equal(f.doc.getElementById('room-send').disabled,true);}

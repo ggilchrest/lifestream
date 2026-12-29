@@ -99,5 +99,5 @@ export function installDailySettingsSearch({anchor,api,scope,resolveDestination=
  const visibility=()=>{if(doc.hidden)clear();};doc.addEventListener('visibilitychange',visibility);
  const dispose=()=>{if(disposed)return;disposed=true;navigationSequence++;unsubscribe();model.dispose();for(const name of events)win.removeEventListener(name,clear);doc.removeEventListener('visibilitychange',visibility);win.removeEventListener('pagehide',dispose);section.remove();};
  win.addEventListener('pagehide',dispose);
- return {refresh,invalidate:clear,dispose,search(value){return search(value);},snapshot(){if(model.snapshot().authenticated&&!model.scopeIsCurrent())clear();return model.snapshot();}};
+ return {refresh,invalidate:clear,dispose,openFamily:(family,destination,requestId)=>model.open(family,destination,requestId),search(value){return search(value);},snapshot(){if(model.snapshot().authenticated&&!model.scopeIsCurrent())clear();return model.snapshot();}};
 }

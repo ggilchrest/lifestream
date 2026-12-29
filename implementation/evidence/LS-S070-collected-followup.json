@@ -1,0 +1,121 @@
+{
+  "slice": "LS-S070",
+  "status": "implementationCompleteVerificationPending",
+  "revision": "a0d2dd3b100e17f3b69752816e47cbd0a0367b8d",
+  "specificationRevision": "1bd5435844e6884a4cdef2ba38d5860f5e6350f0",
+  "recordedAt": "2026-12-25T10:07:44+00:00",
+  "scope": "Development browser conversation and speech preview. The Daily and Control clients already had the shorter scheduling policy.",
+  "method": "Two 30-minute localhost browser runs. Same in-memory synthetic input, local recognition, inference and speech doubles, muted output. Includes a 10-minute negative interval. Independent runs with an uncontrolled host load, no acoustic timestamps.",
+  "measurement": "First received audio packet to first scheduled browser sample, and first scheduled sample relative to the end of the synthetic input. The second interval includes turn detection and speech processing.",
+  "units": "ms",
+  "runnerSHA256": "014026836f196da3c4e7029dce94a5e39ccef957acc56c370eca1e01d425ec11",
+  "inputSHA256": "e2fdda8c863af1a62dfe11663f155a960460b8dec0ffbca85bff728a95870011",
+  "firstFailure": "The real browser scheduling test failed before the change at 250 ms. The development page had also reapplied that lead on later chunks. Shared scheduling preserves a nonempty queue, uses 20 ms after drain and restarts at 80 ms after Stop.",
+  "checks": [
+    {
+      "name": "dev-audio-fixed",
+      "owner": "lifestream",
+      "source": "a0d2dd3b100e17f3b69752816e47cbd0a0367b8d",
+      "at": "2026-12-25T09:36:25+00:00",
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/control-web/test/{audio-ownership,conversation-playback,conversation-ui,presentation-playback,presentation-speech}.test.mjs apps/daily-web/test/speech-timing.test.mjs scripts/voice-evidence.test.mjs",
+      "result": "passed",
+      "logSHA256": "4f3110a4c75ea312e7bec214f010efb6b3423356ed10217a6aa2e84edaf9ce58",
+      "counts": {
+        "tests": 31,
+        "suites": 0,
+        "pass": 31,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": [],
+      "scope": "Run on the corrected working files before committing these bytes."
+    }
+  ],
+  "runs": [
+    {
+      "source": "1667dc8b657b31745f89c884c3fb9037b8412d8a",
+      "leadTargetMs": 250,
+      "scheduledAfterPacketReceiptMs": {
+        "count": 29,
+        "minimum": 250.4,
+        "p50": 250.6,
+        "p95": 250.8,
+        "maximum": 250.8
+      },
+      "receivedFromInputEndMs": {
+        "count": 29,
+        "p50": 671.03,
+        "p95": 680.42,
+        "max": 680.73
+      },
+      "scheduledFromInputEndMs": {
+        "count": 29,
+        "p50": 921.62,
+        "p95": 930.93,
+        "max": 931.32
+      },
+      "turns": 29,
+      "elapsedSeconds": 1808.581,
+      "interruptions": 9,
+      "reconnections": 4,
+      "silenceSeconds": 600,
+      "late": 0,
+      "gaps": 0,
+      "missingTurns": 0,
+      "quietReplies": 0,
+      "digest": "145260513dfe7f1f9aed5f20983fa9738a633376e7fa961d72bc37593caf9dd8"
+    },
+    {
+      "source": "a0d2dd3b100e17f3b69752816e47cbd0a0367b8d",
+      "leadTargetMs": 80,
+      "scheduledAfterPacketReceiptMs": {
+        "count": 29,
+        "minimum": 80.4,
+        "p50": 80.6,
+        "p95": 80.8,
+        "maximum": 81.1
+      },
+      "receivedFromInputEndMs": {
+        "count": 29,
+        "p50": 672.42,
+        "p95": 694.42,
+        "max": 695.53
+      },
+      "scheduledFromInputEndMs": {
+        "count": 29,
+        "p50": 753.12,
+        "p95": 775.02,
+        "max": 776.12
+      },
+      "turns": 29,
+      "elapsedSeconds": 1808.638,
+      "interruptions": 9,
+      "reconnections": 4,
+      "silenceSeconds": 600,
+      "late": 0,
+      "gaps": 0,
+      "missingTurns": 0,
+      "quietReplies": 0,
+      "digest": "fa892ca0562219cb6089ca57617b0c70664263516480b70c3965b1cf96101e85"
+    }
+  ],
+  "medianScheduledChangeMs": -168.5,
+  "softwareServiceBudget": {
+    "source": "1667dc8b657b31745f89c884c3fb9037b8412d8a",
+    "status": "incompleteEvidence",
+    "completed": 40,
+    "interrupted": 20,
+    "missing": [
+      "firstAudibleWord",
+      "audibleStop",
+      "toolAcknowledgment",
+      "rendererApplied"
+    ]
+  },
+  "exclusions": [
+    "No actual acoustic onset, audible stop or renderer acknowledgment. No listener, real provider, hardware, distinct room, human review or operational release.",
+    "Input-end measurements are descriptive. Provider and phonetic alignment quality remain unmeasured. The short software interval cannot certify a first intelligible word."
+  ]
+}

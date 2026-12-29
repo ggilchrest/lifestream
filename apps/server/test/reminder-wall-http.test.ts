@@ -179,6 +179,13 @@ test('4 PM through signed-in chat, published PWCE transport, an offline phone an
       maximumPromptBytes: 4096,
     },
   };
+  for(const invalid of [
+    {zones:{}},
+    {zones:{'zone.fixture':'shop'},homeStates:{unmapped:'away' as const}},
+    {zones:{'zone.fixture':'shop'},identity:{...identity,participantRefs:['']}}
+  ])assert.throws(()=>configureReminders({displays:[],people:[
+    { owner,person,property,site,maxAgeMs:30000,identity,...invalid }
+  ]},profile,{fetchImpl,token:'synthetic'}),/person presence binding/);
   const composition = configureReminders(
     {
       displays: [

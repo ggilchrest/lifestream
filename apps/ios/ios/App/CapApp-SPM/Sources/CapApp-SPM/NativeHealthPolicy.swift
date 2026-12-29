@@ -40,14 +40,14 @@ final class NativeHealthPolicy {
                 do {
                     let bytes=try MobileHealthWire.policyRequest(enrollment:enrollment)
                     guard let body=String(data:bytes,encoding:.utf8) else { throw Failure.unavailable }
-                    transport.request(MobileHealthWire.path,method:"POST",body:body,internalHealth:true,maxBytes:65536) { response in
+                    self.transport.request(MobileHealthWire.path,method:"POST",body:body,internalHealth:true,maxBytes:65536) { response in
                         guard current(),case .success(let (data,http))=response,http.statusCode==200,
                               let proof=try? MobileHealthPolicyParser.parse(data,expectedPrincipal:principal,expectedEndpoint:expectedEndpoint,expectedEnrollment:enrollment) else { completion(.failure(Failure.unavailable));return }
                         context { second in
                             guard current(),case .success(let finalRevision)=second,finalRevision==initialRevision else { completion(.failure(Failure.currentness));return }
                             // A valid inactive/unbound policy is displayable but never grants a ticket.
                             guard confirmForCollection,proof.permitsCollection else { completion(.success(proof));return }
-                            do { try outbox.confirmEffectivePolicy(proof:proof);completion(.success(proof)) }
+                            do { try self.outbox.confirmEffectivePolicy(proof:proof);completion(.success(proof)) }
                             catch { completion(.failure(error)) }
                         }
                     }

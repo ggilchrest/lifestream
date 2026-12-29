@@ -130,13 +130,29 @@ test('dismissal is atomic with its retry identity and never converts silence int
  const next=await f.extension(f.event());assert.equal(next.status,409);assert.equal(calls(f.db),1);
 });
 
-async function speechFixture(t:TestContext){
- const f=await fixture(t,true,'speech'),wire:any[]=[],synthesis:any[]=[],model:InferenceRequest[]=[];let stt=0,finish:()=>void=()=>{};
+async function speechFixture(t:TestContext,historyFixture=false){
+ const f=await fixture(t,true,'speech',false,false,historyFixture),wire:any[]=[],synthesis:any[]=[],model:InferenceRequest[]=[];let stt=0,finish:()=>void=()=>{};
  const completed=new Promise<void>(resolve=>{finish=resolve;});
  const tts:any={withoutAdmissionRetries(){return this;},async *synthesize(request:any){synthesis.push(request);yield {kind:'data',segmentId:request.segmentId,frame:{frameId:randomUUID(),sequence:0,format:request.format,sampleOffset:0,sampleCount:10,dataBase64:Buffer.alloc(20).toString('base64')},mappingRevision:'synthetic-speech:1'};yield {kind:'terminal',outcome:'succeeded',outputSamples:10,frameCount:1,mappingRevision:'synthetic-speech:1',degradedDimensions:[]};}};
  (f.app as any).providers.tts=tts;(f.app as any).providers.stt={async *transcribe(){stt++;throw new Error('No synthetic input capture');}};
  (f.app as any).providers.inference={async *generate(request:InferenceRequest){model.push(request);yield {kind:'text',text:'Synthetic opening.'};yield {kind:'done'};}};
- const socket=new WebSocket(f.base.replace('http:','ws:')+'/api/runtime/v1/audio',{origin:f.base,headers:{cookie:f.headers.cookie!}});t.after(()=>socket.close());
+ let reference='';
+ if(historyFixture){
+  const refresh=async()=>{reference=(await f.send('/api/auth/v1/user-context')).body.contextRef;f.headers['x-lifestream-user-context']=reference;};
+  await refresh();
+  const assistantId=f.assistant.assistantId,pin=unifiedDesktopContractPin('conversation-history');
+  assert.equal((await f.send('/api/runtime/v1/conversation-retention',{assistantId,schemaVersion:'1.0.0',
+    operation:'set',expectedRevision:0,enabled:false,retention:'untilDeletion',bodyScope:'textAndTranscripts'})).status,200);
+  const route='/api/runtime/v1/conversations';
+  const created=await f.send(route,{producerPin:pin,request:{schemaVersion:'1.0.0',operation:'create',operationId:randomUUID(),
+    idempotencyKey:randomUUID(),payload:{assistantId,title:'Synthetic audio reply'}}});
+  assert.equal(created.status,200);
+  const current=(await f.send('/api/runtime/v1/session-context')).body;
+  assert.equal((await f.send(route+'/select',{producerPin:pin,conversationId:created.body.result.conversationId,
+    assistantId,expectedSessionRevision:current.revision})).status,200);
+  await refresh();
+ }
+ const socket=new WebSocket(f.base.replace('http:','ws:')+'/api/runtime/v1/audio'+(reference?'?userContextRef='+encodeURIComponent(reference):''),{origin:f.base,headers:{cookie:f.headers.cookie!}});t.after(()=>socket.close());
  socket.on('message',raw=>{const e=JSON.parse(raw.toString());wire.push(e);if(e.event?.payload.type==='terminal')finish();});await new Promise<void>((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject);});
  const ack=(r:any,kind='endpointAccepted')=>f.extension({operation:'acknowledge',sessionId:f.auth.sessionId,opportunityId:outcome(r).opportunityId,receiptId:outcome(r).deliveryReceiptRef,kind});
  const pending=()=>Number(f.db.connection.prepare('SELECT count(*) AS n FROM initiative_playback_pending').get()!.n);
@@ -264,4 +280,65 @@ test('quiet and ordinary engagement cancel timing waits; short freshness discard
   const result=await pending;assert.equal(outcome(result).state,mode==='expires'?'expired':'cancelled');assert.equal(outcome(result).lastDeliveryStage,'none');assert.equal(result.body.delivery,null);assert.equal(calls(f.db),1);
   assert.equal((await f.extension({operation:'inspect'})).body.explanations.some((e:any)=>e.code==='initiative_timing_feedback'),false);t.mock.restoreAll();
  }
+});
+
+test('unrecognized audio preempts output but cannot turn an unanswered opening into a reply',{timeout:20000},async t=>{
+ const f=await speechFixture(t,true);await f.ready();
+ const current=(await f.send('/api/runtime/v1/session-context')).body;
+ const audioInputId=randomUUID(),format={encoding:'pcm_s16le',sampleRateHz:16000,channels:1};
+ const send=(message:unknown)=>f.socket.send(JSON.stringify(message));
+ send({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),
+   sessionId:f.auth.sessionId,expectedSessionRevision:current.revision,endpointId:current.endpoint.endpointId,
+   audioInputId,format,assistantId:f.assistant.assistantId,relationshipId:f.rel.relationshipId}});
+ await until(()=>f.wire.some(e=>e.type==='accepted'||e.type==='error')||f.socket.readyState===WebSocket.CLOSED);
+ assert.ok(f.wire.some(e=>e.type==='accepted'),JSON.stringify(f.wire.map(e=>[e.type,e.problem?.code])));
+ const result=await f.extension(f.event());await f.completed;
+ const id=outcome(result).opportunityId;
+ assert.equal((await f.ack(result)).status,200);
+ send({type:'frame',audioInputId,frame:{frameId:randomUUID(),sequence:0,format,sampleOffset:0,
+   sampleCount:4800,dataBase64:Buffer.alloc(9600,1).toString('base64')}});
+ send({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800});
+ await until(()=>f.wire.some(e=>e.type==='stopPlayback'));
+ send({type:'playbackSettled',interactionTraceId:result.body.delivery.interactionId,outcome:'stopped',receivedSamples:10});
+ await until(()=>f.wire.some(e=>e.event?.payload.state==='failed'));
+ assert.equal(f.stt(),1);
+ const observed=outcome(await f.extension({operation:'inspect'}),id);
+ assert.equal(observed.response,'notObserved');
+ assert.equal(observed.lastDeliveryStage,'acknowledged');
+ assert.equal((await f.extension(f.event())).status,409);
+ assert.equal(f.model.length,1);
+ // The next real transcript may record one reply without a second opening.
+ (f.app as any).providers.stt.transcribe=async function*(){
+  yield {kind:'data',payload:{type:'committed',text:'Thanks for the greeting.'}};yield {kind:'terminal',outcome:'succeeded'};
+ };
+ (f.app as any).providers.inference.generate=async function*(){
+  yield {kind:'text',text:'{"version":"voice-response/1"}\n{"channel":"speech","text":"You are welcome."}\n'};
+  yield {kind:'done'};
+ };
+ send({type:'frame',audioInputId,frame:{frameId:randomUUID(),sequence:0,format,sampleOffset:0,
+   sampleCount:4800,dataBase64:Buffer.alloc(9600,1).toString('base64')}});
+ send({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800});
+ await until(()=>f.wire.some(e=>e.type==='transcript'&&e.state==='committed'));
+ await until(()=>f.wire.filter(e=>e.event?.payload.state==='completed').length>=2);
+ assert.equal(outcome(await f.extension({operation:'inspect'}),id).response,'replied');
+ assert.equal(calls(f.db),1);
+});
+
+test('failed social reply bookkeeping never blocks the user or invents a response',async t=>{
+ const f=await fixture(t);await f.ready();
+ const opening=await f.extension(f.event()),id=outcome(opening).opportunityId;
+ assert.equal(outcome(opening).state,'emitted');
+ f.db.exec("CREATE TRIGGER refuse_social_receipt BEFORE UPDATE OF outcome_json ON initiative_delivery WHEN json_extract(NEW.outcome_json,'$.response')='replied' BEGIN SELECT RAISE(ABORT,'synthetic bookkeeping failure'); END");
+ try{
+   const response=await fetch(f.base+'/api/runtime/v1/messages',{method:'POST',headers:f.headers,
+     body:JSON.stringify({assistantId:f.assistant.assistantId,relationshipId:f.rel.relationshipId,userInput:'Tell me about this example.'})});
+   assert.equal(response.status,200);
+   assert.match(await response.text(),/interaction.completed/);
+   const snapshot=await f.extension({operation:'inspect'});
+   assert.equal(outcome(snapshot,id).response,'notObserved');
+   assert.match(JSON.stringify(snapshot.body),/initiative_reply_unconfirmed/);
+   assert.doesNotMatch(JSON.stringify(snapshot.body),/synthetic bookkeeping failure/);
+   assert.equal((await f.extension(f.event())).status,409);
+   assert.equal(calls(f.db),1);
+ }finally{f.db.exec('DROP TRIGGER refuse_social_receipt');}
 });

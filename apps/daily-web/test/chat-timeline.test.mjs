@@ -68,6 +68,29 @@ test('the latest message shortcut follows the reader and live replies become sav
   }
   assert.equal(await local.locator('li:not([hidden])').count(),0);
   assert.doesNotMatch(await pane.innerText(),/Some message text is saved|Reply complete|Latest messages/);
+  // Choose an older entry part-way down the pane so wrapping before it
+  // matters. A pixel scrollTop alone cannot keep it in place after resize.
+  await pane.evaluate(node=>node.style.overflowAnchor='none'); // Engines without native scroll anchoring.
+  const focal=saved.locator('[data-entry-id]').nth(4);
+  const delta=()=>focal.evaluate(node=>node.getBoundingClientRect().top-node.closest('.room-scroll-body').getBoundingClientRect().top);
+  const frame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await focal.evaluate(node=>node.scrollIntoView({block:'start'}));
+  await frame();
+  const offset=await delta();
+  await jump.waitFor();
+  const draft=page.locator('#room-message');
+  await draft.fill('Preserve this selection');
+  await draft.evaluate(input=>input.setSelectionRange(9,13));
+  await page.locator('#activity-resize').press('End');
+  await frame();
+  assert.ok(Math.abs(await delta()-offset)<2,'anchor after changing preview size: '+await delta());
+  await page.locator('#open-settings').click();
+  await page.keyboard.press('Escape');
+  await frame();
+  assert.ok(Math.abs(await delta()-offset)<2,'anchor after returning from settings');
+  assert.deepEqual(await draft.evaluate(input=>[input.value,input.selectionStart,input.selectionEnd]),['Preserve this selection',9,13]);
+  await draft.fill('');
+  await scroll('bottom');
   await scroll('partial');
   assert.equal(await jump.isVisible(),false);
   await scroll('top');

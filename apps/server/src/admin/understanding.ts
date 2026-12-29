@@ -19,6 +19,11 @@ type Settings = {explorationShare:number;enabled:boolean;researchMode:string;pol
 type DiscoveryHost={preferenceRefs?:(scope:UnderstandingScope,topic:string)=>string[];configuration?:(scope:UnderstandingScope,id:string)=>RelationshipConfiguration|undefined;suppressCandidate?:(scope:UnderstandingScope,target:CandidateSuppression|undefined,request:Record<string,unknown>)=>'missing'|'applied'|'pending'|'conflict';rejectHypothesis?:(scope:UnderstandingScope,target:HypothesisRejection|undefined,request:Record<string,unknown>)=>'missing'|'applied'|'pending'|'conflict';snapshot:(scope:UnderstandingScope)=>Snapshot;evidenceAllowed:(scope:UnderstandingScope,refs:string[])=>boolean;sourceAllowed:(scope:UnderstandingScope,value:string)=>boolean;forget:(scope:UnderstandingScope,targets:{refs:string[];contentDigests:string[]}|undefined,request:Record<string,unknown>)=>"missing"|"applied"|"pending"|"conflict";feedback?:(scope:UnderstandingScope,request:Record<string,unknown>)=>{recordRef:string;replay:boolean};analysis?:()=>DiscoveryAnalysisPort|undefined;evidence?:(scope:UnderstandingScope,refs:string[])=>DiscoveryEvidence[];changed:()=>void};
 const validator=createContractValidator();
 const schema="https://lifestream.dev/contracts/understanding-api/1.0.0";
+function permitsTopic(settings:Settings|undefined,topic:string,refs:readonly string[]):boolean {
+  return !!settings?.enabled && (settings.researchMode==="providedOnly" ||
+    settings.researchMode==="approvedTopics"&&settings.approvedTopicRefs.includes(topic)) &&
+    !settings.excludedTopicRefs.includes(topic) && refs.every(ref=>!settings.excludedSourceRefs.includes(ref));
+}
 export class DiscoveryAdministration {
   readonly repository:UnderstandingRepository;
   private readonly coordinator=new UnderstandingWorkCoordinator({pressureAllowsWork:()=>process.memoryUsage().heapUsed<256*1024*1024});
@@ -188,9 +193,21 @@ export class DiscoveryAdministration {
     const snapshot=this.host.snapshot(scope),settings=snapshot.configuration?.extensions?.understanding as Settings|undefined;
     if(!settings?.enabled||settings.researchMode==="off")return extensionError(409,"discovery_disabled","Activate an enabled Discovery configuration before preparing sources.");
     if(request.purpose==="hypothesisAnalysis")return this.prepareAnalysis(scope,request,snapshot,settings,authorizationCurrent);
-    const sources=request.sources as Source[],topic=String(request.topicRef),refs=[...new Set([...request.evidenceRefs as string[],...this.host.preferenceRefs?.(scope,topic)??[]])],budget=settings.budget;
+    const sources=request.sources as Source[],topic=String(request.topicRef),budget=settings.budget;
+    const requested=[...request.evidenceRefs as string[],...sources.map(item=>item.sourceRef)];
+    if(!authorizationCurrent()||!permitsTopic(settings,topic,requested)||!this.host.sourceAllowed(scope,topic))
+      return extensionError(409,"discovery_admission_denied","Current topic or source use is denied.");
+    const refs=[...new Set([...request.evidenceRefs as string[],...this.host.preferenceRefs?.(scope,topic)??[]])];
     if(!sources.length)return extensionError(409,"acquisition_unavailable","No configured network acquisition capability is available. Select and supply authorized source material.");
-    const current=()=>!this.closed&&process.memoryUsage().heapUsed<budget.workerMemoryMiB!*1024*1024&&authorizationCurrent()&&snapshot.boundary===this.host.snapshot(scope).boundary&&this.host.evidenceAllowed(scope,refs)&&this.host.sourceAllowed(scope,topic)&&sources.every(source=>this.host.sourceAllowed(scope,source.sourceRef)&&this.host.sourceAllowed(scope,source.content)&&Date.parse(source.retrievedAt)+budget.briefFreshnessSeconds!*1000>Date.now());
+    const current=()=>{
+      if(this.closed||!authorizationCurrent()||process.memoryUsage().heapUsed>=budget.workerMemoryMiB!*1024*1024)return false;
+      const live=this.host.snapshot(scope),policy=live.configuration?.extensions?.understanding as Settings|undefined;
+      return snapshot.boundary===live.boundary && permitsTopic(policy,topic,[...requested,...refs]) &&
+        this.host.sourceAllowed(scope,topic)&&refs.every(ref=>this.host.sourceAllowed(scope,ref))&&
+        sources.every(source=>policy!.policyRefs.includes(source.policyRef)&&this.host.sourceAllowed(scope,source.sourceRef)&&
+          this.host.sourceAllowed(scope,source.content)&&Date.parse(source.retrievedAt)+budget.briefFreshnessSeconds!*1000>Date.now())&&
+        this.host.evidenceAllowed(scope,refs)&&authorizationCurrent();
+    };
     try{
       if(refs.length>24)throw new Error("Too many current evidence references");
       if(!current()||settings.excludedTopicRefs.includes(topic)||sources.some(source=>settings.excludedSourceRefs.includes(source.sourceRef)))throw new Error("Current source, evidence or topic use is denied");
@@ -208,7 +225,7 @@ export class DiscoveryAdministration {
       if(dependencyRefs.length>31)throw new Error("Too many dependency references for parent and candidates");
       const work:UnderstandingRecord={...scope,schemaVersion:"1.0.0",recordType:"work",workId:randomUUID(),revision:1,topicRef:topic,purpose:request.purpose,state:"queued",executionMode:"normal",idempotencyKey:request.idempotencyKey,configurationRef,policyRefs:[...new Set(sources.map(source=>source.policyRef))],dependencyRefs,capabilityInvocationRef:null,admissionReceiptRef:null,createdAt:new Date(now).toISOString(),deadlineAt:new Date(now+budget.jobDeadlineSeconds!*1000).toISOString(),expiresAt:new Date(now+budget.pendingJobTtlSeconds!*1000).toISOString(),budget:structuredClone(budget),producedRefs:[],lastOutcome:"notRun",reason:"Queued supplied-source preparation; no external acquisition."};
       const {idempotencyKey:_key,...semanticRequest}=request;
-      const admitted=this.repository.admit(scope,work,understandingDigest(request),understandingDigest([semanticRequest,snapshot.boundary]),snapshot.boundary,()=>current(),{share:settings.explorationShare,approvedTopicRefs:settings.approvedTopicRefs.filter(ref=>!settings.excludedTopicRefs.includes(ref)&&this.host.sourceAllowed(scope,ref))});
+      const admitted=this.repository.admit(scope,work,understandingDigest(request),understandingDigest([semanticRequest,snapshot.boundary]),snapshot.boundary,()=>current(),{share:settings.explorationShare,approvedTopicRefs:settings.approvedTopicRefs.filter(ref=>!settings.excludedTopicRefs.includes(ref)&&this.host.sourceAllowed(scope,ref))},"dependencies");
       if(admitted.replay)return this.response(scope,operation,[admitted.record],"Existing admission; no repeated preparation.");
       const key=String(work.workId);
       const run=async(attempt:number):Promise<void>=>{
@@ -246,14 +263,29 @@ export class DiscoveryAdministration {
       if(!refs.length||refs.length>24||!this.host.evidence||budget.analysisCallsPerJob!<1||!settings.policyRefs.length||settings.excludedTopicRefs.includes(topic))throw new Error("Current evidence, topic policy and analysis budget are required");
       if(settings.researchMode==="approvedTopics"&&!settings.approvedTopicRefs.includes(topic))throw new Error("Topic is not approved");
       if((request.sources as unknown[]).length)throw new Error("Prepare supplied sources separately; hypothesis analysis consumes scoped personal evidence without acquiring topic material");
-      const evidence=this.host.evidence(scope,refs);if(evidence.length!==refs.length||new Set(refs).size!==refs.length||new Set(evidence.map(item=>item.ref)).size!==refs.length||evidence.some(item=>!refs.includes(item.ref)))throw new Error("Some selected evidence is unavailable");
-      const current=()=>{const livePort=this.host.analysis?.(),liveEvidence=this.host.evidence?.(scope,refs)??[];return !this.closed&&authorizationCurrent()&&snapshot.boundary===this.host.snapshot(scope).boundary&&livePort?.identity===port.identity&&livePort?.preemptionBoundMs===port.preemptionBoundMs&&livePort?.slotReleaseBoundMs===port.slotReleaseBoundMs&&liveEvidence.length===evidence.length&&liveEvidence.every((item,index)=>item.ref===evidence[index]?.ref&&item.revision===evidence[index]?.revision&&item.content===evidence[index]?.content)&&this.host.evidenceAllowed(scope,refs)&&this.host.sourceAllowed(scope,topic)&&process.memoryUsage().heapUsed<budget.workerMemoryMiB!*1024*1024;};
+      const permitted=()=>{
+        if(this.closed||!authorizationCurrent())return false;
+        const live=this.host.snapshot(scope),policy=live.configuration?.extensions?.understanding as Settings|undefined;
+        return snapshot.boundary===live.boundary&&permitsTopic(policy,topic,refs)&&
+          this.host.sourceAllowed(scope,topic)&&refs.every(ref=>this.host.sourceAllowed(scope,ref))&&
+          this.host.evidenceAllowed(scope,refs)&&authorizationCurrent();
+      };
+      if(!permitted())throw new Error("Current analysis scope denied");
+      const evidence=structuredClone(this.host.evidence(scope,refs));if(evidence.length!==refs.length||new Set(refs).size!==refs.length||new Set(evidence.map(item=>item.ref)).size!==refs.length||evidence.some(item=>!refs.includes(item.ref)))throw new Error("Some selected evidence is unavailable");
+      const current=()=>{
+        if(!permitted()||process.memoryUsage().heapUsed>=budget.workerMemoryMiB!*1024*1024)return false;
+        const livePort=this.host.analysis?.();
+        if(livePort?.identity!==port.identity||livePort.preemptionBoundMs!==port.preemptionBoundMs||
+           livePort.slotReleaseBoundMs!==port.slotReleaseBoundMs)return false;
+        const liveEvidence=this.host.evidence?.(scope,refs)??[];
+        return liveEvidence.length===evidence.length&&understandingDigest(liveEvidence)===understandingDigest(evidence)&&permitted();
+      };
       if(!current())throw new Error("Current analysis scope denied");
       const now=Date.now(),key=randomUUID(),configurationRef=`relationship-configuration:${snapshot.configuration!.configurationId}:${snapshot.configuration!.revision}`;
       const dependencyRefs=[`snapshot:${snapshot.boundary}`,`analysis-provider:${understandingDigest(port.identity)}`,...evidence.map(e=>`evidence:${e.ref}:${e.revision}`)];
       const work:UnderstandingRecord={...scope,schemaVersion:"1.0.0",recordType:"work",workId:key,revision:1,topicRef:topic,purpose:"hypothesisAnalysis",state:"queued",executionMode:"normal",idempotencyKey:request.idempotencyKey,configurationRef,policyRefs:settings.policyRefs,dependencyRefs,capabilityInvocationRef:null,admissionReceiptRef:null,createdAt:new Date(now).toISOString(),deadlineAt:new Date(now+budget.jobDeadlineSeconds!*1000).toISOString(),expiresAt:new Date(now+budget.pendingJobTtlSeconds!*1000).toISOString(),budget:structuredClone(budget),producedRefs:[],lastOutcome:"notRun",reason:"Queued bounded competing-hypothesis analysis; canonical user evidence remains unchanged."};
       const {idempotencyKey:_key,...semantic}=request;
-      const admitted=this.repository.admit(scope,work,understandingDigest(request),understandingDigest([semantic,snapshot.boundary,port.identity]),snapshot.boundary,()=>current(),{share:settings.explorationShare,approvedTopicRefs:settings.approvedTopicRefs.filter(ref=>!settings.excludedTopicRefs.includes(ref)&&this.host.sourceAllowed(scope,ref))});
+      const admitted=this.repository.admit(scope,work,understandingDigest(request),understandingDigest([semantic,snapshot.boundary,port.identity]),snapshot.boundary,()=>current(),{share:settings.explorationShare,approvedTopicRefs:settings.approvedTopicRefs.filter(ref=>!settings.excludedTopicRefs.includes(ref)&&this.host.sourceAllowed(scope,ref))},"dependencies");
       if(admitted.replay)return this.response(scope,"prepare",[admitted.record],"Existing analysis admission; no repeated provider call.");
       const run=async(attempt:number):Promise<void>=>{
         if(this.closed)return;

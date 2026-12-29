@@ -1,0 +1,88 @@
+{
+  "revisions": {
+    "application": "be8452e33c1c658d1fa2329128bfeea576d65a56",
+    "specification": "db6a85d6eb648d02e8c199adf7677aecd35a5ce7",
+    "consumer": "bae915dcdcea53e729498b312f6cd75cade7a41f"
+  },
+  "previous": "implementation/evidence/ios-matched-december.json",
+  "status": "implementationCompleteVerificationPending",
+  "provenance": "Same synthetic package workflow, inputs and flags as the previous record. The candidate incorporates the new native sample timeline and post-animation ownership check.",
+  "clockTarget": {
+    "sourceCount": 68,
+    "objectCount": 69,
+    "resourceCount": 2,
+    "target": "AssistantCore",
+    "completeOriginalTarget": true,
+    "receiptSHA256": "9456b177d23e1d5205301792ef9dd2fb3743baa42bd936ea256603f4dbe23a82",
+    "actualCompilerArgvSHA256": "9c1e4e196a78acf9f9336a9cc2d309a273e97692b550b9fcf91d77dd09a666d2"
+  },
+  "assetPins": {
+    "expectedCatalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+    "packagedAppJSSHA256": "59cc69dd989c3f8b583571be1568eba6cdec8ea85324e0fe81b428629687acfb",
+    "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+    "rendererManifestSHA256": "ba6638f5c58b7130c409117c2ed97104fbde8d58279efd7ceead881069dae836",
+    "contentSecurityPolicySHA256": "8660da6895ee513572b21e659f48abc560f7260df65aa113cd47d0828b32fe74"
+  },
+  "results": {
+    "builds": [
+      "unsigned Debug iOS Simulator",
+      "unsigned Release iPhoneOS"
+    ],
+    "products": 3,
+    "orderedSwapsEach": 6,
+    "appearancesEach": 4,
+    "adapterLossEach": "passed",
+    "screensInspected": 30,
+    "releaseSigning": "unsigned artifacts rejected (expected)",
+    "physicalOrHuman": false
+  },
+  "widerRegressionAtEarlierMilestone": [
+    {
+      "source": "55a7415e766f4a055851e832abb013f5e4d7bd28",
+      "checks": {
+        "pnpm test": [
+          3725,
+          13
+        ],
+        "pnpm test:browser-surface": [
+          227,
+          0
+        ],
+        "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/*.test.mjs": [
+          1208,
+          4
+        ]
+      },
+      "columns": [
+        "passed",
+        "skipped"
+      ],
+      "buildTypecheckLintAndRoster": "passed"
+    },
+    {
+      "source": "a882bed3d49c3c0b88b662b841ebec0f5432466f",
+      "checks": {
+        "npm --prefix apps/ios run test:native": [
+          432,
+          0
+        ],
+        "npm --prefix apps/ios run test:current": [
+          265,
+          23
+        ]
+      },
+      "columns": [
+        "passed",
+        "skipped"
+      ],
+      "retained": {
+        "explicitExternalQualification": 15,
+        "otherAbsentInputs": 8
+      }
+    }
+  ],
+  "exclusions": [
+    "No signing, installation, live background, actual sensor access, user acceptance or selected provider timing.",
+    "No change to historical release evidence. A current suite never substitutes for unavailable pinned archives."
+  ]
+}

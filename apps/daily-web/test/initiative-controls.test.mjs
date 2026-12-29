@@ -17,7 +17,9 @@ const projectedRecords=parents=>parents.map(parent=>projectExtension('initiative
 
 const dto=(operation='inspect')=>({schemaVersion:'1.0.0',relationshipId:id(7),operation,activeConfigurationId:id(8),records:[{recordType:'configuration',assistantId:id(3),userId:id(1),relationshipId:id(7),configurationId:id(8),revision:2,lifecycle:'active',proactiveness:3}],explanations:[],activeStateChanged:operation!=='inspect',delivery:null});
 function fixture({realCoordinator=false}={}){
- const document=new EventTarget(),window=new EventTarget();document.hidden=false;document.documentElement={dataset:{audienceProtected:'false'}};
+ const document=new EventTarget(),window=new EventTarget();document.hidden=false;
+ const journal=new Map();
+ window.sessionStorage={getItem:key=>journal.get(key)??null,setItem:(key,value)=>journal.set(key,value)};document.documentElement={dataset:{audienceProtected:'false'}};
  class Element extends EventTarget{
   constructor(tag){super();this.tagName=tag;this.children=[];this.hidden=false;this.inert=false;this.disabled=false;this.text='';this.attrs={};this.dataset={};}
   get isConnected(){return this===document.body||!!this.parent?.isConnected;}
@@ -143,8 +145,18 @@ test('ambiguity remains tied to its original relationship and survives leaving a
  const f=fixture();t.after(()=>f.view.dispose());f.hook=()=>{throw Error('ambiguous transport');};f.review();await f.confirm();const original=f.owner.relationship;f.owner.relationship={...original,id:id(90)};f.view.invalidate();assert.equal(f.review(),true);f.click('Keep current attention');f.owner.relationship=original;f.view.invalidate();assert.equal(f.review(),false);assert.equal(f.click('Clear temporary attention'),false);assert.equal(f.calls.length,1);
 });
 
-test('a definitive original refusal permits a newly reviewed command; failed output retirement sends none',async t=>{
+test('only an undispatched command or a confirmed processing marker permits another review',async t=>{
  for(const phase of ['output','request'])await t.test(phase,async t=>{
-  const f=fixture();t.after(()=>f.view.dispose());if(phase==='output')f.stopHook=()=>false;else f.hook=()=>{throw Object.assign(Error('original refused request'),{status:403});};f.review();assert.equal(await f.confirm(),false);f.view.invalidate();assert.equal(f.review(),true);assert.equal(f.calls.length,phase==='request'?1:0);
+  const f=fixture();t.after(()=>f.view.dispose());if(phase==='output')f.stopHook=()=>false;else f.hook=()=>{throw Object.assign(Error('original refused request'),{status:403});};f.review();assert.equal(await f.confirm(),false);f.view.invalidate();
+  assert.equal(f.calls.length,phase==='request'?1:0);
+  if(phase==='request'){
+   // HTTP 403 on a later attempt is not proof a previous write never committed.
+   assert.equal(f.review(),false);
+   f.hook=body=>({...body,schemaVersion:'1.0.0',relationshipId:f.owner.relationship.id,state:'recorded',currentMode:'clear',endsAt:null,mutationDispatched:false});
+   assert.equal(await f.click('Reconcile attention'),true);
+   assert.equal(f.calls.length,2);
+   assert.equal(f.calls[1].body.idempotencyKey,f.calls[0].body.idempotencyKey);
+  }
+  assert.equal(f.review(),true);
  });
 });

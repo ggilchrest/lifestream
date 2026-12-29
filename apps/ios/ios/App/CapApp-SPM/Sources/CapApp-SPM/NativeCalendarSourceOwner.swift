@@ -229,12 +229,22 @@ final class NativeCalendarSourceOwner {
     }
     func savedHealthRecoveryStatus()->[String:Any]{
         refreshSavedRecoveryChoiceFlags()
+        // An ambiguous protective write revokes admission to the original
+        // store. Its uncertainty still outranks the cached pre-Stop choice.
+        // Only publish it to the same foreground owner. Neither the stale
+        // flags nor a token for another restoration are safe during the hold.
+        let scoped=savedForegroundAllowed && resources.protectedAvailable() && controlBinding.map(current)==true
+        let unconfirmed=scoped && controlRuntime?.savedSelectionPersistence=="unconfirmed"
+        let choices=scoped && !unconfirmed ? savedRecoveryChoices.filter { row in
+            controlRuntime === row.3 && row.2==controlBinding && current(row.2)
+        } : []
         let known=foregroundSavedRuntime?.savedSelectionPersistence ?? "notLoaded"
         let preference:String
-        if known != "notLoaded"{preference=known}
-        else if savedRecoveryChoices.count==1{let value=savedRecoveryChoices[0].1;preference=value.requiresRebind ? "requiresRebind":value.updatesEnabled ? "savedEnabled":"savedDisabled"}
+        if unconfirmed{preference="unconfirmed"}
+        else if known != "notLoaded"{preference=known}
+        else if choices.count==1{let value=choices[0].1;preference=value.requiresRebind ? "requiresRebind":value.updatesEnabled ? "savedEnabled":"savedDisabled"}
         else{preference="notLoaded"}
-        return reply(savedRecoveryJob==nil ? savedRecoveryState:"pending","saved_selection_only",["choices":savedRecoveryChoices.map{token,value,_,_ in ["choice":token.uuidString.lowercased(),"updatesEnabled":value.updatesEnabled,"requiresRebind":value.requiresRebind,"selectedCount":value.plans.count]},"continuity":"boundedForegroundRecovery","persistence":preference,"drain":savedRecoveryJob != nil || controlRuntime?.choiceAdmissionAvailable==false ? "pending":"drained"])
+        return reply(savedRecoveryJob==nil ? savedRecoveryState:"pending","saved_selection_only",["choices":choices.map{token,value,_,_ in ["choice":token.uuidString.lowercased(),"updatesEnabled":value.updatesEnabled,"requiresRebind":value.requiresRebind,"selectedCount":value.plans.count]},"continuity":"boundedForegroundRecovery","persistence":preference,"drain":savedRecoveryJob != nil || controlRuntime?.choiceAdmissionAvailable==false ? "pending":"drained"])
     }
     func savedHealthRecoveryChoice(input:[String:Any],completion:@escaping([String:Any])->Void){
         let operation=input["operation"] as? String
@@ -411,7 +421,7 @@ final class NativeCalendarSourceOwner {
                 let descriptor=NativeHealthSetupDescriptor(selector:"saved-health-"+UUID().uuidString.lowercased(),revision:value.policyRevision,title:"Apple Health",destinationLabel:binding.origin,namespace:value.namespace,configuration:config,localSetup:.confirmExistingLocal)
                 guard valid(),let profile=NativeHealthConnectionOwner.Profile(descriptor:descriptor),connection.installHealthConfiguration(profile,runtime:runtime) else{finish("originalOwnerHeld");return}
                 runtime.restoreSavedHealthSelection(value,configuration:config,manual:manualChoice != nil,current:{valid() && self.current(binding)}){[self] result in
-                    DispatchQueue.main.async{[self] in
+                    DispatchQueue.main.async{[self,runtime] in
                         guard valid(),current(binding),case .success = result else{finish("policyOrLocalStateUnavailable");return}
                         savedHandbackSDK=nil
                         if value.updatesEnabled{
@@ -491,7 +501,7 @@ final class NativeCalendarSourceOwner {
                 guard current(binding),active==id else{throw NativeCalendarAdmissionError.stale}
                 let access=original.access(category:"CalendarEvent")
                 guard access == .fullRead,current(binding),active==id else{throw NativeCalendarAdmissionError.stale}
-                let values=try original.eventCalendars(current:{[self] in active==id && current(binding)})
+                let values=try original.eventCalendars(current:{[self] in self.active==id && self.current(binding)})
                 guard current(binding),active==id else{throw NativeCalendarAdmissionError.stale}
                 let zone=original.capturedDefaultTimeZone
                 guard values.count<=256,values.allSatisfy(\.valid),Set(values.map{Data($0.containerID.utf8)}).count==values.count,current(binding) else{throw NativeCalendarAdmissionError.invalid}
@@ -553,7 +563,7 @@ final class NativeCalendarSourceOwner {
                 guard binding==catalog.binding,self.catalog === catalog,current(catalog.binding),active==id else{throw NativeCalendarAdmissionError.stale}
                 let access=catalog.sdk.access(category:"CalendarEvent")
                 guard access == .fullRead,current(catalog.binding),active==id,self.catalog === catalog else{throw NativeCalendarAdmissionError.stale}
-                let now=try catalog.sdk.eventCalendars(current:{[self] in active==id && current(catalog.binding) && self.catalog === catalog})
+                let now=try catalog.sdk.eventCalendars(current:{[self] in self.active==id && self.current(catalog.binding) && self.catalog === catalog})
                 guard chosen.allSatisfy({selected in now.filter{$0==selected}.count==1}),current(catalog.binding),let plan=settings.plan(anchor:resources.clock(),selectedCalendars:chosen.count,limits:resources.limits) else{throw NativeCalendarAdmissionError.invalid}
                 guard current(catalog.binding),self.catalog === catalog else{throw NativeCalendarAdmissionError.stale}
                 let original=Preview(catalog,chosen,plan);preview=original
@@ -652,7 +662,7 @@ final class NativeCalendarSourceOwner {
                 guard actual==b,current(b),active==id else{throw NativeCalendarAdmissionError.stale}
                 let access=preview.catalog.sdk.access(category:"CalendarEvent")
                 guard access == .fullRead,current(b),active==id,self.preview === preview else{throw NativeCalendarAdmissionError.stale}
-                let metadata=try preview.catalog.sdk.eventCalendars(current:{[self] in active==id && current(b) && self.preview === preview})
+                let metadata=try preview.catalog.sdk.eventCalendars(current:{[self] in self.active==id && self.current(b) && self.preview === preview})
                 guard metadata.count<=256,preview.selected.allSatisfy({selected in metadata.filter{$0==selected}.count==1}),current(b) else{throw NativeCalendarAdmissionError.stale}
                 let runtime=try originalRoot(b),enroll=try command(b,enrollment:nil,action:["kind":"enroll"])
                 control(enroll,reconcile:false,id:id,binding:b,runtime:runtime){[self] outcome in
@@ -1076,7 +1086,7 @@ extension NativeCalendarSourceOwner {
         guard Set(input.keys)==["humanConfirmed"],NativeCalendarContext.bool(input["humanConfirmed"],true),active==nil,!composed,!controlRetiring,
               let runtime=controlRuntime,connection.host.runtime === runtime else{completion(remoteHealthReply("unavailable","configured_health_required"));return}
         let id=UUID();active=id;remoteHealthCatalog=nil;remoteHealthReview=nil;healthLocalReturnReview=nil
-        snapshot(id){[self] b in
+        snapshot(id){[self,runtime] b in
             guard let b,current(b),let previous=controlBinding,previous.origin==b.origin,previous.human==b.human,previous.session==b.session,previous.endpoint==b.endpoint,previous.epoch==b.epoch else{remoteHealthFinish(id,b,remoteHealthReply("held","context_changed"),completion);return}
             controlBinding=b
             let state=connection.beginConfiguredHealthSettings(runtime:runtime,current:{[weak self,weak runtime] in guard let self,let runtime else{return false};return self.current(b) && self.controlRuntime === runtime && self.connection.host.runtime === runtime})
@@ -1129,8 +1139,8 @@ extension NativeCalendarSourceOwner {
             NativeHealthInventory(transport:transport).fetch(expectedEndpoint:b.endpoint){[self] result in do{
                 guard current(b),case .success(let inventory)=result,try remoteHealthFingerprint(inventory)==review.fingerprint else{throw NativeCalendarAdmissionError.stale}
                 runtime.confirmConfiguredHealthLocal(expected:review.expected,terminal:review.terminal,selected:Set(review.configuration.plans.map(\.category)),custody:{value,binding in try storage.acquire(storage:value,binding:binding)},owner:self,current:{self.active==id && self.current(b) && self.controlRuntime === runtime},makeCurrency:{binding in guard self.active==id,self.current(b) else{return nil};return .init(owner:self,binding:binding)}){[self] outcome in DispatchQueue.main.async{
-                    guard case .healthLocal(let local)=outcome else{remoteHealthFinish(id,b,remoteHealthReply("localDeferred","remote_saved_local_confirmation_unavailable",["remoteSaved":true]),completion);return}
-                    snapshot(id){[self] after in do{
+                    guard case .healthLocal(let local)=outcome else{self.remoteHealthFinish(id,b,self.remoteHealthReply("localDeferred","remote_saved_local_confirmation_unavailable",["remoteSaved":true]),completion);return}
+                    self.snapshot(id){[self] after in do{
                         guard after==b,current(b),connection.configuredHealthSettingsControl,connection.host.runtime === runtime else{throw NativeCalendarAdmissionError.stale}
                         let descriptor=NativeHealthSetupDescriptor(selector:"configured-health-"+UUID().uuidString.lowercased(),revision:local.revision,title:"Apple Health",destinationLabel:b.origin,namespace:local.namespace,configuration:review.configuration,localSetup:.confirmExistingLocal,configuredLocalConfirmed:true)
                         guard let profile=NativeHealthConnectionOwner.Profile(descriptor:descriptor),connection.installHealthConfiguration(profile,runtime:runtime) else{throw NativeCalendarAdmissionError.unavailable}

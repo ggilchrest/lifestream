@@ -85,10 +85,10 @@ function currentResult(value, frameId) {
  */
 export class CameraFrameTransport {
   constructor({source,api,scope,lease,negotiation,endpointClockId,localExpiresMonotonicMs,signal,
-    isCurrent = () => true,onObservation = () => {},onEnded = () => {},
+    isCurrent = () => true,onObservation = () => {},onInterpretation=()=>{},onEnded = () => {},
     now = () => performance.now(),newId = () => crypto.randomUUID(),schedule = (fn,ms) => setTimeout(fn,ms),cancel = timer => clearTimeout(timer),
     encode = encodeCameraFrame,digest = sha256}) {
-    Object.assign(this,{source,api,scope,endpointClockId,signal,isCurrent,onObservation,onEnded,now,newId,schedule,cancel,encode,digest});
+    Object.assign(this,{source,api,scope,endpointClockId,signal,isCurrent,onObservation,onInterpretation,onEnded,now,newId,schedule,cancel,encode,digest});
     this.epoch = 0; this.sequence = 0; this.lastCapture = -Infinity; this.lastSend = -Infinity; this.lastNow = now();
     this.stopped = false; this.suspended = false; this.usableUntil = 0;
     this.configure({lease,negotiation,localExpiresMonotonicMs});
@@ -165,6 +165,8 @@ export class CameraFrameTransport {
     const operation = {epoch,body:request.body,controller:new AbortController(),deadline:Math.min(this.expires,this.now() + this.limits.requestDeadlineMs)};
     this.inflight = operation; this.lastSend = this.now();
     try {
+      this.onInterpretation(true);
+      if(!this.current(epoch))return;
       const value = await this.api(`/api/runtime/vision/v1/sessions/${encodeURIComponent(this.scope.sessionId)}/batches`,
         {method:'POST',body:request.body,headers:request.headers,signal:operation.controller.signal});
       if (!this.current(epoch)) return;
@@ -179,6 +181,7 @@ export class CameraFrameTransport {
       wipe(operation.body);
       if (this.inflight === operation) {
         this.inflight = null;
+        if(this.current(epoch))this.onInterpretation(false);
         // Pace from receipt, not only request-send time: varying network delay
         // must not squeeze two host admissions inside its minimum interval.
         this.lastSend = this.now();
@@ -187,7 +190,7 @@ export class CameraFrameTransport {
   }
   suspend() {
     if (this.stopped) return;
-    this.suspended = true; ++this.epoch;
+    this.suspended = true; ++this.epoch;this.onInterpretation(false);
     wipe(this.pending?.bytes); this.pending = null;
     this.encoding?.controller.abort(); wipe(this.encoding?.bytes); releaseFrame(this.encoding?.frame); if (this.encoding) this.encoding.frame = null;
     this.observation(false);
@@ -202,7 +205,7 @@ export class CameraFrameTransport {
   fail(message) { this.stop(); this.onEnded(message); }
   stop() {
     if (this.stopped) return;
-    this.stopped = true; ++this.epoch; this.cancel(this.timer);
+    this.stopped = true; ++this.epoch; this.cancel(this.timer);this.onInterpretation(false);
     this.signal?.removeEventListener('abort',this.abort);
     this.encoding?.controller.abort(); wipe(this.encoding?.bytes); releaseFrame(this.encoding?.frame); if (this.encoding) this.encoding.frame = null;
     this.inflight?.controller.abort(); wipe(this.inflight?.body);

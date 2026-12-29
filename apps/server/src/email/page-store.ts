@@ -56,7 +56,7 @@ export class EmailPageStore {
         const received = 'message' in entry ? Date.parse(entry.message.receivedAt) : NaN;
         const deadline = 'triage' in entry && entry.triage.deadline !== null ? Date.parse(entry.triage.deadline) : NaN;
         const alertExpires = live && !account.catching_up && !page.replay && account.urgent && alertsAllowed &&
-          'triage' in entry && entry.triage.classification === 'urgent' &&
+          'triage' in entry && !entry.triage.coverage?.partial && entry.triage.classification === 'urgent' &&
           received <= now && received > now - 300_000 && deadline > now ? Math.min(received + 300_000, deadline) : null;
         const row = tx.get<{ id: string }>(
           'INSERT INTO email_signal_item(account_id, source_key, id, stage, preview_ref, expires_at, alert_pending, alert_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +

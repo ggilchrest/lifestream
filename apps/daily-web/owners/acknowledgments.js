@@ -30,25 +30,53 @@ export class AcknowledgmentCache {
  constructor({audio,current,manifest,artifact,mode=()=>({requiresSync:true}),preview=false,onMeasure=()=>{}}){Object.assign(this,{audio,current,fetchManifest:manifest,artifact,mode,preview,onMeasure});this.epoch=0;this.entries=new Map();this.seen=new Set();this.snapshot=null;this.calibration=uncalibrated;this.playing=null;this.previous=null;}
  clockCalibration(){return this.snapshot&&this.current()?this.calibration:uncalibrated;}
  async refresh(){
-  if(!this.current())return;const ticket=this.epoch;this.controller?.abort();const controller=this.controller=new AbortController();
+  if(!this.current()){this.clear();return;}
+  const ticket=this.epoch,previous=this.controller,controller=this.controller=new AbortController();
+  previous?.abort();
+  const owns=()=>this.controller===controller&&ticket===this.epoch&&!controller.signal.aborted;
+  const current=()=>{
+   if(!owns())return false;
+   if(!this.current()){this.clear();return false;}
+   return owns();
+  };
   try{
-   const sentMs=performance.now(),m=await this.fetchManifest(controller.signal),receivedMs=performance.now();if(ticket!==this.epoch||!this.current()||controller.signal.aborted)return;
-   if(m.schemaVersion!=='1.0.0'||!Array.isArray(m.clips)||m.clips.length>5||typeof m.binding!=='string'||!Number.isInteger(m.revision))throw Error('Invalid acknowledgment manifest.');
+   if(!current())return;
+   const sentMs=performance.now(),m=await this.fetchManifest(controller.signal),receivedMs=performance.now();if(!current())return;
+   if(m?.schemaVersion!=='1.0.0'||typeof m.enabled!=='boolean'||!Array.isArray(m.clips)||m.clips.length>5||
+      !m.binding||typeof m.binding!=='string'||!Number.isSafeInteger(m.revision)||m.revision<0||
+      m.clips.some(c=>typeof c?.id!=='string'||!c.id)||new Set(m.clips.map(c=>c.id)).size!==m.clips.length)
+    throw Error('Invalid acknowledgment manifest.');
    const calibration=calibrate(m.timing,sentMs,receivedMs);
-   if(this.snapshot?.revision===m.revision&&this.snapshot?.binding===m.binding&&this.entries.size===m.clips.length){this.calibration=calibration;if(!this.preview)this.onMeasure({kind:'acknowledgment-clock-calibration',clockCalibration:calibration});return;}
-   this.stop();this.entries.clear();this.snapshot=null;this.calibration=uncalibrated;
+   const prior=this.snapshot;
+   if(prior?.revision===m.revision&&prior.binding===m.binding&&prior.assistantId===m.assistantId&&
+      prior.enabled===m.enabled&&this.entries.size===m.clips.length&&JSON.stringify(prior.clips)===JSON.stringify(m.clips)){
+    this.calibration=calibration;
+    if(!this.preview)this.onMeasure({kind:'acknowledgment-clock-calibration',clockCalibration:calibration});
+    return;
+   }
+   this.stop();if(!current())return;
+   this.entries.clear();this.snapshot=null;this.calibration=uncalibrated;
    const entries=new Map();
    if(m.enabled||this.preview)for(const clip of m.clips){
+    if(!current())return;
     try{
      const a=clip.audio;if(a?.format!=='pcm_s16le'||a.sampleRateHz!==48000||a.channels!==1||!Number.isInteger(a.bytes)||a.bytes<2||a.bytes>288000||a.bytes%2||a.durationMs!==a.bytes/96)continue;
-     const bytes=await this.artifact('audio',a.sha256,controller.signal);if(bytes.byteLength!==a.bytes||await sha(bytes)!==a.sha256)continue;
-     const audio=this.audio();if(!audio||ticket!==this.epoch||!this.current()||controller.signal.aborted)return;const buffer=audio.createBuffer(1,a.bytes/2,48000),values=buffer.getChannelData(0),view=new DataView(bytes);for(let i=0;i<values.length;i++)values[i]=view.getInt16(i*2,true)/32768;
-     let track=null;if(clip.synchronized&&clip.visemes){const data=await this.artifact('visemes',clip.visemes.sha256,controller.signal);if(data.byteLength<=100000&&data.byteLength===clip.visemes.bytes&&await sha(data)===clip.visemes.sha256){const candidate=JSON.parse(new TextDecoder().decode(data));if(trackValid(candidate,clip)){const claimedAmplitude=candidate.cueSet===PCM_AMPLITUDE_CUE_SET||candidate.analysisRevision===PCM_AMPLITUDE_ANALYSIS_REVISION;if(!claimedAmplitude||amplitudeTrack(candidate)&&validAmplitudeTrack(candidate,values))track=candidate;}}}
+     const bytes=await this.artifact('audio',a.sha256,controller.signal);if(!current())return;
+     if(bytes.byteLength!==a.bytes||await sha(bytes)!==a.sha256)continue;
+     const audio=this.audio();if(!audio||!current())return;const buffer=audio.createBuffer(1,a.bytes/2,48000),values=buffer.getChannelData(0),view=new DataView(bytes);for(let i=0;i<values.length;i++)values[i]=view.getInt16(i*2,true)/32768;
+     let track=null;if(clip.synchronized&&clip.visemes){const data=await this.artifact('visemes',clip.visemes.sha256,controller.signal);if(!current())return;if(data.byteLength<=100000&&data.byteLength===clip.visemes.bytes&&await sha(data)===clip.visemes.sha256){const candidate=JSON.parse(new TextDecoder().decode(data));if(trackValid(candidate,clip)){const claimedAmplitude=candidate.cueSet===PCM_AMPLITUDE_CUE_SET||candidate.analysisRevision===PCM_AMPLITUDE_ANALYSIS_REVISION;if(!claimedAmplitude||amplitudeTrack(candidate)&&validAmplitudeTrack(candidate,values))track=candidate;}}}
+     if(!current())return;
      entries.set(clip.id,{clip,buffer,track});
-    }catch(error){if(error.name==='AbortError')return;/* One broken pair must not discard other usable clips. */}
+    }catch(error){if(!current()||error?.name==='AbortError')return;/* One broken pair must not discard other usable clips. */}
    }
-   if(ticket!==this.epoch||!this.current()||controller.signal.aborted)return;this.snapshot=m;this.entries=entries;this.calibration=calibration;if(!this.preview)this.onMeasure({kind:'acknowledgment-clock-calibration',clockCalibration:calibration});
-  }catch(error){if(ticket===this.epoch&&error.name!=='AbortError'){this.stop();this.snapshot=null;this.calibration=uncalibrated;this.entries.clear();}}
+   if(!current())return;this.snapshot=structuredClone(m);this.entries=entries;this.calibration=calibration;if(!this.preview)this.onMeasure({kind:'acknowledgment-clock-calibration',clockCalibration:calibration});
+  }catch{
+   // An aborted request may reject with a normal network error after a
+   // newer catalog is already playing. Only the owner may retire the cache.
+   if(!owns())return;
+   this.stop();if(!owns())return;
+   this.snapshot=null;this.calibration=uncalibrated;this.entries.clear();
+  }
  }
  play(trace,catalog,{responseReady=false,previewId=null,bufferOffset=0,clockCalibration=this.clockCalibration()}={}){
   const audio=this.audio(),m=this.snapshot;if(!previewId&&this.seen.has(trace))return false;
@@ -72,7 +100,7 @@ export class AcknowledgmentCache {
  clear(){this.epoch++;this.controller?.abort();this.controller=null;this.stop();this.entries.clear();this.snapshot=null;this.calibration=uncalibrated;this.seen.clear();this.previous=null;}
 }
 
-export function installAcknowledgmentAdministration({anchor,api,context}){
+export function installAcknowledgmentAdministration({listen=(node,...args)=>node.addEventListener(...args),embedded=false,anchor,api,context}){
  const section=document.createElement('section');section.className='acknowledgment-admin';section.innerHTML='<h4>Spoken acknowledgments</h4><p>Short cached cues can acknowledge an accepted spoken turn while its answer is prepared. They never confirm that an action succeeded.</p><form><label><input name="enabled" type="checkbox"> Enable acknowledgment catalog for this Assistant</label><label>Default lifetime in days<input name="days" type="number" min="1" max="365" step="1" value="5" required></label><div class="actions"><button type="submit">Save acknowledgment settings</button><button type="button" data-refresh class="secondary">Refresh acknowledgments</button><button type="button" data-stop class="secondary" disabled>Stop acknowledgment preview</button></div></form><p role="status">Select an Assistant and refresh.</p><div data-clips></div>';
  anchor.append(section);const form=section.querySelector('form'),status=section.querySelector('[role=status]'),list=section.querySelector('[data-clips]'),stop=section.querySelector('[data-stop]');let epoch=0,refreshGeneration=0,routeGeneration=0,snapshot=null,snapshotOwner=null,audio=null,previewEpoch=0,synchronized=false;
  const scope=()=>{const id=context()?.assistantId;if(!window.lifestreamAuth?.session||!id)throw Error('Sign in and select an Assistant.');return id;},path=()=>`/api/admin/v1/assistants/${scope()}/acknowledgments`;
@@ -81,8 +109,8 @@ export function installAcknowledgmentAdministration({anchor,api,context}){
  const adminCurrent=owner=>{try{return owner.epoch===epoch&&owner.routeGeneration===routeGeneration&&owner.voiceScope===voiceScope()&&owner.auth===window.lifestreamAuth&&owner.session===owner.auth.session&&owner.assistantId===scope()&&owner.route===location.hash&&!document.hidden;}catch{return false;}};
  const adminPath=owner=>`/api/admin/v1/assistants/${owner.assistantId}/acknowledgments`;
  const transientManifestRace=error=>error?.message==='Catalog changed during manifest preparation.'&&(error.status===undefined||error.status===422)&&(error.code===undefined||error.code==='acknowledgment_rejected');
- const cache=new AcknowledgmentCache({audio:()=>audio,current:()=>!!window.lifestreamAuth?.session&&!!snapshot&&location.hash==='#voice'&&!document.hidden,mode:()=>({requiresSync:synchronized,accepts:track=>presentation.accepts(track)}),preview:true,manifest:()=>api(path()),artifact:(kind,id,signal)=>api(path()+`/${kind}/${id}`,{responseType:'arrayBuffer',signal}),onMeasure:event=>{if(event.kind==='acknowledgment-ended'){stop.disabled=true;presentation.cancel();status.textContent=synchronized?'Paired acknowledgment preview finished.':'Audio-only acknowledgment preview finished.';}}});
- const presentation=new AcknowledgmentPresentation({anchor:section,api,context,playback:()=>cache.sample(),onFailure:message=>{stopPreview();status.textContent=message;}});list.before(presentation.stage);
+ const cache=new AcknowledgmentCache({audio:()=>audio,current:()=>!!window.lifestreamAuth?.session&&!!snapshot&&(embedded?embedded.current():location.hash==='#voice')&&!document.hidden,mode:()=>({requiresSync:synchronized,accepts:track=>presentation.accepts(track)}),preview:true,manifest:()=>api(path()),artifact:(kind,id,signal)=>api(path()+`/${kind}/${id}`,{responseType:'arrayBuffer',signal}),onMeasure:event=>{if(event.kind==='acknowledgment-ended'){stop.disabled=true;presentation.cancel();status.textContent=synchronized?'Paired acknowledgment preview finished.':'Audio-only acknowledgment preview finished.';}}});
+ const presentation=new AcknowledgmentPresentation({anchor:section,api,context,embedded,playback:()=>cache.sample(),onFailure:message=>{stopPreview();status.textContent=message;}});list.before(presentation.stage);
  const stopPreview=()=>{previewEpoch++;cache.stop();presentation.cancel();stop.disabled=true;};
  const play=async(clip,audioOnly=false)=>{
   window.dispatchEvent(new CustomEvent('lifestream-preview-start',{detail:'acknowledgment'}));stopPreview();const ticket=previewEpoch,scopeTicket=epoch;stop.disabled=false;status.textContent='Preparing acknowledgment preview…';
@@ -114,6 +142,6 @@ export function installAcknowledgmentAdministration({anchor,api,context}){
   try{if(await refresh(owner))window.dispatchEvent(new Event('lifestream-acknowledgments'));}catch(error){if(!adminCurrent(owner))return;snapshot=null;snapshotOwner=null;list.replaceChildren();throw Error('Catalog change committed, but the current catalog could not be refreshed. Refresh acknowledgments to continue. '+error.message);}
  };
  form.onsubmit=event=>{event.preventDefault();perform(async()=>{const owner=adminOwner();stopPreview();cache.clear();const enabled=form.elements.enabled.checked,defaultTtlDays=Number(form.elements.days.value);if((!snapshot||!adminCurrent(snapshotOwner))&&!await refresh(owner))return;if(!adminCurrent(owner)||!snapshot||!adminCurrent(snapshotOwner))return;await mutate(owner,{operation:'configure',expectedRevision:snapshot.revision,enabled,defaultTtlDays});})();};section.querySelector('[data-refresh]').onclick=perform(async()=>{stopPreview();await refresh();});stop.onclick=()=>{stopPreview();status.textContent='Acknowledgment preview stopped.';};
- window.addEventListener('lifestream-preview-start',event=>{if(event.detail!=='acknowledgment')stopPreview();});
- const clear=()=>{epoch++;stopPreview();snapshot=null;snapshotOwner=null;cache.clear();presentation.dispose();list.replaceChildren();form.reset();status.textContent='Select an Assistant and refresh.';};for(const event of ['lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-session-context','lifestream-audience'])window.addEventListener(event,clear);const retireRoute=()=>{routeGeneration++;const hadCatalog=!!snapshot||list.childElementCount>0;stopPreview();presentation.dispose();cache.clear();snapshot=null;snapshotOwner=null;list.replaceChildren();if(hadCatalog)status.textContent='Catalog view is out of date. Refresh acknowledgments to continue.';};window.addEventListener('hashchange',retireRoute);document.addEventListener('visibilitychange',()=>{if(document.hidden)retireRoute();});window.addEventListener('pagehide',()=>{clear();void audio?.close();});return {refresh:perform(refresh),clear};
+ listen(window,'lifestream-preview-start',event=>{if(event.detail!=='acknowledgment')stopPreview();});
+ const clear=()=>{epoch++;stopPreview();snapshot=null;snapshotOwner=null;cache.clear();presentation.dispose();list.replaceChildren();form.reset();status.textContent='Select an Assistant and refresh.';};for(const event of ['lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-session-context','lifestream-audience'])listen(window,event,clear);const retireRoute=()=>{routeGeneration++;const hadCatalog=!!snapshot||list.childElementCount>0;stopPreview();presentation.dispose();cache.clear();snapshot=null;snapshotOwner=null;list.replaceChildren();if(hadCatalog)status.textContent='Catalog view is out of date. Refresh acknowledgments to continue.';};listen(window,'hashchange',retireRoute);listen(document,'visibilitychange',()=>{if(document.hidden)retireRoute();});listen(window,'pagehide',()=>{clear();void audio?.close();});return {refresh:embedded?()=>refresh():perform(refresh),clear,dispose(){clear();void audio?.close();}};
 }

@@ -1,0 +1,103 @@
+{
+  "slice": "LS-S083",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "local-software",
+  "revision": "24dac7ceb9d52a9721990854165e9689971fc134",
+  "specificationRevision": "288dadcb9c9449e2482b2e38e8beedbd3aeffa05",
+  "collectedAt": "2026-12-23T08:39:12.112Z",
+  "qualificationScope": "AS-06. Authenticated loopback server, synthetic arrivals and playback, independent storage clients and real browser controls. Includes level-five admission at 2/hour and 8/day with a 20-minute gap, a lower user limit, a delayed first frame, unknown acknowledgment, restart, session handoff, old deduplication keys, intervening user turns and unrecognized audio.",
+  "caseIds": [
+    "LS-TEST-108",
+    "LS-TEST-109",
+    "LS-TEST-110",
+    "LS-TEST-111",
+    "LS-TEST-112",
+    "LS-TEST-113",
+    "LS-TEST-114",
+    "LS-TEST-115",
+    "LS-TEST-116",
+    "LS-TEST-117",
+    "LS-TEST-118",
+    "LS-TEST-119",
+    "LS-TEST-120",
+    "LS-TEST-121",
+    "LS-TEST-122"
+  ],
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{initiative,initiative-host,initiative-policy,initiative-timing,initiative-maintenance,initiative-memory-preparation,initiative-lab}.test.ts packages/storage-sqlite/test/{initiative-delivery,initiative-expression}.test.ts packages/runtime/test/initiative.test.ts",
+      "result": "pass",
+      "evidence": "95/95 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Earlier owner baseline at 335b2bd application inputs, before the new cases."
+    },
+    {
+      "command": "pnpm exec tsc -b packages/storage-sqlite packages/runtime apps/server --pretty false && node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{initiative,initiative-host,initiative-policy,initiative-timing,initiative-maintenance,initiative-memory-preparation,initiative-lab}.test.ts packages/storage-sqlite/test/{initiative-delivery,initiative-expression}.test.ts packages/runtime/test/initiative.test.ts",
+      "result": "pass",
+      "evidence": "102/102 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{initiative-review-host,initiative-conversation,initiative-lab}.test.mjs",
+      "result": "pass",
+      "evidence": "16/16 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    }
+  ],
+  "scopeCoverage": [
+    {
+      "cases": [
+        108,
+        110,
+        111,
+        118,
+        121
+      ],
+      "observed": "Policy, protected bounds, lower limits, default refusal, deterministic gradient, independent sessions, Lab comparison and rollback under test scope."
+    },
+    {
+      "cases": [
+        109,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117
+      ],
+      "observed": "Simulated qualified openings and actual host checks. Prepared context, corrections, stale source, receipt faults, cancellation, ordinary reply, replay and linked session protections."
+    },
+    {
+      "cases": [
+        119,
+        120
+      ],
+      "observed": "Separate synthesis, emission, endpoint acceptance, playback acknowledgment, response and uncertainty. Browser shutdown releases the synthetic stream."
+    },
+    {
+      "cases": [
+        122
+      ],
+      "observed": "No new listener session. Earlier guide evidence remains unchanged."
+    }
+  ],
+  "firstResults": [
+    {
+      "check": "Linked conversation, stale or missing transcript",
+      "observed": "The first microphone fixture had no active history. With a selected conversation a recognition failure marked the opening replied. The storage test admitted an unanswered topic under a new linked session. Both were reproduced, fixed and rerun."
+    },
+    {
+      "check": "Delayed first frame",
+      "observed": "24/25 passed. The missing 40 seconds of a cooldown was reproduced before moving the charged time to output and repeating the atomic capacity check."
+    },
+    {
+      "check": "Response metadata transaction refused",
+      "observed": "Ordinary typed input returned HTTP 500. After isolation the same test returned HTTP 200 with a complete reply, no false response status and a scoped warning."
+    }
+  ],
+  "earlierHumanAcceptance": {
+    "path": "implementation/evidence/S083-S084-human-acceptance-1.json",
+    "sha256": "e8b1d71eee3919278c84d769c14f17244df3321a5fc5e72f9c4c36dee9b54678",
+    "journeyCount": 24,
+    "scope": "Original S083/S084 guide only, not a later candidate decision."
+  },
+  "exclusions": [
+    "Live presence, real microphone, selected-model quality, physical output, warmth or timing audition and new Human acceptance remain unverified. No channel escalation, real contact, deployment or training."
+  ]
+}

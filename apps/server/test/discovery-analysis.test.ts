@@ -39,6 +39,10 @@ test('durable analysis admission publishes only current hypotheses and never rep
  for(let attempt=0;attempt<40&&admin.repository.work(subject,work.workId)?.state!=='published';attempt++)await new Promise(resolve=>setTimeout(resolve,5));
  assert.equal(admin.repository.work(subject,work.workId)?.state,'published',JSON.stringify(admin.records(subject)));const hypothesis=admin.records(subject).find(r=>r.recordType==='hypothesis');assert.ok(hypothesis);assert.equal(hypothesis.epistemicStatus,'tentative');assert.equal(admin.repository.select(subject,boundary,'exploration').length,0,'a hypothesis is not silently indexed as topic truth');
  assert.equal(admin.handle(subject,input,()=>true).status,200);assert.equal(calls,1);assert.equal(published,1);
+ const reordered={...input,idempotencyKey:'reordered',evidenceRefs:[...input.evidenceRefs].reverse()};
+ assert.equal(admin.handle(subject,reordered,()=>true).status,409);
+ assert.equal(db.connection.prepare('SELECT count(*) AS n FROM understanding_work').get()!.n,1);
+ assert.equal(calls,1);
 });
 
 test('revocation during model streaming cancels publication and keeps the charged job',async t=>{
@@ -60,4 +64,52 @@ test('analysis refuses unqualified or mismatched evidence and revokes an in-flig
  const admitted=admin.handle(subject,input,()=>true);assert.equal(admitted.status,202);const id=(admitted.body.records as any[])[0].workId;await started;bound=undefined;release();
  for(let attempt=0;attempt<40&&admin.repository.work(subject,id)?.state==='running';attempt++)await new Promise(resolve=>setTimeout(resolve,5));
  assert.equal(admin.repository.work(subject,id)?.state,'cancelled');assert.equal(admin.records(subject).filter(r=>r.recordType==='hypothesis').length,0);assert.equal(calls,1);
+});
+
+test('source exclusions and topic permission apply before reading personal evidence or reserving work',async t=>{
+ const db=new Database({path:':memory:'});db.migrate();t.after(()=>db.close());
+ const subject=scope(),boundary=understandingDigest('source-policy'),topic='topic:synthetic-story';
+ let reads=0,calls=0;
+ const provider:InferenceProvider={async *generate(){calls++;yield {kind:'done'};}};
+ const settings={...extensionSettings.understanding,enabled:true,policyRefs:['policy:synthetic'],
+   researchMode:'approvedTopics',approvedTopicRefs:[topic],excludedSourceRefs:[evidence[0]!.ref]};
+ const configuration={configurationId:randomUUID(),revision:1,extensions:{understanding:settings}} as any;
+ const admin=new DiscoveryAdministration(db,{snapshot:()=>({boundary,configuration}),evidenceAllowed:()=>true,
+   sourceAllowed:()=>true,forget:()=> 'missing',analysis:()=>({provider,identity:'fixture:1',preemptionBoundMs:0,slotReleaseBoundMs:250}),
+   evidence:()=>{reads++;return evidence;},changed:()=>{}});t.after(()=>admin.close());
+ const prepare=(topicRef:string)=>admin.handle(subject,{schemaVersion:'1.0.0',operation:'prepare',
+   purpose:'hypothesisAnalysis',idempotencyKey:randomUUID(),topicRef,evidenceRefs:evidence.map(e=>e.ref),sources:[]},()=>true);
+ assert.equal(prepare('topic:unapproved').status,409);
+ assert.equal(prepare(topic).status,409);
+ assert.equal(reads,0);assert.equal(calls,0);
+ assert.equal(db.connection.prepare('SELECT count(*) AS n FROM understanding_work').get()!.n,0);
+});
+
+test('revoking a reference during analysis withholds a late result and queued work without another read',{timeout:10000},async t=>{
+ const db=new Database({path:':memory:'});db.migrate();t.after(()=>db.close());
+ const subject=scope(),boundary=understandingDigest('shared-but-qualified');
+ const settings={...extensionSettings.understanding,enabled:true,policyRefs:['policy:synthetic'],excludedSourceRefs:[] as string[]};
+ const configuration={configurationId:randomUUID(),revision:1,extensions:{understanding:settings}} as any;
+ let release!:()=>void,entered!:()=>void,calls=0,reads=0,publications=0;
+ const held=new Promise<void>(r=>{release=r;}),started=new Promise<void>(r=>{entered=r;});
+ const provider:InferenceProvider={async *generate(){calls++;entered();await held;
+   yield {kind:'text',text:JSON.stringify(draft())};yield {kind:'done'};}};
+ const admin=new DiscoveryAdministration(db,{snapshot:()=>({boundary,configuration}),evidenceAllowed:()=>true,
+   sourceAllowed:()=>true,forget:()=> 'missing',analysis:()=>({provider,identity:'fixture:1',preemptionBoundMs:0,slotReleaseBoundMs:250}),
+   evidence:()=>{reads++;return evidence;},changed:()=>{publications++;}});
+ t.after(()=>{release();admin.close();});
+ const prepare=(topicRef:string)=>admin.handle(subject,{schemaVersion:'1.0.0',operation:'prepare',
+   purpose:'hypothesisAnalysis',idempotencyKey:randomUUID(),topicRef,evidenceRefs:evidence.map(e=>e.ref),sources:[]},()=>true);
+ const first=prepare('topic:synthetic-story');assert.equal(first.status,202);await started;
+ const queued=prepare('topic:another-story');assert.equal(queued.status,202);
+ const ids=[first,queued].map(response=>(response.body.records as any[])[0].workId);
+ await new Promise(resolve=>setTimeout(resolve,15));assert.equal(calls,1);
+ const before=reads;
+ settings.excludedSourceRefs.push(evidence[0]!.ref);
+ release();
+ for(let n=0;n<100&&ids.some(id=>['running','queued'].includes(String(admin.repository.work(subject,id)?.state)));n++)
+  await new Promise(resolve=>setTimeout(resolve,15));
+ assert.equal(calls,1);assert.equal(reads,before);assert.equal(publications,0);
+ assert.ok(ids.every(id=>['cancelled','failed'].includes(String(admin.repository.work(subject,id)?.state))));
+ assert.equal(admin.records(subject).filter(record=>record.recordType==='hypothesis').length,0);
 });

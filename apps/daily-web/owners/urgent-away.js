@@ -5,7 +5,7 @@ const minutes=value=>{if(!/^\d{2}:\d{2}$/.test(value))throw Error('Choose both q
 
 /** Background configuration is independent of the conversation event stream.
  * Clearing private UI state does not revoke a saved notification opt-in. */
-export function installUrgentAway({anchor,api,scope}){
+export function installUrgentAway({listen=(node,...args)=>node.addEventListener(...args),embedded=false,anchor,api,scope}){
  const section=node('section');section.className='room-history room-away';section.setAttribute('aria-label','While-away alerts');
  section.innerHTML=`<h3>While-away alerts</h3><p>Choose an already configured private notification destination. Saved settings run on the host while this page is closed. They send a generic notice; sign in to review evidence. Transport acceptance does not confirm that you saw an alert.</p>
  <p data-away-status role="status" aria-live="polite">Refresh to inspect configured destinations. No destination is selected.</p>
@@ -17,7 +17,7 @@ export function installUrgentAway({anchor,api,scope}){
  <div class="actions"><label>Snooze duration<select data-away-minutes><option value="15">15 minutes</option><option value="60">1 hour</option><option value="480">8 hours</option></select></label><button type="button" data-away-snooze class="secondary" disabled>Snooze while-away alerts</button><button type="button" data-away-disable class="secondary" disabled>Disable while-away alerts</button></div>
  <p data-away-summary class="muted">Remote delivery is not configured.</p><details><summary>While-away delivery history</summary><p>No automatic resend follows an uncertain outcome. Acknowledgment records your review and does not resolve the source condition.</p><div data-away-history></div></details>`;
  anchor.append(section);const $=name=>section.querySelector(`[data-away-${name}]`);let data=null,selected='',busy=false,generation=0;
- const identity=()=>{if(document.hidden||!['#conversation','#connections','#notifications'].includes(location.hash)||!readSettingsOwnerScope(window)||document.documentElement.dataset.audienceProtected!=='false')throw Error('Use a visible private conversation to administer while-away alerts.');return JSON.stringify(scope());};
+ const identity=()=>{if(document.hidden||(embedded?!embedded.current():!['#conversation','#connections','#notifications'].includes(location.hash))||!readSettingsOwnerScope(window)||document.documentElement.dataset.audienceProtected!=='false')throw Error('Use a visible private conversation to administer while-away alerts.');return JSON.stringify(scope());};
  const path=()=>'/api/runtime/v1/urgent/away?'+new URLSearchParams({assistantId:scope().assistantId});
  const current=()=>data?.destinations.find(d=>d.destinationRef===selected);
  const status=(message,error=false)=>{$('status').textContent=message;$('status').classList.toggle('error',error);};
@@ -47,7 +47,7 @@ export function installUrgentAway({anchor,api,scope}){
   await mutate({operation:'configure',expectedRevision:d.settings.revision,modality:'text',quietHours,snoozedUntil:d.settings.snoozedUntil,rules:[...$('rules').children].map(row=>({sourceRef:row.dataset.sourceRef,eventClass:row.dataset.eventClass,enabled:row.querySelector('[data-away-enabled]').checked,bypassQuietHours:row.querySelector('[data-away-bypass]').checked}))},'While-away settings saved. Host delivery continues while this page is closed.');});
  $('snooze').onclick=run(()=>mutate({operation:'control',action:'snooze',expectedRevision:current().settings.revision,until:new Date(Date.now()+Number($('minutes').value)*60000).toISOString()},'While-away alerts are snoozed. Missed conditions will not replay.'));
  $('disable').onclick=run(()=>mutate({operation:'control',action:'disable',expectedRevision:current().settings.revision},'While-away alerts disabled for this destination.'));
- for(const event of ['lifestream-user-context','lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-session-context','lifestream-audience'])window.addEventListener(event,reset);
- window.addEventListener('hashchange',()=>{if(location.hash!=='#conversation')reset();});document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});window.addEventListener('pagehide',reset);
- return {reset};
+ for(const event of ['lifestream-user-context','lifestream-auth','lifestream-assistant','lifestream-relationship','lifestream-session-context','lifestream-audience'])listen(window,event,reset);
+ listen(window,'hashchange',()=>{if(location.hash!=='#conversation')reset();});listen(document,'visibilitychange',()=>{if(document.hidden)reset();});listen(window,'pagehide',reset);
+ return {reset,refresh:fetchData};
 }

@@ -1,9 +1,11 @@
+import type {VisualAttribution} from './visual-attribution.ts';
+import type {VisualSubjectRequest,VisualSubjectResponse} from '@lifestream/contracts/visual-input';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import {VisualObservationStore,unavailableVisualSelection,type PreparedVisualContext,type VisualContextSelection} from '@lifestream/runtime/perception/observation';
-import {VisualAdmission, VisualAdmissionError, type CaptureAuthority, type VisualAdmissionProvenance} from '@lifestream/runtime/perception/admission';
+import {VisualAdmission, VisualAdmissionError, type CaptureAuthority, type CameraState, type VisualAdmissionProvenance} from '@lifestream/runtime/perception/admission';
 import type {AudienceCoordinator,AudienceIdentity,CameraAudienceBinding} from './audience.ts';
-import {validateVisualInput,type VisualCapabilitiesRequest,type VisualCameraRequest,type VisualBatchRequest} from '@lifestream/contracts/visual-input';
+import {validateVisualInput,type BrowserVisionSource,type VisualCapabilitiesRequest,type VisualCameraRequest,type VisualBatchRequest} from '@lifestream/contracts/visual-input';
 import {MAX_VISUAL_METADATA_BYTES,VISUAL_FRAMING_BYTES} from './visual-multipart.ts';
 import type {VisualBounds, VisualFrame, VisualMediaType, VisualPerceptionProvider, VisualPerceptionResult, VisualScope} from '@lifestream/runtime/perception/port';
 import type {PreparedTurnBinding} from '@lifestream/runtime/inference/prompt';
@@ -15,11 +17,16 @@ export type VisualActor = Readonly<{principalId: string; sessionId: string; assi
 export type VisualSource = Readonly<{bindingRef: string; connected: boolean; configurationRevision: number; audienceSourceId?:string}>;
 export type VisualInputOptions = Readonly<{
   provider?: VisualPerceptionProvider;
+  attribution?:VisualAttribution;
   scopeFor: (actor: VisualActor) => Omit<VisualScope, 'sourceBindingRef' | 'captureConfigurationRevision'> | null;
   sourceFor: (actor: VisualActor, endpointId: string) => VisualSource | null;
+  browserSource?:(scope:VisualScope)=>BrowserVisionSource|null;
+  beginCapture?:(scope:VisualScope,action:'enable'|'renew',leaseId?:string)=>{accept:(lease:CameraState)=>boolean;rollback:()=>void};
   captureAuthority: (actor: VisualActor, scope: VisualScope) => CaptureAuthority;
   releaseCapture?: (actor: VisualActor, scope: VisualScope, leaseId: string, reason: 'stop' | 'expired' | 'invalidated') => void;
   optionalWorkReady?: () => boolean;
+  /** Synchronous local accounting only, never a provider request. */
+  countVisualTokens?:(text:string)=>number;
   bounds?: Partial<VisualBounds>;
   monotonicMs?: () => number;
   utcMs?: () => number;
@@ -105,7 +112,7 @@ export class VisualInputHost {
   private readonly viewExpiries=new Map<number,ReturnType<typeof setTimeout>>();
   private readonly onContextChanged:()=>void;
   private readonly onMemoryPublication:(publication:VisualMemoryPublication,selection:VisualMemorySelection)=>void;
-  private readonly commands = new Map<string, CameraInput>();
+  private readonly commands = new Map<string,{input:CameraInput;leaseId:string|null}>();
   private readonly uploads = new Map<string,AbortController>();
   private readonly cameras=new Map<string,CameraLane>();
   private readonly unavailableLeases=new Set<string>();
@@ -136,6 +143,7 @@ export class VisualInputHost {
       onLeaseEnded: (scope,leaseId,reason) => {
         this.lifecycleJournal.record({principalId:scope.principalId,assistantId:scope.assistantId,sessionId:scope.sessionId},{kind:'captureLeaseEnded',scope,leaseId,reason});
         this.unavailableLeases.delete(leaseId);
+        options.attribution?.invalidate(scope.sessionId);
         const lane=this.cameras.get(scope.sessionId);
         // Retire our binding before the reducer callback; source end must not
         // attempt to rebind an already ended capture lease.
@@ -157,6 +165,7 @@ export class VisualInputHost {
     this.observations = new VisualObservationStore({
       now:options.utcMs ?? Date.now,
       freshnessMs:this.runtime.bounds.freshnessMs,
+      ...(options.countVisualTokens?{countTokens:options.countVisualTokens}:{}),
       current:(scope,leaseId)=>{
         const actor={principalId:scope.principalId,sessionId:scope.sessionId,assistantId:scope.assistantId};
         const state=this.state(actor);
@@ -277,15 +286,35 @@ export class VisualInputHost {
     return {available:reason === null,reason,negotiation,transport:{maxConcurrentUploadsPerSession:1,maxConcurrentUploadsPerHost:this.runtime.bounds.maxHostSessions,uploadDeadlineMs:5_000},camera:this.state(actor)};
   }
 
+  subject(actor:VisualActor,input:VisualSubjectRequest):VisualSubjectResponse{
+    const profile='lifestream.conversational-vision.subject.v1' as const;
+    const authority=this.options.attribution;
+    if(!authority||!this.state(actor).currentObservationUsable)return {profile,status:'unavailable'};
+    if(input.operation==='review'){
+      const review=authority.review(actor);
+      return review?{profile,status:'review',...review}:{profile,status:'unavailable'};
+    }
+    return {profile,status:authority.confirmSubject(actor,input)?'queued':'unavailable'};
+  }
+
+  browserOffer(actor:VisualActor,versions:readonly string[]){
+    const scope=this.scope(actor),capabilities=this.capabilities(actor,versions);
+    const source=scope&&capabilities.available?this.options.browserSource?.(scope)??null:null;
+    if(source&&!same(scope,this.scope(actor)))throw new VisualAdmissionError('scope_changed');
+    return {capabilities,source:source&&scope&&this.options.attribution?.supportsReview(scope)?{...source,subjectReview:true as const}:source};
+  }
+
   camera(actor: VisualActor, input: CameraInput) {
     try{return this.applyCamera(actor,input);}catch(error){this.lifecycleJournal.record(actor,{kind:'cameraRejected',reason:error instanceof VisualAdmissionError?error.reason:'host_processing_failed',metadata:input});throw error;}
   }
   private applyCamera(actor:VisualActor,input:CameraInput){
-    const key = JSON.stringify([actor.principalId,actor.sessionId,input.idempotencyKey]);
+    const key = JSON.stringify([actor.principalId,actor.sessionId,actor.assistantId,input.idempotencyKey]);
     const prior = this.commands.get(key);
     if (prior) {
-      if (!same(prior,input)) throw new VisualAdmissionError('stale_revision');
-      return this.runtime.cameraStateFor(actor.sessionId,actor.principalId,actor.assistantId);
+      if (!same(prior.input,input)) throw new VisualAdmissionError('stale_revision');
+      const current=this.runtime.cameraStateFor(actor.sessionId,actor.principalId,actor.assistantId);
+      if(input.action!=='stop'&&current.leaseId&&prior.leaseId!==current.leaseId)throw new VisualAdmissionError('stale_lease');
+      return current;
     }
     let result: ReturnType<VisualAdmission['cameraState']>;
     let cameraScope:VisualScope|null=null;
@@ -298,11 +327,25 @@ export class VisualInputHost {
       if (!scope) throw new VisualAdmissionError('source_unavailable');
       cameraScope=scope;
       const source = this.options.sourceFor(actor,scope.endpointId);
-      const authority = this.options.captureAuthority(actor,scope);
-      if (!source?.connected || !authority.sourceConnected) throw new VisualAdmissionError('source_unavailable');
+      if(!source?.connected||source.bindingRef!==scope.sourceBindingRef||source.configurationRevision!==scope.captureConfigurationRevision)throw new VisualAdmissionError('source_unavailable');
       if (!input.challengeId || !input.endpointClockId || input.endpointReceivedMonotonicMs === undefined) throw new VisualAdmissionError('clock_challenge_invalid');
       const clock = {expectedRevision:input.expectedRevision,challengeId:input.challengeId,endpointClockId:input.endpointClockId,endpointReceivedMonotonicMs:input.endpointReceivedMonotonicMs};
-      result = input.action === 'enable' ? this.runtime.enable(scope,clock,authority) : this.runtime.renew(scope,input.leaseId ?? '',clock,authority);
+      const transaction=this.options.beginCapture?.(scope,input.action,input.leaseId);
+      try{
+        const authority=this.options.captureAuthority(actor,scope);
+        if(!authority.sourceConnected)throw new VisualAdmissionError('source_unavailable');
+        result=input.action==='enable'?this.runtime.enable(scope,clock,authority):this.runtime.renew(scope,input.leaseId??'',clock,authority);
+        if(transaction&&!transaction.accept(result)){
+          if(result.leaseId)this.runtime.stop(actor.sessionId,result.leaseId,actor.principalId,actor.assistantId);
+          throw new VisualAdmissionError('lease_conflict');
+        }
+      }catch(error){
+        transaction?.rollback();
+        // This read retires lost authority, while an old failed renewal
+        // cannot withdraw a newer lease with valid resource custody.
+        if(transaction)this.runtime.cameraStateFor(actor.sessionId,actor.principalId,actor.assistantId);
+        throw error;
+      }
       if(source.audienceSourceId&&this.audience()?.configuredCameraSource(source.audienceSourceId)){
         const lane:CameraLane={actor:{...actor},scope,binding:{sourceId:source.audienceSourceId,sourceBindingRef:scope.sourceBindingRef,configurationRevision:scope.captureConfigurationRevision,leaseId:result.leaseId!,captureEpoch:result.clockMappingId!}};
         this.cameras.set(actor.sessionId,lane);
@@ -310,8 +353,8 @@ export class VisualInputHost {
         result=this.runtime.cameraStateFor(actor.sessionId,actor.principalId,actor.assistantId);
       }
     }
-    if (input.action === 'renew') { this.observations.invalidate(actor.sessionId); this.onContextChanged(); }
-    this.commands.set(key,structuredClone(input));
+    if (input.action === 'renew') { this.options.attribution?.invalidate(actor.sessionId);this.observations.invalidate(actor.sessionId); this.onContextChanged(); }
+    this.commands.set(key,{input:structuredClone(input),leaseId:result.leaseId});
     if (this.commands.size > 256) this.commands.delete(this.commands.keys().next().value!);
     this.lifecycleJournal.record(actor,{kind:input.action==='enable'?result.captureActive?'cameraEnabled':'cameraEnableInactive':input.action==='renew'?result.captureActive?'cameraRenewed':'cameraRenewInactive':result.captureActive?'cameraStopNoop':'cameraInactiveObserved',scope:cameraScope,leaseId:input.action==='stop'?input.leaseId??null:result.leaseId,clockMappingId:result.clockMappingId,captureActive:result.captureActive,reason:input.action==='stop'?result.captureActive?'stale_lease':'stop':result.reason});
     return result;
@@ -380,6 +423,7 @@ export class VisualInputHost {
             const latest=this.observations.availability(retainedSource.scope,retainedSource.leaseId);
             return latest?.sourceRevision===retainedSource.hostSequence;
           }});
+          this.options.attribution?.publish(memoryPublication);
           try{const selection=this.options.memorySelection?.(memoryPublication);if(selection&&memoryPublication.isCurrent())this.onMemoryPublication(memoryPublication,selection);}catch{/* Memory does not fail transient conversation. */}
         }
         else {
@@ -415,7 +459,8 @@ export class VisualInputHost {
     if (!scope || scope.conversationId!==input.expectedConversationId || scope.relationshipId!==input.expectedRelationshipId) return unavailableVisualSelection('scope_unavailable');
     if (state.reason==='provider_unavailable'||state.reason==='unconfigured') return unavailableVisualSelection('provider_unavailable');
     if (!state.captureActive || !state.leaseId) return unavailableVisualSelection('capture_unavailable');
-    const selection=this.observations.select({...input,scope,leaseId:state.leaseId}),view=selection.view;
+    const history=this.options.attribution?.select(scope,state.leaseId)??null;
+    const selection=this.observations.select({...input,scope,leaseId:state.leaseId,history}),view=selection.view;
     if(view&&!state.currentObservationUsable)return unavailableVisualSelection('withdrawn');
     if (view && !this.viewExpiries.has(view.expiresAtMs)) {
       // One deadline per capture time, not per request. This also fences queued
@@ -457,7 +502,7 @@ export class VisualInputHost {
     else for(const id of ids)this.retiredSources.set(this.sourceKey(owner,id),now+this.runtime.bounds.freshnessMs);
     this.observations.invalidateSources(owner,ids);this.onContextChanged();
   }
-  invalidate(sessionId: string) { this.observations.invalidate(sessionId); this.cancelUpload(sessionId); this.runtime.invalidate(sessionId); this.onContextChanged(); }
-  reset() { try{this.publications.length=0;this.turnJournal.reset();for (const timer of this.viewExpiries.values()) clearTimeout(timer); this.viewExpiries.clear(); this.observations.clear(); this.onContextChanged(); for (const upload of this.uploads.values()) upload.abort(); this.runtime.close();}finally{this.lifecycleJournal.reset();} }
+  invalidate(sessionId: string) { this.options.attribution?.invalidate(sessionId);this.observations.invalidate(sessionId); this.cancelUpload(sessionId); this.runtime.invalidate(sessionId); this.onContextChanged(); }
+  reset() { try{this.options.attribution?.clear();this.publications.length=0;this.turnJournal.reset();for (const timer of this.viewExpiries.values()) clearTimeout(timer); this.viewExpiries.clear(); this.observations.clear(); this.onContextChanged(); for (const upload of this.uploads.values()) upload.abort(); this.runtime.close();}finally{this.lifecycleJournal.reset();} }
   close() { this.closed=true;try{this.reset();}finally{this.turnJournal.close();this.lifecycleJournal.close();} }
 }

@@ -7,6 +7,12 @@ export type DeviceOperation = {
 export type DeviceRow = {
   owner:string; endpoint:string; assistant:string; revision:number; token:string|null; environment:string; topic:string
 };
+/** Display receipts, notification delivery and reconciliation share this exact key. */
+export function isReminderOccurrence(key:unknown):key is string {
+  return typeof key==='string' &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/[1-9][0-9]{0,15}$/.test(key) &&
+    Number.isSafeInteger(Number(key.slice(37)));
+}
 export type PushMessage = {version:1;kind:'reminder'|'resolved';key:string};
 export type ReminderPush = {
   environment:'sandbox'|'production'; topic:string;

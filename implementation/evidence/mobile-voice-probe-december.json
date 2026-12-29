@@ -1,0 +1,53 @@
+{
+  "claim": "Native preview test harness and simulated playback only",
+  "status": "verified",
+  "revision": "dbdf8b7d0f0a87ec60a99ead83e6b280e3d553fe",
+  "platform": "macOS 27.2.1 arm64, Node 24.14.1, local SwiftPM Debug",
+  "before": {
+    "revision": "7944b50a6c1a66b229faa49b34a590e3705e77ea",
+    "tests": 5,
+    "pass": 4,
+    "fail": 1,
+    "reason": "Partial module build omitted BoundedVoiceAudit, ConnectionStatus and Health control definitions."
+  },
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/voice-derive-mobile.test.ts",
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/server/test/voice-derive-mobile.test.ts apps/server/test/voice-preview-build.test.mjs",
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/{saved-voices,voice-process-restart,preview-speech}.test.ts",
+      "pass": 11,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --test scripts/ci-application.test.mjs",
+      "pass": 7,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node scripts/ci-application.mjs verify",
+      "result": "pass",
+      "files": 345
+    },
+    {
+      "command": "pnpm lint",
+      "result": "pass"
+    }
+  ],
+  "scope": "Overlapping runs with synthetic voices. Draft, saved, cancellation, late callback fencing and no physical playback. Additional build fails on a deliberately invalid new package source, removes scratch and succeeds after correction.",
+  "exclusions": [
+    "Hosted CI and native Linux roster not run here",
+    "No application build, signed device, clinical data, live synthesis, listening, or human acceptance"
+  ]
+}

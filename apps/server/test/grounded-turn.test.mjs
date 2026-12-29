@@ -880,3 +880,67 @@ test('finite host grammar proves only complete explicit source frames',async()=>
  for(const source of ['The council did not approve the budget.','The council approved the budget because the hall was full.','Mira purchased about three lamps.','Mira purchased three lamps. She gave them away.','Ada may have opened the hall.','Ada opened the hall and closed the door.','On January 1 Ada opened the hall.'])assert.equal(hostDerivedRendering(source),undefined,source);
  assert.equal(hostDerivedRendering('Ada opened the hall.',Date.UTC(2026,0,1,12)),undefined);
 });
+
+test('a malformed later verdict cannot authorize another clause, citation or persistence', async()=>{
+ const {checkedGroundedTurn}=await import('../src/runtime/grounded-turn.ts');
+ for(const invalid of [()=>['second','second'],()=>['second','not-offered'],()=> 'second',()=>{throw Error('unavailable');}]){
+  const controller=new AbortController();
+  const input={userText:'Report the latest update',interactionId:randomUUID(),deadlineAt:new Date(Date.now()+10000).toISOString(),signal:controller.signal,current:()=>true};
+  const clauses=['first','second','third','fourth','fifth','sixth'].map(id=>({id,text:'Verified item '+id+'.',
+    sourceId:'s',sourceRevision:'source-1',locator:id,citation:{title:'Synthetic record',url:'https://example.invalid/'+id}}));
+  let checks=0;const persisted=[];
+  const turn=checkedGroundedTurn(input,{clauses,complete:true,isCurrent:()=>true,admits:()=>true,
+   coverageComplete:()=>true,validate:async group=>{
+    checks++;
+    if(checks===1){assert.equal(group.length,1);return ['first'];}
+    if(checks===2)return invalid();
+    return group.map(row=>row.id);
+   },finish:group=>persisted.push(...group)});
+  const stream=turn.generate(null,null,{signal:controller.signal});
+  const start=await stream.next();
+  assert.equal(start.value.text,clauses[0].text);assert.equal(checks,1);
+  const result=[];for await(const event of stream)result.push(event);
+  const later=result.filter(e=>e.kind==='text').map(e=>e.text).join('');
+  assert.doesNotMatch(later,/Verified item/);
+  assert.match(later,/verify|verified/i);
+  assert.equal(checks,2);
+  assert.equal(turn.citationFor(clauses[1].text),undefined);
+  assert.equal(turn.citationFor(clauses[0].text).clauseId,'first');
+  assert.equal(persisted.length,0);
+ }
+});
+
+test('ambiguous candidate IDs are never attributed, and losing rights after a preface suppresses the claim',async()=>{
+ const {checkedGroundedTurn}=await import('../src/runtime/grounded-turn.ts');
+ const input={userText:'Which events?',interactionId:randomUUID(),deadlineAt:new Date(Date.now()+10000).toISOString(),signal:new AbortController().signal,current:()=>true};
+ const clause={id:'one',text:'An event took place.',sourceId:'s',sourceRevision:'rev',locator:'fixture'};
+ const ambiguous=checkedGroundedTurn(input,{clauses:[clause,{...clause,text:'Different claim.'}],complete:true,
+   isCurrent:()=>true,admits:()=>true});
+ for await(const chunk of ambiguous.generate(null,null,{signal:input.signal}))
+   assert.doesNotMatch(chunk.text??'',/An event|Different claim/);
+ let allowed=true;
+ const emitted=[];
+ const turn=checkedGroundedTurn(input,{clauses:[clause],complete:true,preface:'A checked record.',
+   isCurrent:()=>true,admits:()=>allowed,finish:items=>emitted.push(...items)});
+ const stream=turn.generate(null,null,{signal:input.signal});
+ assert.match((await stream.next()).value.text,/checked record/);
+ allowed=false;
+ for await(const chunk of stream)assert.doesNotMatch(chunk.text??'',/An event/);
+ assert.equal(emitted.length,0);
+});
+
+test('termination cancels a held validator even when it ignores the signal',async()=>{
+ const {checkedGroundedTurn}=await import('../src/runtime/grounded-turn.ts');
+ const controller=new AbortController(),held=Promise.withResolvers(),started=Promise.withResolvers();
+ const input={userText:'What happened?',interactionId:randomUUID(),deadlineAt:new Date(Date.now()+2000).toISOString(),signal:controller.signal,current:()=>true};
+ let signal;
+ const turn=checkedGroundedTurn(input,{complete:true,clauses:[{id:'claim',text:'Unreleased.',sourceId:'s',sourceRevision:'rev',locator:'entry'}],
+   isCurrent:()=>true,admits:()=>true,validate:async(_batch,observed)=>{signal=observed;started.resolve();return held.promise;}});
+ const stream=turn.generate(null,null,{signal:new AbortController().signal});
+ const pending=stream.next();
+ await started.promise;controller.abort();
+ try {
+  const ended=await Promise.race([pending,new Promise(resolve=>setTimeout(()=>resolve(null),250))]);
+  assert.ok(ended?.done);assert.equal(signal.aborted,true);
+ }finally{held.resolve(['claim']);await pending;}
+});

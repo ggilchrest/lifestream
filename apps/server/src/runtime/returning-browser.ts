@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Database} from '@lifestream/storage-sqlite';
 
-type Actor={principalId:string;sessionId:string;effectiveContext?:{effectiveUserId:string}};
+type Actor={principalId:string;sessionId:string;effectiveContext?:{effectiveUserId:string;actorId?:string;authenticatedSessionId?:string}};
 type Preference={principal_id:string;binding_key:string;endpoint_id:string;account_epoch:number;revision:number;authority_epoch:number;state:'enabled'|'withheld'|'locked'|'revoked';mode:'text'|'audio';audience_scope:'unknown'|'authenticatedSession';endpoint_revision:number;privacy_profile:string;assistant_id:string|null;conversation_id:string|null;provenance:string;source_session_id:string};
 type Ports={assertCurrent:(actor:Actor)=>void;canUseAssistant:(actor:Actor,id:string)=>boolean;hasConversationGrant?:(actor:Actor,id:string)=>boolean;invalidate:(principalId:string,endpointId:string,withdraw:boolean)=>void};
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
@@ -21,14 +21,15 @@ export class ReturningBrowserPreferences{
  private actor(actor:Actor):number{
   this.ports.assertCurrent(actor);
   if(actor.effectiveContext&&actor.effectiveContext.effectiveUserId!==actor.principalId)throw Error('returning_self_context_required');
-  const account=this.database.connection.prepare('SELECT epoch,disabled FROM local_accounts WHERE principal_id=?').get(actor.principalId) as {epoch:number;disabled:number}|undefined;
-  const local=this.database.connection.prepare('SELECT principal_id,epoch,revoked FROM local_sessions WHERE session_id=?').get(actor.sessionId) as {principal_id:string;epoch:number;revoked:number}|undefined;
-  if(!account||account.disabled||!local||local.revoked||local.principal_id!==actor.principalId||local.epoch!==account.epoch)throw Error('returning_authentication_changed');
+  const account=this.database.readGet<{epoch:number}>(`SELECT a.epoch FROM local_accounts a
+   JOIN local_sessions s ON s.principal_id=a.principal_id AND s.epoch=a.epoch
+   WHERE a.principal_id=? AND s.session_id=? AND a.disabled=0 AND s.revoked=0`,actor.principalId,actor.sessionId);
+  if(!account)throw Error('returning_authentication_changed');
   return account.epoch;
  }
  private binding(actor:Actor,key:string){
   if(!uuid(key))throw Error('returning_binding_invalid');
-  return this.database.connection.prepare('SELECT b.endpoint_id,e.configuration_revision,e.endpoint_class,e.ownership,e.health,e.profile_json FROM endpoint_bindings b JOIN interaction_endpoints e ON e.endpoint_id=b.endpoint_id WHERE b.principal_id=? AND b.binding_key=?').get(actor.principalId,key) as {endpoint_id:string;configuration_revision:number;endpoint_class:string;ownership:string;health:string;profile_json:string}|undefined;
+  return this.database.readGet('SELECT b.endpoint_id,e.configuration_revision,e.endpoint_class,e.ownership,e.health,e.profile_json FROM endpoint_bindings b JOIN interaction_endpoints e ON e.endpoint_id=b.endpoint_id WHERE b.principal_id=? AND b.binding_key=?',actor.principalId,key) as {endpoint_id:string;configuration_revision:number;endpoint_class:string;ownership:string;health:string;profile_json:string}|undefined;
  }
  private privacyProfile(binding:NonNullable<ReturnType<ReturningBrowserPreferences['binding']>>):string{
   const profile=JSON.parse(binding.profile_json);
@@ -42,7 +43,8 @@ export class ReturningBrowserPreferences{
   const p=JSON.parse(binding.profile_json);
   return p.endpointId===binding.endpoint_id&&p.configurationRevision===binding.configuration_revision&&p.endpointClass==='desktopCompanion'&&p.ownership==='personal'&&p.health==='healthy';
  }
- read(actor:Actor,key:string):Preference|null{this.actor(actor);return this.database.connection.prepare('SELECT * FROM returning_browser_preferences WHERE principal_id=? AND binding_key=?').get(actor.principalId,key) as Preference|undefined??null;}
+ read(actor:Actor,key:string):Preference|null{this.actor(actor);return this.#preference(actor,key);}
+ #preference(actor:Actor,key:string):Preference|null{return this.database.readGet('SELECT * FROM returning_browser_preferences WHERE principal_id=? AND binding_key=?',actor.principalId,key) as Preference|undefined??null;}
  private selection(actor:Actor,conversationId:string|null,conversationGrant?:(id:string)=>boolean){
   if(!conversationId||!uuid(conversationId))return null;
   const row=this.database.connection.prepare('SELECT assistant_id,conversation_id FROM conversation_catalog WHERE conversation_id=? AND actor_id=? AND effective_user_id=? AND archived=0').get(conversationId,actor.principalId,actor.principalId) as {assistant_id:string;conversation_id:string}|undefined;
@@ -98,13 +100,28 @@ export class ReturningBrowserPreferences{
   return true;
  }
  defaultPersonalDesktop(actor:Actor,key:string):boolean{
-  const epoch=this.actor(actor),binding=this.binding(actor,key);
+  return this.#desktopEligible(actor,key,this.actor(actor));
+ }
+ // One synchronous decision. Check the actor afresh on every invocation,
+ // including after Lock. Only local reads occur between this actor check
+ // and the result. No callback or key crosses into another decision.
+ activePersonalDesktop(actor:Actor,key:string,endpointId:string):boolean{
+  const epoch=this.actor(actor);
+  return actor.effectiveContext?.actorId===actor.principalId&&actor.effectiveContext.authenticatedSessionId===actor.sessionId&&
+   actor.effectiveContext.effectiveUserId===actor.principalId&&uuid(endpointId)&&this.#activeKey(actor)===key&&
+   this.#desktopEligible(actor,key,epoch,endpointId);
+ }
+ #desktopEligible(actor:Actor,key:string,epoch:number,endpointId?:string):boolean{
+  const binding=this.binding(actor,key);
+  if(endpointId!==undefined&&binding?.endpoint_id!==endpointId)return false;
   if(!binding||!this.suitable(binding)||JSON.parse(binding.profile_json).privacyClass!=='personal')return false;
-  const old=this.read(actor,key);
+  const old=this.#preference(actor,key);
   if(old&&(old.account_epoch!==epoch||old.endpoint_id!==binding.endpoint_id||old.privacy_profile!==this.privacyProfile(binding)||
     old.state!=='enabled'&&!(old.state==='locked'&&old.provenance==='savedContext')))return false;
-  const session=this.database.connection.prepare('SELECT audience_scope FROM session_endpoint_settings WHERE session_id=? AND endpoint_id=?').get(actor.sessionId,binding.endpoint_id) as {audience_scope:string}|undefined;
-  return session?.audience_scope==='authenticatedSession';
+  const session=this.database.readGet('SELECT audience_scope,configuration_revision FROM session_endpoint_settings WHERE session_id=? AND endpoint_id=?',
+   actor.sessionId,binding.endpoint_id);
+  return session?.audience_scope==='authenticatedSession'&&
+   (endpointId===undefined||session.configuration_revision===binding.configuration_revision);
  }
  private put(tx:any,value:Preference):void{
   tx.run('INSERT INTO returning_browser_preferences(principal_id,binding_key,endpoint_id,account_epoch,revision,authority_epoch,state,mode,audience_scope,endpoint_revision,privacy_profile,assistant_id,conversation_id,provenance,source_session_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(principal_id,binding_key) DO UPDATE SET endpoint_id=excluded.endpoint_id,account_epoch=excluded.account_epoch,revision=excluded.revision,authority_epoch=excluded.authority_epoch,state=excluded.state,mode=excluded.mode,audience_scope=excluded.audience_scope,endpoint_revision=excluded.endpoint_revision,privacy_profile=excluded.privacy_profile,assistant_id=excluded.assistant_id,conversation_id=excluded.conversation_id,provenance=excluded.provenance,source_session_id=excluded.source_session_id',value.principal_id,value.binding_key,value.endpoint_id,value.account_epoch,value.revision,value.authority_epoch,value.state,value.mode,value.audience_scope,value.endpoint_revision,value.privacy_profile,value.assistant_id,value.conversation_id,value.provenance,value.source_session_id);
@@ -133,8 +150,10 @@ export class ReturningBrowserPreferences{
   this.ports.invalidate(actor.principalId,endpointId,true);
  }
  keyForSession(actor:Actor):string|null{
-  this.actor(actor);
-  const rows=this.database.connection.prepare("SELECT b.binding_key FROM endpoint_bindings b JOIN sessions s ON s.endpoint_id=b.endpoint_id WHERE b.principal_id=? AND s.id=? AND s.status='active'").all(actor.principalId,actor.sessionId) as {binding_key:string}[];
+  this.actor(actor);return this.#activeKey(actor);
+ }
+ #activeKey(actor:Actor):string|null{
+  const rows=this.database.readAll("SELECT b.binding_key FROM endpoint_bindings b JOIN sessions s ON s.endpoint_id=b.endpoint_id WHERE b.principal_id=? AND s.id=? AND s.status='active'",actor.principalId,actor.sessionId) as {binding_key:string}[];
   return rows.length===1?rows[0]!.binding_key:null;
  }
  restore(actor:Actor,input:unknown,audioConfigured:boolean){

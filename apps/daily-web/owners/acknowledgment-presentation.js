@@ -1,12 +1,12 @@
 /** A read-only preview of the endpoint's effective appearance. It reuses the
  * conversation renderer and paired playback clock without saving a selection. */
 export class AcknowledgmentPresentation {
- constructor({anchor,api,context,playback,onFailure=()=>{}}){
-  Object.assign(this,{api,context,playback,onFailure});this.epoch=0;
+ constructor({anchor,api,context,playback,onFailure=()=>{},embedded=false}){
+  Object.assign(this,{api,context,playback,onFailure,embedded});this.epoch=0;
   this.stage=document.createElement('div');this.stage.className='acknowledgment-preview';this.stage.hidden=true;
   this.stage.innerHTML='<canvas aria-label="Acknowledgment appearance preview"></canvas><span class="acknowledgment-preview-state">Preview</span>';anchor.append(this.stage);
  }
- active(){return location.hash==='#voice'&&!document.hidden&&!!window.lifestreamAuth?.session&&document.documentElement.dataset.audienceProtected!=='true';}
+ active(){return (this.embedded?this.embedded.current():location.hash==='#voice')&&!document.hidden&&!!window.lifestreamAuth?.session&&document.documentElement.dataset.audienceProtected!=='true';}
  scope(){const c=this.context();return JSON.stringify([c?.assistantId,c?.profileId,c?.profileRevision,c?.relationship?.relationshipId]);}
  ownerCurrent(owner){return this.active()&&owner?.auth===window.lifestreamAuth&&owner.session===owner.auth.session&&owner.scope===this.scope();}
  mapped(){const r=this.runtime;return this.ownerCurrent(this.owner)&&r?.disposed===false&&!r.renderer.getContext().isContextLost()&&r.current?.id===this.owner.id&&r.current?.digest===this.owner.digest&&Object.keys(r.acknowledgmentMapping?.()??{}).length>0;}

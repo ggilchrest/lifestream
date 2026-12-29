@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type {EffectiveSubjectContext} from '@lifestream/contracts/effective-subject';
 import { createContractValidator } from '@lifestream/contracts';
 import type { GrantRequest, GrantLifecycleEvent, ArtifactRef, SourceRevision, humanAuthorityGrant_Root as CanonicalGrant } from '@lifestream/contracts/provider-messages';
 import type { AuthorityDispatchRequest, humanAuthorityDecision_Root as DispatchDecision, CapabilityInvocationResult, CapabilityStatusRequest, CapabilityStatusResult } from '@lifestream/contracts/provider-messages';
@@ -17,6 +18,9 @@ export type CanonicalHumanContext = {
   now(): string; assertCurrent(binding: GrantOwnerBinding): void;
   assertAssistant?(assistantId: string): void;
   authenticationEvidence?: { data: string; schemaRef: string };
+  /** Supplied by the authenticated service only. Input JSON has no issuer field. */
+  delegation?:Readonly<{binding:Readonly<EffectiveSubjectContext>;
+    validate:(grant:CanonicalGrant,proof:unknown)=>boolean}>;
 };
 /** The capability adapter supplies validated scope/digest and deterministic display text. */
 export type TrustedGrantProposal = {
@@ -105,7 +109,7 @@ export class CanonicalGrantRepository {
   }
   private event(grant: CanonicalGrant, type: GrantLifecycleEvent['type'], command: AuthorityCommand, context: CanonicalHumanContext, now: string): GrantLifecycleEvent {
     return { schemaVersion: '1.0.0', eventId: randomUUID(), grantId: grant.grantId, oldRevision: grant.revision - 1, newRevision: grant.revision,
-      type, occurredAt: now, actorRef: context.principalId, reasonCode: `authority_grant_${type}`, correlationId: command.correlationId,
+      type, occurredAt: now, actorRef: context.delegation?.binding.actorId??context.principalId, reasonCode: `authority_grant_${type}`, correlationId: command.correlationId,
       invocationId: null, decisionId: null, approvalRequestId: type === 'issued' ? grant.grantRequestId : null,
       authenticationEvidenceRef: type === 'issued' ? grant.authenticationEvidenceRef : null };
   }
@@ -113,7 +117,9 @@ export class CanonicalGrantRepository {
     apply: (tx: Transaction) => AuthorityMutation, finalCheck?: (result: AuthorityMutation) => void): AuthorityMutation {
     command = structuredClone(command);
     for (const value of [command.requestId, command.correlationId, command.idempotencyKey, context.principalId]) check(common + 'UUID', value);
-    const inputDigest = hash(canonical(command.intent ?? input)), principalId = context.principalId;
+    const intentValue=command.intent??input;
+    const inputDigest=hash(canonical(context.delegation?{binding:context.delegation.binding,intent:intentValue}:intentValue));
+    const principalId=context.principalId;
     return this.database.transaction(tx => {
       clock(context);
       if (context.providerRef !== this.providerRef || context.principalId !== principalId) fail('notFound');
@@ -144,7 +150,7 @@ export class CanonicalGrantRepository {
       const intent = command.intent as { payload?: { reason?: { code: string; summary: string } } } | undefined;
       const reason = check(common + 'Reason', intent?.payload?.reason ?? { code: `authority_${operation}`, summary: `Recorded authority operation ${operation}` });
       const audit = { schemaVersion: '1.0.0', operation, requestId: command.requestId, correlationId: command.correlationId,
-        principalId, assistantId: subject!.assistantId, commandDigest: inputDigest, occurredAt: clock(context),
+        principalId,...(context.delegation?{actorId:context.delegation.binding.actorId,generation:context.delegation.binding.generation}:{}), assistantId: subject!.assistantId, commandDigest: inputDigest, occurredAt: clock(context),
         grantRequestId: result.request?.requestId ?? result.grant?.grantRequestId ?? null, grantId: result.grant?.grantId ?? null,
         revision: subject!.revision, disposition: result.request?.state ?? result.grant!.status, reason, recordRef,
         lifecycleEventIds: result.events.map(event => event.eventId) };
@@ -245,8 +251,14 @@ export class CanonicalGrantRepository {
         principalId: context.principalId, assistantId: request.assistantId, endpointId: request.endpointId, environmentId: request.environmentId,
         authorityProviderRef: this.providerRef, scope: request.scope, sessionId: request.requestedClass === 'allowPersistent' ? null : request.sessionId,
         invocationId: request.requestedClass === 'allowOnce' ? request.invocationId : null, inputDigest: request.requestedClass === 'allowOnce' ? request.inputDigest : null,
-        issuedAt: now, expiresAt: request.grantExpiresAt, reviewAfter: request.reviewAfter, issuedBy: context.principalId,
+        issuedAt: now, expiresAt: request.grantExpiresAt, reviewAfter: request.reviewAfter, issuedBy: context.delegation?.binding.actorId??context.principalId,
         grantRequestId: request.requestId, authenticationEvidenceRef: context.authenticationEvidenceRef, consumedDecisionId: null };
+      if(context.delegation){
+        const actor=context.delegation.binding;
+        if(!context.authenticationEvidence||context.authenticationEvidence.schemaRef!=='urn:lifestream:local-authentication-proof:1'||
+          actor.effectiveUserId!==grant.principalId||actor.actorId===grant.principalId||actor.authenticatedSessionId!==request.sessionId||
+          !context.delegation.validate(grant,JSON.parse(context.authenticationEvidence.data)))fail('unavailable');
+      }
       const event = this.event(grant, 'issued', command, context, now), decided: GrantRequest = { ...request, state: 'approved', revision: request.revision + 1, grantId: grant.grantId };
       if (context.authenticationEvidence) this.saveArtifact(tx, grant.authenticationEvidenceRef, grant, context.authenticationEvidence.schemaRef, context.authenticationEvidence.data);
       this.saveGrant(tx, grant, event); this.saveRequest(tx, decided); return { request: decided, grant, events: [event] };
@@ -389,7 +401,9 @@ export class CanonicalGrantRepository {
       this.disposition(request, evidence, now);
       const proof = this.readArtifact(tx, grant.authenticationEvidenceRef, context), authentication = JSON.parse(Buffer.from(proof.bytes).toString());
       if (proof.artifact.schemaRef !== 'urn:lifestream:local-authentication-proof:1' || authentication.providerRef !== 'local-password' ||
-        authentication.principalId !== grant.principalId || authentication.assistantId !== grant.assistantId ||
+        authentication.principalId !== grant.issuedBy ||
+        (context.delegation?!context.delegation.validate(grant,authentication):grant.issuedBy!==grant.principalId) ||
+        authentication.assistantId !== grant.assistantId ||
         !validator.validate(common + 'UUID', authentication.sessionId).valid || !validator.validate(common + 'Time', authentication.authenticatedAt).valid ||
         !validator.validate(common + 'Time', authentication.verifiedAt).valid || Date.parse(authentication.authenticatedAt) > Date.parse(authentication.verifiedAt) ||
         Date.parse(authentication.verifiedAt) > Date.parse(grant.issuedAt) || (grant.sessionId !== null && authentication.sessionId !== grant.sessionId)) fail('unavailable');

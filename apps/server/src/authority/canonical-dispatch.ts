@@ -1,3 +1,4 @@
+import {grantSubject} from './canonical-api.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createContractValidator } from '@lifestream/contracts';
@@ -31,7 +32,7 @@ export class CanonicalCapabilityDispatch {
   }
   static matches(path: string): boolean { return /^\/api\/authority\/v1\/assistants\/[^/]+\/tools\/invocations\/[^/]+(?:\/(?:dispatch|reconcile))?$/.test(path); }
   private context(local: LocalContext, assistantId: string): CanonicalHumanContext {
-    return { principalId: local.principalId, providerRef: 'local-human', authenticationEvidenceRef: '', now: () => new Date(this.now()).toISOString(),
+    return { ...grantSubject(this.auth,local), providerRef: 'local-human', authenticationEvidenceRef: '', now: () => new Date(this.now()).toISOString(),
       assertCurrent: binding => {
         this.auth.assertCurrent(local);
         if (binding.assistantId !== assistantId || !this.auth.canAdminister(local, assistantId) || (binding.sessionId !== null && binding.sessionId !== local.sessionId)) unavailable('authority_not_found', 404);
@@ -48,10 +49,10 @@ export class CanonicalCapabilityDispatch {
     const observed = observations ? view.observations.at(-1)?.result ?? view.result : view.result;
     if (!observed) return this.response(view, true, observations);
     const invocationId = view.admission.decision.invocationId;
-    const current = () => { this.auth.assertCurrent(local); this.preparation.retainedForResult(invocationId, local.principalId); return inputCall.isCurrent(); };
+    const current = () => { this.auth.assertCurrent(local); this.preparation.retainedForResult(invocationId, this.auth.effectiveUser(local)); return inputCall.isCurrent(); };
     const call = new CapabilityCall({ ...inputCall, isCurrent: current });
     try {
-      const record = this.preparation.retainedForResult(invocationId, local.principalId), scope = view.admission.request.scope;
+      const record = this.preparation.retainedForResult(invocationId, this.auth.effectiveUser(local)), scope = view.admission.request.scope;
       // Provider reasons/errors can contain scoped details too. Access checks
       // protect every stored provider payload, not only successful output.
       const schema = await resolveCapabilitySchema(record.outputSchema, { assistantId: scope.assistantId, endpointId: scope.endpointId!, sessionId: local.sessionId, environment: scope.environmentId, authorityContextRef: scope.authorityContextRef! }, call, this.composition.schemas);
@@ -67,10 +68,10 @@ export class CanonicalCapabilityDispatch {
     const invocationId = view.admission.decision.invocationId;
     if (canonicalDispatchTerminal(view.result) || view.observations.some(value => canonicalDispatchTerminal(value.result)) || !view.initialCallClaimed) return this.replayResult(view, local, inputCall, true);
     if (!this.composition.governance || this.composition.providerRef !== view.admission.request.payload.requiredProviderDisposition.providerRef) return unavailable();
-    const current = () => { this.auth.assertCurrent(local); this.preparation.retainedForResult(invocationId, local.principalId); return inputCall.isCurrent(); };
+    const current = () => { this.auth.assertCurrent(local); this.preparation.retainedForResult(invocationId, this.auth.effectiveUser(local)); return inputCall.isCurrent(); };
     const call = new CapabilityCall({ ...inputCall, isCurrent: current });
     try {
-      const record = this.preparation.retainedForResult(invocationId, local.principalId), scope = view.admission.request.scope;
+      const record = this.preparation.retainedForResult(invocationId, this.auth.effectiveUser(local)), scope = view.admission.request.scope;
       const schemaScope = { assistantId: scope.assistantId, endpointId: scope.endpointId!, sessionId: local.sessionId, environment: scope.environmentId, authorityContextRef: scope.authorityContextRef! };
       await resolveCapabilitySchema(record.outputSchema, schemaScope, call, this.composition.schemas);
       const request: CapabilityStatusRequest = { schemaVersion: '1.0.0', operation: 'CapabilityProvider.getInvocation', requestId: call.context.requestId, correlationId: call.context.correlationId,
@@ -145,7 +146,7 @@ export class CanonicalCapabilityDispatch {
       const request: AuthorityDispatchRequest = { ...authorityRequest, operation: 'AuthorityProvider.authorizeDispatch', idempotencyKey: record.idempotencyKey,
         payload: { ...authorityRequest.payload, expectedGrantRevision: grant.revision, requiredProviderDisposition: disposition } };
       const result = this.repository.authorizeDispatch(request, governed.evidence, context,
-        selected => evaluateCanonicalGrant(selected, authorityRequest!, { principalId: local.principalId, sessionId: local.sessionId, now: context.now(), authorityContextRef: record!.scope.authorityContextRef!, assertCurrent: () => call.check() }),
+        selected => evaluateCanonicalGrant(selected, authorityRequest!, { principalId: this.auth.effectiveUser(local), sessionId: local.sessionId, now: context.now(), authorityContextRef: record!.scope.authorityContextRef!, assertCurrent: () => call.check() }),
         () => call.check());
       if (result.replayed) return this.replayResult(this.repository.dispatchView(invocationId, context)!, local, inputCall);
       admitted = true;

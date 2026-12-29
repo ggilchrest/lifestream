@@ -182,3 +182,54 @@ test('source qualifications cannot be silently truncated to fit optional project
  const candidate=f.candidate(parent);assert.equal(f.repo.publish(f.scope,String(w.workId),f.boundary,[parent,candidate],()=>true),true);
  assert.deepEqual(f.repo.select(f.scope,f.boundary,'quartz'),[],'withhold oversized qualified content rather than dropping its caveats');
 });
+
+test('eight default daily charges persist across cancellations, failed attempts and restart with no duplicate debit',t=>{
+ const f=fixture();t.after(()=>f.db.close());
+ assert.equal(extensionSettings.understanding.budget.jobsPerDay,8);
+ assert.equal(extensionSettings.understanding.budget.concurrentJobs,1);
+ assert.equal(extensionSettings.understanding.researchMode,'providedOnly');
+ const work=f.work();assert.equal(f.admit(work).replay,false);
+ assert.equal(f.admit(work).replay,true);
+ for(let i=1;i<8;i++){
+   const next=f.work();assert.equal(f.admit(next).replay,false);
+   if(i%2===0)f.repo.finish(f.scope,String(next.workId),'failed','Synthetic provider unavailable.');
+   else f.repo.cancel(f.scope,String(next.workId),1,randomUUID(),understandingDigest(next.workId));
+ }
+ f.repo.recover();
+ assert.equal(f.admit(work).replay,true);
+ f.advance(86_400_000-1);assert.throws(()=>f.admit(f.work()),/budget exhausted/);
+ f.advance(1);assert.equal(f.admit(f.work()).replay,false);
+});
+
+test('an older ordered snapshot cannot be re-admitted with permuted evidence after recovery',t=>{
+ const f=fixture();t.after(()=>f.db.close());
+ const work=f.work();work.dependencyRefs=['evidence:first:1','evidence:second:2'];
+ f.admit(work);f.repo.recover();
+ const repeat={...f.work(),dependencyRefs:['evidence:second:2','evidence:first:1']};
+ const register=(w:UnderstandingRecord)=>f.repo.admit(f.scope,w,understandingDigest(w.idempotencyKey),
+   understandingDigest(w.dependencyRefs),f.boundary,()=>true,undefined,'dependencies');
+ assert.throws(()=>register(repeat),/already admitted/);
+ assert.equal(register({...repeat,dependencyRefs:['evidence:second:3','evidence:first:1']}).replay,false);
+});
+
+test('a reused lookup statement observes changes in the underlying artifact and scope immediately',t=>{
+ const f=fixture();t.after(()=>f.db.close());
+ const work=f.work(),parent=f.brief(),child=f.candidate(parent);
+ f.admit(work);f.repo.start(f.scope,String(work.workId));
+ assert.equal(f.repo.publish(f.scope,String(work.workId),f.boundary,[parent,child],()=>true),true);
+ const selected=()=>f.repo.select(f.scope,f.boundary,'Quartz calibration');
+ assert.equal(selected().length,1);
+ const id=String(child.candidateId);
+ const modify=(field:string,next:unknown)=>{
+  f.db.connection.prepare('UPDATE understanding_artifacts SET '+field+'=? WHERE artifact_id=?').run(next as never,id);
+ };
+ const initial=f.db.connection.prepare('SELECT * FROM understanding_artifacts WHERE artifact_id=?').get(id)!;
+ for(const [field,value] of [['boundary',understandingDigest('retired')],['scope_key',understandingDigest('other owner')],
+   ['relationship_id',randomUUID()],['fresh_until_ms',0],['revision',2],
+   ['payload_json',JSON.stringify({...child,assistantId:randomUUID()})]] as const){
+  modify(field,value);
+  assert.deepEqual(selected(),[],field);
+  modify(field,initial[field]);
+  assert.equal(selected().length,1);
+ }
+});

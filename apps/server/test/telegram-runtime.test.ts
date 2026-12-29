@@ -40,3 +40,107 @@ test('prepared privacy context withdrawal aborts a pending send and cannot commi
  try{f.setBatch([f.message(1)]);await runtime.pollOnce();await entered;valid=false;runtime.reconcile();assert.equal(signal.aborted,true);await runtime.drain();assert.equal(accepted,0);assert.equal(f.states()[0]!.state,'unknown');await runtime.close();const restarted=new TelegramChannelRuntime(f.options());try{f.setBatch([f.message(1)]);await restarted.pollOnce();await restarted.drain();assert.deepEqual(f.sends,[]);assert.equal(f.states()[0]!.state,'unknown');}finally{await restarted.close();}}
  finally{await runtime.close();f.db.close();}
 });
+
+test('a replacement poller retires a held send and a late response cannot settle its recovered unknown',async t=>{
+  const f=fixture(),started=Promise.withResolvers<void>(),late=Promise.withResolvers<void>();
+  let active:AbortSignal|undefined,committed=0,calls=0;
+  const prior=new TelegramChannelRuntime({...f.options(),conversation:async()=>({
+    text:'synthetic',current:()=>true,accepted:()=>{committed++;}
+  }),api:{...f.api,send:async(_chat,_text,signal)=>{
+    calls++;active=signal;started.resolve();await late.promise;return {status:'accepted',messageId:7};
+  }}});
+  let next:TelegramChannelRuntime|undefined;
+  t.after(async()=>{late.resolve();await prior.close();await next?.close();f.db.close();});
+  f.setBatch([f.message(1)]);await prior.pollOnce();await started.promise;
+  assert.equal(f.states()[0]!.state,'sending');
+  next=new TelegramChannelRuntime(f.options());
+  prior.reconcile();
+  assert.ok(active!.aborted);
+  assert.equal(f.states()[0]!.state,'unknown');
+  late.resolve();await prior.drain();await new Promise(r=>setImmediate(r));
+  assert.equal(f.states()[0]!.state,'unknown');
+  assert.equal(f.states()[0]!.receipt_id,null);
+  assert.equal(committed,0);
+  f.setBatch([f.message(1)]);await next.pollOnce();await next.drain();
+  assert.equal(calls,1);assert.equal(f.sends.length,0);
+});
+
+test('stop releases an attempted send even if the transport ignores abort, without blocking the next message',async t=>{
+  const f=fixture(),started=Promise.withResolvers<void>(),late=Promise.withResolvers<void>();
+  let calls=0;
+  const runtime=new TelegramChannelRuntime({...f.options(),api:{...f.api,send:async()=>{
+    if(++calls===1){started.resolve();await late.promise;}
+    return {status:'accepted',messageId:calls};
+  }}});
+  t.after(async()=>{late.resolve();await runtime.close();f.db.close();});
+  f.setBatch([f.message(1)]);await runtime.pollOnce();await started.promise;
+  f.setBatch([f.message(2,'1234','/stop')]);await runtime.pollOnce();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(runtime.busy,false);
+  f.setBatch([f.message(3)]);await runtime.pollOnce();await runtime.drain();
+  assert.equal(calls,2);
+  assert.deepEqual(f.states().map(x=>x.state),['unknown','cancelled','accepted']);
+});
+
+test('a recipient security change cancels only that account while another subscriber completes',async t=>{
+  const f=fixture(),gate=Promise.withResolvers<void>(),cancelled:string[]=[];
+  const runtime=new TelegramChannelRuntime({...f.options(),conversation:async(binding,_msg,signal)=>{
+    signal.addEventListener('abort',()=>cancelled.push(binding.principalId),{once:true});
+    await gate.promise;return {text:'Synthetic answer',current:()=>true};
+  }});
+  t.after(async()=>{gate.resolve();await runtime.close();f.db.close();});
+  f.setBatch([f.message(1),f.message(2,'5678')]);await runtime.pollOnce();
+  f.db.connection.prepare('UPDATE local_accounts SET epoch=epoch+1 WHERE principal_id=?').run(f.person);
+  runtime.reconcile();
+  assert.deepEqual(cancelled,[f.person]);
+  gate.resolve();await runtime.drain();
+  assert.deepEqual(f.sends.map(s=>s.chat),['1234']);
+  assert.deepEqual(f.states().map(x=>x.state),['accepted','cancelled']);
+});
+
+test('a poll batch is validated before admission and a disabled channel must verify again',async t=>{
+  const f=fixture();
+  const runtime=new TelegramChannelRuntime(f.options());
+  t.after(async()=>{await runtime.close();f.db.close();});
+  f.setBatch([f.message(1),{...f.message(2),messageId:-1}]);
+  assert.equal(await runtime.pollOnce(),false);await runtime.drain();
+  assert.deepEqual(f.sends,[]);assert.deepEqual(f.states(),[]);
+  f.enable(false);runtime.reconcile();assert.equal(runtime.ready,false);
+  f.enable(true);assert.equal(runtime.ready,false);
+  f.setBatch([f.message(1)]);assert.equal(await runtime.pollOnce(),true);
+  await runtime.drain();
+  assert.equal(f.calls.filter(c=>c==='verify').length,2);assert.equal(f.sends.length,1);
+});
+
+test('a superseded long poll cannot admit messages or advance the poll cursor',async t=>{
+  const f=fixture(),pending=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();
+  let active:AbortSignal|undefined;
+  const prior=new TelegramChannelRuntime({...f.options(),api:{...f.api,updates:async(_offset,signal)=>{
+    active=signal;entered.resolve();await pending.promise;return {nextOffset:12,messages:[f.message(11)]};
+  }}});
+  let next:TelegramChannelRuntime|undefined;
+  t.after(async()=>{pending.resolve();await prior.close();await next?.close();f.db.close();});
+  const poll=prior.pollOnce();await entered.promise;
+  next=new TelegramChannelRuntime(f.options());prior.reconcile();
+  assert.ok(active!.aborted);
+  pending.resolve();assert.equal(await poll,false);
+  assert.equal(f.db.connection.prepare('SELECT next_offset FROM telegram_poll_state').get()!.next_offset,0);
+  assert.deepEqual(f.sends,[]);
+});
+
+test('unknown sends survive cursor compaction and malformed setup codes never reach inference',async t=>{
+  const f=fixture();
+  const runtime=new TelegramChannelRuntime(f.options());
+  t.after(async()=>{await runtime.close();f.db.close();});
+  f.unknown();
+  f.setBatch([f.message(1)]);await runtime.pollOnce();await runtime.drain();
+  assert.equal(f.states()[0]!.state,'unknown');
+  for(let i=0;i<6;i++){
+    f.setBatch(Array.from({length:100},(_,j)=>f.message(2+i*100+j,'5555','unbound')));
+    assert.equal(await runtime.pollOnce(),true);
+  }
+  f.setBatch([f.message(602,'1234','/start incorrect-code')]);
+  await runtime.pollOnce();await runtime.drain();
+  assert.equal(f.states().find(row=>row.update_id===1)?.state,'unknown');
+  assert.equal(f.sends.length,1);assert.equal(f.inputs.length,1);
+});

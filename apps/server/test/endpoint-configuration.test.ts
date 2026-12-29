@@ -24,6 +24,34 @@ test('effective endpoint snapshots preserve per-session precedence, pinned bytes
  const inspect=(sessionId:string)=>inspectEndpointConfiguration({...input,sessionId,privateContextAllowed:sessionId==='two'});
  const before=database.connection.prepare('SELECT total_changes() AS n').get();const first=inspect('one'),second=inspect('two');assert.equal(first.session.endpointId,second.session.endpointId);assert.equal(first.presentation.source,'endpointDefault');assert.equal(second.presentation.source,'sessionOverride');assert.deepEqual(first.modalities.negotiatedInput,['text']);assert.deepEqual(second.modalities.negotiatedInput,['text','audio']);assert.equal(first.disclosure.effectiveScope,'unknown');assert.equal(second.disclosure.effectiveScope,'authenticatedSession');assert.equal(first.handoff.administrationAvailable,false);assert.deepEqual(database.connection.prepare('SELECT total_changes() AS n').get(),before);
  assert.equal(inspect('one').sourceRevision,first.sourceRevision);
+ for(const name of ['identity','persona','voice','appearance','privacy','accessibility','interruption','route','device'] as const){
+  const facet=second.effective[name];
+  assert.ok(facet.source,name);
+  assert.ok(Object.hasOwn(facet,'value')&&Object.hasOwn(facet,'revision'));
+  assert.ok(typeof facet.compatible==='boolean'||facet.compatible===null);
+  if(facet.compatible!==true)assert.ok(facet.reason,name);
+ }
+ assert.equal(first.effective.privacy.compatible,false);
+ assert.equal(second.effective.route.value.endpointId,a.endpoint!.endpointId);
+ assert.equal(second.effective.device.compatible,false,'a negotiated route alone cannot prove audio readiness');
+ assert.equal(second.speechTiming.adapterId,'pcm-amplitude.v1');
+ assert.equal(second.speechTiming.timedSpeech,false);
+ assert.equal(second.speechTiming.sampleRateHz,48000);
+ let reads=0;
+ const timed=inspectEndpointConfiguration({...input,sessionId:'two',privateContextAllowed:true,speechTiming:{
+  id:'local-timing',revision:5,configurationRef:'test-configuration',mappingRevision:'mapping.v1',
+  sampleRates:[48000],calibrationMs:-12,toleranceMs:6,cueSet:'neutral-two-poses',health:()=> 'ready',observe(){reads++;return 'must never call';}
+ }});
+ assert.equal(timed.speechTiming.adapterId,'local-timing');
+ assert.equal(timed.speechTiming.calibrationMs,-12);
+ assert.equal(timed.speechTiming.timeOrigin,'segment-start');
+ assert.equal(timed.speechTiming.toleranceMs,6);
+ assert.equal(timed.speechTiming.rendererSupportsTrack,false,'a neutral appearance is not a viseme mapping');
+ assert.equal(timed.speechTiming.applied,'notObserved');
+ assert.equal(timed.speechTiming.fallback,'amplitude');
+ assert.notEqual(first.sourceRevision,timed.sourceRevision);
+ assert.equal(reads,0);
+ assert.doesNotMatch(JSON.stringify(timed),/must never call|dataBase64/);
  const lease=ownership.acquire('two',a.endpoint!.endpointId,randomUUID(),new Date(Date.now()+60000).toISOString());assert.equal(inspect('two').audioOwnership.active,true);assert.equal(inspect('one').audioOwnership.active,false);ownership.release(lease);assert.equal(inspect('two').audioOwnership.active,false);
  database.connection.prepare("UPDATE presentation_selections SET package_id='missing-pack',package_digest=? WHERE scope_id='default'").run('f'.repeat(64));const changed=inspect('one');assert.equal(changed.presentation.available,false);assert.match(changed.presentation.reason!,/Explicit reselection/);assert.equal(changed.presentation.selected.digest,'f'.repeat(64));assert.notEqual(changed.sourceRevision,first.sourceRevision);assert.equal(inspect('two').presentation.available,true);
  const foreign=inspectEndpointConfiguration({...input,principalId:'other',sessionId:'unbound',privateContextAllowed:false});assert.equal(foreign.presentation.source,'neutralFallback');assert.equal(foreign.presentation.selected.id,'neutral');assert.equal(foreign.session.endpointId,null);

@@ -11,7 +11,8 @@ export function installDailyAccountSessionProjection({authentication,controller,
   const session=authentication.session,current=key(session),state=controller.readScopeState(),envelope=controller.read(),verdict=authentication.authenticationStatus??'checking';
   if(current!==observed){observed=current;pending=current;}
   const admitted=!!current&&state.phase==='ready'&&state.busy===false&&envelope?.context.actorId===session.principalId&&envelope.context.authenticatedSessionId===session.sessionId&&controller.read()===envelope&&authentication.session===session;
-  name.textContent=admitted?envelope.effectiveUser.username:'Your account';initial.textContent=admitted?envelope.effectiveUser.username.slice(0,1):'?';
+  const identified=admitted&&(!envelope.impersonating||!doc.hidden&&doc.documentElement?.dataset.audienceProtected==='false');
+  name.textContent=identified?envelope.effectiveUser.username:'Your account';initial.textContent=identified?envelope.effectiveUser.username.slice(0,1):'?';
   detail.textContent=!current?(verdict==='checking'?'Checking account…':verdict==='unauthenticated'?'Sign in':verdict==='setupRequired'?'Set up account':'Connection unavailable'):admitted?(envelope.impersonating?'Acting as':'Signed in'):['checking','loading'].includes(state.phase)?'Signed in · Connecting…':'Signed in · Reconnecting…';
   if(retry){retry.textContent=current?'Try again':'Retry connection';retry.hidden=current?admitted||state.busy||['checking','loading'].includes(state.phase):verdict!=='unavailable';retry.disabled=current?state.busy:verdict==='checking';}
   const statusKey=JSON.stringify([current,state.phase,state.busy,verdict]);
@@ -21,6 +22,6 @@ export function installDailyAccountSessionProjection({authentication,controller,
   if(!current){if(authentication.mode==='local-password'&&['unauthenticated','setupRequired'].includes(verdict)&&!doc.hidden&&!dialog.open)dialog.showModal();return;}
   if(admitted&&pending===current){pending=null;if(authentication.lastAuthentication!=='setup'&&dialog.open)dialog.close();}
  };
- const unsubscribe=controller.subscribeScope(render);win.addEventListener('lifestream-auth',render);doc.addEventListener('visibilitychange',render);
- return {render,dispose(){if(disposed)return;disposed=true;unsubscribe();retry?.remove();win.removeEventListener('lifestream-auth',render);doc.removeEventListener('visibilitychange',render);}};
+ const unsubscribe=controller.subscribeScope(render);win.addEventListener('lifestream-auth',render);win.addEventListener('lifestream-audience',render);doc.addEventListener('visibilitychange',render);
+ return {render,dispose(){if(disposed)return;disposed=true;unsubscribe();retry?.remove();win.removeEventListener('lifestream-auth',render);win.removeEventListener('lifestream-audience',render);doc.removeEventListener('visibilitychange',render);}};
 }

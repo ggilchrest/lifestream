@@ -35,10 +35,11 @@ const active=new Set(['pending','eligible','generated','queued','emitted']);
 export class InitiativeHost {
  readonly ledger:InitiativeDeliveryRepository;private readonly expressions:InitiativeExpressionRepository;
  private readonly timing:InitiativeTiming;private readonly generator:InitiativeCandidateGenerator;private readonly now:()=>number;private readonly maintenance:InitiativeMaintenance;
- private readonly readiness=new Map<string,{revision:number;endpointId:string;text:boolean;speech:boolean;transport?:object}>();
+ private readonly readiness=new Map<string,{sessionId:string;revision:number;endpointId:string;text:boolean;speech:boolean;transport?:object}>();
  private readonly modes=new Map<string,InitiativeTemporaryMode>();
  private readonly jobs=new Map<string,Job>();
  private foreground=0;
+ private readonly missedReplies=new Set<string>();
  private closed=false;
  private readonly database:Database;
  private readonly simulation:InitiativeSimulation|undefined;
@@ -47,12 +48,14 @@ export class InitiativeHost {
  runtimeExplanations(owner?:InitiativeOwner,sessionId?:string){
   const explanations=[{code:this.simulation?'synthetic_ingress_enabled':'synthetic_ingress_disabled',summary:this.simulation?'This test host accepts only its prepared synthetic occurrences for the bound subject and session.':'Synthetic ingress is disabled on this host.',sourceRefs:[] as string[]}];
   explanations.push({code:'initiative_retention',summary:this.maintenance.state()==='degraded'?'Automatic metadata cleanup is temporarily unavailable. Records and replay protections are retained; cleanup will retry.':'Automatic metadata cleanup is scheduled after the 24-hour eligibility horizon, in bounded batches. Active work, pending playback and replay fences remain protected.',sourceRefs:[]});
+  if(owner&&sessionId&&this.missedReplies.has(key(owner.scope,sessionId)))
+    explanations.push({code:'initiative_reply_unconfirmed',summary:'Could not record a reply to an opening. Your conversation can continue. No opening was retried.',sourceRefs:[]});
   if(owner&&sessionId){const plan=this.timing.peek(key(owner.scope,sessionId),owner.boundary,owner.configuration?.adaptation);if(plan)explanations.push({code:'initiative_timing_feedback',summary:`Your explicit dismissal may defer the next eligible fresh opportunity by ${plan.delayMs/1000} seconds under the selected adaptation setting. This hint is used once; an ordinary reply or clearing temporary mode removes it. It changes no preference, budget or channel.`,sourceRefs:[plan.sourceRef]});}
   if(!this.simulation?.list||!owner||!sessionId)return explanations;
   explanations.push({code:'synthetic_catalog_enabled',summary:'Choose a host-prepared synthetic case. Listing neither enables output nor creates or replays an event. Refresh after the host prepares new cases.',sourceRefs:[]});
   const catalogStart=explanations.length;
   try{
-   const ids=this.simulation.list(owner.scope,sessionId),now=this.now(),seen=new Set<string>(),used=new Set(this.ledger.list(owner.scope).filter(r=>r.opportunity.sessionId===sessionId).flatMap(r=>r.opportunity.sourceRefs));
+   const ids=this.simulation.list(owner.scope,sessionId),now=this.now(),seen=new Set<string>(),used=new Set(this.ledger.list(owner.scope).flatMap(r=>r.opportunity.sourceRefs));
    let count=0;
    for(const id of ids.slice(0,64)){
     if(count>=16)break;
@@ -96,15 +99,38 @@ export class InitiativeHost {
  invalidate(reason='configurationChanged'):void {
   for(const job of this.jobs.values())if(this.closed||this.foreground>0||!job.current()){job.reason=this.foreground>0?'userTurn':reason;job.controller.abort();}
  }
+ retireSession(sessionId:string){
+  this.interruptSession(sessionId,'securityChanged');
+  for(const [id,entry] of this.readiness)if(entry.sessionId===sessionId){this.readiness.delete(id);this.timing.clear(id);}
+  for(const [id,mode] of this.modes)if(mode.sessionId===sessionId){this.modes.delete(id);this.timing.clear(id);}
+ }
  quietForSession(sessionId:string):boolean{return [...this.modes.values()].some(mode=>mode.sessionId===sessionId&&mode.kind==='quiet'&&(mode.expiresAt===null||mode.expiresAt>this.now()));}
  interruptSession(sessionId:string,reason='cancelled'):void{for(const job of this.jobs.values())if(job.sessionId===sessionId){job.reason=reason;job.controller.abort();}}
  busy(sessionId:string):boolean{return [...this.jobs.values()].some(job=>job.sessionId===sessionId);}
- foregroundStarted(engagement?:{scope:InitiativeScope;sessionId:string}):()=>void {
+ foregroundStarted():()=>void {
   this.foreground++;this.invalidate('userTurn');
-  if(engagement){const {scope,sessionId}=engagement;this.timing.clear(key(scope,sessionId));this.ledger.resetSessionTopics(scope,sessionId);const prior=this.ledger.list(scope).find(r=>r.opportunity.sessionId===sessionId&&['emitted','acknowledged'].includes(r.outcome.lastDeliveryStage)&&['notObserved','noResponse'].includes(r.outcome.response));if(prior)this.ledger.transition(scope,prior.opportunity.opportunityId,prior.version,{type:'respond',sessionId,response:'replied'});}
   let released=false;return ()=>{if(!released){released=true;this.foreground--;}};
  }
- close():void{this.closed=true;this.maintenance.close();this.invalidate('cancelled');this.readiness.clear();this.modes.clear();this.timing.clear();}
+ /** Transport activity preempts output. Only an admitted user turn records a reply. */
+ replyObserved(scope:InitiativeScope,sessionId:string):void {
+  if(this.closed)return;
+  const k=key(scope,sessionId);
+  this.timing.clear(k);
+  try{
+   const session=this.database.readGet<{conversation_id:string}>("SELECT conversation_id FROM sessions WHERE id=? AND status='active'",sessionId);
+   if(!session?.conversation_id)return;
+   const prior=this.ledger.latestOpening(scope,session.conversation_id);
+   if(!prior||!['notObserved','noResponse'].includes(prior.outcome.response))return;
+   this.ledger.transition(scope,prior.opportunity.opportunityId,prior.version,{type:'respond',sessionId:prior.opportunity.sessionId,response:'replied'});
+   this.missedReplies.delete(k);
+  }catch{
+   // This observation grants no authority. Preserve the pending topic on
+   // failure and never let an optional feedback write break a user turn.
+   this.missedReplies.add(k);
+   if(this.missedReplies.size>256)this.missedReplies.delete(this.missedReplies.values().next().value!);
+  }
+ }
+ close():void{this.closed=true;this.maintenance.close();this.invalidate('cancelled');this.readiness.clear();this.modes.clear();this.timing.clear();this.missedReplies.clear();}
  /** SELECT-only lookup in the existing runtime idempotency owner. A marker is
   * NOT a historical success receipt: saveRetry precedes the synchronous mode
   * update. The separate fresh current-mode snapshot is the only state claim.
@@ -143,7 +169,7 @@ export class InitiativeHost {
   if(operation==='outputReadiness'){
    if(this.readiness.size>=256&&!this.readiness.has(k))return extensionError(409,'initiative_capacity','Session readiness capacity is full.');
    if(raw.modality==='speech'&&raw.ready===true&&(!context.speech?.available()||!session.endpoint.outputModalities.includes('audio')))return extensionError(409,'speech_transport_unavailable','Connect one idle output transport for this session before enabling speech readiness. This does not start the microphone.');
-   const old=this.readiness.get(k),entry=old?.revision===session.revision?old:{revision:session.revision,endpointId:session.endpoint.endpointId,text:false,speech:false};
+   const old=this.readiness.get(k),entry=old?.revision===session.revision?old:{sessionId:session.sessionId,revision:session.revision,endpointId:session.endpoint.endpointId,text:false,speech:false};
    if(raw.modality==='speech'){if(raw.ready===true&&context.speech)entry.transport=context.speech.identity;else delete entry.transport;}
    entry[raw.modality as 'text'|'speech']=raw.ready===true;this.readiness.set(k,entry);this.invalidate('endpointUnavailable');
    return this.response(owner,operation,[{code:'output_readiness',summary:`${raw.modality} output is ${raw.ready?'ready':'not ready'} for this session. This grants no consent or input capture.`,sourceRefs:[session.endpoint.endpointId]}]);
@@ -208,16 +234,17 @@ export class InitiativeHost {
   const facts=():InitiativeFacts=>{const s=context.session(),o=context.owner(),ready=this.readiness.get(k);return {sessionId:session.sessionId,endpointId:session.endpoint.endpointId,modality:event.modality,kind:event.kind,context:event.context,authorized:context.authorized()&&!!s&&s.revision===session.revision,identityQualified:sourceKind==='qualifiedProvider'?(event as QualifiedInitiativeEvent).identityQualified:true,privateAudience:s?.endpoint.privacyClass==='personal'&&(sourceKind!=='qualifiedProvider'||(event as QualifiedInitiativeEvent).privateAudience===true),consentCurrent:o?.consentCurrent===true,sourceQualified:sourceCurrent(),sourceExpiresAt:expires,outputReady:!!s&&ready?.revision===s.revision&&ready.endpointId===s.endpoint.endpointId&&(event.modality==='text'?ready.text&&s.endpoint.outputModalities.includes('text'):ready.speech&&s.endpoint.outputModalities.includes('audio')&&ready.transport===context.speech?.identity&&!!context.speech?.current()&&(speechActive||context.speech.available())),leaseAvailable:this.foreground===0&&!this.closed,...(event.dwellSeconds===undefined?{}:{dwellSeconds:event.dwellSeconds}),...(event.absenceSeconds===undefined?{}:{absenceSeconds:event.absenceSeconds}),unfinishedEvidenceCurrent:event.unfinishedEvidenceCurrent===true&&event.topicRef!==null&&!!o?.evidenceRefs.includes(event.topicRef)};};
   const policy=()=>{const o=context.owner();return resolveInitiativePolicy({scope,...(o?.configuration?{configuration:o.configuration}:{}),profile:o?.profile,facts:facts(),...(this.mode(scope,session.sessionId)?{temporary:this.mode(scope,session.sessionId)!}:{}),now:this.now()});};
   const selected=policy(),timingPlan=selected.allowed?this.timing.peek(k,owner.boundary,config.adaptation):undefined;
-  const opportunity:InitiativeOpportunity={...scope,schemaVersion:'1.0.0',recordType:'opportunity',opportunityId:id,correlationId:randomUUID(),conversationId:session.conversationId,sessionId:session.sessionId,endpointId:session.endpoint.endpointId,configurationId:String(config.configurationId),configurationRevision:Number(config.revision),policyRevision:selected.revision,kind:event.kind,category:'social',urgency:'low',sourceKind,sourceRefs:[...sourceRefs,...(event.topicRef?[event.topicRef]:[]),...(timingPlan?[timingPlan.sourceRef]:[])],executionMode,observedAt:new Date(event.observedAt).toISOString(),receivedAt:new Date(now).toISOString(),expiresAt:new Date(expires).toISOString(),dedupKey:hash([scope,session.sessionId,event.sourceEventId]),topicKey:event.topicRef??`social:${event.kind}`};
+  const opportunity:InitiativeOpportunity={...scope,schemaVersion:'1.0.0',recordType:'opportunity',opportunityId:id,correlationId:randomUUID(),conversationId:session.conversationId,sessionId:session.sessionId,endpointId:session.endpoint.endpointId,configurationId:String(config.configurationId),configurationRevision:Number(config.revision),policyRevision:selected.revision,kind:event.kind,category:'social',urgency:'low',sourceKind,sourceRefs:[...sourceRefs,...(event.topicRef?[event.topicRef]:[]),...(timingPlan?[timingPlan.sourceRef]:[])],executionMode,observedAt:new Date(event.observedAt).toISOString(),receivedAt:new Date(now).toISOString(),expiresAt:new Date(expires).toISOString(),dedupKey:'occurrence:'+hash([scope,sourceKind,sourceKind==='qualifiedProvider'?(event as QualifiedInitiativeEvent).sourceId:null,event.sourceEventId]),topicKey:event.topicRef??`social:${event.kind}`};
   let row:InitiativeDeliveryRecord;
-  try{row=this.ledger.admit(scope,opportunity,()=>{if(!context.authorized()||context.owner()?.boundary!==owner.boundary)return false;if(raw)this.saveRetry(scope,raw);return context.custodyCurrent?.()??true;},{perRelationship:tuning.pendingPerRelationship!,perRuntime:tuning.pendingPerRuntime!});}
+  try{row=this.ledger.admit(scope,opportunity,()=>{if(!context.authorized()||context.owner()?.boundary!==owner.boundary)return false;if(raw)this.saveRetry(scope,raw);return context.custodyCurrent?.()??true;},{perRelationship:tuning.pendingPerRelationship!,perRuntime:tuning.pendingPerRuntime!},previous=>hash([scope,previous,event.sourceEventId]));}
   catch(error){return extensionError(409,'initiative_admission_denied',error instanceof Error?error.message:'Opportunity was not admitted.');}
   let expression:InitiativeExpression={requestedWarmth:selected.expressionWarmth,modality:event.modality,wording:'requested',speechStage:event.modality==='speech'?'notObserved':'notRequested',mappingRevision:null,disposition:'notObserved',degradedDimensions:[],appliedDelivery:{}};
   const expressionCurrent=()=>context.authorized()&&context.owner()?.boundary===owner.boundary&&(context.custodyCurrent?.()??true);
   this.expressions.note(scope,id,expression,expressionCurrent);
   if(!selected.allowed){this.ledger.transition(scope,id,row.version,{type:'finish',state:'suppressed',reasons:selected.reasons});return this.response(owner,operation,[{code:'initiative_suppressed',summary:`Opening suppressed: ${selected.reasons.join(', ')}.`,sourceRefs:[]}]);}
   if(!context.provider){this.ledger.transition(scope,id,row.version,{type:'finish',state:'suppressed',reasons:['endpointUnavailable']});return this.response(owner,operation);}
-  const resourceRestriction=()=>{const opening=this.ledger.openingRestriction(scope,{perHour:tuning.openingsPerHour!,perDay:tuning.openingsPerDay!,minimumGapMs:tuning.minimumGapSeconds!*1000}),usage=this.ledger.inferenceUsage(scope);return opening??(usage.active||usage.relationshipHour>=tuning.inferenceCallsPerRelationshipHour!||usage.runtimeHour>=tuning.inferenceCallsPerRuntimeHour!?'inferenceBudget':undefined);};
+  const limits={perHour:tuning.openingsPerHour!,perDay:tuning.openingsPerDay!,minimumGapMs:tuning.minimumGapSeconds!*1000};
+  const resourceRestriction=()=>{const opening=this.ledger.openingRestriction(scope,limits),usage=this.ledger.inferenceUsage(scope);return opening??(usage.active||usage.relationshipHour>=tuning.inferenceCallsPerRelationshipHour!||usage.runtimeHour>=tuning.inferenceCallsPerRuntimeHour!?'inferenceBudget':undefined);};
   const resourceReason=resourceRestriction();
   if(resourceReason){this.ledger.transition(scope,id,row.version,{type:'finish',state:'suppressed',reasons:[resourceReason]});return this.response(owner,operation);}
   const controller=new AbortController(),signal=AbortSignal.any([controller.signal,context.signal]);
@@ -252,7 +279,7 @@ export class InitiativeHost {
    const candidate=await this.generator.generateDurably(context.provider,{opportunity,prepared,interactionId:randomUUID(),dimensions:selected.dimensions,maximumOutputTokens:tuning.generationMaxTokens!,deadlineMs:tuning.generationDeadlineSeconds!*1000,conversation:prepared.conversation?.read()??'',voiceMode:event.modality==='speech',signal},{ledger:this.ledger,expectedVersion:row.version,limits:{perRelationshipHour:tuning.inferenceCallsPerRelationshipHour!,perRuntimeHour:tuning.inferenceCallsPerRuntimeHour!},current});
    if(candidate.status==='noCandidate'){this.ledger.transition(scope,id,row.version,{type:'finish',state:'suppressed',reasons:['noCandidate']});return this.response(owner,operation);}
    row=this.ledger.transition(scope,id,row.version,{type:'generated',preparedViewId,preparedDigest:candidate.request.sections.find(s=>s.kind==='preparedMemory')!.contentDigest,interactionId:candidate.request.scope.interactionId});
-   row=this.ledger.transition(scope,id,row.version,{type:'queue',limits:{perHour:tuning.openingsPerHour!,perDay:tuning.openingsPerDay!,minimumGapMs:tuning.minimumGapSeconds!*1000},current});
+   row=this.ledger.transition(scope,id,row.version,{type:'queue',limits,current});
    const receiptId=randomUUID();
    const delivery={opportunityId:id,sessionId:session.sessionId,interactionId:candidate.request.scope.interactionId,modality:event.modality,text:candidate.text,expiresAt:opportunity.expiresAt,captureEnabled:false};
    const issued=()=>{
@@ -265,21 +292,27 @@ export class InitiativeHost {
     speechActive=true;
     let complete:()=>void=()=>{};const played=new Promise<void>(resolve=>{complete=resolve;});job.speech={synthesized:false,complete};
     await context.speech.speak({expressionObserved:observation=>{expression={...expression,...observation};this.expressions.note(scope,id,expression,current);},text:candidate.text,interactionId:candidate.request.scope.interactionId,endpointId:session.endpoint.endpointId,deadlineAt:opportunity.expiresAt,warmth:selected.expressionWarmth,signal,current,
-     beforeEmission:()=>{row=this.ledger.transition(scope,id,row.version,{type:'beginEmission',receiptId,awaitPlayback:true,current});},
+     beforeEmission:()=>{row=this.ledger.transition(scope,id,row.version,{type:'beginEmission',receiptId,awaitPlayback:true,current,limits});},
      emitted:()=>{const suffix=issued(),prefix=`{"delivery":${JSON.stringify(delivery)},`;if(!(context.custodyCurrent?.()??true))throw Error('Source custody changed');if(context.custodyCurrent)context.emit(prefix,()=>suffix,context.custodyCurrent);else context.emit(prefix,()=>suffix);},
      synthesized:async playbackSignal=>{job.speech!.synthesized=true;await new Promise<void>((resolve,reject)=>{const abort=()=>reject(new Error('Playback stopped'));if(playbackSignal.aborted)return abort();playbackSignal.addEventListener('abort',abort,{once:true});void played.then(()=>{playbackSignal.removeEventListener('abort',abort);resolve();});});},
      interrupted:reason=>{if(reason==='expired')job.reason='ackTimeout';controller.abort();}
     });
    }else{
-    row=this.ledger.transition(scope,id,row.version,{type:'beginEmission',receiptId,current});
+    row=this.ledger.transition(scope,id,row.version,{type:'beginEmission',receiptId,current,limits});
     // Prefix issuance is the observed output; metadata never replays its payload.
     const prefix=`{"delivery":${JSON.stringify(delivery)},`;if(!(context.custodyCurrent?.()??true))throw Error('Source custody changed');if(context.custodyCurrent)context.emit(prefix,issued,context.custodyCurrent);else context.emit(prefix,issued);
    }
    return undefined;
-  }catch{
+  }catch(error){
    const latest=this.ledger.get(scope,id)!;
    if(active.has(latest.outcome.state)||job.speech&&latest.outcome.state==='acknowledged'&&latest.outcome.acknowledgmentKind==='endpointAccepted'){
-    const restrictions=policy().reasons,state=signal.aborted?(job.reason==='ackTimeout'&&['emitted','acknowledged'].includes(latest.outcome.lastDeliveryStage)?'unknown':'cancelled'):['emitted','acknowledged'].includes(latest.outcome.state)?'failed':restrictions.length?'suppressed':latest.outcome.state==='eligible'||latest.outcome.state==='queued'?'failed':'suppressed';
+    const restrictions=policy().reasons;
+    if(!restrictions.length&&error instanceof Error&&['generated','queued'].includes(latest.outcome.state)){
+     if(error.message==='Initiative opening cooldown')restrictions.push('cooldown');
+     if(error.message==='Initiative opening budget exhausted')restrictions.push('openingBudget');
+     if(error.message==='Unanswered Initiative topic')restrictions.push('unansweredTopic');
+    }
+    const state=signal.aborted?(job.reason==='ackTimeout'&&['emitted','acknowledged'].includes(latest.outcome.lastDeliveryStage)?'unknown':'cancelled'):['emitted','acknowledged'].includes(latest.outcome.state)?'failed':restrictions.length?'suppressed':latest.outcome.state==='eligible'||latest.outcome.state==='queued'?'failed':'suppressed';
     this.ledger.transition(scope,id,latest.version,{type:'finish',state,reasons:signal.aborted?[job.reason]:restrictions.length?restrictions:[latest.outcome.state==='eligible'?'generationFailed':'outputFailed']});
    }
    if(!context.authorized())return extensionError(403,'initiative_scope_changed','Current session authorization no longer permits this operation.');

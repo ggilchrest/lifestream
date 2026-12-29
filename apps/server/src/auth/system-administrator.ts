@@ -24,7 +24,7 @@ const auditEventId=(operationId:string,outcome:string)=>{const h=createHash('sha
  * presented by a request can authorize this migration. Independent custody is
  * replayed before role access after a database restore. */
 export class SystemAdministrators {
- private state:State|null=null;private readonly path:string;private readonly database:Database;private readonly directory:string;private readonly enrolledOwner:()=>string|null;private readonly enabled:(id:string)=>boolean;
+ #journal:Readonly<{text:string;digest:string;proofs:string}>|null=null;private readonly path:string;private readonly database:Database;private readonly directory:string;private readonly enrolledOwner:()=>string|null;private readonly enabled:(id:string)=>boolean;
  constructor(database:Database,directory:string,enrolledOwner:()=>string|null,enabled:(id:string)=>boolean){this.database=database;this.directory=directory;this.enrolledOwner=enrolledOwner;this.enabled=enabled;
   mkdirSync(directory,{recursive:true,mode:0o700});this.path=join(directory,'system-administrators.json');
   database.exec("CREATE TABLE IF NOT EXISTS administration_audit(event_id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,effective_user_id TEXT NOT NULL,session_id TEXT NOT NULL,authority_revision INTEGER NOT NULL,generation INTEGER NOT NULL,operation TEXT NOT NULL,target_ref TEXT,correlation_id TEXT NOT NULL,outcome TEXT NOT NULL,occurred_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS system_administrator_migration(version INTEGER PRIMARY KEY,installation_id TEXT NOT NULL,enrolled_owner TEXT NOT NULL,revision INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS system_administrators(principal_id TEXT PRIMARY KEY,role_revision INTEGER NOT NULL)");this.reconcile();
@@ -43,9 +43,49 @@ export class SystemAdministrators {
   if(!unchanged)invalidateCanonicalAuthenticationCustody(this.database);try{this.database.transaction(tx=>{for(const operation of state.operations){if(!this.database.connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='administration_audit'").get())throw new AuthenticationError(503,'administrator_audit_owner_missing');for(const outcome of ['admitted','succeeded'])tx.run('INSERT OR IGNORE INTO administration_audit VALUES(?,?,?,?,?,?,?,?,?,?,?)',auditEventId(operation.operationId,outcome),operation.actorId,operation.context.effectiveUserId,operation.context.authenticatedSessionId,operation.context.authorityRevision,operation.context.generation,'systemAdministrator.change',operation.targetId,operation.operationId,outcome,operation.occurredAt);}tx.run('DELETE FROM system_administrators');for(const id of state.administrators)tx.run('INSERT INTO system_administrators VALUES(?,?)',id,state.revision);tx.run('INSERT INTO system_administrator_migration VALUES(1,?,?,?) ON CONFLICT(version) DO UPDATE SET installation_id=excluded.installation_id,enrolled_owner=excluded.enrolled_owner,revision=excluded.revision',state.installationId,state.enrolledOwner,state.revision);});}catch(error){invalidateCanonicalAuthenticationCustody(this.database);throw error;}}
  reconcile(){const owner=this.enrolledOwner();if(!owner){if(existsSync(this.path)||this.database.connection.prepare('SELECT 1 FROM system_administrator_migration').get())throw new AuthenticationError(503,'administrator_migration_requires_enrollment');return;}
   if(!existsSync(this.path)){if(this.database.connection.prepare('SELECT 1 FROM system_administrator_migration').get())throw new AuthenticationError(503,'administrator_safety_missing');const s:State={schemaVersion:'1.0.0',installationId:randomUUID(),enrolledOwner:owner,revision:1,administrators:[owner],operations:[]};this.atomic(s);}
-  const s=this.validate(JSON.parse(readFileSync(this.path,'utf8')));const projected=this.database.connection.prepare('SELECT revision FROM system_administrator_migration WHERE version=1').get() as {revision:number}|undefined;if(projected&&projected.revision>s.revision)throw new AuthenticationError(503,'administrator_safety_stale');this.project(s);this.state=s;
+  const s=this.validate(JSON.parse(readFileSync(this.path,'utf8')));const projected=this.database.connection.prepare('SELECT revision FROM system_administrator_migration WHERE version=1').get() as {revision:number}|undefined;if(projected&&projected.revision>s.revision)throw new AuthenticationError(503,'administrator_safety_stale');this.project(s);this.#remember(s);
  }
- current(){if(!this.state)this.reconcile();if(!this.state)throw new AuthenticationError(503,'administrator_enrollment_required');const value=this.validate(JSON.parse(readFileSync(this.path,'utf8')));if(hash(value)!==hash(this.state))throw new AuthenticationError(409,'administrator_authority_changed');const row=this.database.readGet('SELECT revision,installation_id FROM system_administrator_migration WHERE version=1') as {revision:number;installation_id:string}|undefined;if(!row||row.revision!==value.revision||row.installation_id!==value.installationId)throw new AuthenticationError(503,'administrator_projection_incomplete');const ids=(this.database.readAll('SELECT principal_id FROM system_administrators ORDER BY principal_id') as {principal_id:string}[]).map(r=>r.principal_id);if(JSON.stringify(ids)!==JSON.stringify([...value.administrators].sort()))throw new AuthenticationError(503,'administrator_projection_incomplete');for(const i of value.operations)if(!this.database.connection.prepare("SELECT 1 FROM administration_audit WHERE event_id=? AND actor_id=? AND effective_user_id=? AND correlation_id=? AND outcome='succeeded'").get(auditEventId(i.operationId,'succeeded'),i.actorId,i.context.effectiveUserId,i.operationId))throw new AuthenticationError(503,'administrator_audit_projection_incomplete');return structuredClone(value);}
+ // Store only validated journal material. Never cache a grant decision,
+ // enabled account, enrollment result or database response across calls.
+ #remember(state:State){
+  const text=JSON.stringify(state);
+  const snapshot=roleState(JSON.parse(text));
+  const proofs=snapshot.operations.map(i=>[auditEventId(i.operationId,'succeeded'),i.actorId,i.context.effectiveUserId,i.operationId]);
+  this.#journal=Object.freeze({text,digest:hash(snapshot),proofs:JSON.stringify(proofs)});
+ }
+ current():State{
+  if(!this.#journal)this.reconcile();
+  const expected=this.#journal;
+  if(!expected)throw new AuthenticationError(503,'administrator_enrollment_required');
+  // Match the entire freshly read file before reusing validated syntax.
+  // Revalidate any other encoding through the original parser.
+  const text=readFileSync(this.path,'utf8');
+  const value:State=JSON.parse(text);
+  if(text===expected.text){
+   if(value.enrolledOwner!==this.enrolledOwner())throw new AuthenticationError(503,'administrator_safety_invalid');
+  }else{
+   this.validate(value);
+   if(hash(value)!==expected.digest)throw new AuthenticationError(409,'administrator_authority_changed');
+  }
+  if(this.#journal!==expected)throw new AuthenticationError(409,'administrator_authority_changed');
+  const row=this.database.readGet<{revision:number;installation_id:string}>('SELECT revision,installation_id FROM system_administrator_migration WHERE version=1');
+  if(!row||row.revision!==value.revision||row.installation_id!==value.installationId)
+   throw new AuthenticationError(503,'administrator_projection_incomplete');
+  const ids=this.database.readAll<{principal_id:string}>('SELECT principal_id FROM system_administrators ORDER BY principal_id').map(r=>r.principal_id);
+  if(JSON.stringify(ids)!==JSON.stringify([...value.administrators].sort()))throw new AuthenticationError(503,'administrator_projection_incomplete');
+  // Every recorded role change must still have its own matching success
+  // in the live projection. Bind all expected tuples in one fresh read.
+  if(value.operations.length&&this.database.readGet(`SELECT 1 FROM json_each(?) AS proof
+   WHERE NOT EXISTS (SELECT 1 FROM administration_audit AS event
+    WHERE event.event_id=json_extract(proof.value,'$[0]')
+     AND event.actor_id=json_extract(proof.value,'$[1]')
+     AND event.effective_user_id=json_extract(proof.value,'$[2]')
+     AND event.correlation_id=json_extract(proof.value,'$[3]')
+     AND event.outcome='succeeded')
+   LIMIT 1`,expected.proofs))throw new AuthenticationError(503,'administrator_audit_projection_incomplete');
+  // The caller receives its own fresh parse, never an alias of stored state.
+  return value;
+ }
  has(id:string){const s=this.current();return this.enabled(id)&&s.administrators.includes(id);}
  require(context:LocalContext){if(!this.has(context.principalId))throw new AuthenticationError(403,'system_administrator_required');}
  change(context:LocalContext,target:string,enabled:boolean,expectedRevision:number,identity?:{operationId:string;idempotencyKey:string;context:EffectiveSubjectContext}){
@@ -53,7 +93,7 @@ export class SystemAdministrators {
   // projection is durable pending work, never a successful HTTP response.
   this.reconcile();this.require(context);const s=this.current();if(identity){const old=s.operations.find(i=>i.operationId===identity.operationId||i.idempotencyKey===identity.idempotencyKey);if(old){if(old.operationId!==identity.operationId||old.idempotencyKey!==identity.idempotencyKey||old.actorId!==context.principalId||old.targetId!==target||old.enabled!==enabled||old.expectedRevision!==expectedRevision)throw new AuthenticationError(409,'administrator_idempotency_conflict');return {...s,replayed:true,operationId:old.operationId,resultRevision:old.resultRevision};}}
   if(!this.enabled(target)||typeof enabled!=='boolean'||!Number.isSafeInteger(expectedRevision)||expectedRevision!==s.revision)throw new AuthenticationError(409,'administrator_revision_conflict');const ids=new Set(s.administrators);if(enabled)ids.add(target);else ids.delete(target);if(![...ids].some(id=>this.enabled(id)))throw new AuthenticationError(409,'last_administrator_protected');if(ids.size===s.administrators.length&&ids.has(target)===s.administrators.includes(target))return s;
-  if(s.operations.length>=10000)throw new AuthenticationError(429,'administrator_journal_capacity');const binding=identity?.context??context.effectiveContext??{schemaVersion:'1.0.0' as const,actorId:context.principalId,effectiveUserId:context.principalId,authenticatedSessionId:context.sessionId,installationId:s.installationId,authorityRevision:s.revision,generation:0,issuedAt:new Date().toISOString()};const operation:RoleIntent={operationId:identity?.operationId??randomUUID(),idempotencyKey:identity?.idempotencyKey??randomUUID(),actorId:context.principalId,targetId:target,enabled,expectedRevision,resultRevision:s.revision+1,context:binding,occurredAt:new Date().toISOString()};const next=this.validate({...s,revision:s.revision+1,administrators:[...ids].sort(),operations:[...s.operations,operation]});this.atomic(next);this.state=next;this.project(next);return {...structuredClone(next),operationId:operation.operationId,resultRevision:operation.resultRevision};
+  if(s.operations.length>=10000)throw new AuthenticationError(429,'administrator_journal_capacity');const binding=identity?.context??context.effectiveContext??{schemaVersion:'1.0.0' as const,actorId:context.principalId,effectiveUserId:context.principalId,authenticatedSessionId:context.sessionId,installationId:s.installationId,authorityRevision:s.revision,generation:0,issuedAt:new Date().toISOString()};const operation:RoleIntent={operationId:identity?.operationId??randomUUID(),idempotencyKey:identity?.idempotencyKey??randomUUID(),actorId:context.principalId,targetId:target,enabled,expectedRevision,resultRevision:s.revision+1,context:binding,occurredAt:new Date().toISOString()};const next=this.validate({...s,revision:s.revision+1,administrators:[...ids].sort(),operations:[...s.operations,operation]});this.atomic(next);this.#remember(next);this.project(next);return {...structuredClone(next),operationId:operation.operationId,resultRevision:operation.resultRevision};
  }
 
  protectDisable(id:string){const s=this.current();if(s.administrators.includes(id)&&!s.administrators.some(other=>other!==id&&this.enabled(other)))throw new AuthenticationError(409,'last_administrator_protected');}

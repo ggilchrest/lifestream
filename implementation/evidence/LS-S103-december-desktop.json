@@ -1,0 +1,6492 @@
+{
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-223"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "isolated browser and emulated Linux media measurements",
+  "collectedAt": "2026-12-24T23:51:18.267Z",
+  "method": "docs/desktop-performance.md",
+  "series": {
+    "desk1": {
+      "lifestream": "fdf0b1db692005354a553fedfa387e3e5ef60698",
+      "composition": "cdf5dae8c9ee85eab70d8db4345d1a71a4ef8bcd",
+      "image": "sha256:a91a21ee2681d938653bd657c814ea5d38d58162f55ffecec5777c1f2483bf9a"
+    },
+    "desk2": {
+      "lifestream": "fb3f1a913f915fdd2cab79021aae329a637321b1",
+      "composition": "7051a25b3ffcfb749d5c55be40e29300d85b929c",
+      "image": "sha256:a91a21ee2681d938653bd657c814ea5d38d58162f55ffecec5777c1f2483bf9a"
+    },
+    "desk3": {
+      "lifestream": "ee8f7b89ca00593583787023278868dae3ff46f1",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk4": {
+      "lifestream": "f82258a95d52650765f626fb785f68226b826a1f",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk5": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk5r": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk6": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk6r": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk6rr": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "desk7": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "silent1": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    },
+    "silent2": {
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+    }
+  },
+  "standaloneSpeech": [
+    {
+      "id": "reference-159",
+      "testResult": "pass",
+      "overSchedulingLimit": 0,
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "testDigest": "518662de0a585b31d9c9b128a7cbb162f85bb83d04f676994e4a103679faedfb",
+      "startedAt": "2026-12-24T15:27:33+00:00",
+      "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "version": "159.0.8154.113",
+      "runDigest": "895caf530215af176e0f145711bf94ba2de43c976f6de8b85a209ec253969fdf",
+      "completed": 210,
+      "seconds": 607.869,
+      "coldFrameMs": 1094.9,
+      "coldRenderMs": 1178.5,
+      "warmRenderMs": {
+        "count": 209,
+        "p50": 394.6,
+        "p95": 829.7,
+        "max": 1064.8
+      },
+      "warmFrameMs": {
+        "count": 209,
+        "p50": 311.6,
+        "p95": 748,
+        "max": 983.8
+      },
+      "schedulingGapsMs": {
+        "count": 210,
+        "p50": 0,
+        "p95": 0,
+        "max": 156.0
+      },
+      "issues": []
+    },
+    {
+      "id": "reference-158",
+      "testResult": "fail",
+      "overSchedulingLimit": 21,
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "testDigest": "5b9cd0fbc3f34d611837ba6f3cd78e220849337c02ac6c057c0f7e840969ca27",
+      "startedAt": "2026-12-24T21:41:14+00:00",
+      "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "version": "158.0.8127.18",
+      "runDigest": "7d203776c2a6f2b9f31cb302ab353c36a6f648fcad5c4af591e1c20067f4d2ba",
+      "completed": 210,
+      "seconds": 615.305,
+      "coldFrameMs": 887.4,
+      "coldRenderMs": 971.6,
+      "warmRenderMs": {
+        "count": 209,
+        "p50": 593.1,
+        "p95": 2635.3,
+        "max": 4924.5
+      },
+      "warmFrameMs": {
+        "count": 209,
+        "p50": 511.2,
+        "p95": 2550.1,
+        "max": 4834.9
+      },
+      "schedulingGapsMs": {
+        "count": 210,
+        "p50": 0,
+        "p95": 442.667,
+        "max": 2574.0
+      },
+      "issues": [
+        "foregroundGap"
+      ]
+    },
+    {
+      "id": "reference-158-repeat",
+      "testResult": "fail",
+      "overSchedulingLimit": 8,
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "testDigest": "b4574de694cdeecae1eb9dce2a137b386d8c5bbfefcb4ddfe9509d1b7e21f655",
+      "startedAt": "2026-12-24T22:18:31+00:00",
+      "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "version": "158.0.8127.18",
+      "runDigest": "208dc79de861c7108d57ec9a767a84d5da4375dac5a2ebcf9635c0dbc835644d",
+      "completed": 210,
+      "seconds": 608.438,
+      "coldFrameMs": 387.2,
+      "coldRenderMs": 469,
+      "warmRenderMs": {
+        "count": 209,
+        "p50": 802.4,
+        "p95": 1783.9,
+        "max": 3075.9
+      },
+      "warmFrameMs": {
+        "count": 209,
+        "p50": 721.5,
+        "p95": 1701.2,
+        "max": 2992.6
+      },
+      "schedulingGapsMs": {
+        "count": 210,
+        "p50": 0,
+        "p95": 220.667,
+        "max": 548.667
+      },
+      "issues": [
+        "foregroundGap"
+      ]
+    }
+  ],
+  "workload": {
+    "seconds": 610,
+    "keyInputs": 210,
+    "sourceHz": 30,
+    "resolution": [
+      1024,
+      720
+    ],
+    "independentInitialCounter": 1,
+    "expectedEndCounter": 211,
+    "expectedCapabilities": [
+      "observeVideo",
+      "observeAudio",
+      "pointer",
+      "keyboard",
+      "fullscreen"
+    ],
+    "emulation": "x86-64 userspace, Docker Desktop on macOS arm64, CPU encoder",
+    "host": "Apple M3 Max, 16 logical processors",
+    "display": "Headless Chromium, native video element, same-origin private TLS edge",
+    "clock": "Host clock offset and delay, frame markers, rendered audio level windows, pulse identity",
+    "conditions": {
+      "sole": "One controlling viewer",
+      "cap": "160000 bytes per second per downstream stream",
+      "second": "Second observer limited to 1000 bytes per second after its first decoded frame",
+      "talk": "Independent foreground member with signed-in audio, prerecorded request and response",
+      "work": "Same audio with an additional WebGL view and bounded synthetic memory reader"
+    }
+  },
+  "thresholds": {
+    "minSeconds": 600,
+    "minIndependentInputs": 200,
+    "inputP95Ms": 150,
+    "frameAgeP95IncludingUncertaintyMs": 250,
+    "minFps": 25,
+    "maxGapMs": 250,
+    "maxAbsoluteSkewMs": 100,
+    "foregroundRenderP50Ms": 900,
+    "foregroundRenderP95Ms": 1500
+  },
+  "interpretation": [
+    "Each row uses the exact revisions and digest from its group. Each measurement is independent. A recording pass can still miss a budget.",
+    "Summaries of input, frame, skew and resource samples use [count, p50, p95, maximum]. Host CPU is expressed in whole-core equivalents. Frame ages in JSON exclude the separately reported clock uncertainty.",
+    "An incomplete trial reports only the last numerical checkpoint. An input counted in progress is not a confirmed visible effect. Never reuse partial figures as complete distributions.",
+    "An audio clock discontinuity is preserved in the score. A late clock callback, a missed sample and an acoustic gap are different observations. A failed clock cannot establish reliable A/V timing.",
+    "A second observer must lose its stale view and all input. The original controller is checked separately. Early tests checked the final lease only. Later tests also check at the end of the recording window and after collecting the report.",
+    "No claim for physical LAN devices, hardware codec throughput, selected inference or speech under load, human audibility, platform acceptance or deployment."
+  ],
+  "initial": [
+    "Initial motion runs used earlier counters and audio observers. A later visible-pane test found clipping. Only measurements with both optical screenshot counters can qualify the visible path.",
+    "The old decoder sometimes held a full-queue report for 500 ms. The viewer now requests bounded fresh reports after the 80 ms high-water mark. A diagnostic of 101 seconds recorded four pre-decode drops, down from 194 in the inspection run. Neither diagnostic was long enough to qualify.",
+    "Several early trials had an incomplete output clock before the first input. Those audio distributions are unscored. Later trials require an initialized clock before the first key. A missing block after that still fails.",
+    "The first slow observer run kept its primary lease through eleven challenges. The test driver stalled while serializing the large result. The final control check failed. The newer bounded transfer preserves the same deadline."
+  ],
+  "physicalAcceptance": false,
+  "deployment": false,
+  "humanAcceptance": false,
+  "revisionsAtReview": {
+    "at": "2026-12-24T14:15:56.359735+00:00",
+    "revisions": {
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "lifestream": "b2830ca2399662ab4e9548520108369ef5c665ea",
+      "lifestreamSpecs": "0f865050e771b1dc53e239a4238de8e393c256aa",
+      "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    }
+  },
+  "measurements": [
+    {
+      "id": "desk1-159-sole",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T20:55:57+00:00",
+      "testResult": "pass",
+      "testDigest": "60af0c61720c325bfde3c015562a9527700b659c7429e42dad51861c94937791",
+      "version": "159.0.8154.113",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "aee63a221b00ccad2485fed51fb4682b1660acf75d251333eab8d4bfb561f04f",
+      "scoreDigest": "166cdac48e47b89854c58b884d5a60b05348edab4a36d595607ea294a0e09ece",
+      "beyondSkewLimit": 2,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 179,
+      "seconds": 610,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 251,
+      "maxSignalGapMs": 244.999,
+      "deliveryMbps": 0.775,
+      "deliveredFps": 29.548,
+      "preDecodeDrops": 10,
+      "decoderDrops": 184,
+      "decoderUnderruns": 5216,
+      "inputToDisplayMs": [
+        210,
+        40.7,
+        61.5,
+        369.2
+      ],
+      "frameAgeMs": [
+        18024,
+        16,
+        30,
+        290
+      ],
+      "absoluteSkewMs": [
+        607,
+        55.773,
+        81.35,
+        108.556
+      ],
+      "hostCpuCores": [
+        43,
+        0.582,
+        0.718,
+        0.793
+      ],
+      "hostBytes": [
+        43,
+        1063993344,
+        1091756032,
+        1092792320
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        24.017,
+        29.465,
+        31.699
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.15,
+        1.43,
+        2.35
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "windowMs": 5,
+        "observerGapMs": 255,
+        "queueMs": {
+          "count": 6117,
+          "p50": 50,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 5,
+        "missedMs": 33.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.175
+        },
+        "audioPulses": 608,
+        "videoPulses": 608,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 607,
+          "min": -108.556,
+          "p50": 55.574,
+          "p95": 81.203,
+          "max": 102.04
+        }
+      }
+    },
+    {
+      "id": "desk1-159-cap",
+      "startedAt": "2026-12-23T21:06:41+00:00",
+      "testResult": "fail",
+      "testDigest": "ca12255b928ac59d3bee8f4a65bfd3f618ebf921abd3deb184e7ad1a1223c82c",
+      "version": "159.0.8154.113",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 301419,
+        "inputs": 105,
+        "visible": 104,
+        "frames": 8017,
+        "p95InputMs": 176.7,
+        "observedGapMs": 1435.038,
+        "longestFrameMs": 1332.3,
+        "clockErrors": 0,
+        "bytes": 23827996
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 28,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 905
+      }
+    },
+    {
+      "id": "desk1-159-second",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T21:12:38+00:00",
+      "testResult": "fail",
+      "testDigest": "0db34e853d89d70d1d5a98fe79c21c7c262c084fa799a21a33fe4155c4cfca3f",
+      "version": "159.0.8154.113",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "9ff27b849055f1651f36146632915611450d3be3d3019035bf374bd211443e90",
+      "scoreDigest": "9e2d3d64b38ce95dd2826b80a593afb50cd5084c5f596f864944d52c29dc86ea",
+      "failureReason": "Original lease absent on the final check",
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 11,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 6,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 1472
+      },
+      "beyondSkewLimit": 1,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 497,
+      "seconds": 610.009,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 285,
+      "maxSignalGapMs": 795.02,
+      "deliveryMbps": 0.769,
+      "deliveredFps": 29.408,
+      "preDecodeDrops": 13,
+      "decoderDrops": 215,
+      "decoderUnderruns": 5056,
+      "inputToDisplayMs": [
+        210,
+        44.2,
+        73.1,
+        594.8
+      ],
+      "frameAgeMs": [
+        17939,
+        15,
+        35,
+        903
+      ],
+      "absoluteSkewMs": [
+        604,
+        47.167,
+        73.642,
+        110.21
+      ],
+      "hostCpuCores": [
+        43,
+        0.604,
+        0.774,
+        0.913
+      ],
+      "hostBytes": [
+        43,
+        1079439360,
+        1111666688,
+        1149018112
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        24.225,
+        30.92,
+        31.244
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.25,
+        1.51,
+        3.11
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 72479,
+        "limitedBytes": 45958,
+        "retiredPeers": 11,
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 3112,
+          "p50": 3945,
+          "p95": 6975,
+          "max": 6975
+        },
+        "attempts": 11
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "windowMs": 5,
+        "observerGapMs": 795,
+        "queueMs": {
+          "count": 6122,
+          "p50": 50,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 5,
+        "missedMs": 30.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 18.083
+        },
+        "audioPulses": 606,
+        "videoPulses": 606,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 604,
+          "min": -57.241,
+          "p50": 47.105,
+          "p95": 73.642,
+          "max": 110.21
+        }
+      }
+    },
+    {
+      "id": "desk2-159-sole",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T22:28:44+00:00",
+      "testResult": "pass",
+      "testDigest": "42ed3721f45dab33671c2a55f07474e51f14f1c8dc25b3e5d93c40476195aba4",
+      "version": "159.0.8154.113",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "26d55babe582e201eee8de04ea6b7103ca3ad07e172551c9dbb6ed3bfc2136e0",
+      "scoreDigest": "19fc1f3d2427ada334357df87df63346e1db45fb6628b24ccf1d92ee240e676e",
+      "beyondSkewLimit": 227,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 1
+      },
+      "maxRecordedEventLoopStallMs": 81,
+      "seconds": 610,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 45,
+      "maxSignalGapMs": 1739.133,
+      "deliveryMbps": 0.775,
+      "deliveredFps": 29.925,
+      "preDecodeDrops": 155,
+      "decoderDrops": 42,
+      "decoderUnderruns": 1408,
+      "inputToDisplayMs": [
+        210,
+        46,
+        70.8,
+        113.4
+      ],
+      "frameAgeMs": [
+        18254,
+        19,
+        39,
+        151
+      ],
+      "absoluteSkewMs": [
+        608,
+        53.214,
+        196.852,
+        226.35
+      ],
+      "hostCpuCores": [
+        43,
+        0.571,
+        0.603,
+        0.627
+      ],
+      "hostBytes": [
+        43,
+        1061900288,
+        1090670592,
+        1094717440
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.33,
+        23.742,
+        25.74
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.27,
+        1.44,
+        1.84
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "windowMs": 5,
+        "observerGapMs": 90,
+        "queueMs": {
+          "count": 6129,
+          "p50": 40,
+          "p95": 50,
+          "max": 80
+        },
+        "jumps": 2,
+        "missedMs": 13.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 2,
+          "largestStepMs": 1734.207
+        },
+        "audioPulses": 609,
+        "videoPulses": 610,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 1,
+        "audioMinusVideoMs": {
+          "count": 608,
+          "min": -78.806,
+          "p50": 53.028,
+          "p95": 196.852,
+          "max": 226.35
+        }
+      }
+    },
+    {
+      "id": "desk2-159-cap",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T22:39:27+00:00",
+      "testResult": "fail",
+      "testDigest": "60dfc301dabcfe4f9f5e6eeb7b3865c31b6560147ecc84e25a62318a0aef4315",
+      "version": "159.0.8154.113",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "7a3e044a9af085081b92ee6d18436be310961da124671acd9b9a5cf9c149929e",
+      "scoreDigest": "cd7a698a5d775926e73069f8251db5acd7aa92a29eb1c9a97f173cebeb9067fe",
+      "failureReason": "No valid observations on the output clock",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 6,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 81
+      },
+      "beyondSkewLimit": 0,
+      "maxRecordedEventLoopStallMs": 0,
+      "seconds": 610,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 1182,
+      "maxSignalGapMs": null,
+      "deliveryMbps": 0.687,
+      "deliveredFps": 28.062,
+      "preDecodeDrops": 322,
+      "decoderDrops": 2117,
+      "decoderUnderruns": 34048,
+      "inputToDisplayMs": [
+        210,
+        55.1,
+        159.2,
+        239
+      ],
+      "frameAgeMs": [
+        17118,
+        28,
+        117,
+        266
+      ],
+      "absoluteSkewMs": [
+        0,
+        null,
+        null,
+        null
+      ],
+      "hostCpuCores": [
+        43,
+        0.574,
+        0.603,
+        0.627
+      ],
+      "hostBytes": [
+        43,
+        1071575040,
+        1101721600,
+        1102249984
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.533,
+        24.431,
+        25.055
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.28,
+        1.46,
+        1.74
+      ],
+      "data": {
+        "bytesPerSecond": 160000,
+        "activePeers": 1,
+        "limitedPeers": 2,
+        "attemptedBytes": 53218506,
+        "limitedBytes": 53216510,
+        "retiredPeers": 1,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "invalid",
+        "windowMs": null,
+        "observerGapMs": 150,
+        "queueMs": {
+          "count": 6119,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 2,
+        "missedMs": 13.333,
+        "errors": 2,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.187
+        },
+        "audioMinusVideoMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "id": "desk2-159-second",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T22:50:10+00:00",
+      "testResult": "fail",
+      "testDigest": "e3f961012f16c3a2accdf9cca7770d2ccdc94918679e06db0562722d004e0ab8",
+      "version": "159.0.8154.113",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "7d9fc996730343b6edb452fe08678295a8a6c32d1dce071a70d5a8200c589e5e",
+      "scoreDigest": "3c237d6d27934f1d6ab271f6c3170243e475ce2b59604bd100f86dc8253ec85e",
+      "failureReason": "No valid observations on the output clock",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 11,
+        "frames": 1,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 5,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 95
+      },
+      "beyondSkewLimit": 0,
+      "maxRecordedEventLoopStallMs": 0,
+      "seconds": 610,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 94,
+      "maxSignalGapMs": null,
+      "deliveryMbps": 0.773,
+      "deliveredFps": 29.846,
+      "preDecodeDrops": 30,
+      "decoderDrops": 63,
+      "decoderUnderruns": 1472,
+      "inputToDisplayMs": [
+        210,
+        46.3,
+        67.9,
+        83.8
+      ],
+      "frameAgeMs": [
+        18206,
+        20,
+        40,
+        58
+      ],
+      "absoluteSkewMs": [
+        0,
+        null,
+        null,
+        null
+      ],
+      "hostCpuCores": [
+        43,
+        0.572,
+        0.646,
+        0.828
+      ],
+      "hostBytes": [
+        43,
+        1072140288,
+        1104375808,
+        1105940480
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.116,
+        23.777,
+        24.222
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.34,
+        1.69,
+        2.16
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 68180,
+        "limitedBytes": 40838,
+        "retiredPeers": 11,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 3484,
+          "p50": 3807,
+          "p95": 5536,
+          "max": 5536
+        },
+        "attempts": 11
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "invalid",
+        "windowMs": null,
+        "observerGapMs": 60,
+        "queueMs": {
+          "count": 6112,
+          "p50": 40,
+          "p95": 60,
+          "max": 70
+        },
+        "jumps": 12,
+        "missedMs": 77.333,
+        "errors": 2,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 3,
+          "largestStepMs": 374.064
+        },
+        "audioMinusVideoMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "id": "desk2-159-talk",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T23:00:55+00:00",
+      "testResult": "fail",
+      "testDigest": "5e93bf4f439b222d5f73b43b5f78610902982c6dc3fd7fbf7db7d75e366a5383",
+      "version": "159.0.8154.113",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "motionRate",
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "606f848b25bcdd9f3893a5ae98c7124914b87dc9a1d20d058c84759b9360de26",
+      "scoreDigest": "ac9f8b47720847ce6cef510c59fe865aa259bee336d90d4dbeda68443e58eac4",
+      "failureReason": "No valid observations on the output clock",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 210,
+        "slowestRecordedInputMs": 200,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 208,
+        "renderedMs": {
+          "count": 210,
+          "p50": 502.8,
+          "p95": 560.9,
+          "max": 734.9
+        },
+        "scheduledGapMs": {
+          "count": 210,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "beyondSkewLimit": 0,
+      "maxRecordedEventLoopStallMs": 208,
+      "seconds": 610.017,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 4514,
+      "maxSignalGapMs": null,
+      "deliveryMbps": 0.555,
+      "deliveredFps": 22.601,
+      "preDecodeDrops": 118,
+      "decoderDrops": 6504,
+      "decoderUnderruns": 45312,
+      "inputToDisplayMs": [
+        210,
+        301.5,
+        476.6,
+        1223.1
+      ],
+      "frameAgeMs": [
+        13787,
+        16,
+        171,
+        1315
+      ],
+      "absoluteSkewMs": [
+        0,
+        null,
+        null,
+        null
+      ],
+      "hostCpuCores": [
+        43,
+        0.547,
+        0.657,
+        0.779
+      ],
+      "hostBytes": [
+        43,
+        1067069440,
+        1101332480,
+        1105522688
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.219,
+        28.562,
+        31.746
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.22,
+        1.6,
+        2.38
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 521.8,
+              "p50": 521.8,
+              "p95": 521.8,
+              "max": 521.8
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 608.3,
+              "p50": 608.3,
+              "p95": 608.3,
+              "max": 608.3
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1962.9,
+              "p50": 1962.9,
+              "p95": 1962.9,
+              "max": 1962.9
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 209,
+              "min": 383.8,
+              "p50": 420,
+              "p95": 464.8,
+              "max": 654
+            },
+            "renderedMs": {
+              "count": 209,
+              "min": 465.3,
+              "p50": 502.8,
+              "p95": 550.3,
+              "max": 734.9
+            },
+            "completionMs": {
+              "count": 209,
+              "min": 1820.1,
+              "p50": 1857.5,
+              "p95": 1905,
+              "max": 2089.7
+            },
+            "scheduledGapMs": {
+              "count": 209,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "invalid",
+        "windowMs": null,
+        "observerGapMs": 945,
+        "queueMs": {
+          "count": 6118,
+          "p50": 60,
+          "p95": 70,
+          "max": 100
+        },
+        "jumps": 2,
+        "missedMs": 12,
+        "errors": 2,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.176
+        },
+        "audioMinusVideoMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "id": "desk2-159-work",
+      "output": "default (earlier observer)",
+      "startedAt": "2026-12-23T23:11:44+00:00",
+      "testResult": "fail",
+      "testDigest": "b96f99e408bbb3a9264c9000b21700c463748e06a1cc5dee1b5cba3381c22160",
+      "version": "159.0.8154.113",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "motionRate",
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "353071abd2992b1010eafb164604d6f0bbb653d1ea132547509c1a4b1bd469f7",
+      "scoreDigest": "bfdaa084548f3dff28497b4dc48586adb6db90cda459ae10d70bc32f129f500e",
+      "failureReason": "The output clock went backwards. Discard the audio alignment and gap result. Display measurements are independent.",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 210,
+        "slowestRecordedInputMs": 258,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 243,
+        "renderedMs": {
+          "count": 210,
+          "p50": 512.8,
+          "p95": 536.2,
+          "max": 1490.3
+        },
+        "scheduledGapMs": {
+          "count": 210,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "beyondSkewLimit": 0,
+      "maxRecordedEventLoopStallMs": 243,
+      "seconds": 610.017,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 3782,
+      "maxSignalGapMs": null,
+      "deliveryMbps": 0.756,
+      "deliveredFps": 23.757,
+      "preDecodeDrops": 127,
+      "decoderDrops": 6726,
+      "decoderUnderruns": 52160,
+      "inputToDisplayMs": [
+        210,
+        309.8,
+        512.7,
+        1788.7
+      ],
+      "frameAgeMs": [
+        14492,
+        16,
+        218,
+        1406
+      ],
+      "absoluteSkewMs": [
+        0,
+        null,
+        null,
+        null
+      ],
+      "hostCpuCores": [
+        43,
+        0.541,
+        0.579,
+        0.718
+      ],
+      "hostBytes": [
+        43,
+        1076420608,
+        1107554304,
+        1111564288
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        22.457,
+        23.224,
+        27.435
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.24,
+        1.41,
+        2.04
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 370.9,
+              "p50": 370.9,
+              "p95": 370.9,
+              "max": 370.9
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 456.6,
+              "p50": 456.6,
+              "p95": 456.6,
+              "max": 456.6
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1811.2,
+              "p50": 1811.2,
+              "p95": 1811.2,
+              "max": 1811.2
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 209,
+              "min": 371.5,
+              "p50": 429.6,
+              "p95": 455,
+              "max": 1408.6
+            },
+            "renderedMs": {
+              "count": 209,
+              "min": 457,
+              "p50": 513.4,
+              "p95": 536.2,
+              "max": 1490.3
+            },
+            "completionMs": {
+              "count": 209,
+              "min": 1811.5,
+              "p50": 1868.2,
+              "p95": 1890.9,
+              "max": 2845.1
+            },
+            "scheduledGapMs": {
+              "count": 209,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        },
+        "concurrent": {
+          "historyReads": 38276,
+          "displayDraws": 36592
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "invalid",
+        "windowMs": null,
+        "observerGapMs": 1094,
+        "queueMs": {
+          "count": 6121,
+          "p50": 60,
+          "p95": 70,
+          "max": 70
+        },
+        "jumps": 3,
+        "missedMs": 18.667,
+        "errors": 2,
+        "diagnostics": {
+          "backwardSteps": 1,
+          "forwardSteps": 1,
+          "largestStepMs": 85.365
+        },
+        "audioMinusVideoMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "id": "desk3-159-sole",
+      "output": "default",
+      "startedAt": "2026-12-24T02:48:02+00:00",
+      "testResult": "pass",
+      "testDigest": "5951a5813e15e31c9bacae63380801f6dbad1cf4d53804869d5674e3ab53793f",
+      "version": "159.0.8154.113",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "1a03280a73759fb628802df187a89679e15aa9e1eae9de6c190cfbd53a9851eb",
+      "scoreDigest": "f0c16e916c5502b147065c47cc43f21c59bd61423ff6c0db9c00be03378822fe",
+      "beyondSkewLimit": 587,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 12,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 370,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 740,
+      "maxSignalGapMs": 485.002,
+      "deliveryMbps": 0.675,
+      "deliveredFps": 28.515,
+      "preDecodeDrops": 14,
+      "decoderDrops": 867,
+      "decoderUnderruns": 11392,
+      "inputToDisplayMs": [
+        210,
+        48.8,
+        160.4,
+        1388.5
+      ],
+      "frameAgeMs": [
+        17394,
+        24,
+        47,
+        830
+      ],
+      "absoluteSkewMs": [
+        591,
+        175.546,
+        210.021,
+        513.68
+      ],
+      "hostCpuCores": [
+        43,
+        0.559,
+        1.71,
+        2.606
+      ],
+      "hostBytes": [
+        43,
+        1059852288,
+        1089572864,
+        1090752512
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.256,
+        69.599,
+        106.299
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.14,
+        2.16,
+        5.77
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 12,
+          "offsetMs": 2,
+          "uncertaintyMs": 7
+        },
+        "uncertaintyMs": 10
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 482,
+        "queueMs": {
+          "count": 6130,
+          "p50": 40,
+          "p95": 60,
+          "max": 100
+        },
+        "jumps": 11,
+        "missedMs": 72,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.183,
+          "waitMs": 314.1,
+          "graphLeadMs": {
+            "count": 6130,
+            "p50": 175.787,
+            "p95": 175.903,
+            "max": 176.007
+          },
+          "deviceEstimateMs": {
+            "count": 6130,
+            "p50": 168,
+            "p95": 168,
+            "max": 168
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1661.3
+        },
+        "audioPulses": 605,
+        "videoPulses": 593,
+        "unmatchedAudio": 12,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 591,
+          "min": 60.168,
+          "p50": 175.546,
+          "p95": 210.021,
+          "max": 513.68
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 5.8,
+          "p50": 26.5,
+          "p95": 101.6,
+          "max": 1133.5
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 4,
+          "p50": 25,
+          "p95": 50,
+          "max": 429
+        }
+      }
+    },
+    {
+      "id": "desk3-159-cap",
+      "output": "default",
+      "startedAt": "2026-12-24T02:59:11+00:00",
+      "testResult": "pass",
+      "testDigest": "7083ceb78eca7375d1238fcdc708becd913519e9abd8716ffa6da8c99d96c35d",
+      "version": "159.0.8154.113",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "motionRate",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "9e95f12f01b639f37efd607f5ef27932314b7a986bc36fdf240f849c1751ca01",
+      "scoreDigest": "a53cab3dd05425e2d71b4f35546a2f70ac54d466c2f5d6af1518512a1c957edf",
+      "beyondSkewLimit": 507,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 19,
+        "unmatchedVideo": 4
+      },
+      "maxRecordedEventLoopStallMs": 271,
+      "seconds": 610,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 3919,
+      "maxSignalGapMs": 674.995,
+      "deliveryMbps": 0.424,
+      "deliveredFps": 22.598,
+      "preDecodeDrops": 217,
+      "decoderDrops": 4794,
+      "decoderUnderruns": 60832,
+      "inputToDisplayMs": [
+        210,
+        94.2,
+        351.4,
+        773.2
+      ],
+      "frameAgeMs": [
+        13785,
+        37,
+        154,
+        1061
+      ],
+      "absoluteSkewMs": [
+        560,
+        180.591,
+        214.284,
+        326.376
+      ],
+      "hostCpuCores": [
+        43,
+        1.416,
+        1.808,
+        2.057
+      ],
+      "hostBytes": [
+        43,
+        1079910400,
+        1109659648,
+        1115054080
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        57.557,
+        78.684,
+        83.892
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.56,
+        2.36,
+        5.98
+      ],
+      "data": {
+        "bytesPerSecond": 160000,
+        "activePeers": 1,
+        "limitedPeers": 2,
+        "attemptedBytes": 33140396,
+        "limitedBytes": 33139527,
+        "retiredPeers": 1,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 690,
+        "queueMs": {
+          "count": 6131,
+          "p50": 60,
+          "p95": 70,
+          "max": 190
+        },
+        "jumps": 11,
+        "missedMs": 69.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 5.328,
+          "waitMs": 310.6,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 175.753,
+            "p95": 175.891,
+            "max": 176.004
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 168,
+            "p95": 168,
+            "max": 168
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1245.5
+        },
+        "audioPulses": 580,
+        "videoPulses": 564,
+        "unmatchedAudio": 19,
+        "unmatchedVideo": 4,
+        "audioMinusVideoMs": {
+          "count": 560,
+          "min": -49.335,
+          "p50": 180.591,
+          "p95": 214.284,
+          "max": 326.376
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 2.2,
+          "p50": 37.9,
+          "p95": 231,
+          "max": 671.2
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 8,
+          "p50": 49,
+          "p95": 190,
+          "max": 467
+        }
+      }
+    },
+    {
+      "id": "desk3-159-second",
+      "output": "default",
+      "startedAt": "2026-12-24T03:10:16+00:00",
+      "testResult": "pass",
+      "testDigest": "53e75c3f53ca9833b3a6653e2f048ea1f71604e435bd953e03a5af09a526b384",
+      "version": "159.0.8154.113",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "07bd5d1b9f6860d90f7c4c52832f6bfd3efa8c0c72219c94ddc40af8d7465f60",
+      "scoreDigest": "1ae822cb78a79a5b993a33b9112f2754935faa371fd4a6ed3bb3cf2e0d332f46",
+      "beyondSkewLimit": 608,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 262,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 137,
+      "maxSignalGapMs": 359.998,
+      "deliveryMbps": 0.694,
+      "deliveredFps": 29.747,
+      "preDecodeDrops": 10,
+      "decoderDrops": 63,
+      "decoderUnderruns": 2816,
+      "inputToDisplayMs": [
+        210,
+        43.8,
+        64.4,
+        98
+      ],
+      "frameAgeMs": [
+        18146,
+        16,
+        37,
+        192
+      ],
+      "absoluteSkewMs": [
+        608,
+        190.385,
+        215.382,
+        236.78
+      ],
+      "hostCpuCores": [
+        43,
+        0.572,
+        0.71,
+        0.798
+      ],
+      "hostBytes": [
+        43,
+        1076469760,
+        1104293888,
+        1109827584
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.466,
+        27.053,
+        27.881
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.19,
+        1.35,
+        1.86
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 119339,
+        "limitedBytes": 41651,
+        "retiredPeers": 11,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 3547,
+          "p50": 4650,
+          "p95": 6907,
+          "max": 6907
+        },
+        "attempts": 11
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 360,
+        "queueMs": {
+          "count": 6130,
+          "p50": 40,
+          "p95": 60,
+          "max": 70
+        },
+        "jumps": 5,
+        "missedMs": 33.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.18,
+          "waitMs": 316.9,
+          "graphLeadMs": {
+            "count": 6130,
+            "p50": 175.784,
+            "p95": 175.9,
+            "max": 176.006
+          },
+          "deviceEstimateMs": {
+            "count": 6130,
+            "p50": 168,
+            "p95": 168,
+            "max": 168
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1661.8
+        },
+        "audioPulses": 609,
+        "videoPulses": 609,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 608,
+          "min": 119.354,
+          "p50": 190.385,
+          "p95": 215.382,
+          "max": 236.78
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 7.6,
+          "p50": 24.8,
+          "p95": 39.6,
+          "max": 72
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 4,
+          "p50": 16,
+          "p95": 38,
+          "max": 56
+        }
+      }
+    },
+    {
+      "id": "desk3-159-talk",
+      "output": "default",
+      "startedAt": "2026-12-24T03:21:01+00:00",
+      "testResult": "fail",
+      "testDigest": "a841b6459c05db82bc9016d3c632a370d7252cbcebf17d34fed364f46fa15ce3",
+      "version": "159.0.8154.113",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "challengeFailed",
+        "speechLoad",
+        "foregroundGap",
+        "inputLatency",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "14d122094ff39e756a69c514cbc2e1d6435fe8cad339df2090c9db56a1f5066f",
+      "scoreDigest": "688b1e3391fca17b8d3ac75ba218d49b128e484f25109038d54366d660b1e2f9",
+      "failureReason": "Overlapping foreground replies",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 208,
+        "slowestRecordedInputMs": 79,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 403,
+        "renderedMs": {
+          "count": 208,
+          "p50": 451.3,
+          "p95": 725.2,
+          "max": 2010.3
+        },
+        "scheduledGapMs": {
+          "count": 208,
+          "p50": 0,
+          "p95": 0,
+          "max": 374.667
+        }
+      },
+      "beyondSkewLimit": 589,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 11,
+        "unmatchedVideo": 2
+      },
+      "maxRecordedEventLoopStallMs": 403,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 2168,
+      "maxSignalGapMs": 454.994,
+      "deliveryMbps": 0.671,
+      "deliveredFps": 26.316,
+      "preDecodeDrops": 150,
+      "decoderDrops": 1897,
+      "decoderUnderruns": 46432,
+      "inputToDisplayMs": [
+        210,
+        87.7,
+        186.5,
+        419.9
+      ],
+      "frameAgeMs": [
+        16053,
+        17,
+        63,
+        1583
+      ],
+      "absoluteSkewMs": [
+        597,
+        205.397,
+        230.191,
+        249.295
+      ],
+      "hostCpuCores": [
+        43,
+        0.587,
+        0.759,
+        1.416
+      ],
+      "hostBytes": [
+        43,
+        1075781632,
+        1105227776,
+        1107443712
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        24.71,
+        32.503,
+        58.332
+      ],
+      "meanDecodeMsPerInterval": [
+        606,
+        1.21,
+        1.6,
+        6.13
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 385.8,
+              "p50": 385.8,
+              "p95": 385.8,
+              "max": 385.8
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 468.6,
+              "p50": 468.6,
+              "p95": 468.6,
+              "max": 468.6
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1823.3,
+              "p50": 1823.3,
+              "p95": 1823.3,
+              "max": 1823.3
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 207,
+              "min": 326,
+              "p50": 368.3,
+              "p95": 640.3,
+              "max": 1929.3
+            },
+            "renderedMs": {
+              "count": 207,
+              "min": 408,
+              "p50": 451.3,
+              "p95": 725.2,
+              "max": 2010.3
+            },
+            "completionMs": {
+              "count": 207,
+              "min": 1762.7,
+              "p50": 1806.1,
+              "p95": 2080,
+              "max": 4246.5
+            },
+            "scheduledGapMs": {
+              "count": 207,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 374.667
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 2,
+          "offsetMs": -1,
+          "uncertaintyMs": 2
+        },
+        "final": {
+          "rtt": 1,
+          "offsetMs": -0.5,
+          "uncertaintyMs": 1.5
+        },
+        "uncertaintyMs": 2.5
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 465,
+        "queueMs": {
+          "count": 6129,
+          "p50": 60,
+          "p95": 70,
+          "max": 120
+        },
+        "jumps": 5,
+        "missedMs": 33.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.186,
+          "waitMs": 191.5,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 175.816,
+            "p95": 175.957,
+            "max": 175.999
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 168,
+            "p95": 168,
+            "max": 168
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1641.7
+        },
+        "audioPulses": 609,
+        "videoPulses": 600,
+        "unmatchedAudio": 11,
+        "unmatchedVideo": 2,
+        "audioMinusVideoMs": {
+          "count": 597,
+          "min": -82.606,
+          "p50": 205.397,
+          "p95": 230.191,
+          "max": 249.295
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 7.5,
+          "p50": 54.9,
+          "p95": 123.5,
+          "max": 280.1
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 9,
+          "p50": 38,
+          "p95": 110,
+          "max": 249
+        }
+      }
+    },
+    {
+      "id": "desk3-159-work",
+      "output": "default",
+      "startedAt": "2026-12-24T03:31:52+00:00",
+      "testResult": "fail",
+      "testDigest": "25f54620b155717a7363370729b275f693688bb16f55956252dbc6da778bb9bb",
+      "version": "159.0.8154.113",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "challengeFailed",
+        "speechLoad",
+        "inputLatency",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "b60440b4fa81e45e93077da262da49244e1673ce000fdd5e9069d30a79df858d",
+      "scoreDigest": "52f9fa2bde0e1d3401929eddb1f57a42a0ff3934ab9b5aa4ed40767019bed392",
+      "failureReason": "Overlapping foreground replies",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 209,
+        "slowestRecordedInputMs": 144,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 363,
+        "renderedMs": {
+          "count": 209,
+          "p50": 459.5,
+          "p95": 807.6,
+          "max": 1667.3
+        },
+        "scheduledGapMs": {
+          "count": 209,
+          "p50": 0,
+          "p95": 0,
+          "max": 232.0
+        }
+      },
+      "beyondSkewLimit": 287,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 13,
+        "unmatchedVideo": 1
+      },
+      "maxRecordedEventLoopStallMs": 363,
+      "seconds": 610.015,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 2345,
+      "maxSignalGapMs": 490,
+      "deliveryMbps": 0.673,
+      "deliveredFps": 26.101,
+      "preDecodeDrops": 160,
+      "decoderDrops": 2294,
+      "decoderUnderruns": 53376,
+      "inputToDisplayMs": [
+        210,
+        93.1,
+        231.3,
+        1309.1
+      ],
+      "frameAgeMs": [
+        15922,
+        18.5,
+        63.5,
+        1160.5
+      ],
+      "absoluteSkewMs": [
+        596,
+        92.929,
+        224.389,
+        377.997
+      ],
+      "hostCpuCores": [
+        43,
+        0.615,
+        0.929,
+        1.114
+      ],
+      "hostBytes": [
+        43,
+        1074745344,
+        1105383424,
+        1108930560
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        25.184,
+        38.747,
+        48.42
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.14,
+        1.65,
+        8.81
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 349.7,
+              "p50": 349.7,
+              "p95": 349.7,
+              "max": 349.7
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 433.2,
+              "p50": 433.2,
+              "p95": 433.2,
+              "max": 433.2
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1787.9,
+              "p50": 1787.9,
+              "p95": 1787.9,
+              "max": 1787.9
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 208,
+              "min": 327.4,
+              "p50": 377.2,
+              "p95": 725.8,
+              "max": 1584.1
+            },
+            "renderedMs": {
+              "count": 208,
+              "min": 411.5,
+              "p50": 459.5,
+              "p95": 807.6,
+              "max": 1667.3
+            },
+            "completionMs": {
+              "count": 208,
+              "min": 1766.4,
+              "p50": 1815.1,
+              "p95": 2236.3,
+              "max": 3022
+            },
+            "scheduledGapMs": {
+              "count": 208,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 232.0
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        },
+        "concurrent": {
+          "historyReads": 37917,
+          "displayDraws": 36604
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 1,
+          "offsetMs": -0.5,
+          "uncertaintyMs": 1.5
+        },
+        "final": {
+          "rtt": 1,
+          "offsetMs": -0.5,
+          "uncertaintyMs": 1.5
+        },
+        "uncertaintyMs": 1.5
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 496,
+        "queueMs": {
+          "count": 6127,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 6,
+        "missedMs": 36,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 2,
+          "largestStepMs": 163.521,
+          "waitMs": 174.5,
+          "graphLeadMs": {
+            "count": 6127,
+            "p50": 33.362,
+            "p95": 175.872,
+            "max": 175.987
+          },
+          "deviceEstimateMs": {
+            "count": 6127,
+            "p50": 32,
+            "p95": 168,
+            "max": 168
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1370.5
+        },
+        "audioPulses": 610,
+        "videoPulses": 598,
+        "unmatchedAudio": 13,
+        "unmatchedVideo": 1,
+        "audioMinusVideoMs": {
+          "count": 596,
+          "min": -377.997,
+          "p50": 92.563,
+          "p95": 224.346,
+          "max": 237.1
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 9.9,
+          "p50": 56.1,
+          "p95": 132.5,
+          "max": 207.2
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 8.5,
+          "p50": 40.5,
+          "p95": 158.5,
+          "max": 1105.5
+        }
+      }
+    },
+    {
+      "id": "desk4-158-sole",
+      "output": "default",
+      "startedAt": "2026-12-24T03:49:49+00:00",
+      "testResult": "fail",
+      "testDigest": "5dd1e3a0d09d33d2d6bf3f5fd81471f23896ee3eb12d4afa50c2c7ec11e39e03",
+      "version": "158.0.8127.18",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "989fa096a7b74617ac1957c414bc4767f25daf3e0ffc7cf43cb20a667ff57425",
+      "scoreDigest": "9bfb66e84f5b2f24a364c899653b7157e9b9f1fcfa67da51e2748888e911e0aa",
+      "failureReason": "The output clock went backwards. Discard the audio alignment and gap result. Display measurements are independent.",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 11,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 178
+      },
+      "beyondSkewLimit": 0,
+      "maxRecordedEventLoopStallMs": 178,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 223,
+      "maxSignalGapMs": null,
+      "deliveryMbps": 0.695,
+      "deliveredFps": 29.552,
+      "preDecodeDrops": 6,
+      "decoderDrops": 146,
+      "decoderUnderruns": 4032,
+      "inputToDisplayMs": [
+        210,
+        41.2,
+        58.3,
+        244.4
+      ],
+      "frameAgeMs": [
+        18027,
+        15.5,
+        27.5,
+        295.5
+      ],
+      "absoluteSkewMs": [
+        0,
+        null,
+        null,
+        null
+      ],
+      "hostCpuCores": [
+        43,
+        0.557,
+        0.759,
+        1.686
+      ],
+      "hostBytes": [
+        43,
+        1065664512,
+        1095024640,
+        1105256448
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.463,
+        31.334,
+        60.844
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.18,
+        1.48,
+        2.88
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 1,
+          "offsetMs": -0.5,
+          "uncertaintyMs": 1.5
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "invalid",
+        "output": "default",
+        "requested": "default",
+        "windowMs": null,
+        "observerGapMs": 210,
+        "queueMs": {
+          "count": 6131,
+          "p50": 40,
+          "p95": 60,
+          "max": 70
+        },
+        "jumps": 12,
+        "missedMs": 77.333,
+        "errors": 1,
+        "diagnostics": {
+          "backwardSteps": 1,
+          "forwardSteps": 1,
+          "largestStepMs": 42.757,
+          "waitMs": 106.4,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 33.164,
+            "p95": 33.276,
+            "max": 33.381
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1108.5
+        },
+        "audioMinusVideoMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 5.8,
+          "p50": 24.8,
+          "p95": 40.6,
+          "max": 213.9
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 2.5,
+          "p50": 14.5,
+          "p95": 26.5,
+          "max": 69.5
+        }
+      }
+    },
+    {
+      "id": "desk4-158-cap",
+      "output": "default",
+      "startedAt": "2026-12-24T04:00:38+00:00",
+      "testResult": "pass",
+      "testDigest": "1cdd6eba086dfca24e09b0e15f9952edbf58ac5d46bb01f2a2833f190f12290f",
+      "version": "158.0.8127.18",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "motionRate",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "1f146f3aa6324ff5d5724dfaf89756429596f557d5701d6418e70f2a3d927ee2",
+      "scoreDigest": "14061166be631f60710d78e0a92c48091792e3abea0afafb5b2fb8b0b33f57e0",
+      "beyondSkewLimit": 23,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 43,
+        "unmatchedVideo": 3
+      },
+      "maxRecordedEventLoopStallMs": 242,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 4544,
+      "maxSignalGapMs": 1004.993,
+      "deliveryMbps": 0.418,
+      "deliveredFps": 21.675,
+      "preDecodeDrops": 114,
+      "decoderDrops": 5400,
+      "decoderUnderruns": 68512,
+      "inputToDisplayMs": [
+        210,
+        116.4,
+        445.9,
+        1001.8
+      ],
+      "frameAgeMs": [
+        13222,
+        41,
+        241,
+        1134
+      ],
+      "absoluteSkewMs": [
+        543,
+        44.892,
+        91.985,
+        601.602
+      ],
+      "hostCpuCores": [
+        43,
+        1.486,
+        2.215,
+        2.355
+      ],
+      "hostBytes": [
+        43,
+        1075777536,
+        1100427264,
+        1103294464
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        61.706,
+        91.661,
+        101.493
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.73,
+        2.58,
+        17.04
+      ],
+      "data": {
+        "bytesPerSecond": 160000,
+        "activePeers": 1,
+        "limitedPeers": 2,
+        "attemptedBytes": 32694574,
+        "limitedBytes": 32693516,
+        "retiredPeers": 1,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -6,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 7
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 1005,
+        "queueMs": {
+          "count": 6130,
+          "p50": 50,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 16,
+        "missedMs": 96.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.181,
+          "waitMs": 109.8,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 33.131,
+            "p95": 33.263,
+            "max": 33.377
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 991.2
+        },
+        "audioPulses": 587,
+        "videoPulses": 547,
+        "unmatchedAudio": 43,
+        "unmatchedVideo": 3,
+        "audioMinusVideoMs": {
+          "count": 543,
+          "min": -601.602,
+          "p50": 34.584,
+          "p95": 70.305,
+          "max": 553.43
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": -196.6,
+          "p50": 46.5,
+          "p95": 249,
+          "max": 968.8
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 13,
+          "p50": 55,
+          "p95": 285,
+          "max": 525
+        }
+      }
+    },
+    {
+      "id": "desk4-158-second",
+      "output": "default",
+      "startedAt": "2026-12-24T04:11:19+00:00",
+      "testResult": "pass",
+      "testDigest": "885715a8a587de1f252128d1c0da32ab5bc595dfc6306be6391617ce79414a44",
+      "version": "158.0.8127.18",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "8f8170ed638c70f351f1c4b87772f268242fa21a4316f499f1c07cbc261d627d",
+      "scoreDigest": "d04fed0fed9478cf7cbab8d51d2691ae2410937df14d6c0569c8613c5c8da1fc",
+      "beyondSkewLimit": 3,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 1,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 257,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 319,
+      "maxSignalGapMs": 414.985,
+      "deliveryMbps": 0.692,
+      "deliveredFps": 29.369,
+      "preDecodeDrops": 19,
+      "decoderDrops": 244,
+      "decoderUnderruns": 7232,
+      "inputToDisplayMs": [
+        210,
+        41.7,
+        73.4,
+        292.9
+      ],
+      "frameAgeMs": [
+        17915,
+        16,
+        31,
+        394
+      ],
+      "absoluteSkewMs": [
+        605,
+        55.694,
+        80.237,
+        112.474
+      ],
+      "hostCpuCores": [
+        43,
+        0.605,
+        0.853,
+        2.316
+      ],
+      "hostBytes": [
+        43,
+        1075036160,
+        1110425600,
+        1129881600
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        24.776,
+        36.526,
+        69.553
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.19,
+        1.53,
+        2.81
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 53470,
+        "limitedBytes": 43530,
+        "retiredPeers": 11,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 2095,
+          "p50": 4056,
+          "p95": 5095,
+          "max": 5095
+        },
+        "attempts": 11
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 6,
+          "offsetMs": -2,
+          "uncertaintyMs": 4
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 5
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 434,
+        "queueMs": {
+          "count": 6134,
+          "p50": 50,
+          "p95": 70,
+          "max": 70
+        },
+        "jumps": 7,
+        "missedMs": 46.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.177,
+          "waitMs": 64.4,
+          "graphLeadMs": {
+            "count": 6137,
+            "p50": 33.162,
+            "p95": 33.277,
+            "max": 33.381
+          },
+          "deviceEstimateMs": {
+            "count": 6137,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 2785.8
+        },
+        "audioPulses": 607,
+        "videoPulses": 606,
+        "unmatchedAudio": 1,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 605,
+          "min": -94.218,
+          "p50": 55.686,
+          "p95": 80.164,
+          "max": 112.474
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": -4.3,
+          "p50": 25.8,
+          "p95": 43,
+          "max": 162.9
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 4,
+          "p50": 17,
+          "p95": 36,
+          "max": 130
+        }
+      }
+    },
+    {
+      "id": "desk4-158-talk",
+      "output": "default",
+      "startedAt": "2026-12-24T04:22:30+00:00",
+      "testResult": "pass",
+      "testDigest": "78e303ec08edae6bbaacb7534e0d03843ab838428a4e7672cbf32e3ee4237908",
+      "version": "158.0.8127.18",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "8917eb89ec6fc38a6bb49bf9af652ccff4c9cc38c19348f92c74d2b1a6dee21c",
+      "scoreDigest": "a91e576dfa7ef6cb47e414431f7b86a7ce27f1f8e2c963ad372bfb12e82743f1",
+      "beyondSkewLimit": 6,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 3,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 395,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 1950,
+      "maxSignalGapMs": 390.004,
+      "deliveryMbps": 0.696,
+      "deliveredFps": 26.757,
+      "preDecodeDrops": 134,
+      "decoderDrops": 1529,
+      "decoderUnderruns": 40576,
+      "inputToDisplayMs": [
+        210,
+        84.5,
+        174.5,
+        329
+      ],
+      "frameAgeMs": [
+        16322,
+        17,
+        61,
+        803
+      ],
+      "absoluteSkewMs": [
+        604,
+        63.602,
+        92.107,
+        128.133
+      ],
+      "hostCpuCores": [
+        43,
+        0.584,
+        0.736,
+        0.754
+      ],
+      "hostBytes": [
+        43,
+        1073557504,
+        1106153472,
+        1108828160
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        24.577,
+        29.124,
+        32.472
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.18,
+        1.52,
+        2.22
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 330.5,
+              "p50": 330.5,
+              "p95": 330.5,
+              "max": 330.5
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 413.7,
+              "p50": 413.7,
+              "p95": 413.7,
+              "max": 413.7
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1768.3,
+              "p50": 1768.3,
+              "p95": 1768.3,
+              "max": 1768.3
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 209,
+              "min": 314.1,
+              "p50": 350.2,
+              "p95": 528.5,
+              "max": 1424
+            },
+            "renderedMs": {
+              "count": 209,
+              "min": 395.3,
+              "p50": 432,
+              "p95": 609.6,
+              "max": 1508.5
+            },
+            "completionMs": {
+              "count": 209,
+              "min": 1750,
+              "p50": 1786.6,
+              "p95": 1977.4,
+              "max": 2863.3
+            },
+            "scheduledGapMs": {
+              "count": 209,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 391,
+        "queueMs": {
+          "count": 6128,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 8,
+        "missedMs": 52,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.186,
+          "waitMs": 32.6,
+          "graphLeadMs": {
+            "count": 6130,
+            "p50": 33.196,
+            "p95": 33.334,
+            "max": 33.375
+          },
+          "deviceEstimateMs": {
+            "count": 6130,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1429.3
+        },
+        "audioPulses": 608,
+        "videoPulses": 606,
+        "unmatchedAudio": 3,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 604,
+          "min": -82.489,
+          "p50": 63.36,
+          "p95": 92.107,
+          "max": 128.133
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 7.2,
+          "p50": 49,
+          "p95": 106.4,
+          "max": 208.6
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 8,
+          "p50": 39,
+          "p95": 116,
+          "max": 216
+        }
+      }
+    },
+    {
+      "id": "desk4-158-work",
+      "output": "default",
+      "startedAt": "2026-12-24T04:33:14+00:00",
+      "testResult": "fail",
+      "testDigest": "7eedc06465382fd69470ec83864ae2365130e7035d74798304873b776cc0e2d3",
+      "version": "158.0.8127.18",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "challengeFailed",
+        "speechLoad",
+        "foregroundGap",
+        "inputLatency",
+        "motionRate",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "ed1a29e5d7afe78d3f2231d710f79c8df3925a151965d588448934a5e08fab77",
+      "scoreDigest": "15c07a2234aaddd92eae4061cde02a85358a88caf9fff942c1c2df1c0d20d671",
+      "failureReason": "Overlapping foreground replies",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 193,
+        "slowestRecordedInputMs": 327,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 345,
+        "renderedMs": {
+          "count": 193,
+          "p50": 567.9,
+          "p95": 1384.6,
+          "max": 2370.4
+        },
+        "scheduledGapMs": {
+          "count": 193,
+          "p50": 0,
+          "p95": 195.333,
+          "max": 1094.667
+        }
+      },
+      "beyondSkewLimit": 10,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 69,
+        "unmatchedVideo": 3
+      },
+      "maxRecordedEventLoopStallMs": 345,
+      "seconds": 610.03,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 5262,
+      "maxSignalGapMs": 1044.999,
+      "deliveryMbps": 0.426,
+      "deliveredFps": 20.86,
+      "preDecodeDrops": 106,
+      "decoderDrops": 7108,
+      "decoderUnderruns": 79936,
+      "inputToDisplayMs": [
+        210,
+        112,
+        655,
+        2805.6
+      ],
+      "frameAgeMs": [
+        12725,
+        27,
+        142,
+        2071
+      ],
+      "absoluteSkewMs": [
+        527,
+        53.442,
+        91.373,
+        531.488
+      ],
+      "hostCpuCores": [
+        43,
+        0.832,
+        1.428,
+        1.598
+      ],
+      "hostBytes": [
+        43,
+        1074200576,
+        1106464768,
+        1108094976
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        35.749,
+        60.965,
+        65.46
+      ],
+      "meanDecodeMsPerInterval": [
+        606,
+        1.45,
+        2.61,
+        8.82
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 356.6,
+              "p50": 356.6,
+              "p95": 356.6,
+              "max": 356.6
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 440.4,
+              "p50": 440.4,
+              "p95": 440.4,
+              "max": 440.4
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1795.6,
+              "p50": 1795.6,
+              "p95": 1795.6,
+              "max": 1795.6
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 192,
+              "min": 315.7,
+              "p50": 482.9,
+              "p95": 1301.9,
+              "max": 2289.3
+            },
+            "renderedMs": {
+              "count": 192,
+              "min": 397.6,
+              "p50": 567.9,
+              "p95": 1384.6,
+              "max": 2370.4
+            },
+            "completionMs": {
+              "count": 192,
+              "min": 1752.2,
+              "p50": 1922.7,
+              "p95": 2992,
+              "max": 7129.2
+            },
+            "scheduledGapMs": {
+              "count": 192,
+              "min": 0,
+              "p50": 0,
+              "p95": 195.333,
+              "max": 1094.667
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        },
+        "concurrent": {
+          "historyReads": 35600,
+          "displayDraws": 36600
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -2,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 1065,
+        "queueMs": {
+          "count": 6130,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 7,
+        "missedMs": 45.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 5.296,
+          "waitMs": 32.1,
+          "graphLeadMs": {
+            "count": 6132,
+            "p50": 33.121,
+            "p95": 33.254,
+            "max": 33.37
+          },
+          "deviceEstimateMs": {
+            "count": 6132,
+            "p50": 24,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1402.2
+        },
+        "audioPulses": 598,
+        "videoPulses": 532,
+        "unmatchedAudio": 69,
+        "unmatchedVideo": 3,
+        "audioMinusVideoMs": {
+          "count": 527,
+          "min": -531.488,
+          "p50": 50.244,
+          "p95": 89.858,
+          "max": 140.806
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": -72.4,
+          "p50": 53.1,
+          "p95": 333.5,
+          "max": 877.1
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 13,
+          "p50": 52,
+          "p95": 368,
+          "max": 1947
+        }
+      }
+    },
+    {
+      "id": "desk5-159-sole",
+      "output": "default",
+      "startedAt": "2026-12-24T14:42:29+00:00",
+      "testResult": "pass",
+      "testDigest": "6deb9fd9cd8fb77ba0868f02a65755f7d65412ba8c8f901c017b350a98748ad4",
+      "version": "159.0.8154.113",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": true,
+      "issues": [],
+      "measurementDigest": "669624e4852cceda05a8b7dfe0ba684fef547c3f001b8d9960501a8c2b133ae9",
+      "scoreDigest": "8c71d68efe650ab8cc9ff6087aeda2b1d1f8ae268f1b7be40e43c653e96b0cca",
+      "beyondSkewLimit": 0,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 0,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 67,
+      "maxSignalGapMs": 55.001,
+      "deliveryMbps": 0.697,
+      "deliveredFps": 29.884,
+      "preDecodeDrops": 0,
+      "decoderDrops": 23,
+      "decoderUnderruns": 1344,
+      "inputToDisplayMs": [
+        210,
+        38.4,
+        58.6,
+        194.9
+      ],
+      "frameAgeMs": [
+        18229,
+        15,
+        24,
+        114
+      ],
+      "absoluteSkewMs": [
+        609,
+        42.922,
+        61.209,
+        81.302
+      ],
+      "hostCpuCores": [
+        43,
+        0.501,
+        0.6,
+        0.614
+      ],
+      "hostBytes": [
+        43,
+        1064275968,
+        1094553600,
+        1095999488
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        21.175,
+        23.948,
+        24.705
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.19,
+        1.35,
+        1.81
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0,
+        "attemptOutcomes": {
+          "completed": 0,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 74,
+        "queueMs": {
+          "count": 6128,
+          "p50": 40,
+          "p95": 50,
+          "max": 70
+        },
+        "jumps": 14,
+        "missedMs": 89.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.185,
+          "waitMs": 107.5,
+          "graphLeadMs": {
+            "count": 6130,
+            "p50": 33.178,
+            "p95": 33.36,
+            "max": 33.383
+          },
+          "deviceEstimateMs": {
+            "count": 6130,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1453.1
+        },
+        "audioPulses": 610,
+        "videoPulses": 610,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 609,
+          "min": -12.688,
+          "p50": 42.922,
+          "p95": 61.209,
+          "max": 81.302
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 6.5,
+          "p50": 23.4,
+          "p95": 41,
+          "max": 178.9
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 3,
+          "p50": 15,
+          "p95": 24,
+          "max": 48
+        }
+      }
+    },
+    {
+      "id": "desk5-159-cap",
+      "output": "default",
+      "startedAt": "2026-12-24T14:53:14+00:00",
+      "testResult": "pass",
+      "testDigest": "a1b55ae0eb31e74ad52b7ccdcf7d9576823c6cfd862655687dc071828c07aec4",
+      "version": "159.0.8154.113",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "9c833c12a371a53e868bb44b9b0b6c0811ef3af0b58f807547ab71407c67a8b1",
+      "scoreDigest": "d16671aed0b93855309748431d116649a5238b40dd1161b4a0fbb1483c5ca2f3",
+      "beyondSkewLimit": 1,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 114,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 752,
+      "maxSignalGapMs": 189.995,
+      "deliveryMbps": 0.616,
+      "deliveredFps": 28.754,
+      "preDecodeDrops": 136,
+      "decoderDrops": 1012,
+      "decoderUnderruns": 17312,
+      "inputToDisplayMs": [
+        210,
+        50.7,
+        139.3,
+        199
+      ],
+      "frameAgeMs": [
+        17540,
+        24,
+        94,
+        243
+      ],
+      "absoluteSkewMs": [
+        608,
+        53.459,
+        78.722,
+        114.323
+      ],
+      "hostCpuCores": [
+        43,
+        0.546,
+        0.667,
+        0.72
+      ],
+      "hostBytes": [
+        43,
+        1072951296,
+        1106046976,
+        1108508672
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.123,
+        27.883,
+        31.539
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.22,
+        1.42,
+        1.84
+      ],
+      "data": {
+        "bytesPerSecond": 160000,
+        "activePeers": 1,
+        "limitedPeers": 2,
+        "attemptedBytes": 47787200,
+        "limitedBytes": 47786134,
+        "retiredPeers": 1,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0,
+        "attemptOutcomes": {
+          "completed": 0,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 194,
+        "queueMs": {
+          "count": 6129,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 10,
+        "missedMs": 62.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.192,
+          "waitMs": 110.6,
+          "graphLeadMs": {
+            "count": 6130,
+            "p50": 33.171,
+            "p95": 33.279,
+            "max": 33.381
+          },
+          "deviceEstimateMs": {
+            "count": 6130,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1456.5
+        },
+        "audioPulses": 610,
+        "videoPulses": 610,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 608,
+          "min": -44.291,
+          "p50": 53.459,
+          "p95": 78.722,
+          "max": 114.323
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 6.3,
+          "p50": 22.7,
+          "p95": 42.9,
+          "max": 111.6
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 10,
+          "p50": 27,
+          "p95": 98,
+          "max": 138
+        }
+      }
+    },
+    {
+      "id": "desk5-159-second",
+      "output": "default",
+      "startedAt": "2026-12-24T15:03:56+00:00",
+      "testResult": "pass",
+      "testDigest": "f308c5a702130551fc246bda429f0e7261d9bb7170c6137546ecd3100dc74051",
+      "version": "159.0.8154.113",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "dd3594dc8d0fa49073e2d661c2f5d2d644cbc49d57e8be4a22005d932bddc21b",
+      "scoreDigest": "7b5136f0b7adb97892c359c00567fe8ccad51fc760d012485858d8dd952ed90b",
+      "beyondSkewLimit": 1,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 0,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 80,
+      "maxSignalGapMs": 254.991,
+      "deliveryMbps": 0.695,
+      "deliveredFps": 29.854,
+      "preDecodeDrops": 10,
+      "decoderDrops": 29,
+      "decoderUnderruns": 2208,
+      "inputToDisplayMs": [
+        210,
+        39.5,
+        60.6,
+        92.7
+      ],
+      "frameAgeMs": [
+        18211,
+        15.5,
+        23.5,
+        359.5
+      ],
+      "absoluteSkewMs": [
+        608,
+        45.422,
+        67.611,
+        104.811
+      ],
+      "hostCpuCores": [
+        43,
+        0.581,
+        0.649,
+        0.898
+      ],
+      "hostBytes": [
+        43,
+        1079566336,
+        1112219648,
+        1113722880
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.463,
+        25.482,
+        27.001
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.25,
+        1.47,
+        1.97
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 50998,
+        "limitedBytes": 41701,
+        "retiredPeers": 11,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 3131,
+          "p50": 3839,
+          "p95": 4948,
+          "max": 4948
+        },
+        "attempts": 11,
+        "attemptOutcomes": {
+          "completed": 11,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 1,
+          "offsetMs": -0.5,
+          "uncertaintyMs": 1.5
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 253,
+        "queueMs": {
+          "count": 6129,
+          "p50": 40,
+          "p95": 60,
+          "max": 70
+        },
+        "jumps": 5,
+        "missedMs": 32,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.173,
+          "waitMs": 99.3,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 33.165,
+            "p95": 33.277,
+            "max": 33.381
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1435.5
+        },
+        "audioPulses": 610,
+        "videoPulses": 610,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 608,
+          "min": -104.811,
+          "p50": 45.367,
+          "p95": 67.524,
+          "max": 79.358
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 5.8,
+          "p50": 23.3,
+          "p95": 39.5,
+          "max": 74.2
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 4.5,
+          "p50": 16.5,
+          "p95": 25.5,
+          "max": 40.5
+        }
+      }
+    },
+    {
+      "id": "desk5-159-talk",
+      "output": "default",
+      "startedAt": "2026-12-24T15:14:40+00:00",
+      "testResult": "pass",
+      "testDigest": "45f75295e8ae0780b033a0e4380b1fcabb46317105e591329c03efa7fc231219",
+      "version": "159.0.8154.113",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "5df83ca8264a919878154bc88f1604401caec72dfbee17314ed48b8f24f5c94c",
+      "scoreDigest": "1f7bbbed7afad1a84a49996783278485e2a6f5a8272d03b3210d735e7b8e4f52",
+      "beyondSkewLimit": 2,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 3,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 261,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 1774,
+      "maxSignalGapMs": 244.998,
+      "deliveryMbps": 0.675,
+      "deliveredFps": 27.059,
+      "preDecodeDrops": 148,
+      "decoderDrops": 1736,
+      "decoderUnderruns": 45376,
+      "inputToDisplayMs": [
+        210,
+        59.2,
+        128.5,
+        214
+      ],
+      "frameAgeMs": [
+        16506,
+        19,
+        61,
+        345
+      ],
+      "absoluteSkewMs": [
+        605,
+        64.521,
+        87.831,
+        201.589
+      ],
+      "hostCpuCores": [
+        43,
+        0.619,
+        0.751,
+        0.813
+      ],
+      "hostBytes": [
+        43,
+        1069797376,
+        1103884288,
+        1106108416
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        25.807,
+        32.365,
+        34.205
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.23,
+        1.66,
+        2.41
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "attemptOutcomes": {
+          "completed": 210,
+          "failed": []
+        },
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 329.6,
+              "p50": 329.6,
+              "p95": 329.6,
+              "max": 329.6
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 411.1,
+              "p50": 411.1,
+              "p95": 411.1,
+              "max": 411.1
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 1765.6,
+              "p50": 1765.6,
+              "p95": 1765.6,
+              "max": 1765.6
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 209,
+              "min": 322.7,
+              "p50": 387.3,
+              "p95": 625.6,
+              "max": 727.8
+            },
+            "renderedMs": {
+              "count": 209,
+              "min": 406.1,
+              "p50": 468.5,
+              "p95": 708.2,
+              "max": 809.7
+            },
+            "completionMs": {
+              "count": 209,
+              "min": 1760.9,
+              "p50": 1823.2,
+              "p95": 2063.4,
+              "max": 2164.6
+            },
+            "scheduledGapMs": {
+              "count": 209,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 255,
+        "queueMs": {
+          "count": 6127,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 7,
+        "missedMs": 46.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.176,
+          "waitMs": 32.8,
+          "graphLeadMs": {
+            "count": 6130,
+            "p50": 33.141,
+            "p95": 33.265,
+            "max": 33.372
+          },
+          "deviceEstimateMs": {
+            "count": 6130,
+            "p50": 24,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1307.4
+        },
+        "audioPulses": 610,
+        "videoPulses": 607,
+        "unmatchedAudio": 3,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 605,
+          "min": -201.589,
+          "p50": 64.256,
+          "p95": 87.579,
+          "max": 139.071
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 7,
+          "p50": 33.7,
+          "p95": 99.3,
+          "max": 170
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 6,
+          "p50": 28,
+          "p95": 50,
+          "max": 96
+        }
+      }
+    },
+    {
+      "id": "desk5-159-work",
+      "startedAt": "2026-12-24T15:25:28+00:00",
+      "testResult": "fail",
+      "testDigest": "e2be0fa1c75147fa2719a4f490d55f3575a6c450b3384caef58cfa30ef75831f",
+      "version": "159.0.8154.113",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 40875,
+        "inputs": 15,
+        "visible": 15,
+        "frames": 1113,
+        "p95InputMs": 102.5,
+        "observedGapMs": 140.101,
+        "longestFrameMs": 218.1,
+        "clockErrors": 0,
+        "bytes": 3535981
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 19,
+        "slowestRecordedInputMs": 896,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 436,
+        "renderedMs": {
+          "count": 19,
+          "p50": 462.4,
+          "p95": null,
+          "max": 1497.5
+        },
+        "scheduledGapMs": {
+          "count": 19,
+          "p50": 0,
+          "p95": null,
+          "max": 306.667
+        }
+      }
+    },
+    {
+      "id": "desk5r-159-work",
+      "output": "default",
+      "startedAt": "2026-12-24T15:38:05+00:00",
+      "testResult": "pass",
+      "testDigest": "7a1a5b4494c6944a67be7941c43619822ce63224bdf10d84889974b8abce74e7",
+      "version": "159.0.8154.113",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "c7cd577477c1b5744a3273eaba9ce9517905b50dd1aae90ce0bfd457cf5f6503",
+      "scoreDigest": "1fb01812d048af1ec1c513e1c39337ef825f605d1497e7ebb6fe5fa635bc1ad4",
+      "beyondSkewLimit": 10,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 10,
+        "unmatchedVideo": 1
+      },
+      "maxRecordedEventLoopStallMs": 273,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 2554,
+      "maxSignalGapMs": 240.002,
+      "deliveryMbps": 0.578,
+      "deliveredFps": 25.762,
+      "preDecodeDrops": 121,
+      "decoderDrops": 2460,
+      "decoderUnderruns": 51168,
+      "inputToDisplayMs": [
+        210,
+        70.1,
+        153.9,
+        269.2
+      ],
+      "frameAgeMs": [
+        15715,
+        18,
+        73,
+        539
+      ],
+      "absoluteSkewMs": [
+        595,
+        60.271,
+        89.511,
+        172.088
+      ],
+      "hostCpuCores": [
+        43,
+        0.653,
+        0.803,
+        1.039
+      ],
+      "hostBytes": [
+        43,
+        1071964160,
+        1101737984,
+        1103626240
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        27.73,
+        34.18,
+        44.526
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.24,
+        1.78,
+        3.19
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "attemptOutcomes": {
+          "completed": 210,
+          "failed": []
+        },
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 585,
+              "p50": 585,
+              "p95": 585,
+              "max": 585
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 669.1,
+              "p50": 669.1,
+              "p95": 669.1,
+              "max": 669.1
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 2023.7,
+              "p50": 2023.7,
+              "p95": 2023.7,
+              "max": 2023.7
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 209,
+              "min": 320,
+              "p50": 406.4,
+              "p95": 640.2,
+              "max": 891.2
+            },
+            "renderedMs": {
+              "count": 209,
+              "min": 402.4,
+              "p50": 490.2,
+              "p95": 723.9,
+              "max": 973.9
+            },
+            "completionMs": {
+              "count": 209,
+              "min": 1757.3,
+              "p50": 1846.1,
+              "p95": 2080.9,
+              "max": 2328.5
+            },
+            "scheduledGapMs": {
+              "count": 209,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 152.667
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        },
+        "concurrent": {
+          "historyReads": 37129,
+          "displayDraws": 36601
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 1
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 253,
+        "queueMs": {
+          "count": 6128,
+          "p50": 60,
+          "p95": 70,
+          "max": 220
+        },
+        "jumps": 6,
+        "missedMs": 37.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 5.389,
+          "waitMs": 22.4,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 33.139,
+            "p95": 33.262,
+            "max": 33.369
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 24,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1405.7
+        },
+        "audioPulses": 607,
+        "videoPulses": 598,
+        "unmatchedAudio": 10,
+        "unmatchedVideo": 1,
+        "audioMinusVideoMs": {
+          "count": 595,
+          "min": -172.088,
+          "p50": 59.501,
+          "p95": 86.889,
+          "max": 134.904
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 6.3,
+          "p50": 34.8,
+          "p95": 126,
+          "max": 243.1
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 9,
+          "p50": 29,
+          "p95": 69,
+          "max": 198
+        }
+      }
+    },
+    {
+      "id": "desk6-158-sole",
+      "output": "default",
+      "startedAt": "2026-12-24T15:49:04+00:00",
+      "testResult": "pass",
+      "testDigest": "ef9d02ea7f04c46051469b30df9e2e57c5928097a5fd0c0fd76e348c10e7f0a4",
+      "version": "158.0.8127.18",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "ceae415a2b6c66f17e745f26beb24448ed04dcf86944ac49d607e6428c52aff7",
+      "scoreDigest": "f6d262b8256316e726613cbd242e3fa46ed7d6d59f3a00f2a1e79921e5bb6d4e",
+      "beyondSkewLimit": 0,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 4,
+        "unmatchedVideo": 0
+      },
+      "maxRecordedEventLoopStallMs": 326,
+      "seconds": 610.12,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 369,
+      "maxSignalGapMs": 354.994,
+      "deliveryMbps": 0.695,
+      "deliveredFps": 29.291,
+      "preDecodeDrops": 18,
+      "decoderDrops": 276,
+      "decoderUnderruns": 6624,
+      "inputToDisplayMs": [
+        210,
+        43.6,
+        75.9,
+        730.7
+      ],
+      "frameAgeMs": [
+        17871,
+        16.5,
+        37.5,
+        616.5
+      ],
+      "absoluteSkewMs": [
+        604,
+        46.132,
+        69.628,
+        91.987
+      ],
+      "hostCpuCores": [
+        43,
+        0.558,
+        0.952,
+        1.5
+      ],
+      "hostBytes": [
+        43,
+        1068056576,
+        1091866624,
+        1097838592
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        23.461,
+        41.135,
+        56.873
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.24,
+        1.67,
+        3.17
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0,
+        "attemptOutcomes": {
+          "completed": 0,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 1,
+          "offsetMs": -1.5,
+          "uncertaintyMs": 1.5
+        },
+        "final": {
+          "rtt": 2,
+          "offsetMs": -15,
+          "uncertaintyMs": 2
+        },
+        "uncertaintyMs": 15.5
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 360,
+        "queueMs": {
+          "count": 6130,
+          "p50": 40,
+          "p95": 60,
+          "max": 70
+        },
+        "jumps": 17,
+        "missedMs": 106.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 0.19,
+          "waitMs": 110.2,
+          "graphLeadMs": {
+            "count": 6132,
+            "p50": 33.163,
+            "p95": 33.277,
+            "max": 33.382
+          },
+          "deviceEstimateMs": {
+            "count": 6132,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1449.7
+        },
+        "audioPulses": 609,
+        "videoPulses": 605,
+        "unmatchedAudio": 4,
+        "unmatchedVideo": 0,
+        "audioMinusVideoMs": {
+          "count": 604,
+          "min": -91.987,
+          "p50": 46.096,
+          "p95": 69.485,
+          "max": 91.679
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 7.1,
+          "p50": 27.2,
+          "p95": 44.5,
+          "max": 120
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 3.5,
+          "p50": 15.5,
+          "p95": 39.5,
+          "max": 616.5
+        }
+      }
+    },
+    {
+      "id": "desk6-158-cap",
+      "startedAt": "2026-12-24T15:59:55+00:00",
+      "testResult": "fail",
+      "testDigest": "bfe76030640bc592841ef782af51035ddd22884da349d267dbeabbf7514fe317",
+      "version": "158.0.8127.18",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The viewer detached during transfer of the recorded measurements. The full result is unavailable.",
+      "lastProgress": {
+        "elapsedMs": 605725,
+        "inputs": 210,
+        "visible": 209,
+        "frames": 14599,
+        "p95InputMs": 334.9,
+        "observedGapMs": 699.923,
+        "longestFrameMs": 1017.2,
+        "clockErrors": 0,
+        "bytes": 33781051
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 4,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 1400
+      }
+    },
+    {
+      "id": "desk6-158-second",
+      "startedAt": "2026-12-24T16:11:14+00:00",
+      "testResult": "fail",
+      "testDigest": "0f0e1ab31377e6e95ec3fba643be704ff4e74d40dc33ced19c5dc0ffd133c505",
+      "version": "158.0.8127.18",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "Host sleep interrupted setup before the measurement began. The isolated test browser did not finish closing. The verified disposable workspace and fixture were cleaned up.",
+      "interrupted": {
+        "screen": "protected",
+        "neutral": null,
+        "lease": false,
+        "recovery": null,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": null,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 26036
+      }
+    },
+    {
+      "id": "desk6-158-talk",
+      "startedAt": "2026-12-24T22:09:15+00:00",
+      "testResult": "fail",
+      "testDigest": "956c785d54504d3c2ea826962978ccffce1ca97e2197963a01bc8a07da7553f7",
+      "version": "158.0.8127.18",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 388942,
+        "inputs": 135,
+        "visible": 135,
+        "frames": 9212,
+        "p95InputMs": 282.6,
+        "observedGapMs": 1354.96,
+        "longestFrameMs": 899.8,
+        "clockErrors": 0,
+        "bytes": 26910432
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 134,
+        "slowestRecordedInputMs": 667,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [
+          {
+            "name": "input",
+            "ms": 667
+          }
+        ],
+        "largestObservedStallMs": 1227,
+        "renderedMs": {
+          "count": 134,
+          "p50": 463.8,
+          "p95": 1084.2,
+          "max": 4932.6
+        },
+        "scheduledGapMs": {
+          "count": 134,
+          "p50": 0,
+          "p95": 0,
+          "max": 472.667
+        }
+      }
+    },
+    {
+      "id": "desk6-158-work",
+      "startedAt": "2026-12-24T22:16:42+00:00",
+      "testResult": "fail",
+      "testDigest": "649098583792fa9d960e2bc162530878ebcdeb5545eaf478335ce01d46788178",
+      "version": "158.0.8127.18",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The viewer detached during an input checkpoint.",
+      "lastProgress": {
+        "elapsedMs": 13466,
+        "inputs": 5,
+        "visible": 5,
+        "frames": 213,
+        "p95InputMs": 608.3,
+        "observedGapMs": 619.999,
+        "longestFrameMs": 699.8,
+        "clockErrors": 0,
+        "bytes": 972736
+      },
+      "interrupted": {
+        "screen": "protected",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 7,
+        "slowestRecordedInputMs": 470,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 959,
+        "renderedMs": {
+          "count": 7,
+          "p50": 635.7,
+          "p95": null,
+          "max": 2097.1
+        },
+        "scheduledGapMs": {
+          "count": 7,
+          "p50": 0,
+          "p95": null,
+          "max": 206.0
+        }
+      }
+    },
+    {
+      "id": "desk6r-158-cap",
+      "startedAt": "2026-12-24T21:52:05+00:00",
+      "testResult": "fail",
+      "testDigest": "7892f0509828a0963e7ea90bd9a2d1044ead022be7da90efe547d29d2354b4d0",
+      "version": "158.0.8127.18",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 301418,
+        "inputs": 105,
+        "visible": 104,
+        "frames": 7985,
+        "p95InputMs": 199.6,
+        "observedGapMs": 725.092,
+        "longestFrameMs": 833,
+        "clockErrors": 0,
+        "bytes": 19991471
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 1201,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [
+          {
+            "name": "input",
+            "ms": 1201
+          },
+          {
+            "name": "renew",
+            "ms": 841
+          }
+        ],
+        "largestObservedStallMs": 535
+      }
+    },
+    {
+      "id": "desk6r-158-second",
+      "output": "default",
+      "startedAt": "2026-12-24T21:58:21+00:00",
+      "testResult": "fail",
+      "testDigest": "b3777579e7e37b0d4a8769205f6bfd731a0d7ffc8b00b9aa3ca73d08da2c9a71",
+      "version": "158.0.8127.18",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed"
+      ],
+      "measurementDigest": "92a16e12e20008fd9230219589676d9bd812c43ad32383a1043bc6f8d7fc52a3",
+      "scoreDigest": "70ba8d0e3712b6fc41054a5f3adadb3b8378bb1b9ec10c08f6031046083ab80d",
+      "failureReason": "The output clock went backwards. Discard the audio alignment and gap result. Display measurements are independent.",
+      "interrupted": {
+        "screen": "humanControlledActive",
+        "neutral": true,
+        "lease": true,
+        "recovery": false,
+        "delivered": 11,
+        "frames": 1,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 6,
+        "fenceConfirmed": false,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 420
+      },
+      "beyondSkewLimit": 0,
+      "maxRecordedEventLoopStallMs": 420,
+      "seconds": 610,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 723,
+      "maxSignalGapMs": null,
+      "deliveryMbps": 0.681,
+      "deliveredFps": 28.402,
+      "preDecodeDrops": 69,
+      "decoderDrops": 339,
+      "decoderUnderruns": 13984,
+      "inputToDisplayMs": [
+        210,
+        44.1,
+        108.3,
+        713
+      ],
+      "frameAgeMs": [
+        17325,
+        16.5,
+        47.5,
+        964.5
+      ],
+      "absoluteSkewMs": [
+        0,
+        null,
+        null,
+        null
+      ],
+      "hostCpuCores": [
+        43,
+        0.787,
+        1.283,
+        1.372
+      ],
+      "hostBytes": [
+        43,
+        1074085888,
+        1109483520,
+        1141661696
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        31.606,
+        44.931,
+        57.273
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.19,
+        1.77,
+        10.7
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 42709,
+        "limitedBytes": 32662,
+        "retiredPeers": 11,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 2134,
+          "p50": 3495,
+          "p95": 5263,
+          "max": 5263
+        },
+        "attempts": 11,
+        "attemptOutcomes": {
+          "completed": 11,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 1,
+          "offsetMs": -0.5,
+          "uncertaintyMs": 1.5
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "invalid",
+        "output": "default",
+        "requested": "default",
+        "windowMs": null,
+        "observerGapMs": 795,
+        "queueMs": {
+          "count": 6130,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 6,
+        "missedMs": 36,
+        "errors": 1,
+        "diagnostics": {
+          "backwardSteps": 1,
+          "forwardSteps": 1,
+          "largestStepMs": 32.059,
+          "waitMs": 89.7,
+          "graphLeadMs": {
+            "count": 6132,
+            "p50": 33.148,
+            "p95": 33.259,
+            "max": 33.37
+          },
+          "deviceEstimateMs": {
+            "count": 6132,
+            "p50": 32,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 0
+        },
+        "audioMinusVideoMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": -1.2,
+          "p50": 26.3,
+          "p95": 70.8,
+          "max": 432.5
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 0.5,
+          "p50": 17.5,
+          "p95": 45.5,
+          "max": 280.5
+        }
+      }
+    },
+    {
+      "id": "desk6rr-158-cap",
+      "startedAt": "2026-12-24T22:41:01+00:00",
+      "testResult": "fail",
+      "testDigest": "ab5da16c95487db95342154bcb687f5a678ad7b3f17eca56fbfa9d181f8df66d",
+      "version": "158.0.8127.18",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 127548,
+        "inputs": 45,
+        "visible": 44,
+        "frames": 3399,
+        "p95InputMs": 152.9,
+        "observedGapMs": 740.105,
+        "longestFrameMs": 1299.4,
+        "clockErrors": 0,
+        "bytes": 8474231
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 6,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 576
+      }
+    },
+    {
+      "id": "desk6rr-158-second",
+      "startedAt": "2026-12-24T22:44:15+00:00",
+      "testResult": "fail",
+      "testDigest": "d6d101ffae43f0348c9e95704504ddf9efe9b4d2bf42b87ab19bd17cebb698c1",
+      "version": "158.0.8127.18",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 26118,
+        "inputs": 10,
+        "visible": 9,
+        "frames": 472,
+        "p95InputMs": 665.4,
+        "observedGapMs": 899.972,
+        "longestFrameMs": 884,
+        "clockErrors": 0,
+        "bytes": 2209255
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 1,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 150,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [
+          {
+            "name": "renew",
+            "ms": 1626
+          }
+        ],
+        "largestObservedStallMs": 592
+      }
+    },
+    {
+      "id": "desk6rr-158-talk",
+      "startedAt": "2026-12-24T22:46:38+00:00",
+      "testResult": "fail",
+      "testDigest": "a9c3b527e06a7efe15b290cfa9eafc42e3dd775f2686f730fb81b0f1e539e6db",
+      "version": "158.0.8127.18",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 11900,
+        "inputs": 5,
+        "visible": 4,
+        "frames": 195,
+        "p95InputMs": 2076,
+        "observedGapMs": 1124.998,
+        "longestFrameMs": 1717.3,
+        "clockErrors": 0,
+        "bytes": 704090
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 1201,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [
+          {
+            "name": "input",
+            "ms": 1201
+          }
+        ],
+        "largestObservedStallMs": 1128
+      }
+    },
+    {
+      "id": "desk6rr-158-work",
+      "startedAt": "2026-12-24T22:48:32+00:00",
+      "testResult": "fail",
+      "testDigest": "27743cb0a3afc6d6c9a503bd20ea03264ea036bb7db71da71aa5d285fb3790d4",
+      "version": "158.0.8127.18",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The host refused the source before the recording could start.",
+      "interrupted": {
+        "screen": "assistantControlled",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 1,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": null,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 478
+      }
+    },
+    {
+      "id": "desk7-158-talk",
+      "output": "default",
+      "startedAt": "2026-12-24T23:16:35+00:00",
+      "testResult": "pass",
+      "testDigest": "7c03d8fbce1c74b2227ddb3ff3a592d5f8aff3d451bd78dcaa7d4a401e25fdab",
+      "version": "158.0.8127.18",
+      "label": "Concurrent voice",
+      "profile": "loopback-foreground",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "motionRate",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "ff22aa8ac3a767aec7f72aa2e489241fafdd1f35e8c8ef0b8edaa25f239ead00",
+      "scoreDigest": "fecd46e37c010c98604f8568d641c091c328590bc1623bd36b19f4522e65404d",
+      "beyondSkewLimit": 13,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 22,
+        "unmatchedVideo": 2
+      },
+      "maxRecordedEventLoopStallMs": 308,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 3451,
+      "maxSignalGapMs": 405.014,
+      "deliveryMbps": 0.551,
+      "deliveredFps": 24.188,
+      "preDecodeDrops": 109,
+      "decoderDrops": 3589,
+      "decoderUnderruns": 59488,
+      "inputToDisplayMs": [
+        210,
+        70.5,
+        174.6,
+        697.7
+      ],
+      "frameAgeMs": [
+        14755,
+        22,
+        87,
+        667
+      ],
+      "absoluteSkewMs": [
+        581,
+        55.427,
+        88.959,
+        257.284
+      ],
+      "hostCpuCores": [
+        43,
+        0.792,
+        0.972,
+        0.992
+      ],
+      "hostBytes": [
+        43,
+        1080758272,
+        1109364736,
+        1113219072
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        32.627,
+        37.763,
+        39.619
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.35,
+        2.23,
+        6.32
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 210,
+        "attemptOutcomes": {
+          "completed": 210,
+          "failed": []
+        },
+        "foreground": {
+          "cold": {
+            "firstFrameMs": {
+              "count": 1,
+              "min": 607.3,
+              "p50": 607.3,
+              "p95": 607.3,
+              "max": 607.3
+            },
+            "renderedMs": {
+              "count": 1,
+              "min": 693.7,
+              "p50": 693.7,
+              "p95": 693.7,
+              "max": 693.7
+            },
+            "completionMs": {
+              "count": 1,
+              "min": 2048.6,
+              "p50": 2048.6,
+              "p95": 2048.6,
+              "max": 2048.6
+            },
+            "scheduledGapMs": {
+              "count": 1,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            }
+          },
+          "warm": {
+            "firstFrameMs": {
+              "count": 209,
+              "min": 328.2,
+              "p50": 455.5,
+              "p95": 874.1,
+              "max": 1372.2
+            },
+            "renderedMs": {
+              "count": 209,
+              "min": 411.8,
+              "p50": 538.1,
+              "p95": 956.1,
+              "max": 1453.8
+            },
+            "completionMs": {
+              "count": 209,
+              "min": 1766.7,
+              "p50": 1899.1,
+              "p95": 2323.4,
+              "max": 2808.8
+            },
+            "scheduledGapMs": {
+              "count": 209,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 147.333
+            }
+          },
+          "recordingDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+          "provider": "offlineFixture",
+          "audibilityVerified": false
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": 0,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 2
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 421,
+        "queueMs": {
+          "count": 6130,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 6,
+        "missedMs": 38.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 5.292,
+          "waitMs": 32.4,
+          "graphLeadMs": {
+            "count": 6131,
+            "p50": 33.123,
+            "p95": 33.247,
+            "max": 33.37
+          },
+          "deviceEstimateMs": {
+            "count": 6131,
+            "p50": 24,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1560.4
+        },
+        "audioPulses": 604,
+        "videoPulses": 584,
+        "unmatchedAudio": 22,
+        "unmatchedVideo": 2,
+        "audioMinusVideoMs": {
+          "count": 581,
+          "min": -257.284,
+          "p50": 53.163,
+          "p95": 86.931,
+          "max": 131.645
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 2.5,
+          "p50": 33.6,
+          "p95": 123.5,
+          "max": 517.7
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 7,
+          "p50": 32,
+          "p95": 105,
+          "max": 308
+        }
+      }
+    },
+    {
+      "id": "desk7-158-work",
+      "startedAt": "2026-12-24T23:27:28+00:00",
+      "testResult": "fail",
+      "testDigest": "8e03d9b2a81957331d9f1ba6688378fe6906534115792c4ff7e21a4d4fd4de5e",
+      "version": "158.0.8127.18",
+      "label": "Voice, rendering and memory",
+      "profile": "loopback-foreground-competing",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "lastProgress": {
+        "elapsedMs": 403540,
+        "inputs": 140,
+        "visible": 140,
+        "frames": 10045,
+        "p95InputMs": 179.1,
+        "observedGapMs": 555.078,
+        "longestFrameMs": 666.7,
+        "clockErrors": 0,
+        "bytes": 28604647
+      },
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 140,
+        "slowestRecordedInputMs": 695,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 1687,
+        "renderedMs": {
+          "count": 140,
+          "p50": 454.4,
+          "p95": 901.8,
+          "max": 1195.7
+        },
+        "scheduledGapMs": {
+          "count": 140,
+          "p50": 0,
+          "p95": 31.333,
+          "max": 428.0
+        }
+      }
+    },
+    {
+      "id": "desk7-158-cap",
+      "startedAt": "2026-12-24T23:35:17+00:00",
+      "testResult": "fail",
+      "testDigest": "bd18a2633c3caec220ac1ddf43b6a4658486070ac8e335876192e5cad6a65e6c",
+      "version": "158.0.8127.18",
+      "label": "Constrained network",
+      "profile": "loopback-constrained",
+      "qualified": false,
+      "issues": [
+        "incomplete"
+      ],
+      "failureReason": "The original viewer disappeared before the next checkpoint",
+      "interrupted": {
+        "screen": "unavailable",
+        "neutral": true,
+        "lease": false,
+        "recovery": false,
+        "delivered": 0,
+        "frames": 0,
+        "turnsCompleted": 0,
+        "slowestRecordedInputMs": 1085,
+        "fenceConfirmed": true,
+        "unsuccessfulCalls": [],
+        "largestObservedStallMs": 321
+      }
+    },
+    {
+      "id": "desk7-158-second",
+      "output": "default",
+      "startedAt": "2026-12-24T23:36:48+00:00",
+      "testResult": "pass",
+      "testDigest": "70aa6a494bb752628b5bc4bdd6d1c86f9e953902b6358abfe395126485922412",
+      "version": "158.0.8127.18",
+      "label": "Slow observer",
+      "profile": "loopback-slow-observer",
+      "qualified": false,
+      "issues": [
+        "inputLatency",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "f95019501af04c2a102d9851378e4f811153f6eb7762cb830e687db42cd1bcd4",
+      "scoreDigest": "9c25a1c264bd2cd8bb358e452f32bcf989acc9986dade22a3eadd75323b7c8b6",
+      "beyondSkewLimit": 11,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 23,
+        "unmatchedVideo": 1
+      },
+      "maxRecordedEventLoopStallMs": 416,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 2268,
+      "maxSignalGapMs": 579.998,
+      "deliveryMbps": 0.818,
+      "deliveredFps": 25.257,
+      "preDecodeDrops": 116,
+      "decoderDrops": 1447,
+      "decoderUnderruns": 38784,
+      "inputToDisplayMs": [
+        210,
+        62.5,
+        206,
+        700.2
+      ],
+      "frameAgeMs": [
+        15407,
+        19.5,
+        68.5,
+        675.5
+      ],
+      "absoluteSkewMs": [
+        560,
+        51.814,
+        87.12,
+        431.652
+      ],
+      "hostCpuCores": [
+        43,
+        1.38,
+        1.797,
+        2.012
+      ],
+      "hostBytes": [
+        43,
+        1088163840,
+        1119330304,
+        1139478528
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        55.686,
+        65.593,
+        76.62
+      ],
+      "meanDecodeMsPerInterval": [
+        607,
+        1.57,
+        2.22,
+        3.59
+      ],
+      "data": {
+        "bytesPerSecond": 1000,
+        "activePeers": 1,
+        "limitedPeers": 11,
+        "attemptedBytes": 47175,
+        "limitedBytes": 38175,
+        "retiredPeers": 11,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 11,
+          "min": 2046,
+          "p50": 3677,
+          "p95": 5087,
+          "max": 5087
+        },
+        "attempts": 11,
+        "attemptOutcomes": {
+          "completed": 11,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 1,
+          "offsetMs": -1.5,
+          "uncertaintyMs": 1.5
+        },
+        "final": {
+          "rtt": 1,
+          "offsetMs": -5.5,
+          "uncertaintyMs": 1.5
+        },
+        "uncertaintyMs": 5.5
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "default",
+        "requested": "default",
+        "windowMs": 5,
+        "observerGapMs": 584,
+        "queueMs": {
+          "count": 6131,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 10,
+        "missedMs": 61.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 0,
+          "largestStepMs": 10.588,
+          "waitMs": 100,
+          "graphLeadMs": {
+            "count": 6133,
+            "p50": 33.041,
+            "p95": 33.236,
+            "max": 33.353
+          },
+          "deviceEstimateMs": {
+            "count": 6133,
+            "p50": 24,
+            "p95": 32,
+            "max": 32
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 1752.2
+        },
+        "audioPulses": 584,
+        "videoPulses": 563,
+        "unmatchedAudio": 23,
+        "unmatchedVideo": 1,
+        "audioMinusVideoMs": {
+          "count": 560,
+          "min": -255.501,
+          "p50": 48.756,
+          "p95": 84.221,
+          "max": 431.652
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 10.1,
+          "p50": 39.1,
+          "p95": 137.7,
+          "max": 344.3
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": -2.5,
+          "p50": 22.5,
+          "p95": 79.5,
+          "max": 479.5
+        }
+      }
+    },
+    {
+      "id": "silent1-159-sole",
+      "output": "browser-silent",
+      "startedAt": "2026-12-24T22:29:20+00:00",
+      "testResult": "pass",
+      "testDigest": "ee79f4e28cbf57f3dcc2768a274cdfa291ffa91029f4abefb5b552915e902c76",
+      "version": "159.0.8154.113",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "frameAge",
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "22c5c625f0859672b0fb4f69acdd9b9b9acd8ae9edd0f5bb56e48b61aa45b64a",
+      "scoreDigest": "81edee4fad4cb7e56edcae8ee44316d97e9d2ad29909e18e1e5cb3b01271057b",
+      "beyondSkewLimit": 2,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 6,
+        "unmatchedVideo": 2
+      },
+      "maxRecordedEventLoopStallMs": 1028,
+      "seconds": 610.002,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 881,
+      "maxSignalGapMs": 2015.001,
+      "deliveryMbps": 0.74,
+      "deliveredFps": 27.879,
+      "preDecodeDrops": 36,
+      "decoderDrops": 611,
+      "decoderUnderruns": 15200,
+      "inputToDisplayMs": [
+        210,
+        48.5,
+        141.1,
+        814.9
+      ],
+      "frameAgeMs": [
+        17006,
+        -1,
+        25,
+        2402
+      ],
+      "absoluteSkewMs": [
+        583,
+        50.174,
+        76.441,
+        198.13
+      ],
+      "hostCpuCores": [
+        43,
+        0.817,
+        1.842,
+        2.21
+      ],
+      "hostBytes": [
+        43,
+        1084379136,
+        1099567104,
+        1113620480
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        33.883,
+        69.871,
+        85.526
+      ],
+      "meanDecodeMsPerInterval": [
+        606,
+        1.33,
+        2.2,
+        4.25
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0,
+        "attemptOutcomes": {
+          "completed": 0,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 2,
+          "offsetMs": -9,
+          "uncertaintyMs": 2
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 10
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "browser-silent",
+        "requested": "browser-silent",
+        "windowMs": 5,
+        "observerGapMs": 2010,
+        "queueMs": {
+          "count": 6125,
+          "p50": 60,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 22,
+        "missedMs": 108.667,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 28,
+          "largestStepMs": 120.014,
+          "waitMs": 0.3,
+          "graphLeadMs": {
+            "count": 6129,
+            "p50": 28.977,
+            "p95": 31.058,
+            "max": 31.817
+          },
+          "deviceEstimateMs": {
+            "count": 6129,
+            "p50": 24,
+            "p95": 24,
+            "max": 24
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 2235.7
+        },
+        "audioPulses": 590,
+        "videoPulses": 586,
+        "unmatchedAudio": 6,
+        "unmatchedVideo": 2,
+        "audioMinusVideoMs": {
+          "count": 583,
+          "min": -198.13,
+          "p50": 49.868,
+          "p95": 75.175,
+          "max": 191.296
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 20.5,
+          "p50": 46.4,
+          "p95": 108.6,
+          "max": 778.9
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": -14,
+          "p50": 0,
+          "p95": 28,
+          "max": 492
+        }
+      }
+    },
+    {
+      "id": "silent2-158-sole",
+      "output": "browser-silent",
+      "startedAt": "2026-12-24T23:05:40+00:00",
+      "testResult": "pass",
+      "testDigest": "884680e40ccd31168cf3cebb2fa48038b0d4a6dc3c49575ac28025463263ecb8",
+      "version": "158.0.8127.18",
+      "label": "One controller",
+      "profile": "loopback-baseline",
+      "qualified": false,
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ],
+      "measurementDigest": "d7ac558abd02ec6b0b487c488a03f4071cc28240d9d7dd4bacf348cfd1fb037c",
+      "scoreDigest": "7a5a863d180d7f6738f67ffd6b586143738cdfe014560282b78644d57b0f39da",
+      "beyondSkewLimit": 8,
+      "unmatchedMarkers": {
+        "unmatchedAudio": 9,
+        "unmatchedVideo": 3
+      },
+      "maxRecordedEventLoopStallMs": 1092,
+      "seconds": 610.001,
+      "visibleCounters": [
+        1,
+        211
+      ],
+      "inputTarget": 210,
+      "missedSourceFrames": 651,
+      "maxSignalGapMs": 1739.995,
+      "deliveryMbps": 0.682,
+      "deliveredFps": 28.377,
+      "preDecodeDrops": 37,
+      "decoderDrops": 385,
+      "decoderUnderruns": 13632,
+      "inputToDisplayMs": [
+        210,
+        44.1,
+        123.6,
+        477.4
+      ],
+      "frameAgeMs": [
+        17310,
+        18,
+        43,
+        858
+      ],
+      "absoluteSkewMs": [
+        590,
+        48.279,
+        74.606,
+        391.676
+      ],
+      "hostCpuCores": [
+        43,
+        0.679,
+        1.387,
+        1.648
+      ],
+      "hostBytes": [
+        43,
+        1060950016,
+        1095897088,
+        1096912896
+      ],
+      "streamerTicksPerSecond": [
+        43,
+        27.881,
+        56.576,
+        65.766
+      ],
+      "meanDecodeMsPerInterval": [
+        605,
+        1.13,
+        1.73,
+        11.15
+      ],
+      "data": {
+        "bytesPerSecond": 0,
+        "activePeers": 0,
+        "limitedPeers": 0,
+        "attemptedBytes": 0,
+        "limitedBytes": 0,
+        "retiredPeers": 0,
+        "control": {
+          "atWindowEnd": true,
+          "afterCollection": true
+        },
+        "observerClosuresMs": {
+          "count": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "attempts": 0,
+        "attemptOutcomes": {
+          "completed": 0,
+          "failed": []
+        }
+      },
+      "sourceClock": {
+        "initial": {
+          "rtt": 0,
+          "offsetMs": -1,
+          "uncertaintyMs": 1
+        },
+        "final": {
+          "rtt": 0,
+          "offsetMs": -4,
+          "uncertaintyMs": 1
+        },
+        "uncertaintyMs": 4
+      },
+      "playbackClock": {
+        "method": "outputTimestamp",
+        "output": "browser-silent",
+        "requested": "browser-silent",
+        "windowMs": 5,
+        "observerGapMs": 1751,
+        "queueMs": {
+          "count": 6096,
+          "p50": 50,
+          "p95": 70,
+          "max": 80
+        },
+        "jumps": 1,
+        "missedMs": 4.333,
+        "errors": 0,
+        "diagnostics": {
+          "backwardSteps": 0,
+          "forwardSteps": 37,
+          "largestStepMs": 420.086,
+          "waitMs": 0,
+          "graphLeadMs": {
+            "count": 6098,
+            "p50": 29.732,
+            "p95": 31.613,
+            "max": 31.866
+          },
+          "deviceEstimateMs": {
+            "count": 6098,
+            "p50": 24,
+            "p95": 24,
+            "max": 24
+          },
+          "readyBeforeWindow": true,
+          "initialWaitMs": 0
+        },
+        "audioPulses": 601,
+        "videoPulses": 594,
+        "unmatchedAudio": 9,
+        "unmatchedVideo": 3,
+        "audioMinusVideoMs": {
+          "count": 590,
+          "min": -146.405,
+          "p50": 47.048,
+          "p95": 73.96,
+          "max": 391.676
+        }
+      },
+      "inputStages": {
+        "keyToSourceMs": {
+          "count": 210,
+          "min": 5.9,
+          "p50": 23.4,
+          "p95": 66.7,
+          "max": 421.4
+        },
+        "sourceToViewerMs": {
+          "count": 210,
+          "min": 5,
+          "p50": 19,
+          "p95": 49,
+          "max": 314
+        }
+      }
+    }
+  ],
+  "predeclared": {
+    "at": "2026-12-24T14:16:19.676786+00:00",
+    "thresholds": {
+      "p95KeyMs": 150,
+      "p95AgeWithUncertaintyMs": 250,
+      "fpsMinimum": 25,
+      "maxGapMs": 250,
+      "maxSkewMs": 100,
+      "warmForegroundP50Ms": 900,
+      "warmForegroundP95Ms": 1500
+    },
+    "recordDigest": "58362e02be182bbfb14c068b4d123c7ccc5d01f173f5a0e7f165c442d841e5fb",
+    "intermediateRecordDigest": "666eec42e6604490813833a432b05a236ca12210a3f4aa1641bcb5d6043be484",
+    "previousAt": "2026-12-24T02:47:16.091329+00:00",
+    "previousRecordDigest": "65b313b3025fe2610f0e973a42185dc156ea4a20f04098b4603d85130c79fbaa"
+  },
+  "aggregate": {
+    "allAttempts": 41,
+    "currentDefaultAttempts": 21,
+    "metEveryLimit": 1,
+    "fullDefaultWindows": 9,
+    "inputsRecorded": 1890,
+    "completedWholeTests": 8,
+    "validDisplayRecords": 9,
+    "validPlaybackRecords": 8,
+    "metIndividualNumbers": {
+      "input": 6,
+      "age": 9,
+      "motion": 8,
+      "continuity": 4,
+      "alignment": 1
+    },
+    "failedCriteriaByAttempt": {
+      "audioVideoSkew": 8,
+      "audioGap": 5,
+      "incomplete": 12,
+      "inputLatency": 3,
+      "playbackClock": 1,
+      "browserJourneyFailed": 1,
+      "motionRate": 1
+    },
+    "softwareComparisons": 2,
+    "target": "Loopback with isolated Linux desktop and synthetic speech. Each call was through the actual viewer. Physical output and stable LAN are unverified.",
+    "metEveryLimitByCondition": 1,
+    "recordedConditions": 8,
+    "targetConditions": 10
+  },
+  "cases": [
+    {
+      "major": "159",
+      "profile": "loopback-baseline",
+      "label": "One controller",
+      "attempts": [
+        "desk5-159-sole"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [
+        "desk5-159-sole"
+      ],
+      "inputP95Ms": [
+        58.6
+      ],
+      "issues": []
+    },
+    {
+      "major": "159",
+      "profile": "loopback-constrained",
+      "label": "Constrained network",
+      "attempts": [
+        "desk5-159-cap"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        139.3
+      ],
+      "issues": [
+        "audioVideoSkew"
+      ]
+    },
+    {
+      "major": "159",
+      "profile": "loopback-slow-observer",
+      "label": "Slow observer",
+      "attempts": [
+        "desk5-159-second"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        60.6
+      ],
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ]
+    },
+    {
+      "major": "159",
+      "profile": "loopback-foreground",
+      "label": "Concurrent voice",
+      "attempts": [
+        "desk5-159-talk"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        128.5
+      ],
+      "issues": [
+        "audioVideoSkew"
+      ]
+    },
+    {
+      "major": "159",
+      "profile": "loopback-foreground-competing",
+      "label": "Voice, rendering and memory",
+      "attempts": [
+        "desk5-159-work",
+        "desk5r-159-work"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        153.9
+      ],
+      "issues": [
+        "incomplete",
+        "inputLatency",
+        "audioVideoSkew"
+      ]
+    },
+    {
+      "major": "158",
+      "profile": "loopback-baseline",
+      "label": "One controller",
+      "attempts": [
+        "desk6-158-sole"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        75.9
+      ],
+      "issues": [
+        "audioGap",
+        "audioVideoSkew"
+      ]
+    },
+    {
+      "major": "158",
+      "profile": "loopback-constrained",
+      "label": "Constrained network",
+      "attempts": [
+        "desk6-158-cap",
+        "desk6r-158-cap",
+        "desk6rr-158-cap",
+        "desk7-158-cap"
+      ],
+      "recordedWindows": 0,
+      "completeClock": 0,
+      "passed": [],
+      "inputP95Ms": [],
+      "issues": [
+        "incomplete"
+      ]
+    },
+    {
+      "major": "158",
+      "profile": "loopback-slow-observer",
+      "label": "Slow observer",
+      "attempts": [
+        "desk6-158-second",
+        "desk6r-158-second",
+        "desk6rr-158-second",
+        "desk7-158-second"
+      ],
+      "recordedWindows": 2,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        108.3,
+        206
+      ],
+      "issues": [
+        "incomplete",
+        "playbackClock",
+        "audioGap",
+        "audioVideoSkew",
+        "browserJourneyFailed",
+        "inputLatency"
+      ]
+    },
+    {
+      "major": "158",
+      "profile": "loopback-foreground",
+      "label": "Concurrent voice",
+      "attempts": [
+        "desk6-158-talk",
+        "desk6rr-158-talk",
+        "desk7-158-talk"
+      ],
+      "recordedWindows": 1,
+      "completeClock": 1,
+      "passed": [],
+      "inputP95Ms": [
+        174.6
+      ],
+      "issues": [
+        "incomplete",
+        "inputLatency",
+        "motionRate",
+        "audioGap",
+        "audioVideoSkew"
+      ]
+    },
+    {
+      "major": "158",
+      "profile": "loopback-foreground-competing",
+      "label": "Voice, rendering and memory",
+      "attempts": [
+        "desk6-158-work",
+        "desk6rr-158-work",
+        "desk7-158-work"
+      ],
+      "recordedWindows": 0,
+      "completeClock": 0,
+      "passed": [],
+      "inputP95Ms": [],
+      "issues": [
+        "incomplete"
+      ]
+    }
+  ]
+}

@@ -132,7 +132,75 @@ test('due reminders fan out by device, share one human acknowledgment and reconc
  assert(foreground);assert.match(JSON.stringify(foreground.surface),/personal reminder/i);
  assert(!JSON.stringify(foreground.surface).includes('foreground delivery'));
  assert.equal(pushes.filter(m=>m.kind==='reminder').length,previousPushes);
- await poll(owner,{dismiss:foreground.key});await native(phone,'empty');
+ assert.equal((await poll(owner)).cards[0]?.key,foreground.key);
+ assert.deepEqual((await poll(owner,{dismiss:foreground.key})).activeKeys,[]);
+ assert.deepEqual((await poll(phone)).activeKeys,[]);await native(phone,'empty');
+ // A late provider rejection names only the exact registration generation
+ // that sent the alert. A newer token must survive, including after restart.
+ const firstToken={...reg,expectedRevision:2,token:'43'.repeat(32)};
+ const tokenStatus=JSON.parse((await dev(phone,firstToken)).text);
+ assert.equal(tokenStatus.revision,3);
+ const beforeRotation=push.send;
+ let completeOld:((outcome:'unregistered')=>void)|undefined,oldKey:string|undefined;
+ push.send=async(token,message,signal)=>{
+   if(message.kind==='reminder'&&token===firstToken.token){
+     oldKey=message.key;
+     return new Promise<'unregistered'>(resolve=>{completeOld=resolve;});
+   }
+   return beforeRotation(token,message,signal);
+ };
+ await chat('Remind me at 4 PM to rotate the test device');
+ advance(3600000);await poll(owner);
+ for(let attempt=0;attempt<6&&!completeOld;attempt++)await tick();
+ assert.ok(completeOld&&oldKey,'a real scheduled alert must enter the held provider');
+ assert.notEqual(oldKey,foreground.key);
+ const latest={...firstToken,expectedRevision:3,token:'44'.repeat(32)};
+ const rotation=JSON.parse((await dev(phone,latest)).text);
+ assert.deepEqual(rotation,{version:1,revision:4,registered:true,provider:'configured'});
+ completeOld('unregistered');
+ await tick();await tick();
+ const live=JSON.parse((await dev(phone,{operation:'status'})).text);
+ assert.deepEqual(live,rotation);
+ assert.equal(pushes.filter(m=>m.kind==='reminder'&&m.key===oldKey).length,1);
+ assert.equal((await dev(phone,{operation:'unregister',expectedRevision:3})).status,409);
+ const takeover=await poll(owner);
+ assert.equal(takeover.cards[0]?.key,oldKey);
+ assert.deepEqual((await poll(owner,{dismiss:oldKey})).activeKeys,[]);
+ const sent=pushes.filter(m=>m.kind==='reminder').length;
+ await tick();advance(60000);await tick();
+ assert.equal(pushes.filter(m=>m.kind==='reminder').length,sent);
+ await app.shutdown();await start(push);
+ assert.deepEqual(JSON.parse((await dev(phone,{operation:'status'})).text),rotation);
+ assert.deepEqual((await poll(phone)).activeKeys,[]);
+ // A notification disposition and a live wall action race against the
+ // same occurrence. An earlier displayed route cannot authorize a later room.
+ place='hall';await chat('Remind me at 5 PM to compare receipts');
+ advance(3600000);await poll(owner);await poll(wall);await poll(phone);await tick();
+ const liveCard=(await poll(wall)).cards[0];
+ assert.ok(liveCard);assert.equal(liveCard.delivered,false);
+ const [itemId,revision]=liveCard.key.split('/');
+ const complete=(clientId=wall.id)=>call(wall,'/api/runtime/v1/messages',{
+   assistantId:assistant,userInput:'done '+itemId,requestId:randomUUID(),timeZone:'UTC',
+   itemRevision:Number(revision),listSurfaceId:liveCard.surface[1].beginRendering.surfaceId,reminderClientId:clientId
+ });
+ assert.equal((await complete()).status,409);
+ await poll(wall,{shown:liveCard.key});
+ assert.equal((await complete(randomUUID())).status,409);
+ place='office';assert.equal((await complete()).status,409);
+ place='hall';
+ for(const invalid of ['-'.repeat(36)+'/1','A'+itemId.slice(1)+'/1',itemId+'/9007199254740992',itemId+'/01']){
+   const denied=await call(phone,'/api/runtime/v1/reminder-display',{assistantId:assistant,clientId:phone.id,dismiss:invalid});
+   assert.equal(denied.status,422);
+ }
+ const [result]=await Promise.all([complete(),poll(phone,{dismiss:liveCard.key})]);
+ assert.ok([200,409].includes(result.status));
+ const final=app.database.connection.prepare('SELECT done,revision,delivery FROM personal_list_items WHERE id=?').get(itemId)!;
+ assert.equal(final.done,result.status===200?1:0);
+ assert.equal(final.revision,Number(revision)+(result.status===200?1:0));
+ assert.equal(final.delivery,'acknowledged');
+ assert.deepEqual((await poll(phone)).activeKeys,[]);
+ assert.deepEqual((await poll(wall)).activeKeys,[]);
+ assert.equal((await complete()).status,409);
  const notification=apnsNotification({version:1,kind:'reminder',key:k});assert(!notification.body.includes('fixture'));assert.equal(notification.headers['apns-push-type'],'alert');
  const clear=apnsNotification({version:1,kind:'resolved',key:k});assert.equal(clear.headers['apns-collapse-id'],notification.headers['apns-collapse-id']);assert.equal(clear.headers['apns-push-type'],'background');
 });

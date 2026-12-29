@@ -1,3 +1,5 @@
+import {admitEffectiveGrantAttribution} from '@lifestream/contracts/effective-subject';
+import {administrationAttempt} from '../auth/administration-audit.ts';
 import type { IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -10,6 +12,31 @@ import type { CapabilityCallContext } from '@lifestream/runtime/capabilities/por
 import { AuthenticationError, type LocalAuthentication, type LocalContext } from '../auth/local-auth.ts';
 import { readSessionEndpoint } from '../runtime/session-context.ts';
 
+/** Keep the actual authenticated principal on the session. Only the grant
+ * subject changes, and an acting proof cannot move to another generation. */
+export function grantSubject(auth:LocalAuthentication,local:LocalContext):Pick<CanonicalHumanContext,'principalId'|'delegation'>{
+  auth.assertCurrent(local);
+  const binding=local.effectiveContext;
+  if(!binding||binding.effectiveUserId===local.principalId)return {principalId:local.principalId};
+  if(!auth.isSystemAdministrator(local)||binding.actorId!==local.principalId||binding.authenticatedSessionId!==local.sessionId)
+    throw new AuthenticationError(403,'authority_administrator_required');
+  return {principalId:binding.effectiveUserId,delegation:Object.freeze({binding:Object.freeze({...binding}),
+    validate:(grant:CanonicalGrant,input:unknown)=>{
+      auth.assertCurrent(local);
+      if(!input||typeof input!=='object')return false;
+      const proof=input as Record<string,unknown>;
+      if(proof.providerRef!=='local-password'||proof.assistantId!==grant.assistantId||
+        proof.principalId!==local.principalId||proof.sessionId!==local.sessionId||
+        proof.authenticatedAt!==new Date(local.authenticatedAt).toISOString()||
+        proof.authenticationEvidenceRef!==grant.authenticationEvidenceRef||!isDeepStrictEqual(proof.binding,binding))return false;
+      const current=auth.effectiveSubjects.resolve(local).context;
+      return admitEffectiveGrantAttribution(grant,{principalId:proof.principalId,sessionId:proof.sessionId,
+        authenticationEvidenceRef:grant.authenticationEvidenceRef},binding,{actorId:local.principalId,
+        authenticatedSessionId:local.sessionId,installationId:binding.installationId},{context:current,sessionValid:true,
+        actorEnabled:auth.accountEnabled(local.principalId),targetEnabled:auth.accountEnabled(binding.effectiveUserId),
+        systemAdministrator:auth.isSystemAdministrator(local),authorityRevision:auth.administrators.current().revision}).valid;
+    }})};
+}
 type ProposalInput = CreateAuthorityRequestRequest['payload'];
 /** Trusted composition input, never populated from HTTP JSON. The resolver must
  * retrieve and validate the original invocation's arguments and material scope. */
@@ -83,11 +110,12 @@ export class CanonicalAuthorityApi {
   static matches(path: string): boolean { return /^\/api\/authority\/v1\/(?:requests|grants)(?:\/|$)/.test(path); }
   private context(local: LocalContext, call: CapabilityCall): CanonicalHumanContext {
     const assertAssistant = (assistantId: string) => { call.check(); this.auth.assertCurrent(local); if (!this.auth.canAdminister(local, assistantId)) throw new AuthenticationError(404, 'authority_not_found'); };
-    return { principalId: local.principalId, providerRef: 'local-human', authenticationEvidenceRef: `urn:lifestream:authentication:${randomUUID()}`,
+    const subject=grantSubject(this.auth,local);
+    return { ...subject, providerRef: 'local-human', authenticationEvidenceRef: `urn:lifestream:authentication:${randomUUID()}`,
       now: () => new Date(this.now()).toISOString(), assertAssistant,
       assertCurrent: binding => {
         assertAssistant(binding.assistantId);
-        if (binding.sessionId !== null && !this.identityDatabase.connection.prepare('SELECT 1 FROM local_sessions WHERE session_id=? AND principal_id=?').get(binding.sessionId, local.principalId)) throw new AuthenticationError(404, 'authority_not_found');
+        if (binding.sessionId !== null && !this.identityDatabase.connection.prepare('SELECT 1 FROM local_sessions WHERE session_id=? AND principal_id IN (?,?)').get(binding.sessionId, local.principalId,subject.principalId)) throw new AuthenticationError(404, 'authority_not_found');
       } };
   }
   private issuable(binding: GrantOwnerBinding, local: LocalContext): void {
@@ -95,7 +123,7 @@ export class CanonicalAuthorityApi {
     if (!this.host) throw unavailable();
     const environmentId=this.host.environmentIdFor?.(binding)??this.host.environmentId;
     if (!valid(common + 'UUID',environmentId) || binding.environmentId !== environmentId || binding.sessionId !== local.sessionId || !endpoint || endpoint.endpointId !== binding.endpointId) throw new AuthenticationError(409, 'authority_scope_changed');
-    this.host.assertCurrent(structuredClone(binding), local.principalId);
+    this.host.assertCurrent(structuredClone(binding), this.auth.effectiveUser(local));
   }
   private grantView(grant: CanonicalGrant, local: LocalContext, context: CanonicalHumanContext) {
     let code = 'authority_authorized'; const now = this.now();
@@ -112,14 +140,16 @@ export class CanonicalAuthorityApi {
     const artifact = this.repository.artifact(grant.authenticationEvidenceRef, context);
     const proof = JSON.parse(new TextDecoder().decode(artifact.bytes));
     if (artifact.artifact.schemaRef !== 'urn:lifestream:local-authentication-proof:1' || proof.providerRef !== 'local-password' ||
-      proof.principalId !== grant.principalId || proof.assistantId !== grant.assistantId || !valid(common + 'UUID', proof.sessionId) ||
+      proof.principalId !== grant.issuedBy ||
+      (context.delegation?!context.delegation.validate(grant,proof):grant.issuedBy!==grant.principalId) ||
+      proof.assistantId !== grant.assistantId || !valid(common + 'UUID', proof.sessionId) ||
       !valid(common + 'Time', proof.authenticatedAt) || !valid(common + 'Time', proof.verifiedAt) ||
       Date.parse(proof.authenticatedAt) > Date.parse(proof.verifiedAt) || Date.parse(proof.verifiedAt) > Date.parse(grant.issuedAt) ||
       (grant.sessionId !== null && proof.sessionId !== grant.sessionId)) throw unavailable();
   }
   async handle(method: string, rawUrl: string, local: LocalContext, rawBody: unknown, requestHeaders: { requestId?: string | undefined; correlationId?: string | undefined }, inputCall: CapabilityCallContext): Promise<Reply> {
     let requestId = randomUUID() as string, correlationId = randomUUID() as string, responseType: string | undefined;
-    let call: CapabilityCall | undefined;
+    let call: CapabilityCall | undefined,settle:ReturnType<typeof administrationAttempt>;
     try {
       const url = new URL(rawUrl, 'http://lifestream.invalid');
       const route = routes.find(([verb, pattern]) => verb === method && pattern.test(url.pathname));
@@ -142,6 +172,7 @@ export class CanonicalAuthorityApi {
       if (id !== undefined && id !== (normalized.payload.grantId ?? normalized.payload.requestId)) throw new AuthenticationError(422, 'authority_path_mismatch');
       this.auth.assertCurrent(local); call = new CapabilityCall(inputCall); call.check();
       const context = this.context(local, call), payload = normalized.payload;
+      if(method!=='GET')settle=administrationAttempt(this.auth,local,url.pathname,normalized,correlationId);
       let result: unknown, revision: SourceRevision, replayed = false;
       if (operation.startsWith('List')) {
         const kind = operation === 'ListAuthorityRequests' ? 'requests' : 'grants';
@@ -164,17 +195,18 @@ export class CanonicalAuthorityApi {
         if (!mutation) {
           if (operation === 'CreateAuthorityRequest') {
             if (!this.host) throw unavailable(); context.assertAssistant!(payload.assistantId);
-            const proposal = structuredClone(await call.wait(() => this.host!.resolveProposal(structuredClone(payload), local.principalId, call!.context)));
+            const proposal = structuredClone(await call.wait(() => this.host!.resolveProposal(structuredClone(payload), context.principalId, call!.context)));
             for (const key of Object.keys(payload)) if (!isDeepStrictEqual(payload[key], proposal.request[key as keyof typeof proposal.request])) throw new AuthenticationError(409, 'authority_proposal_changed');
             this.issuable(proposal.request, local);
-            const guard = context.assertCurrent; context.assertCurrent = binding => { guard(binding); this.issuable(binding, local); this.host?.assertProposalCurrent?.(proposal.request, local.principalId); };
+            const guard = context.assertCurrent; context.assertCurrent = binding => { guard(binding); this.issuable(binding, local); this.host?.assertProposalCurrent?.(proposal.request, context.principalId); };
             mutation = this.repository.createRequest(proposal, command, context);
           } else if (operation === 'ApproveAuthorityRequest') {
             const pending = this.repository.inspectRequest(payload.requestId, context); this.issuable(pending, local);
-            if (this.host?.validateProposal) await call.wait(() => this.host!.validateProposal!(structuredClone(pending), local.principalId, call!.context));
+            if (this.host?.validateProposal) await call.wait(() => this.host!.validateProposal!(structuredClone(pending), context.principalId, call!.context));
             this.issuable(pending, local);
-            context.authenticationEvidence = { schemaRef: 'urn:lifestream:local-authentication-proof:1', data: JSON.stringify({ principalId: local.principalId, sessionId: local.sessionId, origin: local.origin, authenticatedAt: new Date(local.authenticatedAt).toISOString(), verifiedAt: context.now(), assistantId: pending.assistantId, providerRef: 'local-password' }) };
-            const guard = context.assertCurrent; context.assertCurrent = binding => { guard(binding); this.issuable({ ...binding, sessionId: pending.sessionId }, local); this.host?.assertProposalCurrent?.(pending, local.principalId); };
+            context.authenticationEvidence = { schemaRef: 'urn:lifestream:local-authentication-proof:1', data: JSON.stringify({ principalId: local.principalId, sessionId: local.sessionId,
+              ...(context.delegation?{binding:context.delegation.binding,authenticationEvidenceRef:context.authenticationEvidenceRef}:{}), origin: local.origin, authenticatedAt: new Date(local.authenticatedAt).toISOString(), verifiedAt: context.now(), assistantId: pending.assistantId, providerRef: 'local-password' }) };
+            const guard = context.assertCurrent; context.assertCurrent = binding => { guard(binding); this.issuable({ ...binding, sessionId: pending.sessionId }, local); this.host?.assertProposalCurrent?.(pending, context.principalId); };
             mutation = this.repository.approveRequest(payload, command, context);
           } else if (operation === 'RevokeAuthorityGrant') mutation = this.repository.revokeGrant(payload, command, context);
           else mutation = this.repository.decideRequest({ ...payload, decision: operation === 'DenyAuthorityRequest' ? 'denied' : 'cancelled' }, command, context);
@@ -193,11 +225,13 @@ export class CanonicalAuthorityApi {
       call.check(); this.auth.assertCurrent(local);
       const body = { schemaVersion: '1.0.0', requestId, correlationId, status: 'succeeded', sourceRevision: revision, result, error: null };
       if (!valid(api + responseType, body)) throw unavailable();
+      settle?.(status,body);
       return { status, body, ...(replayed ? { replayed: true } : {}) };
     } catch (error) {
       const status = error instanceof AuthenticationError ? error.status : error instanceof CanonicalGrantError ? ({ invalid: 422, notFound: 404, conflict: 409, expired: 409, unavailable: 503, capacity: 429, scopeDerivationRequired: 422 } as const)[error.code] : 503;
       const code = error instanceof AuthenticationError ? error.code : error instanceof CanonicalGrantError ? `authority_${error.code.replace(/[A-Z]/g, char => '_' + char.toLowerCase())}` : 'authority_unavailable';
       if (!valid(common + 'UUID', requestId)) requestId = randomUUID(); if (!valid(common + 'UUID', correlationId)) correlationId = randomUUID();
+      settle?.(status);
       return { status, body: { schemaVersion: '1.0.0', requestId, correlationId, status: 'failed', sourceRevision: null, result: null, error: { code, message: code.replaceAll('_', ' '), retryable: status === 503, correlationId, details: [] } } };
     } finally { call?.close(); }
   }

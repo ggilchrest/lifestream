@@ -1,0 +1,34 @@
+{
+  "slice": "LS-S085",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "local-software",
+  "revision": "32c7a9a037976b421391aa9a220b8f47aa0a9354",
+  "specificationRevision": "85e4b55b94a290910175747d215a23cdb898ec10",
+  "collectedAt": "2026-12-23T09:19:05.934Z",
+  "caseIds": [
+    "LS-TEST-141",
+    "LS-TEST-142",
+    "LS-TEST-143",
+    "LS-TEST-144"
+  ],
+  "qualificationScope": "AS-08. Five distinct short cues per compatible catalog, durable controls, paired timing and audio-only handling, eligible background refill, publication-day replacement, and actual two-client cache/response scheduling under synthetic inputs.",
+  "checks": [
+    {
+      "command": "pnpm exec tsc -b packages/storage-sqlite packages/runtime apps/server --pretty false && node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{acknowledgments.test.ts,grounded-ack-host.test.mjs,audio.test.ts,audio-playback.test.ts,voice-response.test.ts,assistant-response-budgets.test.mjs}",
+      "result": "pass",
+      "evidence": "107/107 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Includes the delayed oldest replacement, clock rollback, 130 enabled catalogs, foreground cancellation, application playback, lookup-only timing controls and real authenticated catalog operations with synthetic local providers."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{acknowledgments,acknowledgment-admin-retry,acknowledgment-renderer-capability,lookup-acknowledgment-browser}.test.mjs",
+      "result": "pass",
+      "evidence": "14/14 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Browser changes at 2e44a966cfaec975e65a69ef7b53e3aa110bc6d8. Actual Chrome Web Audio and rendered controls, no physical listening claim. Includes 20 scheduled cue trials, stream cancellation, calibration, answer priority and delayed failures in each client."
+    }
+  ],
+  "firstResults": [
+    "The owner baseline passed 51 server and 12 browser checks. The added two browser races initially failed. A withdrawn manifest retained audio and an older failed refresh cleared newer playback. Both targeted checks passed after the fix.",
+    "Two added maintenance checks initially failed. Synthesis spanning midnight recorded the wrong sweep day. A scan considered only the first page. The new checks pass without changing existing deadlines or catalog size."
+  ],
+  "scopeExclusions": [
+    "Audio renders and scheduling observations are software evidence. No fresh selected-provider generation, same-speaker acoustic comparison, listener, physical device, production performance, real deployment or Human acceptance. Earlier evidence stays at its own revisions."
+  ]
+}

@@ -34,7 +34,7 @@ const families=[
  ['Privacy & devices','Choose whether to show private chats on this browser.','session','account','private shared only me audience pause resume chat browser'],
  ['Effective device configuration','Read-only identity, voice, presentation and source revision summary.','session','session','endpoint device inheritance effective'],
  ['Session settings','Review chat mode and device settings before applying changes.','session','session','download import export diagnostics mode JSON preview definition'],
- ['Continue on another device','Receiving readiness, prepared handoff and explicit commit.','session','session','transfer cancel receiver destination receipts'],
+ ['Continue on another device','Review a manual handoff or allow one automatic move between private rooms.','session','session','transfer cancel receiver destination receipts room following'],
  ['My account','Manage sign-in, security and recovery.','account','account','password MFA sign out recovery authentication'],
  ['Memory and persona changes','Memory lifecycle and separately reviewed expression proposals.','memory','assistant','adaptations proposal approval correction history reverse'],
  ['Automatic memory policy','Separate memory and visual-memory consent, retention and job review.','conversation','relationship','visual retry correction forget whole day'],

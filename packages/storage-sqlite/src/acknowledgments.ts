@@ -15,7 +15,15 @@ export class AcknowledgmentRepository {
     const row=this.database.connection.prepare('SELECT catalog_json AS json FROM acknowledgment_catalogs WHERE assistant_id=?').get(assistantId) as {json:string}|undefined;
     return row?JSON.parse(row.json):undefined;
   }
-  enabled():string[]{return (this.database.connection.prepare("SELECT assistant_id AS id FROM acknowledgment_catalogs WHERE json_extract(catalog_json,'$.enabled')=1 ORDER BY assistant_id LIMIT 128").all() as {id:string}[]).map(x=>x.id);}
+  enabledUpperBound():string|undefined {
+    return this.database.readGet<{id:string}>("SELECT assistant_id AS id FROM acknowledgment_catalogs WHERE json_extract(catalog_json,'$.enabled')=1 ORDER BY assistant_id DESC LIMIT 1")?.id;
+  }
+  enabled(after="",through=this.enabledUpperBound()):string[]{
+    if(through===undefined)return [];
+    return this.database.readAll<{id:string}>(`SELECT assistant_id AS id FROM acknowledgment_catalogs
+      WHERE assistant_id>? AND assistant_id<=? AND json_extract(catalog_json,'$.enabled')=1
+      ORDER BY assistant_id LIMIT 128`,after,through).map(row=>row.id);
+  }
   artifacts():string[]{const catalogs=this.database.connection.prepare('SELECT catalog_json AS json FROM acknowledgment_catalogs').all() as {json:string}[];return catalogs.flatMap(row=>(JSON.parse(row.json) as AcknowledgmentCatalog).clips.flatMap(c=>[c.audio.sha256,...(c.visemes?[c.visemes.sha256]:[])]));}
   ensure(assistantId:string,binding:string):AcknowledgmentCatalog {
     return this.database.transaction(tx=>{

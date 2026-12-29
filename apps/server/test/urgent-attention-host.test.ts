@@ -1,3 +1,4 @@
+import {confirmCondition} from './fixtures/urgent-source.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -13,14 +14,14 @@ function setup(t:any){
  const facts:UrgentAttentionFacts={scope,sessionId:randomUUID(),sessionRevision:1,audienceRevision:1,authorizationRevision:1,authorized:true,privateAudience:true,attentionSuitable:true,outputReady:true};
  let snapshot:PwceCondition[]=[],pages:PwceCondition[][]=[],cursor=0,resync=false,ends=0,interrupts=0,speech=0;
  const envelope=(operation:'snapshot'|'changes',conditions:PwceCondition[]):PwceConditionResponse=>({profileId:'pwce-urgent-conditions.v1',profileVersion:'1.0.0',operation,status:resync?'resyncRequired':'ok',evaluatedAt:new Date().toISOString(),conditions:structuredClone(conditions),nextCursor:cursor,hasMore:false,resyncReason:resync?'cursorExpired':null,acknowledgment:null,replay:true});
- const source={snapshot:async()=>envelope('snapshot',snapshot),changes:async()=>{cursor++;return envelope('changes',pages.shift()??[]);}};
+ const source={acknowledge:confirmCondition,snapshot:async()=>envelope('snapshot',snapshot),changes:async()=>{cursor++;return envelope('changes',pages.shift()??[]);}};
  const host=new UrgentAttentionHost(db,{baseUrl:'http://synthetic.invalid',token:'not-a-secret',worldRef:binding.worldRef,siteRef:binding.siteRef,replay:true,bindings:[binding],pollIntervalMs:250},source);
  const events:{event:string;data:any}[]=[];let onSend:(event:string,data:any)=>void=()=>{};
  const connection={scope,identity:{assistantRef:scope.assistantId,endpointRef:scope.endpointId,participantRefs:[scope.principalId],audienceRef:'private:test'},facts:()=>facts,send:(event:string,data:Record<string,unknown>)=>{events.push({event,data});onSend(event,data);return true;},end:()=>{ends++;},interrupt:async()=>{interrupts++;},speak:async(input:any)=>{speech++;input.beforeEmission();input.emitted();}};
  const configure=(modality:'text'|'speech'='text')=>host.runtime.configure(scope,{expectedRevision:host.runtime.settings(scope).revision,rules:[{sourceRef:binding.sourceRef,eventClass:binding.eventClass,enabled:true,bypassQuietHours:false}],modality,quietHours:null,snoozedUntil:null});
  const receipt=(data:any,stage:string)=>host.receipt(scope,facts.sessionId!,{operation:'receipt',deliveryId:data.id,receiptToken:data.receiptToken,stage});
  const automaticReceipts=()=>{onSend=(event,data)=>{if(event==='urgent.prepare')queueMicrotask(()=>receipt(data,'ready'));if(event==='urgent.delivery')queueMicrotask(()=>receipt(data,'endpointAccepted'));};};
- t.after(()=>{host.close();db.close();});return {db,scope,binding,condition,facts,host,connection,events,configure,receipt,automaticReceipts,setSnapshot:(v:PwceCondition[])=>{snapshot=v;},push:(...v:PwceCondition[][])=>{pages.push(...v);},resync:()=>{resync=true;},setSend:(fn:typeof onSend)=>{onSend=fn;},counts:()=>({ends,interrupts,speech})};
+ t.after(()=>{host.close();db.close();});return {db,scope,binding,condition,facts,host,source,envelope,connection,events,configure,receipt,automaticReceipts,setSnapshot:(v:PwceCondition[])=>{snapshot=v;},push:(...v:PwceCondition[][])=>{pages.push(...v);},resync:()=>{resync=true;},setSend:(fn:typeof onSend)=>{onSend=fn;},counts:()=>({ends,interrupts,speech})};
 }
 
 test('conditions require explicit source policy and endpoint readiness; emitted text is not Human acknowledgment',async t=>{
@@ -83,4 +84,50 @@ test('a later Human acknowledgment cannot leave completed display output immune 
  const row=f.host.inspect(f.scope).deliveries[0]!;f.host.runtime.control(f.scope,{action:'acknowledge',deliveryId:row.id,expectedRevision:row.revision});
  (f.host as any).stopJob(row.id,'condition_expired');const cancelled=f.host.inspect(f.scope).deliveries[0]!;
  assert.equal(cancelled.stage,'cancelled');assert.ok(cancelled.acknowledgedAt);assert.ok(cancelled.endpointAcceptedAt);assert.equal(f.events.filter(x=>x.event==='urgent.cancel').length,1);
+});
+
+test('one poll drains all pages before any alert and acknowledges only the latest saved revision',async t=>{
+ const f=setup(t);f.configure();f.automaticReceipts();
+ const receipts:number[]=[];
+ let page=0;
+ f.source.changes=async()=>{
+   page++;
+   const record=page===1?[f.condition]:page===2?[{...f.condition,status:'resolved' as const,transition:'resolve' as const,
+     revision:2,sourceRevision:2}]:[];
+   return {...f.envelope('changes',record),nextCursor:page,hasMore:page===1};
+ };
+ f.source.acknowledge=async(...args)=>{
+   assert.equal(f.host.inspect(f.scope).conditions[0]?.condition.revision,2);
+   receipts.push(args[1]);return confirmCondition(...args);
+ };
+ f.host.subscribe(f.connection);
+ await until(()=>page>=2);
+ assert.deepEqual(receipts,[2]);assert.equal(f.counts().interrupts,0);
+ assert.equal(f.events.some(x=>x.event==='urgent.prepare'),false);
+});
+
+test('a failed page cannot emit the open record on the previous page',async t=>{
+ const f=setup(t);f.configure();f.automaticReceipts();let pages=0;
+ f.source.changes=async()=>{
+   if(++pages>1)throw Error('Source unavailable');
+   return {...f.envelope('changes',[f.condition]),nextCursor:1,hasMore:true};
+ };
+ f.host.subscribe(f.connection);await until(()=>f.counts().ends===1);
+ assert.equal(f.events.some(x=>x.event==='urgent.prepare'),false);
+ assert.equal(f.counts().interrupts,0);assert.equal(f.host.inspect(f.scope).deliveries.length,0);
+});
+
+test('a changed source revision between endpoint preparation and emission suppresses output',async t=>{
+ const f=setup(t);f.configure();f.automaticReceipts();f.push([f.condition]);
+ let acknowledgments=0;
+ f.source.acknowledge=async(...args)=>{
+   if(++acknowledgments===2)throw Error('condition_revision_conflict');
+   assert.equal(f.host.inspect(f.scope).deliveries[0]?.stage,'queued');
+   return confirmCondition(...args);
+ };
+ f.host.subscribe(f.connection);
+ await until(()=>f.events.some(x=>x.event==='urgent.cancel'||x.event==='urgent.delivery'));
+ assert.equal(acknowledgments,2);assert.equal(f.counts().interrupts,0);
+ assert.equal(f.events.some(x=>x.event==='urgent.delivery'),false);
+ assert.equal(f.host.inspect(f.scope).deliveries[0]?.acknowledgedAt,null);
 });

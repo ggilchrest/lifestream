@@ -1,3 +1,4 @@
+import {confirmCondition} from './fixtures/urgent-source.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -24,7 +25,7 @@ async function fixture(t:any){
  const database=new Database({path:config.storage.databasePath}),auth=new LocalAuthentication(database,authOptions);t.after(()=>database.close());const conditions:PwceCondition[]=[],calls:any[]=[];let snapshots=0,changes=0,available=true;
  const scope={principalId:operator.session.principalId,assistantId,endpointId:destinationSession.endpoint.endpoint.endpointId};
  const response=(operation:'snapshot'|'changes',after=0):PwceConditionResponse=>({profileId:'synthetic.conditions',profileVersion:'1.0.0',operation,status:'ok',evaluatedAt:new Date().toISOString(),conditions:structuredClone(conditions.slice(after)),nextCursor:conditions.length,hasMore:false,resyncReason:null,acknowledgment:null,replay:true});
- const source={snapshot:async()=>{snapshots++;return response('snapshot');},changes:async(cursor:number)=>{changes++;return response('changes',cursor);}};
+ const source={acknowledge:confirmCondition,snapshot:async()=>{snapshots++;return response('snapshot');},changes:async(cursor:number)=>{changes++;return response('changes',cursor);}};
  const provider=new FixtureCapabilityProvider([{id:'fixture.notice',version:'1.0.0',route:'fixture.private-notice',inputSchema:URGENT_AWAY_INPUT_SCHEMA,outputSchema:URGENT_AWAY_OUTPUT_SCHEMA,sideEffect:'irreversible',authorization:'required',idempotency:'idempotent',latencyClass:'fast',offlineAvailable:false,simulationSupported:true}]);
  provider.invoke=async(input,_definition,context)=>{assert.equal(context.executionMode,'live');assert.equal(input.dispatchReceipt?.status,'admitted');calls.push(structuredClone(input));return {invocationId:input.invocationId,lifecycle:'succeeded',output:{schemaVersion:'1.0.0',accepted:true,receiptRef:'fixture.receipt'}};};
  const capabilityScope={assistantId,endpointId:scope.endpointId,sessionId:destinationSession.session.sessionId,environment:'test',authorityContextRef:{providerRef:'fixture-authority',contextId:randomUUID(),revision:1}};

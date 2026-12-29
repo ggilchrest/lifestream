@@ -171,8 +171,16 @@ try {
  await assert.rejects(preview.readEvidence(allowed.outcome.payload.evidenceRef,allowedRequest,callContext),{code:'authority_context_invalidated'});authorityChecks++;
  const deniedAuthority=await core.authority(['home.one'],undefined,identity),deniedBinding={...binding,authorityContextRef:deniedAuthority.authorityContextRef},deniedScope={...localScope,authorityContextRef:{...localScope.authorityContextRef,contextId:randomUUID()}};
  const deniedCatalog=new PwceCapabilityCatalog({providerRef:'pwce.synthetic',client:core,resolve:async()=>deniedBinding,isCurrent:()=>true});
- const deniedSnapshot=await deniedCatalog.getSnapshot({...catalogRequest(),scope:deniedScope},callContext),denied=await createPreview(deniedCatalog).evaluate(previewRequest(false,deniedSnapshot,deniedScope),callContext);
- assert.equal(denied.outcome.payload.disposition,'denied');assert.equal(denied.outcome.payload.admittedAt,null);assert.equal(await stats(),baselineCalls+2);authorityChecks++;
+ const deniedSnapshot=await deniedCatalog.getSnapshot({...catalogRequest(),scope:deniedScope},callContext);
+ assert.equal(deniedSnapshot.outcome.status,'succeeded');
+ assert.deepEqual(deniedSnapshot.outcome.payload.capabilities,[]);
+ await assert.rejects(createPreview(deniedCatalog).evaluate(previewRequest(false,deniedSnapshot,deniedScope),callContext),{code:'preparation_mismatch'});
+ const denied=await core.request({...input,requestId:randomUUID(),authorityContextRef:deniedAuthority.authorityContextRef,
+   operation:'authority.evaluate',snapshotRef:deniedCatalog.retained(deniedSnapshot.outcome.payload.snapshotId,deniedScope).producerSnapshotRef});
+ assert.equal(denied.outcome,'denied');
+ assert.deepEqual(denied.rationaleCodes,['grant_missing']);
+ assert.equal(denied.admittedAt,undefined);assert.equal(denied.actionRef,undefined);
+ assert.equal(await stats(),baselineCalls+2);authorityChecks+=2;
 
  await assert.rejects(client.invoke(authority.authorityContextRef,{...pendingInput,actionRef:pending.actionRef}),{code:'authority_context_invalidated'});assert.equal(await stats(),baselineCalls+2);calls++;
  console.log(JSON.stringify({checks:calls,catalogChecks,authorityChecks,admissionChecks,invocationChecks,recoveryChecks,recoveryQueries,invalidationChecks,journalChecks,wireCalls,targetCalls:baselineCalls+2,fixtures:true,scope:'separate-process canonical catalog, authority, invocation and pending admission recovery across restored application databases with retained safety journal; authenticated canonical capability/authority streams invalidate retained state on revocation; no configured runtime activation, real effects or Human acceptance'}));

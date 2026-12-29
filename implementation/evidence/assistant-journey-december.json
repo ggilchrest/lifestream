@@ -1,0 +1,561 @@
+{
+  "schemaVersion": "1.0.0",
+  "caseId": "LS-TEST-088",
+  "status": "implementationCompleteVerificationPending",
+  "runner": "Chrome on macOS arm64, Node 24.14.1, offline loopback synthetic test profile, no physical microphone or listener",
+  "instructions": "docs/assistant-acceptance.md",
+  "commands": [
+    "VOICE_NEGATIVE_SECONDS=600 VOICE_SOAK_SECONDS=1800 node scripts/soak-browser-voice.mjs",
+    "node --experimental-transform-types scripts/qualify-assistant-fixture.mjs",
+    "node scripts/qualify-assistant-experience.mjs <private-run.json>"
+  ],
+  "browserSoaks": [
+    {
+      "runId": "browser-soak-8ac1s7",
+      "revision": "062f4565a2c2d4336bc1a481ea4993fa8ceba61f",
+      "recordedAt": "2026-12-23T07:39:10.752000Z",
+      "reportDigest": "c48cc193d4eacc509b0e3a934a0469ee79311c49d424061ea3a57bb71fdd7bc2",
+      "scriptExit": "passed",
+      "qualification": "incomplete",
+      "profile": "test, controlled STT and inference, synthetic PCM in and out, real browser VAD and Web Audio",
+      "durationMs": 1802723.1,
+      "inputWindowSeconds": 1800,
+      "drainMs": 0,
+      "negativeSeconds": 600,
+      "falseAdmissions": 0,
+      "starts": 29,
+      "completedTerminals": 28,
+      "unmatchedAtCutoff": 1,
+      "interrupts": 9,
+      "reconnects": 3,
+      "audioBufferStarts": 616,
+      "lateAfterFence": 0,
+      "schedulingGaps": 0,
+      "scriptedReferenceToBrowserMs": {
+        "transcript": {
+          "count": 28,
+          "min": 639.825,
+          "p50": 667.425,
+          "p95": 690.925,
+          "max": 696.225
+        },
+        "firstText": {
+          "count": 28,
+          "min": 641.725,
+          "p50": 670.225,
+          "p95": 694.425,
+          "max": 698.825
+        },
+        "firstPCM": {
+          "count": 28,
+          "min": 642.425,
+          "p50": 670.825,
+          "p95": 697.625,
+          "max": 699.825
+        },
+        "firstScheduled": {
+          "count": 28,
+          "min": 893.025,
+          "p50": 921.425,
+          "p95": 948.725,
+          "max": 950.925
+        }
+      },
+      "notes": "The prior checker allowed the final synthetic phrase to be cut off. The corrected accounting rejected this run. Do not use it as a complete endurance pass."
+    },
+    {
+      "runId": "browser-soak-Xa4hXa",
+      "revision": "efcc4ca0a00452bc0e3c6fd01bb629dc3182a8a7",
+      "recordedAt": "2026-12-23T08:11:54.201000Z",
+      "reportDigest": "7a48848417c13ab6b9a1ac9bf23ac0a49166e4b2ae1705bd8f9b387a5e8c5559",
+      "scriptExit": "passed",
+      "qualification": "verified",
+      "profile": "test, controlled STT and inference, synthetic PCM in and out, real browser VAD and Web Audio",
+      "durationMs": 1806941.4,
+      "inputWindowSeconds": 1800,
+      "drainMs": 1427.69,
+      "negativeSeconds": 600,
+      "falseAdmissions": 0,
+      "starts": 29,
+      "completedTerminals": 29,
+      "unmatchedAtCutoff": 0,
+      "interrupts": 9,
+      "reconnects": 3,
+      "audioBufferStarts": 638,
+      "lateAfterFence": 0,
+      "schedulingGaps": 0,
+      "scriptedReferenceToBrowserMs": {
+        "transcript": {
+          "count": 29,
+          "min": 623.525,
+          "p50": 667.925,
+          "p95": 690.825,
+          "max": 693.725
+        },
+        "firstText": {
+          "count": 29,
+          "min": 628.025,
+          "p50": 670.325,
+          "p95": 693.725,
+          "max": 698.325
+        },
+        "firstPCM": {
+          "count": 29,
+          "min": 629.325,
+          "p50": 671.325,
+          "p95": 700.125,
+          "max": 700.925
+        },
+        "firstScheduled": {
+          "count": 29,
+          "min": 880.225,
+          "p50": 922.025,
+          "p95": 951.325,
+          "max": 952.325
+        }
+      },
+      "notes": "Browser clock only. A model terminal does not imply complete playback."
+    }
+  ],
+  "fixtureObservation": {
+    "status": "incompleteEvidence",
+    "environment": {
+      "sourceRevision": "59ba0c7e97d82eedb0ab8b45b6dc9b03e6f8f0c6",
+      "configurationDigest": "dbcf5c7d57e768eeb8aa851329cd1e4a10def106ee44198fc0827a9a79bd163b",
+      "hardware": "arm64 Apple M3 Max",
+      "os": "darwin 27.2.0",
+      "powerMode": "host default, uncontrolled",
+      "network": "in process",
+      "audioFormat": "PCM16 mono 16 kHz in, 48 kHz out",
+      "providerRevision": "synthetic-audio/1",
+      "providerLocation": "local",
+      "provider": "scripted",
+      "endpoint": "simulated",
+      "renderer": "absent",
+      "concurrency": 1,
+      "attempts": 61
+    },
+    "method": "nearest-rank; p95 requires 20 observations",
+    "cold": {
+      "attempts": 1,
+      "ordinary": 1,
+      "outcomes": {
+        "completed": 1,
+        "failed": 0,
+        "timedOut": 0,
+        "interrupted": 0,
+        "censored": 0
+      },
+      "unexpected": 0,
+      "partialRecognition": 1,
+      "incompleteTraces": 0,
+      "issues": {
+        "droppedSpeech": 0,
+        "playbackGaps": 0,
+        "duplicateOutput": 0
+      },
+      "metrics": [
+        {
+          "name": "firstUsefulToken",
+          "attempts": 1,
+          "missing": 0,
+          "summary": {
+            "count": 1,
+            "min": 12.658625000000029,
+            "max": 12.658625000000029,
+            "p50": 12.658625000000029,
+            "p95": null
+          },
+          "limitsMs": {
+            "p50": 450,
+            "p95": 800
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "firstAudibleWord",
+          "attempts": 1,
+          "missing": 1,
+          "summary": null,
+          "limitsMs": {
+            "p50": 900,
+            "p95": 1500
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "audibleStop",
+          "attempts": 0,
+          "missing": 0,
+          "summary": null,
+          "limitsMs": {
+            "p50": 150,
+            "p95": 250
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "toolAcknowledgment",
+          "attempts": 0,
+          "missing": 0,
+          "summary": null,
+          "limitsMs": {
+            "p50": 700,
+            "p95": 1200
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "preparedRead",
+          "attempts": 1,
+          "missing": 0,
+          "summary": {
+            "count": 1,
+            "min": 0.2298329999998714,
+            "max": 0.2298329999998714,
+            "p50": 0.2298329999998714,
+            "p95": null
+          },
+          "limitsMs": {
+            "p50": 15,
+            "p95": 40
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "rendererApplied",
+          "attempts": 0,
+          "missing": 0,
+          "summary": null,
+          "limitsMs": {
+            "p50": 50,
+            "p95": 100
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        }
+      ],
+      "diagnostics": {
+        "queue": {
+          "count": 1,
+          "min": 5.681833999999981,
+          "max": 5.681833999999981,
+          "p50": 5.681833999999981,
+          "p95": null
+        },
+        "recognition": {
+          "count": 1,
+          "min": 0.21254100000010112,
+          "max": 0.21254100000010112,
+          "p50": 0.21254100000010112,
+          "p95": null
+        },
+        "firstSegment": {
+          "count": 1,
+          "min": 18.068250000000035,
+          "max": 18.068250000000035,
+          "p50": 18.068250000000035,
+          "p95": null
+        },
+        "synthesis": {
+          "count": 1,
+          "min": 0.035041999999975815,
+          "max": 0.035041999999975815,
+          "p50": 0.035041999999975815,
+          "p95": null
+        },
+        "accepted": {
+          "count": 1,
+          "min": 18.98366699999997,
+          "max": 18.98366699999997,
+          "p50": 18.98366699999997,
+          "p95": null
+        },
+        "firstSample": null,
+        "stopRequested": null,
+        "offered": null,
+        "cue": null,
+        "toolResult": null
+      }
+    },
+    "warm": {
+      "attempts": 60,
+      "ordinary": 20,
+      "outcomes": {
+        "completed": 40,
+        "failed": 0,
+        "timedOut": 0,
+        "interrupted": 20,
+        "censored": 0
+      },
+      "unexpected": 0,
+      "partialRecognition": 60,
+      "incompleteTraces": 0,
+      "issues": {
+        "droppedSpeech": 0,
+        "playbackGaps": 0,
+        "duplicateOutput": 0
+      },
+      "metrics": [
+        {
+          "name": "firstUsefulToken",
+          "attempts": 40,
+          "missing": 0,
+          "summary": {
+            "count": 40,
+            "min": 0.22800000000279397,
+            "max": 4.278833000000304,
+            "p50": 0.4524169999995138,
+            "p95": 1.5671250000000327
+          },
+          "limitsMs": {
+            "p50": 450,
+            "p95": 800
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "within",
+          "qualified": false
+        },
+        {
+          "name": "firstAudibleWord",
+          "attempts": 40,
+          "missing": 40,
+          "summary": null,
+          "limitsMs": {
+            "p50": 900,
+            "p95": 1500
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "audibleStop",
+          "attempts": 20,
+          "missing": 20,
+          "summary": null,
+          "limitsMs": {
+            "p50": 150,
+            "p95": 250
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "toolAcknowledgment",
+          "attempts": 20,
+          "missing": 20,
+          "summary": null,
+          "limitsMs": {
+            "p50": 700,
+            "p95": 1200
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        },
+        {
+          "name": "preparedRead",
+          "attempts": 40,
+          "missing": 0,
+          "summary": {
+            "count": 40,
+            "min": 0.019333000000187894,
+            "max": 0.17070800000010422,
+            "p50": 0.04929199999969569,
+            "p95": 0.09845800000039162
+          },
+          "limitsMs": {
+            "p50": 15,
+            "p95": 40
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "within",
+          "qualified": false
+        },
+        {
+          "name": "rendererApplied",
+          "attempts": 0,
+          "missing": 0,
+          "summary": null,
+          "limitsMs": {
+            "p50": 50,
+            "p95": 100
+          },
+          "aboveP95Ceiling": 0,
+          "objective": "incomplete",
+          "qualified": false
+        }
+      ],
+      "diagnostics": {
+        "queue": {
+          "count": 60,
+          "min": 0.033999999999650754,
+          "max": 0.6050839999988966,
+          "p50": 0.08008300000074087,
+          "p95": 0.18620799999916926
+        },
+        "recognition": {
+          "count": 60,
+          "min": 0.005499999999301508,
+          "max": 3.177750000002561,
+          "p50": 0.012000000002444722,
+          "p95": 0.024957999999969616
+        },
+        "firstSegment": {
+          "count": 60,
+          "min": 0.2680000000000291,
+          "max": 1654.6129999999976,
+          "p50": 0.8163329999988491,
+          "p95": 1653.1728750000002
+        },
+        "synthesis": {
+          "count": 60,
+          "min": 0.003749999999854481,
+          "max": 0.05891599999995378,
+          "p50": 0.01283300000068266,
+          "p95": 0.028207999999722233
+        },
+        "accepted": {
+          "count": 60,
+          "min": 0.2982910000027914,
+          "max": 1654.7644579999978,
+          "p50": 0.9233750000003056,
+          "p95": 1653.2734170000003
+        },
+        "firstSample": null,
+        "stopRequested": {
+          "count": 20,
+          "min": 0.05554200000187848,
+          "max": 1.1305000000011205,
+          "p50": 0.08683299999938754,
+          "p95": 0.44791699999996126
+        },
+        "offered": {
+          "count": 20,
+          "min": 401.4069159999999,
+          "max": 403.2222079999999,
+          "p50": 402.27916600000026,
+          "p95": 402.76787499999955
+        },
+        "cue": null,
+        "toolResult": {
+          "count": 20,
+          "min": 1650.6585000000005,
+          "max": 1653.9527080000007,
+          "p50": 1652.3496250000026,
+          "p95": 1653.4766250000002
+        }
+      }
+    },
+    "listeningAcceptance": "notAssessed"
+  },
+  "traceDigest": "93a87e4268372bc43428830d9269ae8a769081b7bd5e0d81632c6b55bd400852",
+  "oneScriptedInterruption": {
+    "traceId": "9b50f5f3-ad01-4f91-b6fb-93d86cc37c3c",
+    "temperature": "warm",
+    "kind": "barge",
+    "outcome": "interrupted",
+    "droppedSpeech": 0,
+    "playbackGaps": 0,
+    "duplicateOutput": 0,
+    "milestones": [
+      {
+        "name": "turn.commit",
+        "clockId": "monotonic.performance",
+        "reading": 1221.534958
+      },
+      {
+        "name": "stt.request",
+        "clockId": "monotonic.performance",
+        "reading": 1221.700125
+      },
+      {
+        "name": "stt.partial",
+        "clockId": "monotonic.performance",
+        "reading": 1221.713458
+      },
+      {
+        "name": "stt.commit",
+        "clockId": "monotonic.performance",
+        "reading": 1221.720625
+      },
+      {
+        "name": "prepared.start",
+        "clockId": "monotonic.performance",
+        "reading": 1221.765417
+      },
+      {
+        "name": "prepared.end",
+        "clockId": "monotonic.performance",
+        "reading": 1221.848708
+      },
+      {
+        "name": "inference.request",
+        "clockId": "monotonic.performance",
+        "reading": 1222.462417
+      },
+      {
+        "name": "inference.first-token",
+        "clockId": "monotonic.performance",
+        "reading": 1222.463083
+      },
+      {
+        "name": "inference.first-useful-token",
+        "clockId": "monotonic.performance",
+        "reading": 1222.519792
+      },
+      {
+        "name": "segment.first",
+        "clockId": "monotonic.performance",
+        "reading": 1222.67375
+      },
+      {
+        "name": "tts.request",
+        "clockId": "monotonic.performance",
+        "reading": 1222.674333
+      },
+      {
+        "name": "tts.first-audio",
+        "clockId": "monotonic.performance",
+        "reading": 1222.7135
+      },
+      {
+        "name": "playback.accepted",
+        "clockId": "monotonic.performance",
+        "reading": 1222.868875
+      },
+      {
+        "name": "barge.detected",
+        "clockId": "monotonic.performance",
+        "reading": 1222.872875
+      },
+      {
+        "name": "playback.stop-requested",
+        "clockId": "monotonic.performance",
+        "reading": 1223.320792
+      },
+      {
+        "name": "turn.end",
+        "clockId": "monotonic.performance",
+        "reading": 1225.582625
+      }
+    ]
+  },
+  "exclusions": [
+    "No raw media, speech, private configuration, physical capture, acoustic measurement, provider replacement or new acceptance. Synthetic provider actions show control flow only.",
+    "Scheduling, cue offer and cancellation callbacks do not establish first audible word, audible acknowledgment or audible stop. Renderer application needs a measured endpoint."
+  ]
+}

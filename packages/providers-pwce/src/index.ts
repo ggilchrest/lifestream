@@ -31,3 +31,18 @@ export {PwceIncidentClient} from './incidents.ts';
 export type {PwceIncident,PwceIncidentOptions,PwceIncidentIdentity} from './incidents.ts';
 export {PwceConditionClient} from './conditions.ts';
 export type {PwceCondition,PwceConditionOptions,PwceConditionIdentity,PwceConditionSelectors,PwceConditionQualification,PwceConditionAcknowledgment,PwceConditionResponse} from './conditions.ts';
+export {contributeVisualStatus} from './visual-contribution.ts';
+export {mapPwceHealth,readPwceHealth} from './health.ts';
+export type {PwceSourceReport,PwceSourceHealth,PwceHealthScope} from './health.ts';
+export {PwceTraceQueue} from './trace.ts';
+
+export {PwceObjectClient,PwceObjectSession,preAdmissionChange} from './objects.ts';
+export type {PwceObjectOptions,PwceObjectIdentity,ObjectEffect,ObjectReview,ObjectStatus} from './objects.ts';
+export type {PwceObjectInputs,PwceObjectResults} from './object-bundle.ts';
+export type {PwceReadingWatch} from './object-watch.ts';
+
+export {readPersonLocation,locationProperty} from './person-location.ts';
+export type {PersonLocation,LocationSelection} from './person-location.ts';
+
+export {readDeviceTopology,mapDeviceTopology} from './device-topology.ts';
+export type {DeviceSelection,DeviceTopology} from './device-topology.ts';

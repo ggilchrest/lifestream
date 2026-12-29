@@ -34,7 +34,7 @@ export function attachConversationMemoryRecall(host:HostRuntimeInput,input:{work
    // The original host and exact source/policy/provider/caller fences stay live.
    host.admitMemory=()=>{if(!host.isCurrent())return false;admitted=true;return sourceCurrent();};
   }
-  host.memoryRecall={mode:options.mode,waitBudgetMs:options.waitBudgetMs,preparationMs:Math.max(0,performance.now()-started),state:outcome.state,coverage:outcome.coverage,reason:outcome.reason,selectedReferences:lease?.references.length??0,providerCalls:lease?.providerCalls??(options.waitBudgetMs===0?0:null),fallback:options.fallback};
+  host.memoryRecall={mode:options.mode,waitBudgetMs:options.waitBudgetMs,preparationMs:Math.max(0,performance.now()-started),state:outcome.state,coverage:outcome.coverage,reason:outcome.reason,selectedReferences:lease?.references.length??0,providerCalls:outcome.providerCalls??lease?.providerCalls??(options.waitBudgetMs===0?0:null),fallback:options.fallback};
   if(outcome.state==='fallback'&&options.warmOnMiss){const completed=host.onCompleted;host.onCompleted=id=>{completed?.(id);if(baseCurrent())input.worker.precomputeRecall(scope,input.query,baseCurrent);};}
  };
 }

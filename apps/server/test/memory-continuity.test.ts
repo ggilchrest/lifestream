@@ -107,6 +107,111 @@ test('actual idle worker recall reads only current owner relationship sources an
  t.after(async()=>{await worker.close();db.close();});worker.configure(owned,true,0);
  const miss=await worker.conversationRecall(owned,'current project query',0,{current:()=>true});assert.equal(miss.state,'fallback');assert.equal(calls,0);
  assert.equal(worker.precomputeRecall(owned,'current project query',()=>true),true);await worker.tick();assert.equal(calls,1);
- const warm=await worker.conversationRecall(owned,'current project query',0,{current:()=>true});assert.equal(warm.state,'selected');assert.equal(warm.coverage,'idleWarm');assert.deepEqual(warm.lease!.references,[{id:own.id,revision:own.lifecycle.revision}]);assert.equal(warm.lease!.isCurrent(),true);assert.equal(calls,1);
+ const warm=await worker.conversationRecall(owned,'current project query',0,{current:()=>true});assert.equal(warm.state,'selected');assert.equal(warm.coverage,'idleWarm');assert.equal(warm.providerCalls,0);assert.equal(warm.lease?.providerCalls,1);assert.deepEqual(warm.lease!.references,[{id:own.id,revision:own.lifecycle.revision}]);assert.equal(warm.lease!.isCurrent(),true);assert.equal(calls,1);
  memories.forget(owned.assistantId,own.id,owned.principalId);assert.equal(warm.lease!.isCurrent(),false);const after=await worker.conversationRecall(owned,'current project query',0,{current:()=>true});assert.equal(after.state,'fallback');assert.equal(calls,1);
+});
+
+function selectFirst(request:InferenceRequest,foreign=false){
+ const data=JSON.parse(request.sections.find(s=>s.kind==='userInput')!.content);
+ const ref=data.candidates[0];
+ return JSON.stringify({version:1,queryDigest:data.queryDigest,sourceDigest:data.sourceDigest,
+   items:ref?[{id:foreign?'unknown':ref.id,revision:ref.revision,rationale:'Synthetic relevance.'}]:[]});
+}
+test('semantic recall covers all 239 or 240 records and refuses 241 before inference',async t=>{
+ for(const size of [239,240,241])await t.test(String(size),async()=>{
+  const records=Array.from({length:size},(_,i)=>retained('candidate-'+i,'Synthetic item '+i));
+  const submitted:string[]=[],batches:number[]=[];
+  const run=()=>selectSemanticMemory({scope,query:'Current advice',limit:1,deadlineAt:new Date(Date.now()+30000).toISOString(),
+    read:()=>records,current:()=>true,generate:async request=>{
+      const data=JSON.parse(request.sections.find(s=>s.kind==='userInput')!.content);
+      if(data.stage==='candidate'){batches.push(data.candidates.length);submitted.push(...data.candidates.map((m:{id:string})=>m.id));}
+      return selectFirst(request);
+    }});
+  if(size===241){await assert.rejects(run(),/inventory bound/);assert.deepEqual(submitted,[]);return;}
+  const result=await run();
+  assert.equal(result.candidateCount,size);
+  assert.equal(result.providerCalls,9);
+  assert.equal(batches.length,8);
+  assert.ok(batches.every(n=>n>0&&n<=32));
+  assert.deepEqual(submitted,records.map(r=>r.id));
+  assert.equal(result.memories.length,1);
+ });
+});
+
+test('invalid inventories, oversized batches and expired work do not enter the selector',async t=>{
+ const item=retained('one','Synthetic neutral guidance.');
+ for(const [label,records,deadline] of [
+   ['duplicate id',[item,{...item,content:'Changed'}]],
+   ['other Assistant',[{...item,assistantId:'different'}]],
+   ['other subject',[{...item,provenance:{...item.provenance,actor:'different'}}]],
+   ['other relationship',[{...item,provenance:{...item.provenance,relationshipId:'different'}}]],
+   ['withdrawn',[{...item,lifecycle:{revision:2,status:'invalidated'}}]],
+   ['oversized item',[retained('oversized','x'.repeat(24577))]],
+   ['ninth batch',Array.from({length:100},(_,i)=>retained('size-'+i,'z'.repeat(2700)))],
+   ['unknown deadline',[item],'not-a-date']
+ ] as const)await t.test(label,async()=>{
+   let calls=0;
+   await assert.rejects(selectSemanticMemory({scope,query:'Synthetic query',limit:1,
+    deadlineAt:deadline??new Date(Date.now()+30000).toISOString(),read:()=>[...records],current:()=>true,
+    generate:async request=>{calls++;return selectFirst(request);}}));
+   assert.equal(calls,0);
+ });
+});
+
+test('a source change during read-back cannot substitute different content for an approved reference',async()=>{
+ const records=[retained('one','The original approved detail.')];
+ let phase=0;
+ const work=selectSemanticMemory({scope,query:'Current advice',limit:1,deadlineAt:new Date(Date.now()+30000).toISOString(),
+  read:()=>{if(phase>0&&++phase===4)return [{...records[0]!,content:'Wrong revision.'}];return records;},current:()=>true,
+  generate:async request=>{phase=1;return selectFirst(request);}});
+ const result=await work.catch(()=>undefined);
+ if(result)assert.equal(result.memories[0]?.content,records[0]!.content);
+});
+
+test('a bounded storage prefix cannot masquerade as all eligible memories after filtering',async t=>{
+ const db=new Database({path:':memory:'});db.migrate();
+ const memories=new MemoryRepository(db),owned={principalId:randomUUID(),assistantId:randomUUID(),relationshipId:randomUUID()};
+ let calls=0;
+ const worker=new AutomaticMemory({database:db,memories,provider:()=>({revision:'synthetic-inventory',provider:{async *generate(request){
+   calls++;yield {kind:'text' as const,text:selectFirst(request)};yield {kind:'done' as const};
+ }}}),idle:()=>true,changed:()=>{},contentAllowed:(_scope,content)=>!content.includes('WITHHELD_ROW')});
+ t.after(async()=>{await worker.close();db.close();});
+ worker.configure(owned,true,0);
+ for(let i=0;i<258;i++){
+   const record:MemoryRecord={id:String(i).padStart(6,'0'),assistantId:owned.assistantId,content:i<17?'WITHHELD_ROW':'Eligible '+i,
+    provenance:{actor:owned.principalId,relationshipId:owned.relationshipId},lifecycle:{status:'candidate',revision:1},createdAt:new Date().toISOString()};
+   memories.save(record);memories.transition(owned.assistantId,record.id,'active',owned.principalId,undefined,1);
+ }
+ const outcome=await worker.recall(owned,'Current neutral advice.');
+ assert.equal(outcome.state,'unavailable');
+ assert.equal(outcome.complete,false);
+ assert.equal(calls,0);
+ const prepared=await worker.conversationRecall(owned,'Current neutral advice.',2000,{current:()=>true});
+ assert.equal(prepared.state,'fallback');assert.equal(prepared.lease,undefined);assert.equal(prepared.providerCalls,0);assert.equal(calls,0);
+});
+
+test('foreground semantic time includes synchronous provider work and counts failures without extending into reply time',async t=>{
+ const db=new Database({path:':memory:'});db.migrate();
+ const memories=new MemoryRepository(db);
+ const owned={principalId:randomUUID(),relationshipId:randomUUID(),assistantId:randomUUID()};
+ const record={...retained('owned','Use the reviewed project conventions.'),assistantId:owned.assistantId,
+   provenance:{actor:owned.principalId,relationshipId:owned.relationshipId},lifecycle:{status:'candidate',revision:1}};
+ memories.save(record);memories.transition(owned.assistantId,record.id,'active',owned.principalId,undefined,1);
+ let elapsed=0,duration=10,calls=0,bad=false;
+ // Resolve without yielding the event loop. A timer alone cannot catch the miss.
+ const worker=new AutomaticMemory({database:db,memories,provider:()=>({revision:'test-only',provider:{async *generate(request){
+   calls++;elapsed+=duration;yield {kind:'text' as const,text:bad?'broken':selectFirst(request)};yield {kind:'done' as const};
+ }}}),idle:()=>true,changed:()=>{}});
+ t.after(async()=>{await worker.close();db.close();});
+ worker.configure(owned,true,0);
+ t.mock.method(performance,'now',()=>elapsed);
+ const run=()=>worker.conversationRecall(owned,'Review current details.',10,{current:()=>true});
+ const late=await run();assert.equal(late.state,'fallback');assert.equal(late.reason,'preparation_budget');
+ assert.equal(late.providerCalls,1);assert.equal(late.lease,undefined);
+ duration=0;bad=true;
+ const failed=await run();assert.equal(failed.state,'fallback');assert.equal(failed.providerCalls,1);
+ bad=false;duration=9;
+ const valid=await run();assert.equal(valid.state,'selected');assert.equal(valid.providerCalls,1);
+ elapsed+=20;assert.equal(valid.lease?.isCurrent(),true,'the preparation limit cannot expire admitted output');
+ assert.equal(calls,3);
 });

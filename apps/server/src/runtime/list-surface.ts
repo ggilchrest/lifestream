@@ -1,6 +1,33 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '@lifestream/storage-sqlite';
-import { executeList, describeItem, type ListItem } from './personal-lists.ts';
+import { executeList, describeItem, type ListItem, type ListProgress } from './personal-lists.ts';
+
+export const chatCatalog = 'https://a2ui.org/specification/v0_8/standard_catalog_definition.json';
+type Node = {id:string;component:object};
+
+const literal = (id:string,literalString:string) => ({id,component:{Text:{text:{literalString}}}});
+const group = (id:string,kind:'Column'|'Row',explicitList:string[]) =>
+  ({id,component:{[kind]:{children:{explicitList}}}});
+function card(surfaceId:string,components:Node[],root='root') {
+  return [{surfaceUpdate:{surfaceId,components}},{beginRendering:{surfaceId,root,catalogId:chatCatalog}}];
+}
+
+// All cells carry their own labels. Linear reading, a small display and voice
+// use the same order and no off-device chart or table component is needed.
+export function listOverviewSurface(heading:string,rows:readonly ListProgress[]) {
+  if (rows.length<1 || rows.length>2) throw Error('Invalid list summary.');
+  const components:Node[]=[literal('heading',heading)];
+  const children=['heading'];
+  for (const [i,row] of rows.entries()) {
+    const id='summary-'+i;
+    const cells=[row.name,row.open+' open',row.completed+' done',row.cancelled+' cancelled']
+      .map((value,j)=>literal(id+'-'+j,value));
+    components.push(...cells,group(id,'Row',cells.map(cell=>cell.id)));
+    children.push(id);
+  }
+  components.push(group('root','Column',children));
+  return card(randomUUID(),components);
+}
 
 export function listSurface(
   heading: string,
@@ -8,13 +35,15 @@ export function listSurface(
   zone?: string,
   next?: string,
   surfaceId: string = randomUUID(),
+  confirmation?:string,
 ) {
   const children = ['heading'];
-  const text = (id: string, literalString: string) => ({
-    id,
-    component: { Text: { text: { literalString } } },
-  });
-  const components: Array<{ id: string; component: object }> = [text('heading', heading)];
+  const text = literal;
+  const components:Node[]=[text('heading',heading)];
+  if (confirmation) {
+    children.push('confirmation');
+    components.push(text('confirmation',confirmation));
+  }
   for (const item of items) {
     children.push(item.id);
     components.push(text(item.id, describeItem(item, zone)));
@@ -62,7 +91,7 @@ export function listSurface(
     });
   }
   components.push({ id: 'root', component: { Column: { children: { explicitList: children } } } });
-  return [{ surfaceUpdate: { surfaceId, components } }, { beginRendering: { surfaceId, root: 'root' } }];
+  return card(surfaceId,components);
 }
 
 export function reminderSurface(item: ListItem, disclosure: 'private' | 'generic') {
@@ -78,18 +107,12 @@ export function reminderSurface(item: ListItem, disclosure: 'private' | 'generic
   const components = [
     { id: 'notice', component: { Text: { text: { literalString: 'A personal reminder is ready' } } } },
   ];
-  return [
-    { surfaceUpdate: { surfaceId, components } },
-    { beginRendering: { surfaceId, root: 'notice' } },
-  ];
+  return card(surfaceId,components,'notice');
 }
 
 export function reminderForm(title: string) {
   const surfaceId = randomUUID();
-  const text = (id: string, literalString: string) => ({
-    id,
-    component: { Text: { text: { literalString } } },
-  });
+  const text = literal;
   const components = [
     text('title', 'When should I remind you to ' + title + '?'),
     text('time-label', 'Date and time'),
@@ -100,11 +123,11 @@ export function reminderForm(title: string) {
       id: 'time',
       component: { DateTimeInput: { value: { path: '/when' }, enableDate: true, enableTime: true } },
     },
-    ...[
+    ...([
       ['save', 'save-time', 'time'],
       ['shop', 'shop-label', 'shop'],
       ['away', 'away-label', 'departure'],
-    ].map(([id, child, kind]) => ({
+    ] as const).map(([id, child, kind]) => ({
       id,
       component: {
         Button: {
@@ -127,7 +150,7 @@ export function reminderForm(title: string) {
       },
     },
   ];
-  return [{ surfaceUpdate: { surfaceId, components } }, { beginRendering: { surfaceId, root: 'root' } }];
+  return card(surfaceId,components);
 }
 
 export function personalListReply(
@@ -138,13 +161,34 @@ export function personalListReply(
   zone: string,
   now: number,
   requestDigest?:string,
+  current?:()=>boolean,
+  attachDelivery?:Parameters<typeof executeList>[8],
 ) {
   if (command.kind === 'remind' && !command.cue && !command.clock)
     return {
       text: 'Choose a date and time, or tell me when to remind you.',
       messages: reminderForm(command.title),
     };
-  const result = executeList(db, owner, command, key, zone, now,requestDigest);
-  const intro = ({batch: "I've added the items to your list.", add: "I've added the item to your list.", create: 'Your list is ready.', show: "Here's your list.", left: "Here's what is left.", done: 'Marked it done.', reopen: 'Reopened the item.', edit: 'Updated the item.', remind: 'Set the reminder.', snooze: 'Snoozed the reminder.', reschedule: 'Rescheduled the reminder.', cancel: 'Canceled the reminder.'} as const)[command.kind];
-  return { text: result.text, list:result.list, messages: listSurface(result.heading, result.items, zone, result.next), ...(command.kind==='remind'?{}:{listPresentation:{intro,fallbackText:result.text}}) };
+  const result = executeList(db, owner, command, key, zone, now,requestDigest,current,attachDelivery);
+  if (command.kind==='overview' && result.overview) {
+    return {
+      text:result.text,
+      messages:listOverviewSurface(result.heading,result.overview),
+      listPresentation:{intro:'',fallbackText:result.text},
+    };
+  }
+  const intro = ({
+    batch: "I've added the items to your list.", add: "I've added the item to your list.",
+    create: 'Your list is ready.', show: "Here's your list.", left: "Here's what is left.",
+    done: 'Marked it done.', reopen: 'Reopened the item.', edit: 'Updated the item.',
+    remind: 'Set the reminder.', snooze: 'Snoozed the reminder.', reschedule: 'Rescheduled the reminder.',
+    cancel: 'Canceled the reminder.', overview: 'List progress.',
+  } as const)[command.kind];
+  const confirmation = command.kind==='show'||command.kind==='left'?undefined:intro;
+  const text=confirmation?confirmation+' '+result.text:result.text;
+  return {
+    text,list:result.list,
+    messages:listSurface(result.heading,result.items,zone,result.next,undefined,confirmation),
+    listPresentation:{intro:confirmation?'':intro,fallbackText:text},
+  };
 }

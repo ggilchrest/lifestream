@@ -150,3 +150,48 @@ test('admitted snapshot outlives cache reuse age but never evidence, authority o
  const g=fixture();const bounded=g.cache.commitRead(g.cache.beginRead('bounded'),{text:'fresh'}, {cursor:'0',validUntil:'2026-09-15T12:59:02Z'});
  g.elapsed(2001);g.wall(-60000);assert.equal(bounded.isSnapshotCurrent(),false,'wall rollback cannot extend source validity');
 });
+
+test("normal stream rollover retains the last processed cursor but clears both cache and in-flight tickets",()=>{
+  const f=fixture();
+  assert.equal(f.cache.accept(event("7")),"invalidated");
+  const read=f.cache.commitRead(f.cache.beginRead("new"),{text:"current"},{cursor:"12"});
+  const pending=f.cache.beginRead("pending");
+  f.cache.accept({id:null,event:"resync.required",data:JSON.stringify({reason:"stream_lifetime_exceeded"})});
+  assert.equal(f.cache.status().cursor,"7");assert.equal(read.isCurrent(),false);
+  assert.equal(f.cache.isReadCurrent(pending),false);
+  f.cache.accept({id:null,event:"resync.required",data:JSON.stringify({reason:"cursor_expired"})});
+  assert.equal(f.cache.status().cursor,"0");
+});
+
+test("a turn can decline a nearly expired cache hit without changing a single lease deadline",()=>{
+  for(const clock of ['wall','monotonic']){
+    const f=fixture();
+    const prior=f.read();
+    assert.equal(f.cache.get('prepared',800)?.expiresAt,prior.expiresAt);
+    if(clock==='wall')f.wall(971);
+    else{f.wall(-5000);f.elapsed(971);}
+    assert.equal(f.cache.get('prepared',800),undefined);
+    assert.equal(prior.isCurrent(),true);
+    assert.equal(f.cache.get('prepared')?.expiresAt,prior.expiresAt);
+    f.elapsed(30);f.wall(30);
+    assert.equal(prior.isCurrent(),false);
+    assert.equal(f.cache.get('prepared',800),undefined);
+  }
+  const f=fixture();f.read();
+  for(const invalid of [-1,0.5,NaN,Infinity,30001])assert.throws(()=>f.cache.get('prepared',invalid));
+});
+
+test('preparing a spoken response can require remaining evidence life without extending a snapshot or its authority',()=>{
+ for(const clock of ['wall','monotonic']){
+  const f=fixture(30000);
+  const expires=Date.parse('2026-09-15T12:59:05Z');
+  const ticket=f.cache.beginRead('prepared');
+  const lease=f.cache.commitRead(ticket,{text:'fixture'},{cursor:'0',validUntil:new Date(expires).toISOString()});
+  assert.equal(lease.isSnapshotCurrent(3000),true);
+  if(clock==='wall')f.wall(2300);else{f.elapsed(2300);f.wall(-2000);}
+  assert.equal(lease.isSnapshotCurrent(3000),false);
+  assert.equal(lease.isSnapshotCurrent(),true);
+  for(const invalid of [-1,NaN,0.5,Infinity])assert.equal(lease.isSnapshotCurrent(invalid),false);
+  f.changeOwner();assert.equal(lease.isSnapshotCurrent(),false);
+ }
+});

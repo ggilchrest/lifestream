@@ -1,0 +1,313 @@
+{
+  "workItems": [
+    "AS-02",
+    "AS-18",
+    "AS-19",
+    "AS-20"
+  ],
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "claimClass": "software-integration",
+  "revision": "55a7415e766f4a055851e832abb013f5e4d7bd28",
+  "backendRevision": "55a7415e766f4a055851e832abb013f5e4d7bd28",
+  "specificationRevision": "1d12b4c7ab64ed99aeafeb5c99a302694b932248",
+  "profile": "Synthetic local accounts, fixture speech, original generated mesh and clip, macOS Foundation with simulated HealthKit/EventKit and notification service. No real user data.",
+  "status": "implementationCompleteVerificationPending",
+  "developmentChecks": "verified",
+  "signedEntitlements": null,
+  "installationPerformed": false,
+  "environment": {
+    "os": "27.2.1",
+    "architecture": "arm64",
+    "node": "v24.14.1",
+    "swift": "Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)",
+    "xcode": [
+      "Xcode 27.0",
+      "Build version 27A266a"
+    ],
+    "swiftLanguageVersion": 5,
+    "buildFlags": [
+      "CODE_SIGNING_ALLOWED=NO",
+      "CODE_SIGNING_REQUIRED=NO",
+      "COMPILER_INDEX_STORE_ENABLE=NO"
+    ],
+    "compilerNotes": [
+      "The iOS 15 compatibility path still emits the older Bluetooth option deprecation warning. No runtime route was changed."
+    ],
+    "version": "0.1.0",
+    "build": "1",
+    "minimumOS": "15.0",
+    "sdk": "iphoneos27.0",
+    "deviceBuild": "Release",
+    "simulatorBuild": "Debug",
+    "recoveryDisabledDefine": false,
+    "capacitorSPM": {
+      "revision": "0b6882e9a3288342aacf36348e5a94e4f1dd7b13",
+      "version": "8.5.2"
+    },
+    "browser": "159.0.8154.113",
+    "dependenciesSHA256": "b126d9fc666fa6381e9c7b75f7beca237587b078118f7d77abb25dc58cf9db65"
+  },
+  "assetGate": {
+    "syntheticOnly": true,
+    "sourceInventory": "test/fixtures/qualification-appearances.mjs with separate independent generic PCM test clip",
+    "pins": {
+      "expectedCatalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+      "packagedAppJSSHA256": "ceb0ac7b5ebd653d515c77e5c4324d7062855b6634550ba53c776670898447e8",
+      "contentSecurityPolicySHA256": "8660da6895ee513572b21e659f48abc560f7260df65aa113cd47d0828b32fe74",
+      "rendererManifestSHA256": "259b4177413b84e80c1c4dcee75c74fc7f4b58631258cdac25e5ed0b7a4fd649",
+      "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+      "assetPins": {
+        "constellation.svg": "4262b792ec95c9a40dafcd2c94d04a04e2c56802c2910843d74ecbfe4490b454",
+        "constellation-license.md": "09b74f86c1fde071b4eadc847c037e8d2c6a4cf91352a2600e9f0ce759df7cf2",
+        "appearances/blue-sample/shape.bin": "ac6c4f75ab455929879bd5014d396a9c0554b022134b2cc6bf5cacaddf914305",
+        "appearances/blue-sample/model.gltf": "7b02a6f6df575beaaaca59de824eb7658a480c8893d506baef328ea2c976394a",
+        "appearances/moving-sample/model.glb": "70a676b00e7f65852ef586987320b508bfb7ca64c0d84102e568d05a79cd46ca",
+        "appearances/moving-sample/reference.glb": "70a676b00e7f65852ef586987320b508bfb7ca64c0d84102e568d05a79cd46ca",
+        "appearances/moving-sample/float.glb": "8bc72d72f07f1b59a3274e76c0d3302d105e2679379f88a3aa0a514110b99e2d",
+        "appearances/moving-sample/profile.json": "b1d390cc8c7323fcfdaa1c8825aacdc7eb740aa604e5c4e45bcd1ad60f7a04b2",
+        "appearances/adapters/world-delta.v1/moving-sample/2a922b5ad32395e9724a928b8a966b001dd6b465a15f30a4f5da6df16a34821e.js": "54b3be6a218c1e17ef2f013a9d081b7f093f15f5c201bdb4f0513dfb081972ad",
+        "appearances/amber-sample/shape.bin": "ac6c4f75ab455929879bd5014d396a9c0554b022134b2cc6bf5cacaddf914305",
+        "appearances/amber-sample/model.gltf": "31a44ac35a0026fe0c8ebcc38e6da65ab4a615dd789d40d7d65fa637fbe87d59",
+        "index.html": "d68a35c975ef9cbeec70507a71cf5bf5a891e8fc4862abf3d65a73f2e240d684",
+        "app.css": "2c6df32ea73e4987ce713183a6e12ccfa6a41f159b9751fdf46d787711d8a03e"
+      }
+    },
+    "products": [
+      {
+        "stage": "staged",
+        "result": "passed",
+        "checkedAtUTC": "2026-12-23T06:48:25.106Z",
+        "appearances": [
+          {
+            "id": "neutral",
+            "schema": "neutral",
+            "clips": [],
+            "visiblePixels": 4669
+          },
+          {
+            "id": "blue-sample",
+            "schema": "1.2.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          },
+          {
+            "id": "amber-sample",
+            "schema": "1.2.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          },
+          {
+            "id": "moving-sample",
+            "schema": "1.5.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          }
+        ],
+        "orderedSwaps": 6,
+        "loss": {
+          "status": "passed",
+          "controlsRefused": true,
+          "adapterCalls": {
+            "suspend": 4,
+            "dispose": 1
+          },
+          "repeatedDispose": true,
+          "id": "moving-sample"
+        },
+        "blockedRequests": 0,
+        "errors": 0
+      },
+      {
+        "stage": "sim-check",
+        "result": "passed",
+        "checkedAtUTC": "2026-12-23T06:50:05.528Z",
+        "appearances": [
+          {
+            "id": "neutral",
+            "schema": "neutral",
+            "clips": [],
+            "visiblePixels": 4669
+          },
+          {
+            "id": "blue-sample",
+            "schema": "1.2.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          },
+          {
+            "id": "amber-sample",
+            "schema": "1.2.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          },
+          {
+            "id": "moving-sample",
+            "schema": "1.5.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          }
+        ],
+        "orderedSwaps": 6,
+        "loss": {
+          "status": "passed",
+          "controlsRefused": true,
+          "adapterCalls": {
+            "suspend": 4,
+            "dispose": 1
+          },
+          "repeatedDispose": true,
+          "id": "moving-sample"
+        },
+        "blockedRequests": 0,
+        "errors": 0
+      },
+      {
+        "stage": "device-check",
+        "result": "passed",
+        "checkedAtUTC": "2026-12-23T06:51:59.363Z",
+        "appearances": [
+          {
+            "id": "neutral",
+            "schema": "neutral",
+            "clips": [],
+            "visiblePixels": 4669
+          },
+          {
+            "id": "blue-sample",
+            "schema": "1.2.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          },
+          {
+            "id": "amber-sample",
+            "schema": "1.2.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          },
+          {
+            "id": "moving-sample",
+            "schema": "1.5.0",
+            "clips": [
+              "Float"
+            ],
+            "visiblePixels": 45100
+          }
+        ],
+        "orderedSwaps": 6,
+        "loss": {
+          "status": "passed",
+          "controlsRefused": true,
+          "adapterCalls": {
+            "suspend": 4,
+            "dispose": 1
+          },
+          "repeatedDispose": true,
+          "id": "moving-sample"
+        },
+        "blockedRequests": 0,
+        "errors": 0
+      }
+    ],
+    "inspection": "Viewed four appearances and all six transitions for each product in an isolated desktop browser. The framing shows full synthetic geometry in the selected color. No physical phone, subject likeness or perceptual acceptance."
+  },
+  "initialFailures": [
+    "Clean mobile checkout did not generate the required widget. The original probes compiled incomplete dependency lists and requested an obsolete private-session lease.",
+    "A held foreground response briefly restored the private display after Lock. A stale history read replaced the live response. The smallest keyboard layout clipped private and listening status.",
+    "The asset checker accepted its own catalog and missed stale resources with a neutral inventory. The preview initially used the default crop.",
+    "The prior preference appeared enabled when a protective Stop write became uncertain. The stale choice is no longer exposed.",
+    "Hidden reminders emitted shown. A stale token result could announce readiness. Remote account ambiguity and serialization of extra message fields were not correctly fenced."
+  ],
+  "checks": [
+    {
+      "command": "npm --prefix apps/ios run test:native",
+      "result": "pass",
+      "expected": "Swift package, including notification ownership and ledger",
+      "observed": "432 passed at a882bed3d49c3c0b88b662b841ebec0f5432466f with the same phone sources."
+    },
+    {
+      "command": "cd apps/ios && node --experimental-transform-types --test --test-concurrency=2 test/{integration,chat-startup,personal-app-view,text-stream-view,connection-indicator-layout,native-pending-lock,conversation-viewport,native-personal-successor,connection-indicator}.test.mjs",
+      "result": "pass",
+      "expected": "Retain the correct chat and draft. No stale reopening, duplicate send or native microphone during text.",
+      "observed": "13/13. Native speech received 14400 fixture samples in 3 chunks. Physical playback excluded."
+    },
+    {
+      "command": "cd apps/ios && node --experimental-transform-types --test test/current-mobile-context.test.mjs",
+      "result": "pass",
+      "expected": "Authenticate and enforce source and purpose across replacement, revocation and lost replies.",
+      "observed": "12 Calendar stages with 1510 handler responses including four withheld, 19 Health stages with 2461 including two withheld. Six Health categories. No listener."
+    },
+    {
+      "command": "cd apps/ios && node --experimental-transform-types --test --test-name-pattern='matched native Health' test/native-health-saved-recovery.test.mjs",
+      "result": "pass",
+      "expected": "Preserve original custody and hold on uncertain writes, retain independent work, no late automatic publication.",
+      "observed": "61 child stages completed, 2246 actual handler responses and one same-account session transition."
+    },
+    {
+      "command": "cd apps/ios && node --experimental-transform-types --test test/{mobile-health-contract,native-health-policy}.test.mjs",
+      "result": "pass",
+      "expected": "Current producer admits Swift wire data and rejects changed sessions.",
+      "observed": "Five synthetic batch vectors and three policy modes passed in the two focused checks."
+    },
+    {
+      "command": "swiftc -parse-as-library apps/ios/native/Sources/AssistantCore/ReminderDelivery.swift apps/server/test/fixtures/SwiftReminderProbe.swift -o \"$PROBE\" && REMINDER_SWIFT_PROBE=\"$PROBE\" node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{reminder-fanout,reminder-apns,reminder-freshness,reminder-wall-http}.test.ts",
+      "result": "pass",
+      "expected": "Authenticated registration, no private content, independent rotation, invalidation and cross-renderer reconciliation.",
+      "observed": "8/8. The Swift path participated and an old unregistered response could not retire a newer token."
+    },
+    {
+      "command": "cd apps/ios && node --experimental-transform-types --test test/{native-reminder-client,reminder-notifications}.test.mjs && swift test --package-path native --jobs 2 --filter ReminderDeliveryTests",
+      "result": "pass",
+      "expected": "No hidden receipt, cross-owner dismissal, silent removal on invalid data, or stale registration readiness.",
+      "observed": "Both platform tests and 9 Swift ledger checks passed."
+    },
+    {
+      "command": "cd apps/ios && node --experimental-transform-types --test --test-concurrency=2 test/{release-assets,bundled-runtime,bundled-appearances,mobile-appearance-transition,mobile-camera}.test.mjs",
+      "result": "pass",
+      "expected": "Reject invalid inventory and switches. Require working real WebGL loads.",
+      "observed": "42/42."
+    },
+    {
+      "command": "xcodebuild -project apps/ios/ios/App/Lifestream.xcodeproj -scheme Lifestream -configuration \"$MODE\" -destination \"$DEST\" -derivedDataPath \"$FRESH\" -clonedSourcePackagesDirPath \"$PACKAGES\" -disableAutomaticPackageResolution -skipPackageUpdates -jobs 2 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO build",
+      "result": "pass",
+      "expected": "Build both variants from the same isolated source and selection.",
+      "observed": "Both generic iOS Simulator Debug and generic iOS Release products built unsigned."
+    },
+    {
+      "command": "npm --prefix apps/ios run verify:release-assets -- --source \"$SOURCE\" --public \"$PUBLIC\" --expected-catalog \"$REQUIRED\" --expected-audio \"$AUDIO\" --dependencies \"$DEPS\" --browser \"$BROWSER\" --output \"$NEW\"",
+      "result": "pass",
+      "expected": "Recompile the exact product, match independent inventory, all six ordered changes, context loss and disposal.",
+      "observed": "Staged, simulator and iPhoneOS resources passed separately. The gate uses a desktop browser."
+    },
+    {
+      "command": "python3 apps/ios/scripts/verify-reminder-signing.py \"$UNSIGNED\" \"$PROFILE\"",
+      "result": "pass",
+      "expected": "Refuse an unsigned artifact.",
+      "observed": "Refused default, sandbox and production. Push profiles also supplied --background. No signed qualification."
+    }
+  ],
+  "exclusions": [
+    "Full LS-TEST-084 and private catalog or actual device visual qualification",
+    "Retained release tests and original frozen inputs, historical codec readers and isolated historical producer",
+    "No signed app, entitlements, in-place update, private resources or physical iPhone, HealthKit, EventKit or APNs delivery",
+    "No real microphone, output route, perceptual result or change to prior Human acceptance",
+    "Current-host technical checks do not establish production operation."
+  ]
+}

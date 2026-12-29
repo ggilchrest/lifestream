@@ -1,0 +1,1641 @@
+{
+  "slice": "LS-S084",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "local-software",
+  "revision": "b8e58441942e35aff04751954412b6f1f0b41d69",
+  "specificationRevision": "96e7be7aeda943b05aa35ffcda17cbafb3a523de",
+  "collectedAt": "2026-12-23T09:10:39.952Z",
+  "caseIds": [
+    "LS-TEST-123",
+    "LS-TEST-124",
+    "LS-TEST-125",
+    "LS-TEST-126",
+    "LS-TEST-127",
+    "LS-TEST-128",
+    "LS-TEST-129",
+    "LS-TEST-130",
+    "LS-TEST-131",
+    "LS-TEST-132",
+    "LS-TEST-133",
+    "LS-TEST-134",
+    "LS-TEST-135",
+    "LS-TEST-136",
+    "LS-TEST-137",
+    "LS-TEST-138",
+    "LS-TEST-139",
+    "LS-TEST-140"
+  ],
+  "qualificationScope": "AS-07 local Discovery and optional recall. Protected administration, provided-only defaults, revision and privacy checks on the actual host, scoped SQLite and a scripted selector. Additional mandatory relationship context, correction and rejection tests exercise recovered state. Test sets overlap.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{discovery-analysis,discovery-candidates,discovery-lab,discovery-review,discovery-selection,semantic-memory-context-host,understanding}.test.ts packages/runtime/test/{semantic-context,understanding}.test.ts packages/storage-sqlite/test/{discovery-migration,discovery-state,understanding}.test.ts packages/performance/test/understanding.test.ts",
+      "result": "pass",
+      "evidence": "88/88 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Tested inputs in b8e58441942e35aff04751954412b6f1f0b41d69."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{discovery-lab,discovery-review,understanding}.test.mjs",
+      "result": "pass",
+      "evidence": "3/3 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Tested inputs in b8e58441942e35aff04751954412b6f1f0b41d69."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 packages/storage-sqlite/test/{memory,game-memory,visual-memory,game-advice-custody,experience}.test.ts apps/server/test/{memory-continuity,semantic-memory-context-host,automatic-memory,memory-recovery-continuity,memory-effective-subject,impersonation-memory,inference,relationship-controls}.test.ts",
+      "result": "pass",
+      "evidence": "251/251 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Tested inputs in 5777490277672bd8be909dbdbe4d3ec70756c547."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/discovery-analysis.test.ts",
+      "result": "pass",
+      "evidence": "7/7 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Tested inputs in b69927bf2ddcc887b35a8069e4f7b591aac9582c."
+    }
+  ],
+  "priorEvidence": [
+    {
+      "path": "implementation/evidence/LS-S084.json",
+      "sha256": "304912f5b41a162c9f1cdbce961ec91fe0e3ca39074e226b565f5a596fbfc1f4"
+    },
+    {
+      "path": "implementation/evidence/S083-S084-human-acceptance-1.json",
+      "sha256": "e8b1d71eee3919278c84d769c14f17244df3321a5fc5e72f9c4c36dee9b54678"
+    }
+  ],
+  "coverage": [
+    {
+      "cases": [
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        130,
+        138,
+        139
+      ],
+      "tested": "Authenticated Discovery Lab, compiled inputs, scoped attributed source and hypothesis review, explicit-interest and withdrawal, candidate priority and supplied-only mode. No selected-model judgment inferred."
+    },
+    {
+      "cases": [
+        129,
+        131,
+        132,
+        133,
+        136,
+        137
+      ],
+      "tested": "Foreign and changed identity, approval, source exclusion before read and during streaming, feedback, restore, cancellation, duplicate/reordered input, eight-job rolling charge, one concurrent call, independent activation."
+    },
+    {
+      "cases": [
+        134,
+        135
+      ],
+      "tested": "Paired local selection and hot input, bounded 239/240/241-record semantic selections, over-eight and oversized cases, foreground priority, stale work and fallback."
+    },
+    {
+      "cases": [
+        140
+      ],
+      "tested": "No new listener or Human decision. Prior journey acceptance retained at original scope."
+    }
+  ],
+  "benchmark": {
+    "command": "node --experimental-transform-types scripts/benchmark-discovery-local.mjs --output <new-private-report.json>",
+    "environment": "Apple M3 Max arm64, macOS, Node 24.14.1, SQLite synthetic corpus with same-scope lookup, disabled, warm, background writer and connection-cold. No live model or network.",
+    "runs": [
+      {
+        "runId": "lookup-1",
+        "measuredAt": "2026-12-23T08:38:51.048Z",
+        "revision": "24dac7ceb9d52a9721990854165e9689971fc134",
+        "reportDigest": "e4f3c02eec1f103efdd04599916aa2cb54d18eae6365d5361f121b1e56c2246f",
+        "configurationDigest": "48f68435608c60b54ebe0938a9739bdee8c2d387337c04935c0956be132620b2",
+        "seed": 73,
+        "corpora": [
+          {
+            "rows": 100,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 38,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1351,
+                  "p95": 1.394,
+                  "minimum": 0.0912,
+                  "maximum": 21.5936
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0052,
+                  "p95": 0.0293,
+                  "minimum": 0.0031,
+                  "maximum": 0.48
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2565,
+                  "p95": 0.5141,
+                  "minimum": 0.1812,
+                  "maximum": 4.9516
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1403,
+                  "p95": 0.3311,
+                  "minimum": 0.1008,
+                  "maximum": 4.498
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2433,
+                  "p95": 0.4552,
+                  "minimum": 0.193,
+                  "maximum": 0.6175
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1633,
+                  "p95": 0.3123,
+                  "minimum": 0.1222,
+                  "maximum": 0.4402
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.4156,
+                  "p95": 0.6948,
+                  "minimum": 0.27,
+                  "maximum": 0.9431
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.302,
+                  "p95": 0.5047,
+                  "minimum": 0.1946,
+                  "maximum": 0.7323
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.3018,
+                "uncertainty": {
+                  "lower": 0.2379,
+                  "upper": 0.377,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.283,
+                "uncertainty": {
+                  "lower": 0.2275,
+                  "upper": 0.3077,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.4754,
+                "uncertainty": {
+                  "lower": 0.4378,
+                  "upper": 0.4984,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 10000,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 41,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0756,
+                  "p95": 0.1449,
+                  "minimum": 0.0709,
+                  "maximum": 0.9174
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0028,
+                  "p95": 0.0076,
+                  "minimum": 0.0025,
+                  "maximum": 0.0714
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2248,
+                  "p95": 0.4415,
+                  "minimum": 0.2091,
+                  "maximum": 0.9869
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1295,
+                  "p95": 0.2903,
+                  "minimum": 0.1205,
+                  "maximum": 0.772
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2302,
+                  "p95": 0.4603,
+                  "minimum": 0.1872,
+                  "maximum": 0.735
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.142,
+                  "p95": 0.3142,
+                  "minimum": 0.1103,
+                  "maximum": 0.4973
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.657,
+                  "p95": 0.8378,
+                  "minimum": 0.3534,
+                  "maximum": 1.0822
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.4591,
+                  "p95": 0.5948,
+                  "minimum": 0.2426,
+                  "maximum": 0.7226
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.2827,
+                "uncertainty": {
+                  "lower": 0.1987,
+                  "upper": 0.4045,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.3065,
+                "uncertainty": {
+                  "lower": 0.2545,
+                  "upper": 0.376,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.5872,
+                "uncertainty": {
+                  "lower": 0.5401,
+                  "upper": 0.652,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 100000,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 36,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0905,
+                  "p95": 0.2807,
+                  "minimum": 0.0757,
+                  "maximum": 2.6446
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0035,
+                  "p95": 0.0177,
+                  "minimum": 0.0027,
+                  "maximum": 0.2118
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.285,
+                  "p95": 0.7424,
+                  "minimum": 0.2125,
+                  "maximum": 1.3305
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1683,
+                  "p95": 0.475,
+                  "minimum": 0.1243,
+                  "maximum": 0.9652
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.251,
+                  "p95": 0.5758,
+                  "minimum": 0.2107,
+                  "maximum": 3.4473
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.155,
+                  "p95": 0.3847,
+                  "minimum": 0.1222,
+                  "maximum": 0.8818
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.7518,
+                  "p95": 2.0587,
+                  "minimum": 0.5189,
+                  "maximum": 8.6662
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.5284,
+                  "p95": 1.3979,
+                  "minimum": 0.3743,
+                  "maximum": 3.9703
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.4574,
+                "uncertainty": {
+                  "lower": 0.4052,
+                  "upper": 0.529,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.3671,
+                "uncertainty": {
+                  "lower": 0.3005,
+                  "upper": 0.4192,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 1.3803,
+                "uncertainty": {
+                  "lower": 1.0297,
+                  "upper": 1.9376,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "lookup-2",
+        "measuredAt": "2026-12-23T09:03:42.538Z",
+        "revision": "b69927bf2ddcc887b35a8069e4f7b591aac9582c",
+        "reportDigest": "b7a8c380a46bb6a97a7093d3f5593975e943f2792276452fc2aee717a1c5933b",
+        "configurationDigest": "48f68435608c60b54ebe0938a9739bdee8c2d387337c04935c0956be132620b2",
+        "seed": 73,
+        "corpora": [
+          {
+            "rows": 100,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 59,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.108,
+                  "p95": 0.2591,
+                  "minimum": 0.0943,
+                  "maximum": 4.7135
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0034,
+                  "p95": 0.0203,
+                  "minimum": 0.0028,
+                  "maximum": 0.3902
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2727,
+                  "p95": 0.5423,
+                  "minimum": 0.2256,
+                  "maximum": 4.7465
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1443,
+                  "p95": 0.3498,
+                  "minimum": 0.1202,
+                  "maximum": 4.2776
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.223,
+                  "p95": 0.4593,
+                  "minimum": 0.1761,
+                  "maximum": 0.7082
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1423,
+                  "p95": 0.3143,
+                  "minimum": 0.1085,
+                  "maximum": 0.5192
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.789,
+                  "p95": 1.6846,
+                  "minimum": 0.4096,
+                  "maximum": 7.3475
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.5582,
+                  "p95": 1.1738,
+                  "minimum": 0.2952,
+                  "maximum": 7.1082
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.3294,
+                "uncertainty": {
+                  "lower": 0.275,
+                  "upper": 0.402,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.294,
+                "uncertainty": {
+                  "lower": 0.2416,
+                  "upper": 0.3411,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 1.1535,
+                "uncertainty": {
+                  "lower": 1.0283,
+                  "upper": 1.6705,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 10000,
+            "samplesPerCondition": 200,
+            "conditionResults": "failedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 2
+            },
+            "failedCriteria": [
+              {
+                "condition": "cold",
+                "metric": "expectedDetail",
+                "status": "fail",
+                "count": 2
+              }
+            ],
+            "writerBatches": 46,
+            "missedObservations": [
+              {
+                "condition": "cold",
+                "pairId": "pair:109",
+                "elapsedMs": 46.7175,
+                "lookupMs": 46.6496,
+                "innerSelectionMs": 0.0159,
+                "threadCpuMs": 1.526
+              },
+              {
+                "condition": "cold",
+                "pairId": "pair:110",
+                "elapsedMs": 21.7558,
+                "lookupMs": 21.6888,
+                "innerSelectionMs": 0.0277,
+                "threadCpuMs": 2.019
+              }
+            ],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0625,
+                  "p95": 0.1561,
+                  "minimum": 0.0546,
+                  "maximum": 0.97
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.002,
+                  "p95": 0.0083,
+                  "minimum": 0.0017,
+                  "maximum": 0.0702
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1492,
+                  "p95": 0.2781,
+                  "minimum": 0.1295,
+                  "maximum": 0.4745
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0825,
+                  "p95": 0.181,
+                  "minimum": 0.0721,
+                  "maximum": 0.3367
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1427,
+                  "p95": 0.322,
+                  "minimum": 0.111,
+                  "maximum": 2.7274
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0847,
+                  "p95": 0.2007,
+                  "minimum": 0.0655,
+                  "maximum": 0.3774
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.7167,
+                  "p95": 3.6712,
+                  "minimum": 0.3023,
+                  "maximum": 47.0537
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.5017,
+                  "p95": 2.6771,
+                  "minimum": 0.217,
+                  "maximum": 46.7175
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.1727,
+                "uncertainty": {
+                  "lower": 0.1271,
+                  "upper": 0.2036,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.1925,
+                "uncertainty": {
+                  "lower": 0.135,
+                  "upper": 0.2519,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 2.6689,
+                "uncertainty": {
+                  "lower": 1.4104,
+                  "upper": 4.8478,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 100000,
+            "samplesPerCondition": 200,
+            "conditionResults": "failedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 1
+            },
+            "failedCriteria": [
+              {
+                "condition": "cold",
+                "metric": "expectedDetail",
+                "status": "fail",
+                "count": 1
+              }
+            ],
+            "writerBatches": 43,
+            "missedObservations": [
+              {
+                "condition": "cold",
+                "pairId": "pair:104",
+                "elapsedMs": 11.4981,
+                "lookupMs": 11.1936,
+                "innerSelectionMs": 0.275,
+                "threadCpuMs": 1.142
+              }
+            ],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0813,
+                  "p95": 0.1631,
+                  "minimum": 0.0654,
+                  "maximum": 3.3667
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0026,
+                  "p95": 0.009,
+                  "minimum": 0.002,
+                  "maximum": 0.0242
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2364,
+                  "p95": 0.5341,
+                  "minimum": 0.1926,
+                  "maximum": 0.908
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1336,
+                  "p95": 0.3438,
+                  "minimum": 0.1074,
+                  "maximum": 0.707
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2648,
+                  "p95": 0.6882,
+                  "minimum": 0.2253,
+                  "maximum": 1.175
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1551,
+                  "p95": 0.533,
+                  "minimum": 0.1243,
+                  "maximum": 0.6912
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.6537,
+                  "p95": 1.7825,
+                  "minimum": 0.2412,
+                  "maximum": 11.7883
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.4528,
+                  "p95": 1.3191,
+                  "minimum": 0.1626,
+                  "maximum": 11.4981
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.3347,
+                "uncertainty": {
+                  "lower": 0.3146,
+                  "upper": 0.408,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.524,
+                "uncertainty": {
+                  "lower": 0.3591,
+                  "upper": 0.5833,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 1.31,
+                "uncertainty": {
+                  "lower": 0.8728,
+                  "upper": 1.6429,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "lookup-3",
+        "measuredAt": "2026-12-23T09:08:26.962Z",
+        "revision": "b8e58441942e35aff04751954412b6f1f0b41d69",
+        "reportDigest": "549b8359988dca7b29189d677411fb94e4214569cb981ed793cba6d817d3623a",
+        "configurationDigest": "48f68435608c60b54ebe0938a9739bdee8c2d387337c04935c0956be132620b2",
+        "seed": 73,
+        "corpora": [
+          {
+            "rows": 100,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 59,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0599,
+                  "p95": 0.1256,
+                  "minimum": 0.053,
+                  "maximum": 2.5952
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0019,
+                  "p95": 0.0105,
+                  "minimum": 0.0016,
+                  "maximum": 0.2065
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1121,
+                  "p95": 0.1422,
+                  "minimum": 0.1006,
+                  "maximum": 2.4575
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0474,
+                  "p95": 0.0701,
+                  "minimum": 0.0443,
+                  "maximum": 2.2401
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1515,
+                  "p95": 0.201,
+                  "minimum": 0.125,
+                  "maximum": 0.5069
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0876,
+                  "p95": 0.1214,
+                  "minimum": 0.0722,
+                  "maximum": 0.3355
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2831,
+                  "p95": 0.6419,
+                  "minimum": 0.2067,
+                  "maximum": 1.3499
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.2034,
+                  "p95": 0.4574,
+                  "minimum": 0.1482,
+                  "maximum": 1.1035
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.0596,
+                "uncertainty": {
+                  "lower": 0.0528,
+                  "upper": 0.0785,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.1109,
+                "uncertainty": {
+                  "lower": 0.1037,
+                  "upper": 0.1197,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.4468,
+                "uncertainty": {
+                  "lower": 0.4048,
+                  "upper": 0.4878,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 10000,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 39,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0483,
+                  "p95": 0.0589,
+                  "minimum": 0.0451,
+                  "maximum": 0.1665
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0015,
+                  "p95": 0.0021,
+                  "minimum": 0.0014,
+                  "maximum": 0.0455
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0938,
+                  "p95": 0.1323,
+                  "minimum": 0.0877,
+                  "maximum": 0.3852
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0412,
+                  "p95": 0.061,
+                  "minimum": 0.0388,
+                  "maximum": 0.2649
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1062,
+                  "p95": 0.1366,
+                  "minimum": 0.086,
+                  "maximum": 0.4225
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0494,
+                  "p95": 0.0724,
+                  "minimum": 0.0413,
+                  "maximum": 0.2768
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.22,
+                  "p95": 0.3647,
+                  "minimum": 0.1756,
+                  "maximum": 0.4765
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1529,
+                  "p95": 0.2596,
+                  "minimum": 0.1214,
+                  "maximum": 0.3332
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.0589,
+                "uncertainty": {
+                  "lower": 0.0493,
+                  "upper": 0.0765,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.0703,
+                "uncertainty": {
+                  "lower": 0.068,
+                  "upper": 0.0739,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.2575,
+                "uncertainty": {
+                  "lower": 0.248,
+                  "upper": 0.2772,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 100000,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 35,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0437,
+                  "p95": 0.0684,
+                  "minimum": 0.0406,
+                  "maximum": 0.1288
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0015,
+                  "p95": 0.0027,
+                  "minimum": 0.0013,
+                  "maximum": 0.0094
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0906,
+                  "p95": 0.1382,
+                  "minimum": 0.0841,
+                  "maximum": 0.4374
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.041,
+                  "p95": 0.0708,
+                  "minimum": 0.0376,
+                  "maximum": 0.2959
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0938,
+                  "p95": 0.1224,
+                  "minimum": 0.0837,
+                  "maximum": 0.3778
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0455,
+                  "p95": 0.0745,
+                  "minimum": 0.0376,
+                  "maximum": 0.2682
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2263,
+                  "p95": 0.4093,
+                  "minimum": 0.1731,
+                  "maximum": 0.6148
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.158,
+                  "p95": 0.2884,
+                  "minimum": 0.1188,
+                  "maximum": 0.5467
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.0681,
+                "uncertainty": {
+                  "lower": 0.0498,
+                  "upper": 0.092,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.0718,
+                "uncertainty": {
+                  "lower": 0.0673,
+                  "upper": 0.0739,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.2857,
+                "uncertainty": {
+                  "lower": 0.2562,
+                  "upper": 0.2957,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "lookup-4",
+        "measuredAt": "2026-12-23T09:10:11.162Z",
+        "revision": "b8e58441942e35aff04751954412b6f1f0b41d69",
+        "reportDigest": "6892f41f386dfa5aa383de4af1fe4172ca5857e435a1b5c8cb04c209972fdfb3",
+        "configurationDigest": "48f68435608c60b54ebe0938a9739bdee8c2d387337c04935c0956be132620b2",
+        "seed": 73,
+        "corpora": [
+          {
+            "rows": 100,
+            "samplesPerCondition": 200,
+            "conditionResults": "passedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 0
+            },
+            "failedCriteria": [],
+            "writerBatches": 54,
+            "missedObservations": [],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0695,
+                  "p95": 0.1478,
+                  "minimum": 0.0601,
+                  "maximum": 2.9922
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0021,
+                  "p95": 0.0138,
+                  "minimum": 0.0019,
+                  "maximum": 0.237
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1256,
+                  "p95": 0.1885,
+                  "minimum": 0.1171,
+                  "maximum": 2.8623
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0535,
+                  "p95": 0.0838,
+                  "minimum": 0.0501,
+                  "maximum": 2.5633
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1716,
+                  "p95": 0.2864,
+                  "minimum": 0.1414,
+                  "maximum": 0.5363
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0988,
+                  "p95": 0.1686,
+                  "minimum": 0.079,
+                  "maximum": 0.3841
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.7844,
+                  "p95": 1.6877,
+                  "minimum": 0.3595,
+                  "maximum": 6.4772
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.5658,
+                  "p95": 0.9738,
+                  "minimum": 0.2618,
+                  "maximum": 3.7597
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.07,
+                "uncertainty": {
+                  "lower": 0.0585,
+                  "upper": 0.0912,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.1548,
+                "uncertainty": {
+                  "lower": 0.1295,
+                  "upper": 0.1783,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.96,
+                "uncertainty": {
+                  "lower": 0.7673,
+                  "upper": 1.3741,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 10000,
+            "samplesPerCondition": 200,
+            "conditionResults": "failedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 1
+            },
+            "failedCriteria": [
+              {
+                "condition": "cold",
+                "metric": "expectedDetail",
+                "status": "fail",
+                "count": 1
+              }
+            ],
+            "writerBatches": 39,
+            "missedObservations": [
+              {
+                "condition": "cold",
+                "pairId": "pair:21",
+                "elapsedMs": 11.482,
+                "lookupMs": 11.4171,
+                "innerSelectionMs": 0.0185,
+                "threadCpuMs": 1.209
+              }
+            ],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.1007,
+                  "p95": 0.1868,
+                  "minimum": 0.0955,
+                  "maximum": 0.4546
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0032,
+                  "p95": 0.0084,
+                  "minimum": 0.003,
+                  "maximum": 0.1011
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2009,
+                  "p95": 0.4697,
+                  "minimum": 0.1838,
+                  "maximum": 0.7245
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0893,
+                  "p95": 0.2338,
+                  "minimum": 0.0818,
+                  "maximum": 0.5105
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.2183,
+                  "p95": 0.349,
+                  "minimum": 0.1931,
+                  "maximum": 0.7137
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.1097,
+                  "p95": 0.1942,
+                  "minimum": 0.0885,
+                  "maximum": 0.5257
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.556,
+                  "p95": 1.4631,
+                  "minimum": 0.2595,
+                  "maximum": 11.8332
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.3909,
+                  "p95": 1.1051,
+                  "minimum": 0.1738,
+                  "maximum": 11.482
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.2254,
+                "uncertainty": {
+                  "lower": 0.2038,
+                  "upper": 0.2703,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.1857,
+                "uncertainty": {
+                  "lower": 0.161,
+                  "upper": 0.249,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 1.0967,
+                "uncertainty": {
+                  "lower": 0.7407,
+                  "upper": 1.739,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          },
+          {
+            "rows": 100000,
+            "samplesPerCondition": 200,
+            "conditionResults": "failedLocalObjectives",
+            "deadlineMisses": {
+              "disabled": 0,
+              "warm": 0,
+              "background": 0,
+              "cold": 1
+            },
+            "failedCriteria": [
+              {
+                "condition": "cold",
+                "metric": "expectedDetail",
+                "status": "fail",
+                "count": 1
+              }
+            ],
+            "writerBatches": 33,
+            "missedObservations": [
+              {
+                "condition": "cold",
+                "pairId": "pair:126",
+                "elapsedMs": 10.2047,
+                "lookupMs": 10.1675,
+                "innerSelectionMs": 0.0218,
+                "threadCpuMs": 1.944
+              }
+            ],
+            "distributionsMs": {
+              "disabled": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.049,
+                  "p95": 0.0675,
+                  "minimum": 0.043,
+                  "maximum": 1.8016
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0015,
+                  "p95": 0.0032,
+                  "minimum": 0.0013,
+                  "maximum": 0.0103
+                }
+              },
+              "warm": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0891,
+                  "p95": 0.2048,
+                  "minimum": 0.0845,
+                  "maximum": 0.428
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0405,
+                  "p95": 0.1124,
+                  "minimum": 0.0377,
+                  "maximum": 0.3424
+                }
+              },
+              "background": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.0945,
+                  "p95": 0.1546,
+                  "minimum": 0.0857,
+                  "maximum": 0.3503
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.0466,
+                  "p95": 0.0933,
+                  "minimum": 0.0385,
+                  "maximum": 0.2522
+                }
+              },
+              "cold": {
+                "prepared": {
+                  "count": 200,
+                  "p50": 0.4365,
+                  "p95": 0.8403,
+                  "minimum": 0.2605,
+                  "maximum": 97.741
+                },
+                "selection": {
+                  "count": 200,
+                  "p50": 0.3105,
+                  "p95": 0.5825,
+                  "minimum": 0.1844,
+                  "maximum": 10.2047
+                }
+              }
+            },
+            "p95SelectionDeltas": [
+              {
+                "condition": "warm",
+                "p95Delta": 0.1092,
+                "uncertainty": {
+                  "lower": 0.0649,
+                  "upper": 0.143,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "background",
+                "p95Delta": 0.0902,
+                "uncertainty": {
+                  "lower": 0.0756,
+                  "upper": 0.1038,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              },
+              {
+                "condition": "cold",
+                "p95Delta": 0.5793,
+                "uncertainty": {
+                  "lower": 0.5349,
+                  "upper": 0.6155,
+                  "resamples": 500,
+                  "method": "paired-percentile-bootstrap-95pct-v1"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "concurrentRun": "lookup-2 ran alongside browser, owner and Discovery tests. At 10,000 records two cold selections missed the deadline. At 100,000 records one did. The same loaded owner test group had 86/87 passes, with the intended Lab detail withheld at 12.564 ms. All misses are retained. lookup-3 ran after competing suites completed, with the benchmark writer retained. Its environment differs. lookup-4 repeated the same competing test groups after the query change. Any missing expected detail fails that condition, even with a passing p95. The late enrichment was withheld, not served."
+  },
+  "ownerInventory": {
+    "timingMs": [
+      {
+        "size": 100,
+        "boundary": {
+          "count": 200,
+          "length": 100,
+          "p50": 0.1131,
+          "p95": 0.1353,
+          "max": 0.414
+        },
+        "read": {
+          "count": 200,
+          "length": 100,
+          "p50": 0.326,
+          "p95": 0.412,
+          "max": 0.6349
+        },
+        "skipped": 0,
+        "correction": true,
+        "fenced": true
+      },
+      {
+        "size": 10000,
+        "boundary": {
+          "count": 200,
+          "length": 258,
+          "p50": 0.2907,
+          "p95": 0.3346,
+          "max": 1.6746
+        },
+        "read": {
+          "count": 200,
+          "length": 1,
+          "p50": 0.4187,
+          "p95": 0.5053,
+          "max": 0.6025
+        },
+        "skipped": 200,
+        "correction": true,
+        "fenced": true
+      },
+      {
+        "size": 100000,
+        "boundary": {
+          "count": 200,
+          "length": 258,
+          "p50": 0.2743,
+          "p95": 0.3267,
+          "max": 1.1795
+        },
+        "read": {
+          "count": 200,
+          "length": 1,
+          "p50": 0.4214,
+          "p95": 0.4967,
+          "max": 0.5314
+        },
+        "skipped": 200,
+        "correction": true,
+        "fenced": true
+      }
+    ],
+    "revision": "5777490277672bd8be909dbdbe4d3ec70756c547",
+    "recipe": "200 synchronous calls per method and size in one in-memory SQLite database. Insert approved active rows with lifecycle receipts, ending in one applied correction. Time contextRecords bounded mode with overflow handler and contextBoundaryRows separately using performance.now. Nearest rank. Confirm exact correction selection and invalidation at every size."
+  },
+  "firstResults": [
+    "38/47 in new inventory cases before scope and read-back repair. Hidden overflow returned a partial selection, and a changed source could be substituted. The fixed selector checks identity and the original snapshot before use.",
+    "Two additional host cases failed when unrelated relationships filled the read bound or optional memory prevented ordinary conversation. A clock test also exposed late synchronous work accepted before timer dispatch. Fixed and included in subsequent passes.",
+    "The first correction-preserving query produced an unbounded sort. The initial sweep was stopped during 10,000 rows. A separate single read took 6646.661 ms. The final indexed version retained the reviewed replacement at every measured size.",
+    "Two of six initial admission checks failed on reordered evidence and excluded sources. The cancellation test previously relied on a duplicate snapshot as new work. The corrected test now asserts refusal and uses an actual source revision for the new job.",
+    "A stale materialized candidate was returned after changing its underlying boundary. The final test changes six authoritative fields and exercises the same prepared statement after restoration."
+  ],
+  "exclusions": [
+    "Source and response quality on the selected provider, external research, endpoint acoustics, relative TTFT, TTFSW and stop latency, personal inputs, and any new Human acceptance remain unverified. Read-only local metrics cannot establish them. Cold pertains to SQLite connection state only.",
+    "An optional miss or capacity refusal omits enrichment. A synthetic success is not production qualification."
+  ]
+}

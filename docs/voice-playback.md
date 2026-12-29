@@ -16,6 +16,14 @@ Ordinary voice keeps its server audio lease while response PCM remains queued at
 
 The development voice page follows the same reporting rule. Headless qualification scripts explicitly discard PCM and report `stopped`; they do not claim playback. These reports measure endpoint software state, not physical silence, audibility or Human reception. Output-only Initiative speech also retains ownership through the same endpoint settlement, alongside its existing delivery-ledger receipt checks. A socket report does not replace that ledger, and cancelling an opening alone does not prove local sources stopped. HTTP voice previews now retain custody after HTTP EOF. Both saved-voice and development previews report actual completion or local stop through the authenticated preview settlement route; the original expiry also stops browser output. A privacy change can still report its own stopped output while private content remains withheld. Headless collectors report discarded PCM as stopped. Physical device arbitration and a complete cross-endpoint handoff remain separate requirements.
 
+## Interrupting a response
+
+The speech stream checks pending input before admitting a new model request, before releasing each burst of generated text and between complete reply units. It also checks for interruption between buffered audio frames. A response that loses permission cannot resume on a later turn.
+
+Daily and Control both read the selected playback clock after the body animation and again just before drawing. A frame whose output owner, clock, voice or mapping changed loses its mouth pose. If only the sample advanced, the renderer refreshes the mouth and face without advancing the body or smoothing twice. Blink and gaze remain independent. Test the frame of interruption as well as the frames that follow it.
+
+Use the selected timing adapter's declared offset and drift limits. The synthetic browser measurement records the playback position at render submission. It does not measure the delay at the physical screen or speaker. Timed speech, aligned prerecorded clips and the fallback based on loudness have separate acceptance checks.
+
 ## Voice response framing — voice-response/1
 
 Voice turns use one autoregressive inference stream, with no general-purpose rewrite model on the live path. Text-only turns retain normal Markdown. The existing trusted `policy:spoken-v1` marker remains recognized for direct-answer decoding; its content digest/manifest changes with this amendment.

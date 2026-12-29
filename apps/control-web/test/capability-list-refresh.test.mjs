@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../capability-permissions.js', import.meta.url), 'utf8');
+// Keep the original owner in the isolated classic VM. Only the ESM export
+// syntax is absent there, and the injected window still selects the same path.
+const source = readFileSync(new URL('../capability-permissions.js', import.meta.url), 'utf8')
+  .replace('export function installCapabilityPermissions','function installCapabilityPermissions');
 const now = Date.parse('2026-11-16T12:00:00Z');
 
 // Fixture-local DOM hooks and a GET-only deferred transport. The real browser
@@ -30,7 +33,7 @@ function fixture() {
     'cap-grants-class', 'cap-grants-refresh', 'cap-requests-refresh', 'cap-grant-filters',
     'cap-select', 'cap-arguments', 'cap-provider', 'cap-form', 'cap-prepare',
     'cap-prepare-retry', 'cap-class', 'cap-review-label', 'cap-local-permission',
-    'cap-refresh', 'cap-duration', 'cap-review'];
+    'cap-refresh', 'cap-world-check', 'cap-world-state', 'cap-duration', 'cap-review'];
   const nodes = new Map(ids.map(id => [id, new Element()]));
   const views = ['prepare', 'requests', 'grants'].map(key => {
     const node = new Element('button'); node.dataset.capView = key; return node;
@@ -54,7 +57,7 @@ function fixture() {
     },
     async request(path, body) {
       assert.equal(body, undefined, 'No mutation or dispatch belongs in this fixture');
-      assert.match(path, /^\/api\/authority\/v1\/(requests|grants)\?/u);
+      assert.match(path, /^\/api\/authority\/v1\/(?:(requests|grants)\?|assistants\/synthetic-assistant\/tools\/world-readiness$)/u);
       const ticket = epoch;
       const result = await new Promise((resolve, reject) => requests.push({ path, resolve, reject }));
       // Retain the original security owner's post-response epoch behavior.
@@ -85,6 +88,7 @@ function fixture() {
   }, { filename: 'capability-permissions.js' });
   return {
     get, requests, timers,
+    blur: () => listeners.get("blur")(),
     refresh: kind => get(`cap-${kind}-refresh`).onclick(),
     more: kind => get(`cap-${kind}-more`).onclick(),
     filter(kind, state) { get(`cap-${kind}-state`).value = state; return get(`cap-${kind}-state`).onchange(); },
@@ -203,4 +207,28 @@ test('security context changes clear private lists and suppress pending response
     assert.match(f.text(kind), /new-subject-record/u);
     assert.doesNotMatch(f.text(kind), /previous-subject|old-subject/u);
   }
+});
+
+test('checking the world keeps each source, time, and unverified eligibility separate',async()=>{
+  const f=fixture(),state=f.get('cap-world-state'),check=f.get('cap-world-check');
+  const result={status:'degraded',sources:[
+    {siteRef:'one',sourceRef:'sensor.primary',transport:'subscribed',lastObservationAt:'2026-11-16T11:59:55Z',observation:'current'},
+    {siteRef:'two',sourceRef:'sensor.secondary',transport:'offline',lastObservationAt:null,observation:'unavailable'}
+  ]};
+  const pending=check.onclick();
+  assert.match(f.requests[0].path,/world-readiness$/);
+  f.requests[0].resolve(result);await pending;
+  assert.match(state.textContent,/sensor.primary/);assert.match(state.textContent,/sensor.secondary/);
+  assert.match(state.textContent,/2026-11-16/);assert.match(state.textContent,/offline/i);
+  assert.match(state.textContent,/current location/i);assert.match(state.textContent,/permission/i);
+  f.blur();assert.equal(state.textContent,'');
+  const again=check.onclick();f.changeContext();f.requests[1].resolve(result);await again;
+  assert.equal(state.textContent,'');
+});
+test('an unavailable check leaves no previous private observations or raw provider messages',async()=>{
+  const f=fixture(),state=f.get('cap-world-state'),check=f.get('cap-world-check');
+  state.textContent='prior';const pending=check.onclick();
+  assert.ok(!state.textContent.includes('prior'));
+  f.requests[0].reject(Error('private site'));await pending;
+  assert.equal(state.textContent,'World context unavailable.');
 });

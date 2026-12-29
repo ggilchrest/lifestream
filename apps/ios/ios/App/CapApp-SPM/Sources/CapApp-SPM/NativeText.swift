@@ -3,9 +3,10 @@ import Foundation
 import CoreFoundation
 
 enum NativeTextError:LocalizedError {
-    case invalidInput,invalidStream,cancelled,idle,http(Int),contextChanged(preparation:Bool),runtime(String)
+    case invalidInput,invalidStream,cancelled,idle,http(Int),contextChanged(preparation:Bool),runtime(String),listUnavailable
     var errorDescription:String? {
         switch self {
+        case .listUnavailable:return "Private lists are unavailable. You can keep chatting."
         case .invalidInput:return "Select an Assistant and enter a message of up to 16,000 characters."
         case .invalidStream:return "The reply could not be verified. Reopen this chat to check saved history."
         case .idle:return "The reply stopped making progress. Reopen this chat to check saved history."
@@ -42,6 +43,7 @@ private final class TextEventStream {
     private(set) var interaction: String?
     private(set) var text = ""
     private(set) var surface: [[String:Any]]?
+    private(set) var originalOperation: String?
     private(set) var listPresentation: [String:String]?
     private(set) var completed = false
 
@@ -107,7 +109,11 @@ private final class TextEventStream {
                     listPresentation = presentation(payload["listPresentation"])
                 }
             } else if event == "message.surface" {
-                guard let messages = payload["messages"] as? [[String:Any]] else {throw NativeTextError.invalidStream}
+                guard surface == nil, let messages = payload["messages"] as? [[String:Any]] else {throw NativeTextError.invalidStream}
+                if let value=payload["originalOperation"] {
+                    guard let state=value as? String, ["saved","unconfirmed"].contains(state) else {throw NativeTextError.invalidStream}
+                    originalOperation=state
+                }
                 surface = messages
                 releaseOpen = false
             } else { completed = true }
@@ -172,6 +178,14 @@ final class NativeText {
         guard !raw.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{done(.failure(NativeTextError.invalidInput));return}
         var body:[String:Any]=["assistantId":assistant,"userInput":raw,"requestId":trace,"timeZone":TimeZone.current.identifier]
         if let revision=input["itemRevision"] as? Int { body["itemRevision"]=revision }
+        if let value=input["listSurfaceId"] {
+            guard let id=value as? String,UUID(uuidString:id) != nil else{done(.failure(NativeTextError.invalidInput));return}
+            body["listSurfaceId"]=id
+        }
+        if input["refreshListSurface"] != nil {
+            guard input["refreshListSurface"] as? Bool == true,body["listSurfaceId"] != nil else{done(.failure(NativeTextError.invalidInput));return}
+            body["refreshListSurface"]=true
+        }
         if let relationship=input["relationshipId"] {
             guard let id=relationship as? String,UUID(uuidString:id) != nil else{done(.failure(NativeTextError.invalidInput));return}
             body["relationshipId"]=id
@@ -223,6 +237,7 @@ final class NativeText {
                     var reply:[String:Any] = ["trace":trace,"interactionTraceId":interaction,"text":stream.text]
                     if let surface = stream.surface {
                         reply["surface"]=surface
+                        if let state=stream.originalOperation {reply["originalOperation"]=state}
                         if let descriptor = stream.listPresentation { reply["listPresentation"]=descriptor }
                     }
                     self.diagnostic?("text_stream_complete",nil,diagnosticTurn)
@@ -243,11 +258,12 @@ final class NativeText {
     }
 
     // Do not expose arbitrary server text or retry a POST whose outcome may be
-    // unknown. These exact 409 envelopes are generated before inference starts.
+    // unknown. These exact envelopes are generated before a list operation or inference starts.
     private static func httpError(_ data:Data,status:Int,mimeType:String?) -> NativeTextError {
-        guard status==409,mimeType=="application/json",data.count<=4096,
-              let body=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
-              body["code"] as? String=="runtime_context_changed",let message=body["message"] as? String else{return .http(status)}
+        guard mimeType=="application/json",data.count<=4096,
+              let body=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else{return .http(status)}
+        if status==403,body.count==1,body["code"] as? String=="list_scope_unavailable" {return .listUnavailable}
+        guard status==409,body["code"] as? String=="runtime_context_changed",let message=body["message"] as? String else{return .http(status)}
         switch message {
         case "Current world context is unavailable.":return .contextChanged(preparation:true)
         case "Current interaction context is unavailable.":return .contextChanged(preparation:false)

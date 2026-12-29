@@ -1,10 +1,11 @@
+import {readConditionBatch,confirmConditionRead,type ConditionSource} from './urgent-condition-batch.ts';
 import {randomUUID} from 'node:crypto';
-import {PwceConditionClient,type PwceConditionOptions,type PwceConditionIdentity,type PwceConditionResponse} from '@lifestream/providers-pwce';
+import {PwceConditionClient,type PwceConditionOptions,type PwceConditionIdentity} from '@lifestream/providers-pwce';
 import type {Database} from '@lifestream/storage-sqlite';
 import {UrgentAttentionRuntime,type UrgentAttentionBinding,type UrgentAttentionScope,type UrgentAttentionFacts} from './urgent-attention.ts';
 import type {OutputOnlySpeech} from './audio.ts';
 
-type Source=Pick<PwceConditionClient,'snapshot'|'changes'>;
+type Source=ConditionSource;
 type Delivery=NonNullable<ReturnType<UrgentAttentionRuntime['current']>['delivery']>;
 export type UrgentAttentionOptions=PwceConditionOptions&{bindings:UrgentAttentionBinding[];pollIntervalMs?:number};
 export type UrgentAttentionConnection={
@@ -53,18 +54,26 @@ export class UrgentAttentionHost{
   if(!this.valid(c)){this.disconnect(c,'scope_changed');return;}
   try{
    const baseline=c.cursor===null;
-   const result:PwceConditionResponse=baseline?await this.source!.snapshot(c.identity,()=>this.valid(c),c.controller.signal):await this.source!.changes(c.cursor!,c.identity,()=>this.valid(c),c.controller.signal);
+   const revision=this.runtime.settings(c.scope).revision;
+   const current=()=>this.valid(c)&&this.runtime.settings(c.scope).revision===revision;
+   const feed={source:this.source!,identity:c.identity,current,
+     signal:AbortSignal.any([c.controller.signal,AbortSignal.timeout(15000)])};
+   const result=await readConditionBatch(feed,c.cursor,this.runtime.conditionBindings());
    if(!this.valid(c))throw Error('Scope changed');
    if(result.status==='resyncRequired'){this.disconnect(c,'source_resync_required');return;}
+   const outputs:Delivery[]=[];
    for(const condition of result.conditions){
-    if(!this.valid(c))throw Error('Scope changed');
-    const facts=c.facts(),occupied=[...this.jobs.values()].some(job=>job.connection===c&&job.delivery.conditionRef!==condition.conditionRef&&['queued','started','delivered'].includes(job.delivery.stage));
+    if(!current())throw Error('Scope changed');
+    const facts=c.facts(),occupied=outputs.length>0||[...this.jobs.values()].some(job=>job.connection===c&&job.delivery.conditionRef!==condition.conditionRef&&['queued','started','delivered'].includes(job.delivery.stage));
     const admitted=this.runtime.ingest(c.scope,condition,{...facts,outputReady:facts.outputReady&&!occupied},{baseline});
-    if(admitted.admitted&&admitted.delivery)void this.deliver(c,admitted.delivery);
+    if(admitted.admitted&&admitted.delivery)outputs.push(admitted.delivery);
+    await confirmConditionRead(feed,condition.conditionRef,condition.revision);
    }
+   if(!current())throw Error('Scope changed');
    c.cursor=result.nextCursor;
    if(!c.send('urgent.status',{state:'connected',replay:result.replay,baseline,conditions:result.conditions.length}))throw Error('Output connection closed');
-   c.poll=setTimeout(()=>void this.poll(c),result.hasMore?Math.min(250,this.interval):this.interval);c.poll.unref();
+   for(const delivery of outputs)void this.deliver(c,delivery);
+   c.poll=setTimeout(()=>void this.poll(c),this.interval);c.poll.unref();
   }catch{this.disconnect(c,'source_unavailable');}
  }
  private current(job:Job):boolean{
@@ -85,7 +94,11 @@ export class UrgentAttentionHost{
    // The endpoint explicitly prepares its existing output before any speech.
    if(!c.send('urgent.prepare',{id:delivery.id,receiptToken:job.token,modality:delivery.modality,expiresAt:delivery.expiresAt}))throw Error('Destination closed');
    await this.waitReceipt(job,job.readyPromise);if(!this.current(job))throw Error('Destination scope changed');
+   const check=()=>confirmConditionRead({source:this.source!,identity:c.identity,current:()=>this.current(job),
+     signal:job.controller.signal},delivery.conditionRef,delivery.conditionRevision);
+   await check();
    await c.interrupt(job.controller.signal,()=>this.current(job));if(!this.current(job))throw Error('Prior output did not settle');
+   await check();
    job.delivery=this.runtime.transition(delivery.id,job.delivery.revision,'started');
    job.delivery=this.runtime.observe(delivery.id,job.delivery.revision,{expressionDisposition:delivery.modality==='speech'?'pending':'degraded',degradedDimensions:['renderer',...(delivery.modality==='text'?['expression' as const]:[])]});
    if(!c.send('urgent.delivery',{id:delivery.id,interactionId:delivery.id,receiptToken:job.token,text:delivery.text,modality:delivery.modality,expiresAt:delivery.expiresAt,conditionRef:delivery.conditionRef,sourceRef:delivery.sourceRef,eventClass:delivery.eventClass,urgency:'critical'}))throw Error('Destination closed');

@@ -15,14 +15,14 @@ const visible=f=>{
  const local=f.doc.getElementById('room-turns'),canonical=f.room.timelineAnchor.querySelector('[data-history="entries"]');
  return {local:local.children.filter(n=>!n.hidden&&!local.hidden),canonical:canonical.children.filter(n=>!n.hidden&&!canonical.hidden)};
 };
-async function fixture({ignoreAbort=false}={}){
+async function fixture({ignoreAbort=false,partial=true}={}){
  const f=await scene({retentionEnabled:true});let saved=[],stream,closed=false,aborts=0;
  const emit=(type,data)=>stream.enqueue(new TextEncoder().encode(event(type,data)));
  f.setRequestHook((path,options)=>{
   if(path==='/api/runtime/v1/messages'){
    const body=new ReadableStream({start(controller){
     stream=controller;emit('interaction.started',{interactionId:trace,assistantId:id(4),sessionId:id(2)});
-    emit('message.delta',{text:answer});
+    if(partial)emit('message.delta',{text:answer});
     options.signal.addEventListener('abort',()=>{
      aborts++;if(!ignoreAbort&&!closed){closed=true;controller.error(Error('Controlled explicit transport abort'));}
     },{once:true});
@@ -145,11 +145,33 @@ test('owner protection blocks saved stopped-text handoff',async()=>{
  }finally{await h.close();}
 });
 
-for(const change of ['profile','authentication'])test(`a changed ${change} owner cannot admit old text into the Stop handoff`,async()=>{
+for(const change of ['profile','authentication'])test(`a changed ${change} owner cannot admit old text into the Stop handoff`,async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
  const h=await fixture();let pending;try{
   pending=h.submit();await settle();
   if(change==='profile')h.f.changeProfile();else h.f.win.lifestreamAuth={...h.f.win.lifestreamAuth};
+  // Test the binding check before the independent 100 ms audience
+  // watcher runs, and the actual protection after it observes the change.
   await h.stop();await pending;await h.load(rows());
   assert.deepEqual(visible(h.f).local.map(text),[question,answer]);assert.equal(h.posts().length,1);
+  if(change==='authentication'){
+   t.mock.timers.tick(100);await settle();
+   assert.equal(h.f.doc.documentElement.dataset.audienceProtected,'true');
+   await assert.rejects(h.load(rows()),error=>error.stale===true);
+   assert.equal(h.posts().length,1);
+  }
  }finally{await h.close();if(pending)await pending;}
+});
+
+test('an empty stopped turn keeps its status until the corresponding unavailable interruption arrives',async()=>{
+ const h=await fixture({partial:false});
+ try{
+  await stopped(h);
+  assert.equal(localNodes(h.f)[1].hidden,false);
+  const entries=rows();entries[1].content={state:'unavailable'};
+  const shown=await h.load(entries);
+  assert.equal(shown.local.length,0);assert.equal(shown.canonical.length,2);
+  assert.equal(shown.canonical[1].querySelector('.room-turn-state').textContent,'Interrupted');
+  assert.equal(h.posts().length,1);assert.equal(h.aborts(),1);
+ }finally{await h.close();}
 });

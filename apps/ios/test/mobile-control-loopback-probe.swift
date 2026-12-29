@@ -1,4 +1,5 @@
 import Foundation
+@testable import AssistantCore
 let origin=URL(string:readLine()!)!,mode=CommandLine.arguments[1],scope=HealthOriginalControlJournal.Scope(serverDigest:String(repeating:"a",count:64),principal:UUID(),endpoint:UUID(),session:UUID()),context=MobileControlFixtureHost.Context(scope:scope,transportEpoch:1,contextRevision:1,ordinarySelf:true)
 var checks=0
 func current()->MobileControlFixtureHost.Context? {checks+=1;if mode=="stale" && checks>1{return .init(scope:scope,transportEpoch:1,contextRevision:2,ordinarySelf:true)};return context}

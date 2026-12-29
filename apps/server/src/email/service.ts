@@ -23,7 +23,7 @@ type Account = {
 type Actor = EmailOwnerScope & { contextRef: string; current(): boolean; deliver(): boolean; signal: AbortSignal };
 export type EmailDisplayProjection = {
   accountId: string; accountLabel: string; location: EmailLocation; sender: string; subject: string;
-  receivedAt: string; triage: EmailTriage; expires: number;
+  receivedAt: string; triage: EmailTriage; expires: number; sourceDigest?:string;
 };
 type Item = { id: string; feedback: EmailFeedback | null; alert_pending: number; alert_expires_at: number | null; expires_at: number };
 type Configuration = {
@@ -50,6 +50,7 @@ export class EmailSignalError extends Error {
 const unavailable = () => new EmailSignalError(404, 'email_unavailable');
 const changed = () => new EmailSignalError(409, 'email_scope_changed');
 const invalid = () => new EmailSignalError(422, 'email_request_invalid');
+const mailSourceDigest=(text:string)=>createHash('sha256').update(text,'utf8').digest('hex');
 const instant = (time: number) => new Date(time).toISOString();
 const mailboxIdentity = (ownerId: string, accountId: string, credential: EmailCredential) => {
   const binding = credential.provider === 'imap'
@@ -305,8 +306,8 @@ export class EmailSignalService {
     if (operation === 'manage') return this.manage(actor, account, body);
     if (operation === 'preview') return this.readPreview(actor, account, body.after);
     const id = text(body.signalId, 36);
-    const row = this.database.readGet<Item & { stage: 'preview' | 'live' }>(
-      'SELECT id, feedback, stage, alert_pending, alert_expires_at, expires_at FROM email_signal_item WHERE account_id=? AND id=? AND expires_at>?',
+    const row = this.database.readGet<Item & { stage: 'preview' | 'live';preview_ref:string|null }>(
+      'SELECT id, feedback, stage, preview_ref, alert_pending, alert_expires_at, expires_at FROM email_signal_item WHERE account_id=? AND id=? AND expires_at>?',
       account.id, id, this.now(),
     );
     if (!row || !await this.credential(account)) throw unavailable();
@@ -322,22 +323,31 @@ export class EmailSignalService {
       this.database.transaction(tx => tx.run('UPDATE email_signal_item SET feedback=? WHERE id=?', body.value, id));
       return { feedback: body.value };
     }
-    if (operation !== 'original' || row.stage !== 'live') throw unavailable();
+    // The preview grants manual review of a partially read message only.
+    // Never promote a preview to live, or request an original to render a card.
+    const mayReview=()=>row.stage==='live' || (display.triage.coverage?.partial===true &&
+      !!display.sourceDigest && !!account.preview_ref && row.preview_ref===account.preview_ref &&
+      (account.preview_expires_at??0)>this.now() && !!account.preview_complete);
+    if (operation !== 'original' || !mayReview() ||
+        Object.keys(body).sort().join(',')!=='accountId,signalId') throw unavailable();
     if (this.originals.size >= 16 || this.originals.has(actor.sessionId) ||
       (account.provider !== 'imap' && (this.claims.has(account.id) ||
         [...this.originals.values()].some(operation => operation.accountId === account.id)))) throw changed();
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, actor.signal, this.shutdown.signal, AbortSignal.timeout(15_000)]);
     const current = () => !signal.aborted && actor.current() && this.current(account) &&
-      this.displays.get(id) === display && display.expires > this.now();
+      this.displays.get(id) === display && display.expires > this.now() && mayReview();
     this.originals.set(actor.sessionId, { accountId: account.id, controller, current });
     try {
       const credential = await this.credential(account);
       if (!credential || !current()) throw changed();
       const original = await this.transport(account, current).original(credential, display.location, signal);
-      if (!current() || emailLocationKey(original.location) !== emailLocationKey(display.location)) throw unavailable();
+      if (!current() || emailLocationKey(original.location) !== emailLocationKey(display.location) ||
+          (display.sourceDigest && mailSourceDigest(original.text)!==display.sourceDigest)) throw unavailable();
+      const action=display.sourceDigest&&display.triage.coverage?.partial?display.triage.coverage.action:undefined;
       return { sender: original.sender, subject: original.subject, receivedAt: original.receivedAt,
-        text: original.text.slice(0, 64 * 1024), accountLabel: credential.address };
+        text: original.text.slice(0, 64 * 1024), accountLabel: credential.address,
+        ...(action?{actionRange:{start:action.start,end:action.end}}:{}) };
     } finally {
       this.originals.delete(actor.sessionId);
     }
@@ -366,7 +376,9 @@ export class EmailSignalService {
       const count = status === 'not_run' ? 0 : latest.preview_scanned;
       return {
         status, scanned: count, total: status === 'complete' ? count : null, ...quality,
-        signals: slice.filter(item => item.classification !== 'no_signal'),
+        signals: slice.filter(item => item.classification === 'urgent'||item.classification === 'briefing'),
+        review: slice.filter(item => item.classification === 'review'),
+        partial: visible.filter(item=>item.coverage?.partial).length,
         suppressed: slice.filter(item => item.classification === 'no_signal'),
         unresolved: count === 0 ? 0 : Math.max(latest.preview_unresolved, count - visible.length),
         next: after + slice.length < visible.length ? slice.at(-1)?.id : null,
@@ -454,10 +466,11 @@ export class EmailSignalService {
       visible.push({ id: row.id, accountId: account.id, accountLabel: entry.accountLabel, sender: entry.sender,
         subject: entry.subject, receivedAt: entry.receivedAt, classification: entry.triage.classification,
         why: entry.triage.why ?? (entry.triage.classification === 'no_signal' ? 'No action identified in the excerpt' : 'Personal action may be needed'),
+        ...(entry.triage.coverage?.partial?{coverage:entry.triage.coverage}:{}),
         deadline: entry.triage.deadline,
         deadlinePending: entry.triage.deadline !== null && Date.parse(entry.triage.deadline) > this.now(),
         feedback: row.feedback,
-        alert: stage === 'live' && !!account.urgent && !!account.quality_reviewed && !!row.alert_pending &&
+        alert: stage === 'live' && !entry.triage.coverage?.partial && !!account.urgent && !!account.quality_reviewed && !!row.alert_pending &&
           (row.alert_expires_at ?? 0) > this.now() && actor.deliver() });
     }
     return visible;
@@ -690,7 +703,9 @@ export class EmailSignalService {
               if (!('message' in entry)) continue;
               const { location, sender, subject, receivedAt } = entry.message;
               const projection = { accountId: account.id, accountLabel: credential.address, location,
-                sender, subject, receivedAt, triage: entry.triage, expires: actor ? account.preview_expires_at! : now + 30 * DAY };
+                sender, subject, receivedAt, triage: entry.triage,
+                ...(entry.triage.coverage?.partial?{sourceDigest:mailSourceDigest(entry.message.text)}:{}),
+                expires: actor ? account.preview_expires_at! : now + 30 * DAY };
               const id = ids[index]!;
               staged.set(id, projection);
               await this.configuration.projections?.put(account.id, id, projection);

@@ -27,7 +27,7 @@ async function fixture(t:any,{configured=true}={}){
     if(path==='/gateway/v1/profile')return Response.json(profile);
     if(path==='/gateway/v1/bundle')return Response.json(core);
     if(path==='/gateway/v1/authority')return Response.json({authorityContextRef:randomUUID()});
-    if(path===contract.routes.request){const body=JSON.parse(String(init!.body));return Response.json({profileId:contract.profileId,profileVersion:contract.profileVersion,operation:body.operation,status:'ok',evaluatedAt:new Date().toISOString(),conditions:body.operation==='changes'?conditions.slice(body.afterCursor):conditions,nextCursor:conditions.length,hasMore:false,resyncReason:null,acknowledgment:null});}
+    if(path===contract.routes.request){const body=JSON.parse(String(init!.body));return Response.json({profileId:contract.profileId,profileVersion:contract.profileVersion,operation:body.operation,status:'ok',evaluatedAt:new Date().toISOString(),conditions:body.operation==='acknowledge'?[]:body.operation==='changes'?conditions.slice(body.afterCursor):conditions,nextCursor:conditions.length,hasMore:false,resyncReason:null,acknowledgment:body.operation==='acknowledge'?{conditionRef:body.conditionRef,revision:body.revision,acknowledgedAt:new Date().toISOString()}:null});}
     throw Error('Unexpected synthetic source request');
   };
   const app=createLifestreamServer({config,localAuth:{stateDirectory:join(directory,'auth'),installerToken,now:()=>clock},audiencePrivacy:{sourceIds:[]},...(configured?{urgentConditions:{baseUrl:'http://condition.fixture',token:'synthetic-token',worldRef:binding.worldRef,siteRef:binding.siteRef,replay:true,bindings:[binding],pollIntervalMs:250,fetchImpl}}:{})});

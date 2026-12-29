@@ -39,15 +39,20 @@ export function createUserContextController({api,authentication,resolveDirty=asy
   epoch++;searchSequence++;query='';users=[];nextCursor=null;phase=nextPhase;status=reason;emit(reason);
   const t=ticket();await protect({reason,previous:context});return t;
  };
- const admitted=async(value,t)=>{
+ const admitted=async(value,t,authoritativeRead=false)=>{
   if(!current(t))return false;
   const next=admitUserContext(value,authentication());
+  if(authoritativeRead&&!next.impersonating&&next.context.generation===observed.generation&&observed.revoked)
+   observed={...observed,revoked:false};
   if(next.context.generation<observed.generation||next.context.generation===observed.generation&&observed.revoked)throw Error('A stale or revoked user context was withheld.');
   if(draftContinuity&&draftContinuity.ownerKey!==draftOwnerKey(next)){await guard('The authoritative owner changed. Previous private intent was retired.','checking');t=ticket();if(!current(t))return false;}
   if(next.context.generation>observed.generation)observed={...observed,generation:next.context.generation,revoked:false};
   if(draftContinuity)draftContinuity=Object.freeze({...draftContinuity,stage:'recovering'});
   // Loading receives its original immutable binding. It cannot publish after a
   // concurrent switch, authority event or different sign-in.
+  if(authoritativeRead&&unknownOperation&&next.context.actorId===unknownOperation.actorId&&
+   next.context.authenticatedSessionId===unknownOperation.authenticatedSessionId&&
+   next.context.generation===unknownOperation.expectedGeneration+1&&next.context.effectiveUserId===unknownOperation.targetUserId)unknownOperation=null;
   t.contextValidated=true;context=next;phase='loading';/*BEGIN_NATIVE_DAILY5*/emitScope();/*END_NATIVE_DAILY5*/await apply(next,{isCurrent:()=>current(t)});
   if(!current(t))return false;
   phase='ready';if(draftContinuity)draftContinuity=Object.freeze({...draftContinuity,stage:'verified'});status=(next.impersonating?`Acting as ${next.effectiveUser.username}. Changes use this user’s ordinary workspace.`:'Your own workspace is ready.')+(unknownOperation?' An earlier switch outcome remains unknown; this check establishes only the current user context.':'');emit('Authoritative user context admitted.');
@@ -90,10 +95,10 @@ export function createUserContextController({api,authentication,resolveDirty=asy
    if(!current(t))return false;
    if(!t.authentication){phase='unavailable';context=null;stopWatch();emit('Sign-in required.');return false;}
    const value=await api(base);fetched=true;
-   return await admitted(value,t);
+   return await admitted(value,t,true);
   }catch(error){if(t&&current(t)){if(fetched&&!t.contextValidated||nativeOwnerProofFailures.has(error)||error instanceof SyntaxError||[401,403,409,422,423].includes(error?.status)){await guard('User context authority was rejected. Previous private intent was retired.');t=ticket();}else if(draftContinuity){await guard('Workspace confirmation is temporarily unavailable. Private content remains protected.','protected',true);t=ticket();}phase='protected';status='User context is unavailable. Private content remains protected; check your account and retry.';emit(error?.status===401?'Authentication required.':'Context check failed.');}return false;}
  };
- const switchUser=async(targetPrincipalId,returning=false)=>{
+ const switchUser=async(targetPrincipalId,returning=false,display=null)=>{
   const original=read();if(busy||phase!=='ready'||!original||!uuid(targetPrincipalId)||!returning&&!original.actor.systemAdministrator)return false;
   if(targetPrincipalId===original.context.effectiveUserId)return true;
   const operation=++operationSequence;busyOperation=operation;busy=true;emit('Resolve unfinished work before switching.');const before=ticket();let t=before,submitted=false,attempt=null;
@@ -103,7 +108,7 @@ export function createUserContextController({api,authentication,resolveDirty=asy
    if(!current(t))return false;
    const path=base+(returning?'/return':'/switch'),body={producerPin:unifiedDesktopConsumerPins['effective-subject'],request:{schemaVersion:'1.0.0',operationId:newOperationId(),operation:returning?'endContext':original.impersonating?'switchContext':'startContext',expectedGeneration:original.context.generation,payload:returning?{}:{targetUserId:targetPrincipalId}}};
    attempt=Object.freeze({operationId:body.request.operationId,actorId:original.context.actorId,effectiveUserId:original.context.effectiveUserId,targetUserId:targetPrincipalId,authenticatedSessionId:original.context.authenticatedSessionId,expectedGeneration:original.context.generation});
-   submitted=true;const value=await api(path,{method:'POST',headers:{'x-lifestream-user-context':original.contextRef},body:JSON.stringify(body)});
+   submitted=true;const value=await api(path,{method:'POST',headers:{'x-lifestream-user-context':original.contextRef,...(display?{'x-lifestream-private-display':display}:{})},body:JSON.stringify(body)});
    if(!current(t))return false;
    const next=admitUserContext(value,authentication());if(next.context.effectiveUserId!==targetPrincipalId||next.context.generation<=original.context.generation)throw Error('The requested user switch was not confirmed.');
    return await admitted(next,t);
@@ -135,8 +140,19 @@ export function createUserContextController({api,authentication,resolveDirty=asy
 export function installUserContext({anchor,controller,document:doc=document}){
  const region=doc.createElement('section');region.className='user-context';region.setAttribute('aria-label','Authenticated user context');
  const actor=doc.createElement('p'),target=doc.createElement('strong'),status=doc.createElement('p'),back=doc.createElement('button'),check=doc.createElement('button'),details=doc.createElement('details'),summary=doc.createElement('summary'),form=doc.createElement('form'),label=doc.createElement('label'),input=doc.createElement('input'),search=doc.createElement('button'),self=doc.createElement('button'),results=doc.createElement('ul'),more=doc.createElement('button');more.type='button';more.textContent='More authorized users';more.hidden=true;
- status.setAttribute('role','status');status.setAttribute('aria-live','polite');back.type='button';back.textContent='Return to my account';check.type='button';check.textContent='Check user context';summary.textContent='Switch user';details.append(summary);input.type='search';input.maxLength=128;input.autocomplete='off';label.textContent='Search authorized users';label.append(input);search.type='submit';search.textContent='Search users';form.append(label,search);self.type='button';self.textContent='My account';details.append(form,self,results,more);region.append(actor,target,back,check,status,details);anchor.append(region);
- const unsubscribe=controller.subscribe(state=>{const current=state.context;actor.textContent=current?`Signed in as ${current.actor.username}`:'No verified signed-in user';target.textContent=current?.impersonating?`Acting as ${current.effectiveUser.username}`:'My account';region.dataset.impersonating=String(current?.impersonating===true);region.dataset.phase=state.phase;status.textContent=state.status;back.hidden=!current?.impersonating;back.disabled=state.phase!=='ready'||state.busy;check.disabled=state.busy;details.hidden=!state.canSwitch;input.disabled=state.busy;search.disabled=state.busy;self.disabled=state.busy;more.hidden=!state.nextCursor;more.disabled=state.busy;input.value=state.query;results.replaceChildren();for(const user of state.users){const li=doc.createElement('li'),button=doc.createElement('button');button.type='button';button.textContent=user.principalId===current?.context.actorId?`${user.username} — My account`:user.username;button.disabled=state.busy;button.onclick=()=>controller.switchUser(user.principalId);li.append(button);results.append(li);}});
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');back.type='button';back.textContent='Return to my account';check.type='button';check.textContent='Check user context';summary.textContent='Switch user';details.append(summary);input.type='search';input.maxLength=128;input.autocomplete='off';label.textContent='Search authorized users';label.append(input);search.type='submit';search.textContent='Search users';form.append(label,search);self.type='button';self.textContent='My account';const privacy=doc.createElement('p');privacy.textContent='Choose a person only when this screen is private. This confirms the display for your sign-in. It does not sign you in as that person or enable their devices.';details.append(form,self,privacy,results,more);region.append(actor,target,back,check,status,details);anchor.append(region);
+ const unsubscribe=controller.subscribe(state=>{const current=state.phase==='ready'?state.context:null;actor.textContent=current?`Signed in as ${current.actor.username}`:'No verified signed-in user';target.textContent=current?.impersonating?`Acting as ${current.effectiveUser.username}`:'My account';region.dataset.impersonating=String(current?.impersonating===true);region.dataset.phase=state.phase;status.textContent=state.status;back.hidden=!current?.impersonating;back.disabled=state.phase!=='ready'||state.busy;check.disabled=state.busy;details.hidden=!state.canSwitch;input.disabled=state.busy;search.disabled=state.busy;self.disabled=state.busy;more.hidden=!state.nextCursor;more.disabled=state.busy;input.value=state.query;results.replaceChildren();for(const user of state.users){const li=doc.createElement('li'),button=doc.createElement('button');button.type='button';const isSelf=user.principalId===current?.context.actorId;
+    button.textContent=isSelf?user.username+' — My account':'Work privately as '+user.username;
+    button.disabled=state.busy;button.onclick=event=>{
+     if(isSelf)return controller.returnToSelf();
+     if(!event?.isTrusted||doc.hidden||doc.documentElement.dataset.audienceProtected!=='false'||controller.read()!==current)return;
+     const meta=doc.defaultView?.lifestreamShellScope?.readBindingMetadata?.();
+     if(!meta||meta.principalId!==current.context.actorId||meta.effectiveUserId!==current.context.effectiveUserId||
+       doc.defaultView?.lifestreamAuth?.session?.sessionId!==current.context.authenticatedSessionId||!uuid(meta.endpointId)){
+       status.textContent='Check this display and your current account before switching.';return;
+     }
+     return controller.switchUser(user.principalId,false,[meta.endpointId,meta.endpointRevision,meta.sessionRevision].join('/'));
+    };li.append(button);results.append(li);}});
  form.onsubmit=event=>{event.preventDefault();void controller.search(input.value);};back.onclick=()=>controller.returnToSelf();self.onclick=()=>controller.returnToSelf();check.onclick=()=>controller.refresh();more.onclick=()=>controller.loadMore();
  return {region,mountTo(container){container.append(region);},dispose(){unsubscribe();region.remove();}};
 }

@@ -1,0 +1,42 @@
+{
+  "slice": "LS-S099",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-197",
+    "LS-TEST-198",
+    "LS-TEST-199",
+    "LS-TEST-200"
+  ],
+  "revision": "556bbed377fcef3b2aa55a8639b7ffa2a0f75513",
+  "specificationRevision": "7d193f14dac23fc37162a31cc9dce01a86b0f19a",
+  "qualificationScope": "Daily route and form migration for all 31 settings families, including the two split families, 22 saved destinations, authorized originals, scope checks and scoped receipt review. Applies to the local authenticated browser profile.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/daily-web/test/{settings-search,settings-tabs,settings-search-navigation,settings-migration,settings-families-browser,settings-workflows-browser,memory-controls-integration,initiative-controls}.test.mjs",
+      "result": "pass",
+      "evidence": "231 passed with no skips. All 34 authorized targets, 22 mobile-width destinations, changed-scope and canceled navigation per route. Actual Chromium profile write, reload, revoke, lost reply and inactive rollback. Final additional Use-only case also verified personal profile access separately from denied installation access."
+    },
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node scripts/workspace.mjs check",
+      "result": "pass",
+      "evidence": "Passed. Subsequent timed controls and server receipt extension rebuilt and linted."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/{setting-operations,initiative-host}.test.ts",
+      "result": "pass",
+      "evidence": "22 passed, zero skipped. Includes enrollment-bound visibility, rejection, setup resume and five-dimensional expiring attention in the controlled host. Separate HTTP subset covered 36 authorization and settings cases."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/{approval-ui,auth-feedback,capability-list-refresh,local-auth}.test.mjs",
+      "result": "pass",
+      "evidence": "17 passed, zero skipped against the original Control surface. Exact published schema inventory 6/6 and isolated WebAudio 1/1 after updating their declared dependencies. See docs/unified-settings-migration.md."
+    }
+  ],
+  "exclusions": [
+    "Scope here establishes the tested routes and software workflows. It does not claim every provider, physical input, listening, microphone, camera, training, deployment or live effect.",
+    "S100 owns full administrator switching, delegated setup and provenance. S102 owns hosted input. S103 owns final OS and browser qualification, production migration and operator acceptance.",
+    "The wider Daily roster at 1b593d1 had one isolated Library fixture missing the new workflow binding. The fixture was corrected and rerun in the 231-check group."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending"
+}

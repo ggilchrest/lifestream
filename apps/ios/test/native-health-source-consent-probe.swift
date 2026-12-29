@@ -175,8 +175,10 @@ func legacyIntentPreservation(){
   let r=await call(source,"recover");check(r["state"] as? String=="review" && r["request"] != nil,"cold exact request reconciliation");let o=await confirm(r);check(o["state"] as? String=="held","approval observed held")
  }else if stage=="recover-approval"{
   let r=await call(source,"recover");check(r["state"] as? String=="recorded","cold exact approval terminal")
- }else if stage=="revoke"{
-  let r=await load(),o=await call(source,"revoke",["reviewId":r["reviewId"]!,"purpose":"collection","humanConfirmed":true]);check(o["state"] as? String=="held","revocation observed is not terminal")
+ }else if stage=="revoke" || stage=="hidden-revoke"{
+  let r=await load()
+  if stage=="hidden-revoke"{hideOperation="revoke"}
+  let o=await call(source,"revoke",["reviewId":r["reviewId"]!,"purpose":"collection","humanConfirmed":true]);check(o["state"] as? String=="held","revocation observed is not terminal")
  }else if stage=="recover-revoke"{let value=await call(source,"recover");check(value["state"] as? String=="recorded","cold original revoke terminal")
  }else if stage=="cancel"{cancelStage=true;let r=await prepare("collection");check(r["state"] as? String=="held","withdraw during durable stage retains hold")
  }else if stage=="write-before" || stage=="write-after"{

@@ -66,3 +66,101 @@ test('game dialogue enjoyment or mixed game/Human episodes cannot support a pref
 test('game family dedup survives timeline/run/summary changes and invalidation',async t=>{const c=await setup(t),g=gameSource(c);assert.ok(c.repo.enqueue(c.s,[g.source],'outcome',policy));const e=structuredClone(g.episode);e.episodeId=randomUUID();e.scope.timelineId=randomUUID();e.scope.runId=randomUUID();e.summary='Same original event after reload, summarized another way.';const content=JSON.stringify(e),revised={...g.source,id:'game-episode:'+e.episodeId,content,digest:createHash('sha256').update(content).digest('hex')};assert.equal(c.repo.enqueue(c.s,[revised],'outcome',policy),null);c.repo.reconcile(c.s,[],policy);assert.equal(c.repo.enqueue(c.s,[revised],'outcome',policy),null);});
 for(const change of ['digest','namespace','foreignOwner','expiry','advice'])test('game reflection source binding refuses '+change,async t=>{const c=await setup(t),g=gameSource(c);if(change==='digest')g.source.digest='f'.repeat(64);if(change==='namespace')g.source.family='game:forged';if(change==='foreignOwner'){g.episode.scope.principalId=randomUUID();g.source.content=JSON.stringify(g.episode);g.source.digest=createHash('sha256').update(g.source.content).digest('hex');g.source.family='game:'+gameEpisodeFamilyKey(g.episode);}if(change==='expiry')c.clock.now+=86400000;if(change==='advice'){g.episode.adviceRefs=['unattributed:human-advice'];g.source.content=JSON.stringify(g.episode);g.source.digest=createHash('sha256').update(g.source.content).digest('hex');}assert.throws(()=>c.repo.enqueue(c.s,[g.source],'outcome',policy),/game_source_binding/);});
 test('game permission/source existence alone cannot enable reflection processing',async t=>{const c=await setup(t),g=gameSource(c),s=c.repo.read(c.s);c.repo.configure(c.s,s.revision,{enabled:false,frozen:false,retention:'sourceBound',topicPolicies:defaultTopics},policy);assert.equal(c.repo.enqueue(c.s,[g.source],'outcome',policy),null);});
+test('a corrected source cannot be restored from a later unrelated inverse snapshot',async t=>{
+ const c=await learned(t),extra=source(3);
+ const j=c.repo.enqueue(c.s,[extra],'project',policy)!;
+ c.clock.now+=60001;
+ assert.equal(c.repo.admit(j,'fixture'),true);
+ const proposal=result([extra.id],[],0);
+ proposal.items[0]!.id='independent-item';
+ c.repo.publish(j,proposal,policy,[extra]);
+ c.repo.finish(j,'published');
+ const latest=c.repo.lineage(c.s).find(l=>l.jobId===j.id)!;
+ const corrected={...c.sources[0]!,revision:2,content:'withdrawn',digest:'e'.repeat(64)};
+ c.repo.reconcile(c.s,[corrected,c.sources[1]!,extra],policy);
+ c.restart();
+ c.repo.reverse(c.s,c.repo.read(c.s).revision,latest.id);
+ c.restart();
+ c.repo.reconcile(c.s,[corrected,c.sources[1]!,extra],policy);
+ assert.equal(c.repo.read(c.s).items.some(i=>i.id==='garden-project'&&i.disposition==='open'),false);
+ assert.equal(c.repo.read(c.s).imprints[0]!.learned,0);
+});
+test('the same admission cannot reserve a second provider call or publish after a retry starts',async t=>{
+ const c=await setup(t);
+ const first=c.repo.enqueue(c.s,[source(1)],'project',policy)!;
+ const duplicate=structuredClone(first);
+ c.clock.now+=60001;
+ assert.equal(c.repo.admit(first,'fixture'),true);
+ assert.equal(c.repo.admit(duplicate,'fixture'),false);
+ c.repo.finish(first,'interrupted');
+ c.clock.now+=60001;
+ const retry=c.repo.jobs(c.s)[0]!;
+ assert.equal(c.repo.admit(retry,'fixture'),true);
+ assert.throws(()=>c.repo.publish(first,result([source(1).id],[],0),policy,[source(1)]),/reflection_stale/);
+ c.repo.finish(first,'published');
+ assert.equal(c.repo.jobs(c.s)[0]!.state,'running');
+ c.repo.finish(retry,'noChange');
+ assert.equal(c.repo.read(c.s).funnel.admitted,2);
+});
+test('recovery covers every relationship and in-flight job beyond the review window',async t=>{
+ const c=await setup(t);
+ const input={enabled:true,frozen:false,retention:'sourceBound' as const,topicPolicies:defaultTopics};
+ for(let n=0;n<256;n++)c.repo.configure(scope(),0,input,policy);
+ assert.equal(c.repo.scopes().length,257);
+ const seen=new Set<string>();
+ let cursor='';
+ for(;;){
+  const page=c.repo.scopePage(cursor);
+  if(!page.length)break;
+  assert.ok(page.length<=16);
+  for(const row of page){
+   assert.ok(row.cursor>cursor);
+   seen.add(row.scope.relationshipId);
+   cursor=row.cursor;
+  }
+ }
+ assert.equal(seen.size,257);
+ const last=c.repo.scopes().at(-1)!;
+ const held=c.repo.enqueue(last,[source(1)],'project',policy)!;
+ c.clock.now+=60001;
+ assert.equal(c.repo.admit(held,'fixture'),true);
+ for(let n=2;n<36;n++){
+  const newer=c.repo.enqueue(last,[source(n)],'project',policy)!;
+  c.repo.finish(newer,'noChange');
+ }
+ assert.equal(c.repo.jobs(last).length,32);
+ assert.ok(!c.repo.jobs(last).some(j=>j.id===held.id));
+ c.restart();
+ assert.equal(c.repo.current(held),false);
+ const retry=c.repo.pendingJobs(last)[0]!;
+ assert.equal(retry.id,held.id);
+ assert.equal(retry.attempts,1);
+ assert.equal(retry.state,'queued');
+ assert.equal(retry.reason,'restart_interrupted');
+ assert.equal(c.repo.admit(retry,'fixture'),false);
+ c.clock.now+=60001;
+ assert.equal(c.repo.admit(retry,'fixture'),true);
+ c.restart();
+ assert.deepEqual(c.repo.pendingJobs(last),[]);
+});
+
+test('the optional selection wait is bounded, nested and restored on every exit',()=>{
+ const db=new Database({path:':memory:'});
+ const repo=new ExperienceRepository(db);
+ const wait=()=>Number(db.connection.prepare('PRAGMA busy_timeout').get()?.timeout);
+ try{
+  for(const configured of [0,1,2,3,250,5000]){
+   db.exec('PRAGMA busy_timeout='+configured);
+   const expected=Math.min(configured,3);
+   const result=repo.withSelectionBudget(()=>{
+    assert.equal(wait(),expected);
+    assert.throws(()=>repo.withSelectionBudget(()=>{throw Error('selection stopped');}),/selection stopped/);
+    return wait();
+   });
+   assert.equal(result,expected);
+   assert.equal(wait(),configured);
+   assert.throws(()=>repo.withSelectionBudget(()=>{throw Error('writer unavailable');}),/writer unavailable/);
+   assert.equal(wait(),configured);
+  }
+ }finally{db.close();}
+});

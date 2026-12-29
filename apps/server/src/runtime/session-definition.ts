@@ -17,6 +17,8 @@ export function reviewSessionDefinition(input:{database:Database;sessionId:strin
  const definition:Definition={schemaVersion:'1.0.0',mode:raw.mode as Definition['mode'],audienceScope:raw.audienceScope as Definition['audienceScope']};
  const current=inspectSessionDefinition(input.database,input.sessionId);
  if(!current.endpointId||current.sessionRevision!==body.expectedRevision)throw new SessionDefinitionError(409,'Session changed or is unbound. Load current settings and review again.');
+ if(definition.mode!=='audio'&&readSessionEndpoint(input.database,input.sessionId).endpoint?.endpointClass==='voiceOnly')
+  throw new SessionDefinitionError(409,'This route is audio only. Use another endpoint to switch to text.');
  if(definition.mode==='audio'&&!input.audioConfigured)throw new SessionDefinitionError(409,'Audio transport is not configured. No settings were changed.');
  // This is a revision fence for authorized administration, never an authority grant.
  const reviewDigest=createHash('sha256').update(JSON.stringify([input.principalId,input.sessionId,current.endpointId,current.sessionRevision,input.boundary,definition])).digest('hex');

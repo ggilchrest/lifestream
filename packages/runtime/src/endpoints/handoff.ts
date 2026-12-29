@@ -7,6 +7,21 @@ export class SessionHandoffService {
   private readonly records = new Map<string, HandoffRecord>();
   private readonly fences = new Map<string,number>();
 
+  /** Fence a reviewed, idle pair in one synchronous step. Live playback
+   * must settle first. Even an intervening acquire followed by release
+   * permanently invalidates the returned compare-and-set guard. */
+  fenceIdlePair(source:string,target:string,now=Date.now()):(()=>boolean)|null {
+    if(!source||!target||source===target||!Number.isFinite(now))return null;
+    const ids=[source,target];
+    if(ids.some(id=>{const live=this.leases.get(id);return live&&Date.parse(live.expiresAt)>now;}))return null;
+    const markers=ids.map(id=>{
+      const token=Math.max(this.fences.get(id)??0,this.leases.get(id)?.fencingToken??0)+1;
+      this.leases.delete(id);this.fences.set(id,token);
+      return token;
+    });
+    return ()=>ids.every((id,i)=>!this.leases.has(id)&&this.fences.get(id)===markers[i]);
+  }
+
   /** Host-only output admission. A stale release cannot remove a successor owner. */
   acquire(sessionId:string,ownerEndpointId:string,leaseId:string,expiresAt:string,now=Date.now()):AudioOwnershipLease {
     const expiry=Date.parse(expiresAt);

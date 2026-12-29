@@ -41,6 +41,8 @@ test('an authenticated text declaration pauses private conversation before histo
  const p=await snapshot(f);
  assert.equal(p.privateAllowed,false);assert.equal(p.classification,'shared');assert.equal(p.expiresAt,null);
  assert.equal((await post(f,'Tell me a secret.')).status,403);
+ assert.equal((await f.request('/api/runtime/v1/messages',{assistantId:f.assistantId,userInput:'Continue.'})).status,403);
+ assert.equal((await f.request('/api/admin/v1/assistants/'+f.assistantId+'/memories')).status,403);
  assert.equal(f.calls.inference,0);
  const s=await (await f.request('/api/runtime/v1/session-context')).json();
  const resume=await f.request(privacy,{operation:'unlock',operationId:randomUUID(),declarationId:randomUUID(),
@@ -169,4 +171,45 @@ test('an incomplete recognition stream cannot create a declaration or a turn',as
  await wait(()=>voice.events.some(e=>e.event?.payload.state==='failed'));
  assert.equal((await snapshot(f)).privateAllowed,true);
  assert.equal(f.calls.inference,0);assert.equal(f.calls.tts,0);assert.equal(f.rows().length,0);
+});
+
+
+test('shared legacy session stays private-data restricted when a saved desktop is first read',async t=>{
+ const f=await fixture();t.after(()=>f.close());
+ await f.signIn();
+ const saved=await f.request('/api/runtime/v1/session-context',{expectedRevision:0,bindingKey:randomUUID(),
+  mode:'audio',audienceScope:'authenticatedSession'});
+ assert.equal(saved.status,200);
+ const declare=await f.request('/api/runtime/v1/audience',{mode:'shared',seconds:60});
+ assert.equal(declare.status,200);
+ const shared=await declare.json();
+ assert.equal(shared.privateAllowed,false);
+ for(let attempt=0;attempt<2;attempt++){
+  const read=await snapshot(f);
+  assert.equal(read.privateAllowed,false);assert.equal(read.personalSessionState,'locked');
+  assert.equal(read.classification,'shared');assert.equal(read.expiresAt,shared.expiresAt);
+  assert.equal((await f.request('/api/admin/v1/assistants/'+f.assistantId)).status,403);
+  assert.equal((await f.request('/api/runtime/v1/memory?assistantId='+f.assistantId)).status,403);
+  assert.equal((await f.request('/api/runtime/v1/messages',{assistantId:f.assistantId,userInput:'Continue.'})).status,403);
+  assert.equal(f.calls.inference,0);
+ }
+});
+
+
+test('one audience reading supplies both permission and revision for a rendered context',async t=>{
+ const f=await fixture();t.after(()=>f.close());
+ const actor=f.app.localAuth.hostSessionContext(f.owner.sessionId);
+ const audience=f.app.audienceFor(actor),read=audience.snapshot.bind(audience);
+ let calls=0;
+ t.mock.method(audience,'snapshot',identity=>{
+  const snapshot=read(identity);
+  calls++;
+  return {...snapshot,revision:100+calls,privateAllowed:calls===1};
+ });
+ const render=()=>f.app.runtimeSelfContext('activeForSession','sessionEndpoint',actor);
+ const first=render();
+ assert.equal(first.audienceScope,'authenticatedSession');assert.equal(first.audienceRevision,101);
+ assert.equal(calls,1);
+ const next=render();assert.equal(next.audienceScope,'unknown');assert.equal(next.audienceRevision,102);
+ assert.equal(calls,2);assert.notEqual(first.sourceRevision,next.sourceRevision);
 });

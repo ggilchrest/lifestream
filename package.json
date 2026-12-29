@@ -12,12 +12,14 @@
     "test": "node --test --test-concurrency=4 --experimental-transform-types tests/**/*.test.ts packages/**/*.test.ts apps/**/*.test.ts",
     "runtime:check:mac": "node --experimental-transform-types scripts/check-mac-local-profile.mjs",
     "typecheck": "tsc -b --pretty false apps/server packages/contracts packages/runtime packages/providers-fixture packages/providers-voxcpm packages/providers-nemo-speech packages/providers-moonshine packages/providers-ollama packages/providers-pwce packages/providers-sglang packages/storage-sqlite packages/providers-bizhawk",
+    "test:application-js": "node scripts/ci-application.mjs test-js",
+    "test:daily": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/*.test.mjs",
     "test:browser-surface": "node --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/*.test.mjs",
     "candidate": "node --experimental-transform-types scripts/start-candidate.mjs",
     "desktop": "electron apps/desktop/main.cjs",
     "desktop:package": "node scripts/package-desktop.mjs",
     "desktop:package:windows": "node scripts/package-desktop-windows.mjs",
-    "test:desktop": "node --test apps/desktop/test/*.test.mjs"
+    "test:desktop": "node --experimental-transform-types --test --test-concurrency=2 apps/desktop/test/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

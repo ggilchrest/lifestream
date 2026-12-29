@@ -177,3 +177,31 @@ test("VoxCPM preserves the accepted-batch boundary if cancellation arrives durin
   assert.deepEqual(events.map(e => e.kind), ["preAudio", "data", "data", "terminal"]);
   assert.equal(events.at(-1)?.outcome, "succeeded");
 });
+
+test('voice modes are reprobed against the exact loaded provider and combined support needs its own affirmative claim',async()=>{
+ const identity={runtimeRevision:'r',modelRevision:'m',mappingRevision:'voxcpm2-map-3'};
+ let ready={...identity},combined=false,description=true,replace=false,requests=0;
+ const provider=new VoxCpmProvider({baseUrl:'http://fixture.invalid',voiceBundleKey:'fixture',voiceBundleRevision:1,...identity,
+  fetch:async url=>{
+   requests++;
+   if(String(url).endsWith('/readyz'))return Response.json(ready);
+   if(replace)ready={...ready,modelRevision:'changed'};
+   return Response.json({voiceDesignControl:description?'voxcpm.voice-design.v1':'no',
+    voiceReferenceControl:'voxcpm.voice-reference.v1',
+    ...(combined?{voiceCombinedControl:'voxcpm.combined.v1'}:{})});
+  }});
+ const first=await provider.probeConditioning();
+ assert.equal(first.ready,true);assert.equal(first.controls.reference,true);assert.equal(first.combined,false);
+ combined=true;
+ assert.equal((await provider.probeConditioning()).combined,true);
+ description=false;
+ const changed=await provider.probeConditioning();
+ assert.equal(changed.combined,false);assert.equal(changed.controls.description,false);
+ description=true;replace=true;
+ const expired=await provider.probeConditioning();
+ assert.equal(expired.ready,false);assert.equal(expired.controls.reference,false);
+ assert.equal((await provider.probeConditioning()).ready,false);
+ const prior=requests;
+ await assert.rejects(()=>provider.probeConditioning(AbortSignal.abort()));
+ assert.equal(prior,requests);
+});

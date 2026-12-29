@@ -1,3 +1,4 @@
+import {confirmCondition} from './fixtures/urgent-source.ts';
 import {URGENT_AWAY_SIMULATION_NOTICE} from '../src/runtime/urgent-away.ts';
 import type {PwceCondition,PwceConditionResponse} from '@lifestream/providers-pwce';
 import {Database,TelegramPairingRepository} from '@lifestream/storage-sqlite';
@@ -27,7 +28,7 @@ const wait=async(check:()=>boolean|Promise<boolean>)=>{for(let i=0;i<200;i++){if
 test('non-admin subscriber consents to redacted alerts; owner controls classes and only recipient acknowledges',{timeout:30000},async t=>{
  const binding={sourceRef:'source',eventClass:'critical-condition',worldRef:'world',siteRef:'site',zoneRef:'zone',label:'Private zone'},conditions:PwceCondition[]=[],sent:{chat:string;text:string}[]=[];let snapshots=0,authority=true,enabled=true;
  const response=(operation:'snapshot'|'changes',cursor=0):PwceConditionResponse=>({profileId:'synthetic',profileVersion:'1.0.0',operation,status:'ok',evaluatedAt:new Date().toISOString(),conditions:structuredClone(conditions.slice(cursor)),nextCursor:conditions.length,hasMore:false,resyncReason:null,acknowledgment:null,replay:true});
- const telegram:TelegramHostOptions={botId:'9999',token:()=>undefined,enabled:()=>enabled,transport:{verify:async()=>{},updates:async offset=>({messages:[],nextOffset:offset}),send:async(chat,text)=>{sent.push({chat,text});return {status:'accepted',messageId:sent.length};}},alerts:{pollIntervalMs:250,source:{snapshot:async()=>{snapshots++;return response('snapshot');},changes:async cursor=>response('changes',cursor)},authority:(b,s)=>({scope:{assistantId:b.assistantId,endpointId:s.endpointId,sessionId:s.sessionId,environment:'synthetic',authorityContextRef:{providerRef:'synthetic-authority',contextId:b.subscriptionId,revision:1}},current:()=>authority,dispatch:async r=>({invocationId:r.invocationId,status:authority?'admitted':'denied',grantRevision:1})})}};
+ const telegram:TelegramHostOptions={botId:'9999',token:()=>undefined,enabled:()=>enabled,transport:{verify:async()=>{},updates:async offset=>({messages:[],nextOffset:offset}),send:async(chat,text)=>{sent.push({chat,text});return {status:'accepted',messageId:sent.length};}},alerts:{pollIntervalMs:250,source:{acknowledge:confirmCondition,snapshot:async()=>{snapshots++;return response('snapshot');},changes:async cursor=>response('changes',cursor)},authority:(b,s)=>({scope:{assistantId:b.assistantId,endpointId:s.endpointId,sessionId:s.sessionId,environment:'synthetic',authorityContextRef:{providerRef:'synthetic-authority',contextId:b.subscriptionId,revision:1}},current:()=>authority,dispatch:async r=>({invocationId:r.invocationId,status:authority?'admitted':'denied',grantRevision:1})})}};
  const f=await fixture(t,telegram,{baseUrl:'http://unused.fixture',token:'fixture',worldRef:binding.worldRef,siteRef:binding.siteRef,replay:true,bindings:[binding],fetchImpl:async()=>{throw Error('No external network permitted');}}),mine='/api/runtime/v1/my-channel-pairings',away='/api/runtime/v1/urgent/away?assistantId='+f.assistantId,ownerHeaders={...f.headers};
  const ownerRead=async(body?:unknown,status=200)=>{const r=await f.request(away,body,ownerHeaders),d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d;};
  const subscription=(await f.read(f.path,f.draft())).subscriptions[0],id=subscription.id;
@@ -58,10 +59,12 @@ test('non-admin subscriber consents to redacted alerts; owner controls classes a
  enabled=false;await wait(async()=>!(await f.read(mine)).transportReady);p=(await f.read(mine,{operation:'alerts',id,expectedRevision:p.revision,alerts:false})).subscriptions[0].pairing;assert.equal(p.conversationsEnabled,true);assert.equal(p.alertsEnabled,false);p=(await f.read(mine,{operation:'enable',id,expectedRevision:p.revision,conversations:false})).subscriptions[0].pairing;assert.equal(p.conversationsEnabled,false);assert.equal(sent.length,1);
 });
 
-test('owner HTTP review issues a canonical notification grant, sends a redacted alert and revokes across restart',{timeout:30000},async t=>{
+test('owner HTTP review sends a redacted alert, revokes across restart and blocks a queued change after expiry',{timeout:30000},async t=>{
+ const clock=Date.now();t.mock.timers.enable({apis:['Date'],now:clock});
+ let hold=false,entered=false;const release=Promise.withResolvers<void>();t.after(()=>release.resolve());
  const binding={sourceRef:'source',eventClass:'critical-condition',worldRef:'world',siteRef:'site',zoneRef:'zone',label:'Synthetic zone'},conditions:PwceCondition[]=[],sent:string[]=[];let snapshots=0;
  const response=(operation:'snapshot'|'changes',cursor=0):PwceConditionResponse=>({profileId:'synthetic',profileVersion:'1.0.0',operation,status:'ok',evaluatedAt:new Date().toISOString(),conditions:structuredClone(conditions.slice(cursor)),nextCursor:conditions.length,hasMore:false,resyncReason:null,acknowledgment:null,replay:true});
- const telegram:TelegramHostOptions={botId:'9999',token:()=>undefined,enabled:()=>true,transport:{verify:async()=>{},updates:async offset=>({messages:[],nextOffset:offset}),send:async(_chat,text)=>{sent.push(text);return {status:'accepted',messageId:sent.length};}},localAlerts:{pollIntervalMs:250,source:{snapshot:async()=>{snapshots++;return response('snapshot');},changes:async cursor=>response('changes',cursor)}}};
+ const telegram:TelegramHostOptions={botId:'9999',token:()=>undefined,enabled:()=>true,transport:{verify:async()=>{},updates:async offset=>({messages:[],nextOffset:offset}),send:async(_chat,text)=>{sent.push(text);return {status:'accepted',messageId:sent.length};}},localAlerts:{pollIntervalMs:250,source:{acknowledge:confirmCondition,snapshot:async()=>{snapshots++;return response('snapshot');},changes:async cursor=>{const batch=response('changes',cursor);if(hold&&batch.conditions.length){entered=true;await release.promise;}return batch;}}}};
  const f=await fixture(t,telegram,{baseUrl:'http://unused.fixture',token:'fixture',worldRef:'world',siteRef:'site',replay:true,bindings:[binding],fetchImpl:async()=>{throw Error('No external requests permitted');}}),ownerHeaders={...f.headers},id=(await f.read(f.path,f.draft())).subscriptions[0].id,mine='/api/runtime/v1/my-channel-pairings',grantPath='/api/runtime/v1/telegram-notice-authority?'+new URLSearchParams({assistantId:f.assistantId,subscriptionId:id}),away='/api/runtime/v1/urgent/away?assistantId='+f.assistantId;
  const owner=async(path:string,body?:unknown,status=200)=>{const r=await f.request(path,body,ownerHeaders),result=await r.json();assert.equal(r.status,status,JSON.stringify(result));return result;};
  await owner(grantPath,undefined,409);
@@ -75,4 +78,23 @@ test('owner HTTP review issues a canonical notification grant, sends a redacted 
  emit();await wait(()=>sent.length===1);assert.deepEqual(sent,[URGENT_AWAY_SIMULATION_NOTICE]);assert.equal(db.connection.prepare('SELECT count(*) AS n FROM canonical_dispatch_admissions').get()!.n,1);assert.equal(db.connection.prepare('SELECT count(*) AS n FROM canonical_dispatch_claims').get()!.n,1);
  Object.assign(f.headers,ownerHeaders);await f.restart();await wait(()=>snapshots===2);await new Promise(r=>setTimeout(r,300));assert.equal(sent.length,1);assert.equal((await owner(grantPath)).current,true);
  const revoked=await owner(grantPath,{operation:'revoke',grantId:allowed.grant.grantId,expectedRevision:allowed.grant.revision});assert.equal(revoked.current,false);assert.equal(revoked.grant.status,'revoked');assert.deepEqual((await owner(away)).destinations,[]);emit();await new Promise(r=>setTimeout(r,300));assert.equal(sent.length,1);
+ // Hold a freshly queued source event. Its own lifetime remains valid when
+ // the re-reviewed host permission crosses its independent deadline.
+ const next=(await owner(grantPath,{operation:'request',expiresAt:terms.expiresAt,reviewAfter:new Date(clock+20000).toISOString()})).request;
+ const again=await owner(grantPath,{operation:'approve',requestId:next.requestId,expectedRevision:next.revision,confirmationDigest:next.confirmationDigest});
+ assert.equal(again.current,true);
+ route=(await owner(away)).destinations[0];
+ assert.ok(route);
+ if(!route.settings.rules.some((r:{enabled:boolean})=>r.enabled)){
+  await owner(away,{operation:'configure',destinationRef:id,expectedRevision:route.settings.revision,modality:'text',
+    rules:[{sourceRef:'source',eventClass:'critical-condition',enabled:true,bypassQuietHours:false}],quietHours:null,snoozedUntil:null});
+ }
+ await wait(()=>snapshots>=3);
+ hold=true;emit();await wait(()=>entered);
+ t.mock.timers.setTime(clock+20001);
+ assert.equal((await owner(grantPath)).current,false);
+ release.resolve();await new Promise(resolve=>setTimeout(resolve,450));
+ assert.equal(sent.length,1);
+ assert.equal(db.connection.prepare('SELECT count(*) AS n FROM canonical_dispatch_admissions').get()!.n,1);
+ assert.equal(db.connection.prepare('SELECT count(*) AS n FROM telegram_notice_deliveries').get()!.n,1);
 });

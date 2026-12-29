@@ -33,7 +33,15 @@ async function fixture(t,browser,catalog=false,adaptation=false){
  const app=createLifestreamServer({config,localAuth:{stateDirectory:join(root,'safety'),installerToken},initiativeSimulation:{...(catalog?{list:()=>[...events.keys()]}:{}),resolve:(_scope,_session,id)=>events.get(id)}});await app.start();t.after(()=>app.shutdown());
  let sttCalls=0,inferenceCalls=0;const requests=[];
  app.providers.stt={async *transcribe(){sttCalls++;throw new Error('Output view must not invoke recognition');}};
- app.providers.inference={async *generate(request){inferenceCalls++;requests.push(request);yield {kind:'text',text:request.sections.find(s=>s.kind==='userInput')?.content?'Synthetic ordinary reply.':'A synthetic invitation.'};yield {kind:'done'};}};
+ app.providers.inference={async *generate(request){
+  inferenceCalls++;requests.push(request);
+  const text=request.sections.find(s=>s.kind==='userInput')?.content?'Synthetic ordinary reply.':'A synthetic invitation.';
+  if(request.sections.some(s=>s.kind==='policy'&&s.sourceRef==='policy:spoken-v1')){
+   yield {kind:'text',text:JSON.stringify({version:'voice-response/1'})+'\n'};
+   yield {kind:'text',text:JSON.stringify({channel:'speech',text})+'\n'};
+  }else yield {kind:'text',text};
+  yield {kind:'done'};
+ }};
  app.providers.tts={withoutAdmissionRetries(){return this;},async *synthesize(request){for(let sequence=0;sequence<20;sequence++)yield {kind:'data',segmentId:request.segmentId,frame:{frameId:randomUUID(),sequence,format:request.format,sampleOffset:sequence*4800,sampleCount:4800,dataBase64:Buffer.alloc(9600).toString('base64')},mappingRevision:'synthetic-playback:1'};yield {kind:'terminal',outcome:'succeeded',outputSamples:96000,frameCount:20,mappingRevision:'synthetic-playback:1',degradedDimensions:[]};}};
  const native=process.env.PLAYBACK_ELECTRON?await (await import(process.env.PLAYWRIGHT_MODULE))._electron.launch({executablePath:process.env.PLAYBACK_ELECTRON,args:['--user-data-dir='+join(root,'native-profile'),'--url',`http://127.0.0.1:${app.address().port}/control/`]}):null;if(native)t.after(()=>native.close());
  const ctx=native?native.context():await browser.newContext({viewport:{width:1360,height:960}});if(!native)t.after(()=>ctx.close());const page=native?await native.firstWindow():await ctx.newPage(),errors=[],captureRequests=[],acks=[];page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{try{const body=request.postDataJSON();if(body?.operation==='acknowledge')acks.push(body);}catch{}});
@@ -41,7 +49,9 @@ async function fixture(t,browser,catalog=false,adaptation=false){
  await page.goto(`http://127.0.0.1:${app.address().port}/control/`);await page.waitForFunction(()=>!!window.lifestreamUI);await page.locator('#auth-username').fill('owner');await page.locator('#auth-password').fill(randomUUID()+randomUUID());await page.locator('#auth-installer-token').fill(installerToken);await page.locator('#auth-setup').click();await page.waitForFunction(()=>!!window.lifestreamAuth.session);
  const seed=await page.evaluate(async settings=>{
   const req=(path,body)=>window.lifestreamAuth.request(path,body,body!==undefined),assistant=await req('/api/admin/v1/assistants',{displayName:'Synthetic Conversation'});await req(`/api/admin/v1/assistants/${assistant.assistantId}/activate`,{profileId:assistant.profile.profileId,expectedActiveRevision:null});const rel=(await req(`/api/admin/v1/assistants/${assistant.assistantId}/relationships`,{})).relationship;
-  const endpoint=(await req('/api/runtime/v1/session-context',{expectedRevision:0,mode:'audio',audienceScope:'authenticatedSession'})).endpoint,path=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${rel.relationshipId}`;
+  // Exercise the same endpoint custody as the actual Privacy & devices form.
+  const bindingKey=crypto.randomUUID();localStorage.setItem('lifestream.endpoint-key.v1',bindingKey);
+  const endpoint=(await req('/api/runtime/v1/session-context',{bindingKey,expectedRevision:0,mode:'audio',audienceScope:'authenticatedSession'})).endpoint,path=`/api/admin/v1/assistants/${assistant.assistantId}/relationships/${rel.relationshipId}`;
   const candidate=(await req(path+'/candidates',{content:'Permit a synthetic opening for this review session.',category:'declaration',contextUse:'baseline',source:'authored',sourceFamily:'synthetic-ui',uncertainty:'low',expectedRevision:rel.revision,idempotencyKey:crypto.randomUUID()})).candidate;
   await req(path+`/candidates/${candidate.candidateId}/decision`,{decision:'approved',expectedRevision:(await req(path)).relationship.revision,idempotencyKey:crypto.randomUUID()});
   settings={...settings,preset:'custom',proactiveness:5,dimensions:{initiative:5,warmth:5,curiosity:3,followThrough:3,persistence:0},allowedContexts:['privateAvailable'],endpointIds:[endpoint.endpointId],allowedModalities:['text','speech'],allowedKinds:['availableCheckIn'],consentRefs:[candidate.candidateId],tuning:{...settings.tuning,openingsPerHour:2,openingsPerDay:8,minimumGapSeconds:120,checkInIntervalSeconds:300}};
@@ -125,7 +135,7 @@ test('active synthetic microphone releases its track on server disclosure change
  for(const action of ['disclosure','navigation','signOut']){
   const f=await fixture(t,browser);await syntheticMicrophone(f.page);await f.page.locator('#room-mic-start').click();await f.page.locator('#room-mic-status').filter({hasText:'Microphone on'}).waitFor();
   if(action==='navigation')await f.nav('relationship');
-  else await f.page.evaluate(async action=>{const api=window.lifestreamAuth.request;if(action==='signOut')await api('/api/auth/v1/sign-out',{},true);else {const session=await api('/api/runtime/v1/session-context');await api('/api/runtime/v1/session-context',{expectedRevision:session.revision,mode:'audio',audienceScope:'unknown'},true);}},action);
+  else await f.page.evaluate(async action=>{const api=window.lifestreamAuth.request;if(action==='signOut')await api('/api/auth/v1/sign-out',{},true);else {const session=await api('/api/runtime/v1/session-context');await api('/api/runtime/v1/session-context',{bindingKey:localStorage.getItem('lifestream.endpoint-key.v1'),expectedRevision:session.revision,mode:'audio',audienceScope:'unknown'},true);}},action);
   await f.page.waitForFunction(()=>window.syntheticMicTracks.every(track=>track.readyState==='ended'));assert.equal(await f.page.locator('#room-mic-status').textContent(),'Microphone off',action);assert.equal(f.counts().inferenceCalls,0,action);assert.equal(f.counts().sttCalls,0,action);assert.deepEqual(f.errors,[],action);
  }
 });
@@ -133,7 +143,7 @@ test('active synthetic microphone releases its track on server disclosure change
 test('text opening and typed replies remain available to voice across microphone reconnects without browser history resubmission',{skip:!process.env.PLAYWRIGHT_MODULE,timeout:60000},async t=>{
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const f=await fixture(t,browser);await syntheticMicrophone(f.page);f.events.get(f.sourceEventId).modality='text';let voice=0;
  f.app.providers.stt={async *transcribe(_context,audio){for await(const frame of audio)void frame;yield {kind:'data',payload:{type:'committed',text:`Synthetic spoken continuity ${++voice}.`}};yield {kind:'terminal',outcome:'succeeded'};}};
- await f.page.evaluate(async()=>{const api=window.lifestreamAuth.request,session=await api('/api/runtime/v1/session-context');await api('/api/runtime/v1/session-context',{expectedRevision:session.revision,mode:'text',audienceScope:'authenticatedSession'},true);});
+ await f.page.evaluate(async()=>{const api=window.lifestreamAuth.request,session=await api('/api/runtime/v1/session-context');await api('/api/runtime/v1/session-context',{bindingKey:localStorage.getItem('lifestream.endpoint-key.v1'),expectedRevision:session.revision,mode:'text',audienceScope:'authenticatedSession'},true);});
  const bodies=[];f.page.on('request',r=>{if(r.url().endsWith('/api/runtime/v1/messages'))bodies.push(r.postDataJSON());});
  await f.page.locator('#room-message').fill('Synthetic typed continuity.');await f.page.locator('#room-send').click();await f.page.locator('#room-status').filter({hasText:'Reply completed'}).waitFor();
  await f.page.locator('#room-enable').click();await f.page.locator('#room-output-state').filter({hasText:'Text openings ready'}).waitFor();await f.page.locator('.room-simulation > summary').click();await f.page.locator('#room-source').fill(f.sourceEventId);await f.page.locator('#room-run').click();await f.page.locator('.room-turn-state').filter({hasText:'Endpoint accepted'}).waitFor();

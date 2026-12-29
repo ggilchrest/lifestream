@@ -1,0 +1,42 @@
+{
+  "slice": "LS-S068",
+  "status": "verified",
+  "requirements": [
+    "AS-22",
+    "R-41"
+  ],
+  "claimClass": "technical-core",
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "qualificationScope": "Recipient session and disclosure review, term limits, class opt-in and baseline, delayed queue expiry, cancellation, fixed redacted dispatch, explicit acknowledgment, uncertainty and restart.",
+  "revision": "ff706fa940e8469f67285ce5e22e467be3ff9b35",
+  "specificationRevision": "fba0b3dfe428447db288f8c781b81bdd7f5a21bd",
+  "checkedAt": "2026-12-23T12:04:43+00:00",
+  "checks": [
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{telegram-*,channel-*,urgent-*}.test.ts packages/storage-sqlite/test/{channel-*,telegram-*,urgent-*}.test.ts",
+      "result": "pass",
+      "evidence": "204/204 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "ff706fa940e8469f67285ce5e22e467be3ff9b35"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{telegram-notice-authority,telegram-notice-provider,telegram-alerts,telegram-alerts-http,urgent-away,urgent-away-http,urgent-attention,urgent-attention-http,urgent-attention-host}.test.ts packages/storage-sqlite/test/{urgent-away,urgent-attention}.test.ts",
+      "result": "pass",
+      "evidence": "143/143 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "ff706fa940e8469f67285ce5e22e467be3ff9b35"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{my-channels,channel-personal-context,channel-subscriptions}.test.mjs",
+      "result": "pass",
+      "evidence": "13/13 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "31fbcb67902cf3424a001c61a1153ff5c059a0c6"
+    }
+  ],
+  "initialFailures": [
+    "Four of fifteen initial authority/provider tests failed. A pending approval followed a changed session, unsupported terms were accepted and late or uncooperative send responses were mishandled.",
+    "One intermediate HTTP test edit installed the queue hold on the other mock route. Both cases timed out. The corrected 143-case suite and subsequent combined run passed."
+  ],
+  "exclusions": [
+    "Independent PWCE source and live delivery claims are separate. A provider acceptance is distinct from recipient acknowledgment.",
+    "Only local synthetic chat, fixture identity and controlled condition transports. No bot login, live condition enrollment, real recipients, provider calls to an outside account, production grants, activation or Human acceptance."
+  ]
+}

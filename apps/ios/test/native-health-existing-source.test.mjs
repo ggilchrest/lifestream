@@ -1,9 +1,10 @@
-import test from 'node:test';import assert from 'node:assert/strict';
+import {retainedTest} from '../scripts/qualify-current.mjs';
+import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,copyFileSync,existsSync,readdirSync} from 'node:fs';
 import {join,basename,dirname} from 'node:path';import {tmpdir} from 'node:os';import {fileURLToPath} from 'node:url';import {createHash} from 'node:crypto';import {createInterface} from 'node:readline';
 const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
 const names=['ConnectionStore','NativeTransport','NativeHealthInventory','NativeHealthPolicy','NativeHealthDelivery','NativeHealthSessionOwner','HealthKitCollector','NativeCalendarAdmission','NativeCalendarPolicy','NativeCalendarAcquisitionOwner','NativeSharedOutboxOwner','NativeHealthRuntime','NativeHealthHost','NativeHealthConnectionOwner','NativeCalendarReadPermission','NativeCalendarSourceOwner','NativeCalendarSelectionSDK','NativeProtectedCalendarStorage','NativeCalendarAppComposition'];
-test('existing remote Health setup uses original app owners with actual producer and fake device ports',{timeout:900000},async t=>{
+retainedTest('HEALTH_EXISTING_PRODUCER_FREEZE and the prior native component','existing remote Health setup uses original app owners with actual producer and fake device ports',{timeout:900000},async t=>{
  if(process.platform!=='darwin'){t.skip('Xcode/Foundation host required');return}
  const freeze=process.env.HEALTH_EXISTING_PRODUCER_FREEZE,prior=process.env.HEALTH_EXISTING_PRIOR_COMPONENT;
  assert.ok(freeze&&prior,'Supply retained actual producer freeze and immutable reviewed prior Native component; no fabricated authority');

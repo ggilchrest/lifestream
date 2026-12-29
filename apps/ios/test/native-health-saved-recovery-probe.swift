@@ -353,7 +353,10 @@ default:source.healthResumeConfiguredReturn(input:input,completion:done)}}}
     finishSaved();return
    }else{stopped=await sourceChoice(stopInput)}
    if stage=="cold-stop-write-before" || stage=="cold-stop-write-after"{
-    check(stopped["persistence"] as? String=="unconfirmed" && stopped["drain"] as? String=="pending","before/after write errors report unknown durable preference, not saved")
+    check(stopped["persistence"] as? String=="unconfirmed" && stopped["drain"] as? String=="pending","before/after write requires unconfirmed and pending. Published=\(stopped["persistence"] ?? "none") drain=\(stopped["drain"] ?? "none") runtime=\(original.savedSelectionPersistence) current=\(original.choiceSourceCurrent)")
+    check((stopped["choices"] as? [[String:Any]])?.isEmpty==true,"no selectable cached setup after ambiguous Stop")
+    let reread=source.savedHealthRecoveryStatus()
+    check(reread["persistence"] as? String=="unconfirmed" && (reread["choices"] as? [[String:Any]])?.isEmpty==true,"status refresh must retain uncertainty")
     check(stage=="cold-stop-write-before" ? currentHandle.data==before:currentHandle.data != before,"actual before/after-write outcomes preserved")
     source.setSavedHealthForeground(true);heldPage?();heldPage=nil;for _ in 0..<20{await turn()}
     check(files.opens==1 && factories==1 && currentHandle.current && original.preservesPauseHold,"ambiguous metadata write retains exact old store/owner even after real late query returns")

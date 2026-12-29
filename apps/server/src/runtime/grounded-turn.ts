@@ -65,6 +65,38 @@ const current=(input:GroundedTurnInput,lease:GroundedEvidenceLease|null)=> {
   try{return live(input)&&(!lease||lease.isCurrent());}catch{return false;}
 };
 
+// Verify one immutable group at a time. A provider that ignores cancellation
+// cannot hold the transport open or publish a delayed answer after retirement.
+async function checkedIds(
+  input:GroundedTurnInput,lease:GroundedEvidenceLease,group:readonly GroundedClause[],
+  signal:AbortSignal,eligible:()=>boolean,
+):Promise<ReadonlySet<string>|undefined>{
+  const candidates=new Set(group.map(c=>c.id));
+  if(!lease.validate)return candidates;
+  const controller=new AbortController();
+  const combined=AbortSignal.any([signal,input.signal,controller.signal]);
+  const deadline=setTimeout(()=>controller.abort(),Math.min(30_000,Math.max(1,Date.parse(input.deadlineAt)-Date.now())));
+  const guard=setInterval(()=>{if(!eligible())controller.abort();},50);
+  let dispose=()=>{};
+  try{
+    if(combined.aborted||!eligible())return;
+    const cancelled=new Promise<undefined>(resolve=>{
+      const stop=()=>resolve(undefined);
+      combined.addEventListener('abort',stop,{once:true});
+      dispose=()=>combined.removeEventListener('abort',stop);
+      if(combined.aborted)stop();
+    });
+    const result:unknown=await Promise.race([lease.validate(group,combined),cancelled]);
+    if(combined.aborted||!eligible()||!Array.isArray(result)||result.length>group.length)return;
+    const accepted=new Set<string>();
+    for(const id of result){
+      if(typeof id!=='string'||!candidates.has(id)||accepted.has(id))return;
+      accepted.add(id);
+    }
+    return accepted;
+  }catch{return;}finally{dispose();clearInterval(guard);clearTimeout(deadline);controller.abort();}
+}
+
 /** Conservative release: only independently checked text is admitted. The
  * exact checked rendering is the release unit and no citation string can
  * authorize a different proposition. Source ownership and semantic checking precede this
@@ -73,37 +105,55 @@ export function checkedGroundedTurn(input:GroundedTurnInput,lease:GroundedEviden
   const clauses:GroundedClause[]=[];
   const ids=new Set<string>();
   let bytes=0,truncated=false;
+  const duplicates=new Set<string>();
+  if(lease)for(const clause of lease.clauses){
+    if(ids.has(clause.id))duplicates.add(clause.id);
+    ids.add(clause.id);
+  }
   if(lease)for(const clause of lease.clauses){
     if(clauses.length>=MAX_CLAUSES||bytes+Buffer.byteLength(clause.text)>MAX_BYTES){truncated=true;break;}
-    if(!clause.id||ids.has(clause.id)||!clause.text.trim()||(lease.compactLaterGroups||lease.exactParagraphText?/[\x00-\x09\x0b-\x1f\x7f-\x9f]/u:/[\x00-\x1f\x7f-\x9f]/u).test(clause.text)||projectSpeech(clause.text)!==clause.text.trim().replace(/\s+/gu,' ')||!clause.sourceId||!clause.sourceRevision||!clause.locator){truncated=true;continue;}
-    ids.add(clause.id);bytes+=Buffer.byteLength(clause.text);clauses.push(Object.freeze({...clause}));
+    if(typeof clause.id!=='string'||!clause.id.trim()||duplicates.has(clause.id)||!clause.text.trim()||(lease.compactLaterGroups||lease.exactParagraphText?/[\x00-\x09\x0b-\x1f\x7f-\x9f]/u:/[\x00-\x1f\x7f-\x9f]/u).test(clause.text)||projectSpeech(clause.text)!==clause.text.trim().replace(/\s+/gu,' ')||!clause.sourceId||!clause.sourceRevision||!clause.locator){truncated=true;continue;}
+    bytes+=Buffer.byteLength(clause.text);
+    clauses.push(Object.freeze({...clause,
+      ...(clause.citation?{citation:Object.freeze({...clause.citation})}:{}),
+      ...(clause.fact?{fact:Object.freeze({...clause.fact})}:{}),
+      ...(clause.sourceLineage?{sourceLineage:Object.freeze({...clause.sourceLineage,
+        digests:Object.freeze([...clause.sourceLineage.digests])})}:{})
+    }));
   }
   const isCurrent=()=>current(input,lease);
   const verified=new Set<string>();
+  const admitted=(clause:GroundedClause)=>{
+    try{return isCurrent()&&lease?.admits(clause)===true&&isCurrent();}
+    catch{return false;}
+  };
   return {isCurrent,citationFor(text){
     if(!isCurrent())return;const clause=clauses.find(c=>c.text===text.trim());
-    if(!clause?.citation||!verified.has(clause.id)||!lease?.admits(clause))return;
+    if(!clause?.citation||!verified.has(clause.id)||!admitted(clause))return;
     return {clauseId:clause.id,sourceId:clause.sourceId,sourceRevision:clause.sourceRevision,locator:clause.locator,...clause.citation};
   },async *generate(_provider,_request,context){
     const eligible=()=>!context.signal.aborted&&isCurrent();
     const released:GroundedClause[]=[];
-    let omitted=truncated,index=0;
+    let omitted=truncated,index=0,invalidVerdict=false;
     while(index<clauses.length){
       if(!eligible())return;
       // The opening is checked alone. Later groups are bounded; the voice
       // producer may synthesize already accepted speech while these run.
       const end=lease?.compactLaterGroups?groundedGroupEnd(clauses,index,lease.semanticGroupLimit?3:6):Math.min(clauses.length,index+(index===0?1:4));
-      const group=clauses.slice(index,end);
-      let accepted:readonly string[]=[];
-      try{accepted=lease?.validate?await lease.validate(group,context.signal):group.map(c=>c.id);}catch{}
+      const group=Object.freeze(clauses.slice(index,end));
+      const accepted=await checkedIds(input,lease!,group,context.signal,eligible);
       if(!eligible())return;
+      if(!accepted){invalidVerdict=true;break;}
       for(const clause of group){
         if(!eligible())return;
-        let admitted=false;try{admitted=accepted.includes(clause.id)&&lease!.admits(clause);}catch{}
+        if(!accepted.has(clause.id)||!admitted(clause)){omitted=true;continue;}
         if(!eligible())return;
-        if(!admitted){omitted=true;continue;}
+        if(!released.length&&lease?.preface){
+          yield {kind:'text',text:lease.preface+'\n\n'};
+          if(!eligible())return;
+          if(!admitted(clause)){omitted=true;continue;}
+        }
         verified.add(clause.id);
-        if(!released.length&&lease?.preface){yield {kind:'text',text:lease.preface+'\n\n'};if(!eligible())return;}
         yield {kind:'text',text:(released.length?'\n\n':'')+clause.text};
         released.push(clause);
         await new Promise<void>(resolve=>setImmediate(resolve));
@@ -111,9 +161,15 @@ export function checkedGroundedTurn(input:GroundedTurnInput,lease:GroundedEviden
       index=end;
     }
     if(!eligible())return;
-    if(!released.length||truncated||(!lease?.coverageComplete?.()&&(omitted||!lease?.complete)))yield {kind:'text',text:released.length?'\n\n'+(lease?.gap??PARTIAL):(lease?.gap??GAP)};
+    if(invalidVerdict||!released.length||omitted||(!lease?.complete&&!lease?.coverageComplete?.())){
+      const gap=invalidVerdict?'I could not verify the remaining statements because the check returned an invalid result.':
+        lease?.gap??(released.length?PARTIAL:GAP);
+      yield {kind:'text',text:(released.length?'\n\n':'')+gap};
+    }
     if(!eligible())return;
-    try{lease?.finish?.(released);}catch{/* Optional persistence cannot add facts. */}
+    if(!invalidVerdict&&released.every(admitted)&&eligible()){
+      try{lease?.finish?.(Object.freeze([...released]));}catch{/* Optional persistence cannot add facts. */}
+    }
     if(eligible())yield {kind:'done'};
   }};
 

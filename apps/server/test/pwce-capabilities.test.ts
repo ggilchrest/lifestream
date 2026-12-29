@@ -34,7 +34,25 @@ function gateway(t){
   }
   if(u.pathname==='/gateway/v1/request'){
    const envelope={profileId:'pwce-agent-gateway.v1',profileVersion:'1.0.0',requestId:body.requestId,correlationId:body.correlationId,worldRef:body.worldRef,executionEnvironmentRef:body.executionEnvironmentRef};
-   if(body.operation==='events.subscribe')return json({...envelope,principalRef:profile.principalRef,siteRef:body.siteRef,events:[],nextCursor:body.afterCursor,resyncRequired:false,hasMore:false});
+   if(body.operation==='health.get'){
+     const at=new Date().toISOString(),two=body.siteRef==='home.two',siteRef=two?'home.two':'home.one';
+     return json({...envelope,status:two?'degraded':'healthy',stateRevision:2,evaluatedAt:at,sourceCount:1,
+       offlineSourceCount:two?1:0,unavailableSourceCount:two?1:0,sources:[{siteRef,sourceRef:'sensor.'+(two?'two':'one'),
+       lastEventTime:at,status:two?'offline':'online',lastStatusReason:two?'connection_lost':'live_events_connected'}]});
+   }
+   if(body.operation==='context.getPreparedInputs'){
+     const at=new Date().toISOString();
+     return json({...envelope,revision:'2',sourceRevision:'2',siteRef:body.siteRef,evaluatedAt:at,invalidationCursor:'0',
+       knowledgeState:'known',hasMore:false,sources:[],limitations:[],inputs:[{
+        entityRef:body.siteRef+'::person.fixture',sourceRef:'sensor.one',siteRef:body.siteRef,knowledgeState:'current',
+        property:'state',basis:'observed',evidenceRefs:['synthetic-evidence'],value:'private-location',freshnessMs:30000,
+        eventTime:at,recordedAt:at,freshnessState:'current',quality:'nominal'}]});
+   }
+   if(body.operation==='events.subscribe'){
+     const events=(state.backlog??[]).filter(item=>Number(item.cursor)>Number(body.afterCursor));
+     return json({...envelope,principalRef:profile.principalRef,siteRef:body.siteRef,events,
+       nextCursor:events.at(-1)?.cursor??body.afterCursor,resyncRequired:false,hasMore:false});
+   }
    if(body.operation==='authority.evaluate')return json({...envelope,outcome:state.previewDenied?'denied':body.approvalRequired?'approval_required':'allowed',...(body.approvalRequired?{}:{capabilityRef:descriptor.capabilityRef,effectClass:descriptor.effectClass}),rationaleCodes:['synthetic_policy'],requirements:body.approvalRequired?['runtime_human_approval']:[],limitations:[]});
    if(body.operation==='authority.getGrants'&&state.grantUnavailable)return new Response('unavailable',{status:503});
    assert.equal(body.operation,'capabilities.getSnapshot');
@@ -43,6 +61,7 @@ function gateway(t){
   }
   assert.equal(u.pathname,'/gateway/v1/events');const site=u.searchParams.get('siteRef');
   if(site===state.badSite)return new Response('unavailable',{status:503});
+  state.connectionCursors?.push(u.searchParams.get("afterCursor"));
   let controller;const stream=new ReadableStream({start(c){controller=c;streams.set(c,{site});},cancel(){streams.delete(controller);}});
   return new Response(stream,{headers:{'content-type':'text/event-stream'}});
  });
@@ -220,8 +239,17 @@ test('audience withdrawal during a PWCE preview prevents durable preparation and
 
 test('retained PWCE preparation survives an actual host restart with no authority replacement',async t=>{
  const f=await http(t);await prepareAudience(f);const body=preparationBody(),first=await f.send(preparationPath(f),body);assert.equal(first.status,201,JSON.stringify(first));
- const count=f.requests.filter(r=>r.path.endsWith('/authority')).length,port=f.app.address().port;await f.app.shutdown();
+ const port=f.app.address().port;await f.app.shutdown();
+ const start=f.requests.length;
  const reopened=createLifestreamServer({config:f.config,port,localAuth:{stateDirectory:join(f.config.storage.artifactDirectory,'../safety')}});await reopened.start();t.after(()=>reopened.shutdown());
+ // The server probes each source once at startup without an Assistant identity.
+ // No additional authority is permitted for the original action after reopening.
+ const startup=f.requests.slice(start);
+ const authorities=startup.filter(r=>r.path.endsWith('/authority'));
+ assert.equal(authorities.length,2);
+ assert.ok(authorities.every(r=>r.body.siteRefs.length===1&&!r.body.assistantRef&&!r.body.endpointRef));
+ assert.deepEqual(startup.filter(r=>r.body?.operation).map(r=>r.body.operation),['health.get','health.get']);
+ const count=f.requests.filter(r=>r.path.endsWith('/authority')).length;
  const inspect=await f.send(inspectPath(f,first.body.preparation.invocationId));assert.equal(inspect.status,200,JSON.stringify(inspect));assert.equal(inspect.body.preparation.confirmationDigest,first.body.preparation.confirmationDigest);assert.equal(f.requests.filter(r=>r.path.endsWith('/authority')).length,count);
 });
 
@@ -312,4 +340,124 @@ test('historical scope refuses foreign owners and cancels late results on invali
  const f=gateway(t),o=owner(),original=await f.discovery.withCatalog(o,call(),async lease=>lease.record),before=f.requests.length;
  await assert.rejects(f.discovery.withHistoricalScope({...o,principalId:randomUUID()},call(),original,async()=>assert.fail('foreign historical read')));assert.equal(f.requests.length,before);
  await assert.rejects(f.discovery.withHistoricalScope(o,call(),original,async()=>{f.emit('authority.revoked');await new Promise(resolve=>setImmediate(resolve));return 'late';}));
+});
+
+test('private source readiness separates a healthy primary, a disconnected secondary and effect eligibility',async t=>{
+  const f=await http(t),path=f.path+'/world-readiness';
+  assert.equal((await f.send(path,undefined,{cookie:''})).status,401);
+  assert.ok((await f.send(path)).status>=400);
+  await prepareAudience(f);
+  const reply=await f.send(path);
+  assert.equal(reply.status,200);
+  assert.equal(reply.body.status,'degraded');
+  assert.equal(reply.body.effectEligibility,'requiresDecision');
+  assert.equal(reply.body.placementEligibility,'requiresCurrentQuery');
+  assert.equal(reply.body.sources.length,2);
+  assert.equal(reply.body.sources[0].siteRef,'home.one');
+  assert.equal(reply.body.sources[0].transport,'subscribed');
+  assert.equal(reply.body.sources[0].observation,'current');
+  assert.ok(Date.parse(reply.body.sources[0].lastObservationAt));
+  assert.equal(reply.body.sources[1].transport,'offline');
+  assert.equal(reply.body.sources[1].observation,'unavailable');
+  assert.doesNotMatch(JSON.stringify(reply.body),/private-location|person\.fixture|synthetic-evidence/);
+  assert.doesNotMatch(JSON.stringify((await f.send('/health')).body),/sensor\.one|sensor\.two|home\.two|lastObservationAt|private-location/);
+  assert.equal((await f.send(path+'?site=other')).status,422);
+  assert.equal((await f.send(path,{})).status,405);
+  assert.ok(!f.requests.some(r=>r.body?.operation==='capabilities.invoke'));
+});
+
+test('changing audience during a delayed source check removes every row and timestamp',async t=>{
+  const f=await http(t),path=f.path+'/world-readiness';await prepareAudience(f);
+  const wait=Promise.withResolvers(),arrived=Promise.withResolvers();
+  f.state.hook=async op=>{if(op==='health.get'){arrived.resolve();await wait.promise;}};
+  const pending=f.send(path);
+  try{
+    await Promise.race([arrived.promise,pending.then(()=>{throw Error("No health request");})]);
+    await f.send('/api/runtime/v1/session-context',{expectedRevision:1,mode:'text',audienceScope:'unknown'});
+  }finally{wait.resolve();}
+  const reply=await pending;
+  assert.ok(reply.status>=400);
+  assert.doesNotMatch(JSON.stringify(reply.body),/home\.one|home\.two|sensor\.one|sensor\.two|lastObservationAt/);
+});
+
+test('only owner-registered action references can schedule a bounded status read and revocation cancels it',async t=>{
+ const f=gateway(t),o=owner(),ref=randomUUID(),foreign=randomUUID(),queried=[],closed=[];
+ const change=(id)=> {
+   const raw={eventId:randomUUID(),type:'action.updated',cursor:String(++f.state.sequence),sourceRevision:1,affectedRef:id,
+    watch:{siteRefs:['home.one'],principalRefs:[]},reason:'action.completed',occurredAt:new Date().toISOString(),correlationId:randomUUID()};
+   for(const [c,{site}] of f.streams)if(site==='home.one')
+     c.enqueue(new TextEncoder().encode('id: '+raw.cursor+'\nevent: action.updated\ndata: '+JSON.stringify(raw)+'\n\n'));
+ };
+ await f.discovery.withCatalog(o,call(),async lease=>{
+   lease.watchAction(ref,async(context,deadlineAt)=>{
+     assert.ok(context.isCurrent(lease.record.scope));assert.ok(Date.parse(deadlineAt)>Date.now());
+     queried.push(ref);
+     context.signal.addEventListener('abort',()=>closed.push(ref),{once:true});
+     return true;
+   });
+ });
+ change(foreign);change(ref);change(ref);
+ await new Promise(resolve=>setTimeout(resolve,50));
+ assert.deepEqual(queried,[ref]);
+ f.discovery.close();
+ change(ref);await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(queried,[ref]);assert.deepEqual(closed,[ref]);
+ assert.equal(f.requests.some(r=>['authority.authorizeDispatch','capabilities.invoke'].includes(r.body?.operation)),false);
+});
+
+test('new capability scope starts after a former grant change and still closes for the next change',async t=>{
+  const f=gateway(t),person=owner();
+  f.state.sequence=7;
+  f.state.backlog=[{eventId:randomUUID(),type:'authority.invalidated',cursor:'7',sourceRevision:2,affectedRef:f.profile.principalRef,
+    watch:{siteRefs:[],principalRefs:[f.profile.principalRef]},reason:'grant_revision_changed',occurredAt:new Date().toISOString(),correlationId:randomUUID()}];
+  f.state.connectionCursors=[];
+  const result=await f.discovery.discover(person,call());
+  assert.equal(result.tools.length,1);
+  assert.deepEqual(f.state.connectionCursors,['7','7']);
+  f.emit('authority.invalidated');
+  for(let i=0;i<30&&f.streams.size;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(f.streams.size,0);
+  assert.ok(!f.requests.some(r=>['authority.authorizeDispatch','capabilities.invoke'].includes(r.body?.operation)));
+});
+
+test('a reviewed request near stream rollover reattaches the original authority before starting bounded work',async t=>{
+  const f=gateway(t),o=owner();
+  const retained=await f.discovery.withCatalog(o,call(),async lease=>lease.record);
+  const issued=f.requests.filter(r=>r.path.endsWith('/authority')).length;
+  const opens=()=>f.requests.filter(r=>r.path.endsWith('/events')).length;
+  const before=opens();
+  const now=Date.now(),clock=t.mock.method(Date,'now',()=>now+21500);
+  try{
+    const same=await f.discovery.withCatalog(o,call(),async lease=>lease.record,retained);
+    assert.deepEqual(same,retained);
+    assert.equal(opens(),before+f.profile.siteRefs.length);
+    assert.equal(f.requests.filter(r=>r.path.endsWith('/authority')).length,issued);
+    assert.ok(!f.requests.some(r=>r.body?.operation==='capabilities.invoke'));
+  }finally{clock.mock.restore();}
+});
+
+
+test('a dropped historical connection exposes a retryable original read without replacing authority or disclosing data',async t=>{
+ const f=await http(t);await prepareAudience(f);
+ const first=await f.send(preparationPath(f),preparationBody());assert.equal(first.status,201);
+ const id=first.body.preparation.invocationId,route=f.path+'/invocations/'+id+'/status';
+ const port=f.app.address().port;await f.app.shutdown();
+ const stateDirectory=join(f.config.storage.artifactDirectory,'../safety');
+ // The operation under test may only open a journal provisioned by the host.
+ new PwceActionJournal({stateDirectory,deploymentId:f.profile.lifestreamEnvironmentId,create:true}).close();
+ const app=createLifestreamServer({config:f.config,port,pwceActionJournal:{create:false},localAuth:{stateDirectory}});
+ await app.start();t.after(()=>app.shutdown());
+ const start=f.requests.length;
+ f.state.hook=async op=>{if(op==='events.subscribe')throw Error('Synthetic disconnect');};
+ const lost=await f.send(route);
+ assert.equal(lost.status,503);assert.equal(lost.body.code,'pwce_status_unavailable');
+ assert.equal(lost.body.invocation,undefined);assert.equal(lost.body.admission,undefined);
+ f.state.hook=async()=>{};
+ const retry=await f.send(route);
+ assert.equal(retry.status,200);assert.equal(retry.body.state,'noRetainedAdmission');
+ assert.equal(retry.body.invocationId,id);assert.equal(retry.body.readOnly,true);
+ const requests=f.requests.slice(start);
+ assert.ok(requests.some(r=>r.body?.operation==='events.subscribe'));
+ assert.ok(!requests.some(r=>r.path.endsWith('/authority')||r.path.endsWith('/dispatch')||
+  ['authority.evaluate','capabilities.getSnapshot'].includes(r.body?.operation)));
 });

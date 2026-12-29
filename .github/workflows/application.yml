@@ -11,7 +11,8 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Preserve the typed lane's own limit and add a separate ten-minute JS step.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -62,19 +63,48 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Exercise server, storage and qualification JavaScript
+        run: pnpm test:application-js
+        env:
+          CI_CASE_MANIFEST: ${{ runner.temp }}/application-js-cases.json
+        timeout-minutes: 10
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: node scripts/ci-application.mjs test
         env:
           CI_CASE_MANIFEST: ${{ runner.temp }}/application-cases.json
         timeout-minutes: 20
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
+  voice-preview:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.0.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Verify the actual Swift package and native preview lifecycle
+        run: |
+          umask 077
+          export TMPDIR="$(cd "$TMPDIR" && pwd -P)"
+          node --experimental-transform-types --test --test-concurrency=1 apps/server/test/voice-derive-mobile.test.ts apps/server/test/voice-preview-build.test.mjs
+
   required:
     if: ${{ always() }}
-    needs: [validate]
+    needs: [validate, voice-preview]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require full application validation
         env:
           RESULT: ${{ needs.validate.result }}
-        run: test "$RESULT" = success
+          PREVIEW: ${{ needs.voice-preview.result }}
+        run: test "$RESULT" = success && test "$PREVIEW" = success

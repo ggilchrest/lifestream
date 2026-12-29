@@ -16,12 +16,27 @@ export function appendConversationMessage(list,{role,text,trace,append=false,gro
  trimToLimit(list);if(following)list.scrollTop=list.scrollHeight;
 }
 
-// Follow viewport changes only while the reader is already at the end.
+// Keyboard and orientation changes can queue a scroll event before the
+// ResizeObserver callback. Compare against the last painted size so a
+// shrinking viewport cannot be mistaken for the reader scrolling away.
 export function trackConversationViewport(list){
- let following=true;
- list.addEventListener('scroll',()=>{following=list.scrollHeight-list.clientHeight-list.scrollTop<=64;},{passive:true});
- const observer=new ResizeObserver(()=>{if(following)list.scrollTop=list.scrollHeight;});
- observer.observe(list);return ()=>observer.disconnect();
+ let width=list.clientWidth,height=list.clientHeight,following=true,top=list.scrollTop;
+ const pinned=()=>list.scrollHeight-list.clientHeight-list.scrollTop<=64;
+ const scrolled=()=>{
+  const resized=width!==list.clientWidth||height!==list.clientHeight;
+  if(!resized||list.scrollTop<top-1)following=pinned();
+  top=list.scrollTop;
+ };
+ const resize=()=>{
+  if(!list.clientHeight)return;
+  width=list.clientWidth;height=list.clientHeight;
+  if(following)list.scrollTop=list.scrollHeight;
+  top=list.scrollTop;
+ };
+ list.addEventListener('scroll',scrolled,{passive:true});
+ const observer=new ResizeObserver(resize);
+ observer.observe(list);
+ return ()=>{observer.disconnect();list.removeEventListener('scroll',scrolled);};
 }
 
 
@@ -41,12 +56,16 @@ export function presentTypedReply(list, trace, text, state) {
 }
 
 // Compact only the exact server-authored suffix and only after the card renders.
-export function showListReply(row, fullText, descriptor, render) {
+export function showListReply(row, fullText, descriptor, render, {restored=false}={}) {
+ const list=row.parentElement;
+ const following=list&&row===list.lastElementChild&&list.scrollHeight-list.clientHeight-list.scrollTop<=64;
  const paragraph=row.querySelector('p');
  const prior=row.querySelector('.list-surface');
  const card=document.createElement('div');card.className='list-surface';
  if(!render(card)){
-  prior?.remove();paragraph.textContent=fullText;return false;
+  prior?.remove();paragraph.textContent=fullText;
+  if(following)list.scrollTop=list.scrollHeight;
+  return false;
  }
  let lead=fullText;
  const intro=descriptor?.intro, fallback=descriptor?.fallbackText;
@@ -55,8 +74,12 @@ export function showListReply(row, fullText, descriptor, render) {
   const space=prefix&&!/\s$/.test(prefix)&&!/^\s/.test(intro)?' ':'';
   if(intro.trim())lead=prefix+space+intro;
   else if(prefix.trim())lead=prefix.trimEnd();
+  // A restored list is a fresh read. Its former plain-text equivalent
+  // can disagree with the rows and actions shown now.
+  else if(card.textContent.trim())lead=restored?'Current list':'';
  }
  paragraph.textContent=lead;
  if(prior)prior.replaceWith(card);else row.append(card);
+ if(following)list.scrollTop=list.scrollHeight;
  return true;
 }

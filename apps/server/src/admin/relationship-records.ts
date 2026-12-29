@@ -9,6 +9,7 @@ export type RelationshipRecord = {
   candidateId: string; content: string; source: string; sourceFamily: string; uncertainty: "low" | "medium" | "high";
   status: "pending" | "approved" | "rejected" | "superseded" | "forgotten"; revision: number;
   contextUse?: "baseline" | "correction" | "relevant"; builder?: ProfileCandidate; approvedUse?: ProfileCandidate["approvedUse"]; evidenceBasis?: ProfileCandidate["evidenceBasis"];
+  administrativeOrigin?:boolean;
   category?: RecordCategory; assertedBy?: string; createdAt?: string; eventAt?: string | null; sensitivity?: "personal" | "sensitive";
   sourceFamilies?: string[]; derivedFrom?: string[]; supersededBy?: string[]; annotations?: { text: string; actor: string; at: string }[];
   conflicts?: { recordId: string; status: "retained" | "resolved" }[]; salience?: "normal" | "operatorPinned";
@@ -17,7 +18,7 @@ export type RelationshipRecord = {
 };
 export class RecordOperationError extends Error { status: number; constructor(message: string, status = 422) { super(message); this.status = status; } }
 const text = (value: unknown, maximum = 4000): string => { if (typeof value !== "string" || !value.trim() || value.length > maximum) throw new RecordOperationError("Bounded nonempty text is required"); return value.trim(); };
-export function applyRecordOperation(records: RelationshipRecord[], id: string, raw: Record<string, unknown>, actor: string): { records: RelationshipRecord[]; affectedIds: string[] } {
+export function applyRecordOperation(records: RelationshipRecord[], id: string, raw: Record<string, unknown>, actor: string,subject=actor): { records: RelationshipRecord[]; affectedIds: string[] } {
   const next = structuredClone(records), target = next.find(item => item.candidateId === id);
   if (!target || target.status === "forgotten") throw new RecordOperationError("Record unavailable", 404);
   if (raw.expectedRecordRevision !== target.revision) throw new RecordOperationError("Record changed; refresh before applying", 409);
@@ -31,6 +32,7 @@ export function applyRecordOperation(records: RelationshipRecord[], id: string, 
     candidateId: randomUUID(), content, source: "reviewed-record-derivation", sourceFamily: sources[0]!.sourceFamily,
     sourceFamilies: [...new Set(sources.flatMap(item => item.sourceFamilies ?? [item.sourceFamily]))], uncertainty: sources.some(item => item.uncertainty === "high") ? "high" : target.uncertainty,
     status: target.status === "approved" ? "approved" : "pending", revision: 1, contextUse: operation === "correct" ? "correction" : target.contextUse ?? "relevant",
+    ...(subject!==actor||sources.some(item=>item.administrativeOrigin)?{administrativeOrigin:true}:{}),
     category: target.category ?? "declaration", assertedBy: actor, createdAt: now, eventAt: target.eventAt ?? null, evidenceBasis: operation === "correct" ? "userDeclaration" : target.evidenceBasis ?? "userDeclaration", sensitivity: sources.some(item => item.sensitivity === "sensitive") ? "sensitive" : "personal",
     derivedFrom: sources.map(item => item.candidateId), approvedUse: target.approvedUse ? structuredClone(target.approvedUse) : null,
     suppressed: target.suppressed ?? false, audience: target.audience ?? "authenticatedSession", trainingExcluded: true,
@@ -81,6 +83,7 @@ export function hasRetainedRecordConflict(record: RelationshipRecord): boolean {
 }
 export function recordContextContent(record: RelationshipRecord): string {
   // Qualify the evidence before the shared compiler; no new source or support is created.
+  if(record.administrativeOrigin)return '[Administrative declaration for this account. Preserve its original evidence family. Do not treat it as independent testimony.] '+record.content;
   if (record.contextUse === "correction" && record.evidenceBasis === "userDeclaration") return record.content;
   const qualifiers: string[] = [];
   if (record.category === "episode") qualifiers.push("Authored/imported account; not a verified shared event");

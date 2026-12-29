@@ -9,7 +9,6 @@ const paths = {
   person:'M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-3c0-5 16-5 16 0v3z',
   globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M2 12h20 M12 2c-6 6-6 14 0 20 6-6 6-14 0-20',
   display:'M2 3h20v14H2z M12 17v5 M8 22h8',
-  game:'M8 6h8c3 0 4 3 5 7l1 5c0 4-4 4-7-1H9c-3 5-7 5-7 1l1-5c1-4 2-7 5-7z M7 10v6 M4 13h6 M17 11h.01 M19 14h.01',
   dots:'M12 4h.01 M12 12h.01 M12 20h.01',
   plus:'M12 4v16 M4 12h16',
   up:'M12 20V4 M5 11l7-7 7 7',
@@ -18,8 +17,10 @@ const paths = {
   muted:'M3 3l18 18 M9 3a3 3 0 0 1 6 2v6 M9 9v3a3 3 0 0 0 5 2 M5 10v2a7 7 0 0 0 12 5 M19 10v2 M12 19v3',
   previewHeight:'M5 6l7 6 7-6 M5 12l7 6 7-6',
   waveform:'M3 10v4 M7.5 6v12 M12 3v18 M16.5 8v8 M21 10v4',
+  fullscreen:'M8 3H3v5 M16 3h5v5 M3 16v5h5 M16 21h5v-5',
   expand:'M15 3h6v6 M21 3l-7 7 M9 21H3v-6 M3 21l7-7',
   close:'M5 5l14 14 M5 19L19 5',
+  privacy:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
   menu:'M3 5h18 M3 12h18 M3 19h18',
   collapse:'M5 5v14 M18 5l-7 7 7 7',
 };

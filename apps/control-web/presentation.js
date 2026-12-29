@@ -32,7 +32,7 @@ export function installPresentation({anchor,api,busy,playback,identity}) {
  const shared=watchSharedAppearances({
   active:item=>!!pending||item.id===effective&&item.digest===effectiveDigest,
   visible:()=>location.hash==='#conversation'&&!document.hidden&&document.documentElement.dataset.audienceProtected!=='true',
-  read:()=>api('/api/runtime/v1/presentation'),
+  read:signal=>api('/api/runtime/v1/presentation',{signal}),
   refresh:refreshShared,
   retire:()=>{
    clear();
@@ -81,6 +81,8 @@ export function installPresentation({anchor,api,busy,playback,identity}) {
     acknowledgmentSelectionUnconfirmed=true;const next=await api('/api/runtime/v1/presentation',{method:'POST',body:JSON.stringify(body)});if(ticket!==epoch)throw new Error('The session changed before the appearance could be applied.');if(!shared.accept(next))throw Error('Appearance access changed.');snapshot=next;acknowledgmentSelectionUnconfirmed=false;syncMouth();if(busy())throw new Error('Selection saved; wait until the turn finishes, then refresh appearances.');
     const accepted=savedItem();if(!accepted||accepted.id!==target.id||accepted.digest!==target.digest)throw new Error('The effective selection changed during the save. Current display retained; refresh appearances before continuing.');
    }
+   if(candidate&&snapshot?.sharedCatalog&&(!await shared.confirm(target,snapshot.endpointId,controller.signal)||
+    controller.signal.aborted||ticket!==epoch||renderer!==runtime||busy()))throw Error('Appearance access changed.');
    if(candidate){renderer.commit(candidate);prepared.delete(candidate);effective=target.id;effectiveDigest=target.digest;}
    say(`${target.label} · ${target.manifest?.speech?'Timed mouth cues for compatible acknowledgments; ':''}${target.manifest?.capabilities.lipSync==='amplitude'||target.id==='neutral'?'Amplitude-driven mouth; no phoneme timing':'No live mouth mapping'}.`);
    if(clearOverride)select.value=target.id;

@@ -1,0 +1,62 @@
+{
+  "slice": "LS-S068",
+  "requirements": [
+    "AS-15",
+    "AS-16"
+  ],
+  "status": "verified",
+  "claimClass": "technical-core",
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "qualificationScope": "Private cards and matching text, comparison, progress, unknown data fallback, exact-item revision, lost response, cross-session refusal, competing submissions, ledger rollback, erasure and draft continuity in isolated clients.",
+  "revision": "0c992efd91164cac48af1839d3c1029e6439be1a",
+  "specificationRevision": "1222cdd75155824e8ce2c33351909909cba1d381",
+  "ownerRevisions": {
+    "composition": "86c8fae1f362c0c3d47d8ced55f25436cf9585d4",
+    "world": "3e6726ea36aec64946bd897d068a75bb575093ed",
+    "worldSpecifications": "3c4318f490234bb618ecca56edded4622c217403"
+  },
+  "checkedAt": "2026-12-23T11:47:02+00:00",
+  "checks": [
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/{chat-surface,reminder-dismiss,conversation-ui}.test.mjs apps/daily-web/test/{list-actions-browser,conversation-delivery-browser,member-chat-focus}.test.mjs apps/server/test/{conversation-delivery-http,urgent-attention-http}.test.ts packages/storage-sqlite/test/conversation-delivery.test.ts",
+      "result": "pass",
+      "evidence": "39/39 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "0c992efd91164cac48af1839d3c1029e6439be1a"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/ios/test/{structured-chat,list-presentation,native-reminder-client,reminder-notifications}.test.mjs",
+      "result": "pass",
+      "evidence": "4/4 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "0c992efd91164cac48af1839d3c1029e6439be1a"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/ios/test/{structured-chat,chat-startup,text-chat,list-presentation}.test.mjs",
+      "result": "pass",
+      "evidence": "7/7 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "c7a05dee6f373658362528565da134b0887a895d"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/ios/test/{release-assets,text-chat,list-presentation,conversation-history}.test.mjs",
+      "result": "pass",
+      "evidence": "27/27 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "84adf1665d1b3995d4c9346ae792fb729e112398"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node_modules/.bin/tsc -b --pretty false apps/server && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=1 apps/server/test/conversation-delivery-http.test.ts packages/storage-sqlite/test/conversation-delivery.test.ts apps/server/test/{list-voice-authority,list-speaker}.test.mjs",
+      "result": "pass",
+      "evidence": "23/23 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim.",
+      "revision": "23447d590f82dd24e9db2027f05eff6be527a596"
+    }
+  ],
+  "initialFailures": [
+    "Historical client accepted malformed trees or previous buttons and allowed nineteen callbacks in the negative sequence. The replacement suite permits exactly one valid click.",
+    "Initial host admitted an unissued control in both database profiles. The revision-only path could select a coincidental title. The updated HTTP tests retain the legacy exact-ID operation.",
+    "Daily repainted a stale card after a confirmed response was lost. The ready ledger mode already passed. Both modes now reconcile the current saved task.",
+    "A rolled-back stale revision was reported as an unknown effect. A specific access denial kept Send disabled. The failed race and the thirty-one minute expiry now settle without losing the draft.",
+    "The first bundled phone fixture timed out twice because it passed a byte array instead of script text through the fixture route. The working fixture uses the emitted bundle text."
+  ],
+  "exclusions": [
+    "Instrumented Chromium and macOS Foundation transport are distinct checks. No signed app or physical notifications, keyboard hardware, live speaker, deployment or Human acceptance.",
+    "The earlier renderer package test is bound to the listed source, not a signed release. No private assets or new catalog mappings were used."
+  ]
+}

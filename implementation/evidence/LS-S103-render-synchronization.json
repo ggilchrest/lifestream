@@ -1,0 +1,263 @@
+{
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-085",
+    "LS-TEST-222",
+    "LS-TEST-223"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "method": "Web Audio playback sample compared with the applied pose when submitting the rendered frame",
+  "measuredAt": "2026-12-23T23:49:25.488021+00:00",
+  "command": "node --experimental-transform-types --test apps/control-web/test/presentation-speech.test.mjs",
+  "fixture": "Original generated Three.js test geometry, neutral two-pose map, paired clip and synthetic speech. Segment sample rate 48000 Hz.",
+  "platform": "macOS 27.2.1 arm64",
+  "browser": "Chrome 159.0.8154.113",
+  "node": "24.14.1",
+  "comparison": "implementation/evidence/LS-S067.json",
+  "original": "Two of the original 165 synthetic frames exceeded the 5 ms limit. The original result is preserved.",
+  "regressions": [
+    "A last-moment sample update was missed. Six changed outputs could leave a pose on the frame.",
+    "The first revision of the guard accepted an output or adapter change with the same interaction.",
+    "A body callback could still run custom speech on a released renderer."
+  ],
+  "controlledChecks": [
+    "Advance body and mouth smoothing once per draw",
+    "Refresh the selected playback sample after motion framing",
+    "Clear the mouth on interruption or changed ownership, voice, clock, mapping or playback epoch",
+    "Keep blink and gaze independent",
+    "Retire output immediately in both state and camera framing callbacks"
+  ],
+  "tests": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/presentation-core.test.mjs apps/daily-web/test/speech-timing.test.mjs",
+      "result": "pass",
+      "scope": "28 checks across the shared presenter and client sample clocks after the targeted fixes."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/control-web/test/presentation-speech.test.mjs",
+      "result": "pass",
+      "scope": "Six separate Chromium runs, 13 tests each, each run explicitly enabled the browser fixture."
+    }
+  ],
+  "attempts": [
+    {
+      "id": "u13-motion-real",
+      "startedAt": "2026-12-23T23:48:46.560377+00:00",
+      "owners": {
+        "composition": "ead3872ce974a3ee40950b5e3fff963c7a2caed6",
+        "lifestream": "32216061836071f58a58df34fef8746eb711e947",
+        "lifestreamSpecs": "4ef6412e1fcdae67d5b99328257fb067c7d6c0f8",
+        "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      },
+      "revision": "32216061836071f58a58df34fef8746eb711e947",
+      "sha256": "2f0b98733a4cde61f0ae3b87861d6e276dfa146c01c5535cad66f0cc8b9501a8",
+      "sessions": 6,
+      "counts": {
+        "tests": [
+          13,
+          13,
+          13,
+          13,
+          13,
+          13
+        ],
+        "pass": [
+          13,
+          13,
+          13,
+          13,
+          13,
+          13
+        ],
+        "fail": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "skipped": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cancelled": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "missed": 0,
+      "frames": 330,
+      "measurements": [
+        {
+          "measurement": "Web Audio sample to render submission, synthetic cue source",
+          "ordinaryFrames": 55,
+          "retiredFrames": 4,
+          "retiredApplications": 0,
+          "withdrawals": [
+            {
+              "name": "onState",
+              "frames": 3,
+              "latePoses": 0
+            },
+            {
+              "name": "followMotionAnchor",
+              "frames": 3,
+              "latePoses": 0
+            }
+          ],
+          "declaredToleranceMs": 5,
+          "firstOffsetMs": 0.0208333333332682,
+          "maxAbsoluteOffsetMs": 0.02083333333329307,
+          "maxAbsoluteDriftMs": 8.739675649849232e-13,
+          "outsideTolerance": 0,
+          "physicalOutput": false
+        },
+        {
+          "measurement": "Web Audio sample to render submission, synthetic cue source",
+          "ordinaryFrames": 55,
+          "retiredFrames": 4,
+          "retiredApplications": 0,
+          "withdrawals": [
+            {
+              "name": "onState",
+              "frames": 3,
+              "latePoses": 0
+            },
+            {
+              "name": "followMotionAnchor",
+              "frames": 3,
+              "latePoses": 0
+            }
+          ],
+          "declaredToleranceMs": 5,
+          "firstOffsetMs": 0.0208333333332682,
+          "maxAbsoluteOffsetMs": 0.020833333333328596,
+          "maxAbsoluteDriftMs": 0.0208333333332682,
+          "outsideTolerance": 0,
+          "physicalOutput": false
+        },
+        {
+          "measurement": "Web Audio sample to render submission, synthetic cue source",
+          "ordinaryFrames": 55,
+          "retiredFrames": 4,
+          "retiredApplications": 0,
+          "withdrawals": [
+            {
+              "name": "onState",
+              "frames": 3,
+              "latePoses": 0
+            },
+            {
+              "name": "followMotionAnchor",
+              "frames": 3,
+              "latePoses": 0
+            }
+          ],
+          "declaredToleranceMs": 5,
+          "firstOffsetMs": 0,
+          "maxAbsoluteOffsetMs": 0.020833333333275306,
+          "maxAbsoluteDriftMs": 0.020833333333275306,
+          "outsideTolerance": 0,
+          "physicalOutput": false
+        },
+        {
+          "measurement": "Web Audio sample to render submission, synthetic cue source",
+          "ordinaryFrames": 55,
+          "retiredFrames": 4,
+          "retiredApplications": 0,
+          "withdrawals": [
+            {
+              "name": "onState",
+              "frames": 3,
+              "latePoses": 0
+            },
+            {
+              "name": "followMotionAnchor",
+              "frames": 3,
+              "latePoses": 0
+            }
+          ],
+          "declaredToleranceMs": 5,
+          "firstOffsetMs": 0,
+          "maxAbsoluteOffsetMs": 0.020833333333257542,
+          "maxAbsoluteDriftMs": 0.020833333333257542,
+          "outsideTolerance": 0,
+          "physicalOutput": false
+        },
+        {
+          "measurement": "Web Audio sample to render submission, synthetic cue source",
+          "ordinaryFrames": 55,
+          "retiredFrames": 4,
+          "retiredApplications": 0,
+          "withdrawals": [
+            {
+              "name": "onState",
+              "frames": 3,
+              "latePoses": 0
+            },
+            {
+              "name": "followMotionAnchor",
+              "frames": 3,
+              "latePoses": 0
+            }
+          ],
+          "declaredToleranceMs": 5,
+          "firstOffsetMs": 0.0208333333332682,
+          "maxAbsoluteOffsetMs": 0.020833333333328596,
+          "maxAbsoluteDriftMs": 0.0208333333332682,
+          "outsideTolerance": 0,
+          "physicalOutput": false
+        },
+        {
+          "measurement": "Web Audio sample to render submission, synthetic cue source",
+          "ordinaryFrames": 55,
+          "retiredFrames": 4,
+          "retiredApplications": 0,
+          "withdrawals": [
+            {
+              "name": "onState",
+              "frames": 3,
+              "latePoses": 0
+            },
+            {
+              "name": "followMotionAnchor",
+              "frames": 3,
+              "latePoses": 0
+            }
+          ],
+          "declaredToleranceMs": 5,
+          "firstOffsetMs": 0,
+          "maxAbsoluteOffsetMs": 0.020833333333328596,
+          "maxAbsoluteDriftMs": 0.020833333333328596,
+          "outsideTolerance": 0,
+          "physicalOutput": false
+        }
+      ]
+    }
+  ],
+  "latestWithinDeclaredTolerance": true,
+  "technicalResult": {
+    "runs": 6,
+    "measuredFrames": 330,
+    "missed": 0,
+    "declaredLimitMs": 5,
+    "maxAbsoluteOffsetMs": 0.020833333333328596,
+    "maxAbsoluteDriftMs": 0.020833333333328596,
+    "retiredPoseApplications": 0
+  },
+  "limitations": [
+    "Clock at render submission only. No panel or loudspeaker calibration.",
+    "This controlled timing source cannot supply alignment or timing limits for the actual voice provider.",
+    "No new physical-device, provider-quality, listening or visual acceptance."
+  ]
+}

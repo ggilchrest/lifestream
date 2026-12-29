@@ -159,3 +159,64 @@ test('personal desktop defaults to the signed-in owner and respects a saved lock
  store.save(f.actor,f.key);
  assert.equal(store.defaultPersonalDesktop(f.actor,f.key),false);
 });
+
+
+test('a desktop check reads one current actor and the exact active binding on every call',async t=>{
+ const f=await fixture(t);
+ let checks=0,expired=false;
+ const prefs=new ReturningBrowserPreferences(f.db(),{
+  assertCurrent:actor=>{checks++;if(expired)throw Error('session ended');return f.auth().assertCurrent(actor,false);},
+  canUseAssistant:(actor,id)=>f.auth().canUseAssistant(actor,id),invalidate(){}
+ });
+ const current=()=>prefs.activePersonalDesktop(f.actor,f.key,f.endpoint.endpointId);
+ assert.ok(current());assert.equal(checks,1);
+ assert.ok(current());assert.equal(checks,2);
+ assert.equal(prefs.activePersonalDesktop(f.actor,randomUUID(),f.endpoint.endpointId),false);
+ assert.equal(prefs.activePersonalDesktop(f.actor,f.key,randomUUID()),false);
+ expired=true;assert.throws(current,/session ended/);
+ expired=false;
+ const account=f.actor.principalId;
+ assert.throws(()=>prefs.activePersonalDesktop({...f.actor,effectiveContext:{...f.actor.effectiveContext,
+   effectiveUserId:randomUUID()}},f.key,f.endpoint.endpointId));
+ assert.equal(f.actor.principalId,account);
+ prefs.lock(f.actor,f.key,true);
+ assert.equal(current(),false);
+ const authority=prefs.read(f.actor,f.key);
+ assert.ok(authority&&['locked','revoked'].includes(authority.state));
+});
+
+
+test('active desktop permission needs the current session settings and registered endpoint revision together',async t=>{
+ const f=await fixture(t),prefs=f.store(),db=f.db().connection;
+ const current=()=>prefs.activePersonalDesktop(f.actor,f.key,f.endpoint.endpointId);
+ assert.equal(current(),true);
+ const bump=db.prepare('UPDATE session_endpoint_settings SET configuration_revision=configuration_revision+? WHERE session_id=?');
+ bump.run(1,f.actor.sessionId);assert.equal(current(),false);
+ bump.run(-1,f.actor.sessionId);assert.equal(current(),true);
+ db.prepare("UPDATE interaction_endpoints SET health='unavailable' WHERE endpoint_id=?").run(f.endpoint.endpointId);
+ assert.equal(current(),false);
+ db.prepare("UPDATE interaction_endpoints SET health='healthy' WHERE endpoint_id=?").run(f.endpoint.endpointId);
+ assert.equal(current(),true);
+ db.prepare('DELETE FROM session_endpoint_settings WHERE session_id=?').run(f.actor.sessionId);
+ assert.equal(current(),false);
+});
+
+test('repeated private desktop checks reuse only prepared statements and query all live binding values',async t=>{
+ const f=await fixture(t),db=f.db();
+ let direct=0;
+ const connection=new Proxy(db.connection,{get(target,key){
+  if(key==='prepare')return sql=>{direct++;return target.prepare(sql);};
+  return Reflect.get(target,key,target);
+ }});
+ const prefs=new ReturningBrowserPreferences({
+  connection,readGet:db.readGet.bind(db),readAll:db.readAll.bind(db)
+ },{assertCurrent:actor=>f.auth().assertCurrent(actor,false)});
+ const current=()=>prefs.activePersonalDesktop(f.actor,f.key,f.endpoint.endpointId);
+ assert.ok(current());assert.ok(current());
+ db.connection.prepare("UPDATE interaction_endpoints SET health='unavailable' WHERE endpoint_id=?").run(f.endpoint.endpointId);
+ assert.equal(current(),false);
+ db.connection.prepare("UPDATE interaction_endpoints SET health='healthy' WHERE endpoint_id=?").run(f.endpoint.endpointId);
+ assert.ok(current());
+ f.store().lock(f.actor,f.key,true);assert.equal(current(),false);
+ assert.equal(direct,0);
+});

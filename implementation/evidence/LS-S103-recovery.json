@@ -1,0 +1,541 @@
+{
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-042",
+    "LS-TEST-043",
+    "LS-TEST-222",
+    "LS-TEST-224"
+  ],
+  "claimClass": "softwareIntegration",
+  "status": "implementationCompleteVerificationPending",
+  "technicalClaim": "Signed-in loopback Desktop and application with controlled encrypted recovery, two storage formats and two readers.",
+  "method": "Use the local rollback rehearsal in composition’s PAIRED_RECOVERY.md with both the offline desktop and earlier reader enabled.",
+  "command": "node --experimental-transform-types --test integration/paired-recovery.test.mjs",
+  "full": {
+    "predeclared": {
+      "kind": "isolated-cutover-v1",
+      "createdAt": "2026-12-24T14:19:23.789181+00:00",
+      "profile": "assistant-integrated",
+      "primary": "disposable candidate",
+      "owners": {
+        "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "lifestream": "94d0e531d1ccde599a3bfa3c82b590e80b19f620",
+        "lifestreamSpecs": "a78ce270b89b0491bcdffd4f40a44738dd3dc517",
+        "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      },
+      "references": {
+        "lifestream": "18eef116b419a4d7c109765b3e02578860d95bf7",
+        "composition": "fb4be75ecfcd1cac2a4abe3538baf3f60e02d431",
+        "pwce": "6a381fd377d59bd193c25bcaa5d32ddb04109187"
+      },
+      "backend": "sqlite",
+      "secondaryCase": "legacy JSON",
+      "compatibility": [
+        "conversation-delivery-objects/1",
+        "message-reactions-combined/1",
+        "World schema 1"
+      ],
+      "preserve": [
+        "prior checkout",
+        "headless image",
+        "current safety",
+        "existing workspace files"
+      ],
+      "activation": false,
+      "automaticDispatch": false,
+      "failure": "retain candidate and stop at private quarantine",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+      "restore": "Separate disposable APFS, temporary key, independent action and privacy records, retired writer, copied volume, earlier and current readers. No service restart or promotion.",
+      "contract": "Action comparison v1, independent operation digest v2, paired archive v1.2, declared application migration inventories. Deny a changed approval or settled effect absent from the generation.",
+      "source": {
+        "browser": "isolated Chromium",
+        "desktop": "synthetic Linux editor on x86-64 emulation",
+        "account": "one generated account with two local sign-ins",
+        "capture": "one permitted workspace only, no device input"
+      },
+      "objectives": {
+        "maxRestoreMs": 180000,
+        "maxSnapshotAgeMs": 172800000,
+        "clock": "controlled cadence, real elapsed recovery time"
+      },
+      "checks": [
+        "start in observation",
+        "one active controller throughout backup",
+        "one more edit to the workspace file after backup",
+        "withdraw keyboard and input lease",
+        "retire application writer",
+        "verify post-snapshot privacy, policy, deduplication and pending reminder",
+        "reject stale input and read the latest file on a new grant",
+        "newer action stops restore until a new generation"
+      ],
+      "restic": "restic 0.20.0 compiled with go1.27.4 on darwin/arm64"
+    },
+    "registeredDigest": "45b4093372579cb1e4295ed833f153c2c83ff656be7fed1af93a03ae510e53aa",
+    "counts": {
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "logSha256": "2fd261cdcd3711887cf379894267930144fe4fdf3bb295e5d23a7b8821e77e98",
+    "runId": "q11-recovery",
+    "endedAt": "2026-12-24T14:26:14.544422+00:00",
+    "active": {
+      "generationId": "5fd735d4-ca01-44fa-8a59-ddda2a60d4e5",
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+      "version": "159.0.8154.113",
+      "previousReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "backupMs": 19946,
+      "restoreMs": 15490,
+      "olderMs": 13480,
+      "elapsedMs": 63331,
+      "qualifiedOwner": true,
+      "desktop": {
+        "heldAtSnapshot": true,
+        "heldInputReleased": true,
+        "staleInputRefused": true,
+        "originalEpoch": 1,
+        "newEpoch": 2,
+        "newerFileReadBack": true,
+        "isolatedCopy": true
+      },
+      "reminder": "acknowledged",
+      "results": 1,
+      "saving": false,
+      "forgotten": true,
+      "automaticCalls": 0,
+      "originalAttempt": "same",
+      "additionalCalls": 0,
+      "reactivated": false
+    },
+    "stores": {
+      "sqlite": {
+        "backend": "sqlite",
+        "plan": "delivery",
+        "generationId": "27e75bb0-c54d-46a7-aaa8-93dc7955e841",
+        "snapshotId": "fea01f9c92f25b1b30eb0df7be321dc4b4df4f9116ce50f8f499916d4f148434",
+        "verified": {
+          "application": {
+            "forgotten": true,
+            "reminder": "acknowledged",
+            "results": 1,
+            "saving": false,
+            "quarantined": true,
+            "freshSignIn": true,
+            "initialAudience": "protected",
+            "deliveries": 0,
+            "objectHeld": true,
+            "desktopHeld": true
+          },
+          "producer": {
+            "attemptIdentity": "same",
+            "initialCalls": 1,
+            "additionalCalls": 0,
+            "incident": "expired",
+            "backend": "sqlite",
+            "quarantined": true
+          }
+        },
+        "ageMs": 86400000,
+        "elapsedMs": 10436,
+        "pending": 2,
+        "objectives": {
+          "maxSnapshotAgeMs": 172800000,
+          "maxRestoreMs": 180000,
+          "ageWithinObjective": true,
+          "restoreWithinObjective": true
+        },
+        "backupMs": 17237,
+        "fullCheck": "full-data-and-owner-readback",
+        "isolatedDrill": true,
+        "physicalCustody": false
+      },
+      "json": {
+        "backend": "json",
+        "plan": "combined",
+        "generationId": "5e284ed8-50ba-4396-95cf-ef679340395a",
+        "snapshotId": "08d2b779a450e4029bda8449a1ce0aa68bd71545429d252e2d2ca96f2dfe60aa",
+        "verified": {
+          "application": {
+            "forgotten": true,
+            "reminder": "acknowledged",
+            "results": 1,
+            "saving": false,
+            "quarantined": true,
+            "freshSignIn": true,
+            "initialAudience": "protected",
+            "deliveries": 0,
+            "objectHeld": false,
+            "desktopHeld": false
+          },
+          "producer": {
+            "attemptIdentity": "same",
+            "initialCalls": 1,
+            "additionalCalls": 0,
+            "incident": "expired",
+            "backend": "json",
+            "quarantined": true
+          }
+        },
+        "ageMs": 0,
+        "elapsedMs": 9656,
+        "pending": 1,
+        "objectives": {
+          "maxSnapshotAgeMs": 172800000,
+          "maxRestoreMs": 180000,
+          "ageWithinObjective": true,
+          "restoreWithinObjective": true
+        },
+        "backupMs": 9723,
+        "fullCheck": "full-data-and-owner-readback",
+        "isolatedDrill": true,
+        "physicalCustody": false
+      }
+    },
+    "previous": {
+      "previousReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "consistency": "same",
+      "generationId": "27e75bb0-c54d-46a7-aaa8-93dc7955e841",
+      "elapsedMs": 12328,
+      "recoveredReminder": "acknowledged",
+      "desktopHeld": true,
+      "automaticCalls": 0
+    },
+    "laterAction": {
+      "lateAction": "succeeded",
+      "olderCopy": "refused",
+      "worldActions": "matched",
+      "uniqueCalls": 1,
+      "additionalCalls": 0,
+      "generationId": "d6003843-87d6-4c51-b631-5c722dca94c5"
+    }
+  },
+  "individual": [
+    {
+      "predeclared": {
+        "kind": "isolated-cutover-v1",
+        "createdAt": "2026-12-23T23:21:22.719540+00:00",
+        "profile": "assistant-integrated",
+        "primary": "disposable candidate",
+        "owners": {
+          "composition": "ead3872ce974a3ee40950b5e3fff963c7a2caed6",
+          "lifestream": "7ea66d545ced0bfd419b5db6d7ae7ff57ce263d9",
+          "lifestreamSpecs": "4ef6412e1fcdae67d5b99328257fb067c7d6c0f8",
+          "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+          "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+        },
+        "references": {
+          "lifestream": "18eef116b419a4d7c109765b3e02578860d95bf7",
+          "composition": "fb4be75ecfcd1cac2a4abe3538baf3f60e02d431",
+          "pwce": "6a381fd377d59bd193c25bcaa5d32ddb04109187"
+        },
+        "backend": "sqlite",
+        "secondaryCase": "legacy JSON",
+        "compatibility": [
+          "conversation-delivery-objects/1",
+          "message-reactions-combined/1",
+          "World schema 1"
+        ],
+        "preserve": [
+          "prior checkout",
+          "headless image",
+          "current safety",
+          "existing workspace files"
+        ],
+        "activation": false,
+        "automaticDispatch": false,
+        "failure": "retain candidate and stop at private quarantine",
+        "image": "sha256:34638ad752170c8568602aed5a2cab7f6eb6e7de2cbfe03eb4fe8ea75d530ccf",
+        "restore": "Separate disposable APFS, temporary key, independent action and privacy records, retired writer, copied volume, earlier and current readers. No service restart or promotion.",
+        "contract": "Action comparison v1, independent operation digest v2, paired archive v1.2, declared application migration inventories. Deny a changed approval or settled effect absent from the generation.",
+        "source": {
+          "browser": "isolated Chromium",
+          "desktop": "synthetic Linux editor on x86-64 emulation",
+          "account": "one generated account with two local sign-ins",
+          "capture": "one permitted workspace only, no device input"
+        },
+        "objectives": {
+          "maxRestoreMs": 180000,
+          "maxSnapshotAgeMs": 172800000,
+          "clock": "controlled cadence, real elapsed recovery time"
+        },
+        "checks": [
+          "start in observation",
+          "one active controller throughout backup",
+          "one more edit to the workspace file after backup",
+          "withdraw keyboard and input lease",
+          "retire application writer",
+          "verify post-snapshot privacy, policy, deduplication and pending reminder",
+          "reject stale input and read the latest file on a new grant",
+          "newer action stops restore until a new generation"
+        ],
+        "restic": "restic 0.20.0 compiled with go1.27.4 on darwin/arm64"
+      },
+      "registeredDigest": "7290f76b0d49f2e7bbdacc34c30632d27c347d3f30d48e721be1605e2b060183",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "logSha256": "c2b0b5272faa0897fc9a6e612495614c3116b523db97aaf73b14de51b8b51ad9",
+      "runId": "q3-real-a",
+      "endedAt": "2026-12-23T23:25:12.198802+00:00",
+      "active": {
+        "generationId": "f40d5d44-6fae-41a2-8cb4-8b587ad6839f",
+        "image": "sha256:34638ad752170c8568602aed5a2cab7f6eb6e7de2cbfe03eb4fe8ea75d530ccf",
+        "version": "159.0.8154.113",
+        "previousReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+        "backupMs": 6896,
+        "restoreMs": 6409,
+        "olderMs": 6353,
+        "elapsedMs": 35290,
+        "qualifiedOwner": true,
+        "desktop": {
+          "heldAtSnapshot": true,
+          "heldInputReleased": true,
+          "staleInputRefused": true,
+          "originalEpoch": 1,
+          "newEpoch": 2,
+          "newerFileReadBack": true,
+          "isolatedCopy": true
+        },
+        "reminder": "acknowledged",
+        "results": 1,
+        "saving": false,
+        "forgotten": true,
+        "automaticCalls": 0,
+        "originalAttempt": "same",
+        "additionalCalls": 0,
+        "reactivated": false
+      }
+    }
+  ],
+  "releaseBoundary": "The reference application is a reader on a separate copy after recovery. It never writes to the current installation. No pair is activated.",
+  "earlierResults": [
+    "The older simulated controller and separate Linux host checks are retained under LS-S036 and LS-S101.",
+    "An earlier independent application export was unchanged after a later action result. The current owner compares original attempts, later observations and committed chat effects on restore.",
+    "Earlier World recovery could not compare a selected backup with the current action result. The read-only owner now compares actions, approvals and object records before and after recovery.",
+    "The legacy JSON owner could create an empty file on a read-only check. Both missing storage formats must now stay absent.",
+    "An early compatibility test used the live primary in place of an archived copy and correctly failed the retained push-registration check. The test now verifies that refusal before checking a detached copy."
+  ],
+  "controlledFaults": [
+    "Mismatched backend, repository identity or key",
+    "Changed stage files and absent owner payload",
+    "Interrupted promotion",
+    "Expired older generation and stale privacy export",
+    "Later completed action outside selected generation",
+    "Installation already moved",
+    "Held modifier on transport loss and input from the prior session on two writer epochs"
+  ],
+  "limits": [
+    "Disposable local APFS volume on shared hardware, temporary key, no off-site storage claim.",
+    "Synthetic cadence and operator-run tests only. No scheduled job or live disaster recovery.",
+    "Synthetic profile, chat and device. No physical microphone, camera, alert, external messaging or device control.",
+    "No deployment, live cutover, operator custody or Human acceptance."
+  ],
+  "earlierCompleteDrill": {
+    "predeclared": {
+      "kind": "isolated-cutover-v1",
+      "createdAt": "2026-12-23T23:39:03.599052+00:00",
+      "profile": "assistant-integrated",
+      "primary": "disposable candidate",
+      "owners": {
+        "composition": "ead3872ce974a3ee40950b5e3fff963c7a2caed6",
+        "lifestream": "1a19b29a41be673d627817f5d368b564174fe26a",
+        "lifestreamSpecs": "4ef6412e1fcdae67d5b99328257fb067c7d6c0f8",
+        "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      },
+      "references": {
+        "lifestream": "18eef116b419a4d7c109765b3e02578860d95bf7",
+        "composition": "fb4be75ecfcd1cac2a4abe3538baf3f60e02d431",
+        "pwce": "6a381fd377d59bd193c25bcaa5d32ddb04109187"
+      },
+      "backend": "sqlite",
+      "secondaryCase": "legacy JSON",
+      "compatibility": [
+        "conversation-delivery-objects/1",
+        "message-reactions-combined/1",
+        "World schema 1"
+      ],
+      "preserve": [
+        "prior checkout",
+        "headless image",
+        "current safety",
+        "existing workspace files"
+      ],
+      "activation": false,
+      "automaticDispatch": false,
+      "failure": "retain candidate and stop at private quarantine",
+      "image": "sha256:34638ad752170c8568602aed5a2cab7f6eb6e7de2cbfe03eb4fe8ea75d530ccf",
+      "restore": "Separate disposable APFS, temporary key, independent action and privacy records, retired writer, copied volume, earlier and current readers. No service restart or promotion.",
+      "contract": "Action comparison v1, independent operation digest v2, paired archive v1.2, declared application migration inventories. Deny a changed approval or settled effect absent from the generation.",
+      "source": {
+        "browser": "isolated Chromium",
+        "desktop": "synthetic Linux editor on x86-64 emulation",
+        "account": "one generated account with two local sign-ins",
+        "capture": "one permitted workspace only, no device input"
+      },
+      "objectives": {
+        "maxRestoreMs": 180000,
+        "maxSnapshotAgeMs": 172800000,
+        "clock": "controlled cadence, real elapsed recovery time"
+      },
+      "checks": [
+        "start in observation",
+        "one active controller throughout backup",
+        "one more edit to the workspace file after backup",
+        "withdraw keyboard and input lease",
+        "retire application writer",
+        "verify post-snapshot privacy, policy, deduplication and pending reminder",
+        "reject stale input and read the latest file on a new grant",
+        "newer action stops restore until a new generation"
+      ],
+      "restic": "restic 0.20.0 compiled with go1.27.4 on darwin/arm64"
+    },
+    "registeredDigest": "dd78f5291827b0d76d974ffca474b9c4502d5e635bc7796d5e5ad7336bb7bd76",
+    "counts": {
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "logSha256": "30e1fa1a7c27b8cc1b69dc4c381176714816eea22e3f91fd81c8d6de2a08b9ec",
+    "runId": "q3-paired-full-a",
+    "endedAt": "2026-12-23T23:43:19.423366+00:00",
+    "active": {
+      "generationId": "6f1cb6dd-226b-4bed-b80e-e972a81bf1ab",
+      "image": "sha256:34638ad752170c8568602aed5a2cab7f6eb6e7de2cbfe03eb4fe8ea75d530ccf",
+      "version": "159.0.8154.113",
+      "previousReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "backupMs": 6925,
+      "restoreMs": 6306,
+      "olderMs": 6356,
+      "elapsedMs": 34480,
+      "qualifiedOwner": true,
+      "desktop": {
+        "heldAtSnapshot": true,
+        "heldInputReleased": true,
+        "staleInputRefused": true,
+        "originalEpoch": 1,
+        "newEpoch": 2,
+        "newerFileReadBack": true,
+        "isolatedCopy": true
+      },
+      "reminder": "acknowledged",
+      "results": 1,
+      "saving": false,
+      "forgotten": true,
+      "automaticCalls": 0,
+      "originalAttempt": "same",
+      "additionalCalls": 0,
+      "reactivated": false
+    },
+    "stores": {
+      "sqlite": {
+        "backend": "sqlite",
+        "plan": "delivery",
+        "generationId": "4ce2a5f3-fc09-490a-a78c-a66be89535f6",
+        "snapshotId": "d30e22b71a1963fbec3c63972c778d5e146b7e9bfc5b1b4eee68a6aa8d68b939",
+        "verified": {
+          "application": {
+            "forgotten": true,
+            "reminder": "acknowledged",
+            "results": 1,
+            "saving": false,
+            "quarantined": true,
+            "freshSignIn": true,
+            "initialAudience": "protected",
+            "deliveries": 0,
+            "objectHeld": true,
+            "desktopHeld": true
+          },
+          "producer": {
+            "attemptIdentity": "same",
+            "initialCalls": 1,
+            "additionalCalls": 0,
+            "incident": "expired",
+            "backend": "sqlite",
+            "quarantined": true
+          }
+        },
+        "ageMs": 86400000,
+        "elapsedMs": 6403,
+        "pending": 2,
+        "objectives": {
+          "maxSnapshotAgeMs": 172800000,
+          "maxRestoreMs": 180000,
+          "ageWithinObjective": true,
+          "restoreWithinObjective": true
+        },
+        "backupMs": 11600,
+        "fullCheck": "full-data-and-owner-readback",
+        "isolatedDrill": true,
+        "physicalCustody": false
+      },
+      "json": {
+        "backend": "json",
+        "plan": "combined",
+        "generationId": "346b0dd0-5448-4fcb-b221-16495e9ae5c3",
+        "snapshotId": "fb9937066b251d144289be9eb5d090cc5ac7095531e398d1dbaaf1f5a971aa1f",
+        "verified": {
+          "application": {
+            "forgotten": true,
+            "reminder": "acknowledged",
+            "results": 1,
+            "saving": false,
+            "quarantined": true,
+            "freshSignIn": true,
+            "initialAudience": "protected",
+            "deliveries": 0,
+            "objectHeld": false,
+            "desktopHeld": false
+          },
+          "producer": {
+            "attemptIdentity": "same",
+            "initialCalls": 1,
+            "additionalCalls": 0,
+            "incident": "expired",
+            "backend": "json",
+            "quarantined": true
+          }
+        },
+        "ageMs": 0,
+        "elapsedMs": 6390,
+        "pending": 1,
+        "objectives": {
+          "maxSnapshotAgeMs": 172800000,
+          "maxRestoreMs": 180000,
+          "ageWithinObjective": true,
+          "restoreWithinObjective": true
+        },
+        "backupMs": 6874,
+        "fullCheck": "full-data-and-owner-readback",
+        "isolatedDrill": true,
+        "physicalCustody": false
+      }
+    },
+    "previous": {
+      "previousReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "consistency": "same",
+      "generationId": "4ce2a5f3-fc09-490a-a78c-a66be89535f6",
+      "elapsedMs": 6246,
+      "recoveredReminder": "acknowledged",
+      "desktopHeld": true,
+      "automaticCalls": 0
+    },
+    "laterAction": {
+      "lateAction": "succeeded",
+      "olderCopy": "refused",
+      "worldActions": "matched",
+      "uniqueCalls": 1,
+      "additionalCalls": 0,
+      "generationId": "d46c4158-1985-46cd-99bc-6b79e943aa81"
+    }
+  }
+}

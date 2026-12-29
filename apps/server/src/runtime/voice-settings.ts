@@ -31,3 +31,15 @@ export function parseVoiceSettings(value: unknown): VoiceSettings {
 
 // Project an explicit reference-only choice for synthesis; never change the retained reference.
 export function synthesisReference(settings: VoiceSettings): VoiceReference | null { return settings.reference && settings.conditioningMode === "reference" ? {...settings.reference, transcript:""} : settings.reference; }
+
+export type VoiceControls={description:boolean;reference:boolean;combined?:boolean};
+
+/** Separate extensions do not prove that both can be applied to a single
+ * utterance. Transcript continuation also leaves styling to the source. */
+export function supportedConditioning(settings:VoiceSettings,controls:VoiceControls) {
+ if((settings.description||settings.seed!==0)&&!controls.description)return false;
+ if(!settings.reference)return true;
+ if(!controls.reference)return false;
+ if(!settings.description)return true;
+ return controls.combined===true&&!synthesisReference(settings)?.transcript;
+}

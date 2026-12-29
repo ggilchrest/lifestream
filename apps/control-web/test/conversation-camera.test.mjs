@@ -372,3 +372,60 @@ test('actual conversation room preserves typed replies and speech connection whe
     await page.close();
   }
 });
+test('a suspended browser cannot resume a stale lease when the timer runs late',async()=>{
+ for(const delayed of ['grant','start','renew']){
+  const f=fixture(),gate=Promise.withResolvers(),base=f.camera.api;
+  if(delayed==='start'){
+   const start=f.prepared.start;
+   f.prepared.start=async input=>{await gate.promise;return start(input);};
+  }
+  f.camera.api=async(path,options)=>{
+   const response=await base(path,options);
+   if(JSON.parse(options.body).action===(delayed==='grant'?'enable':delayed==='renew'?'renew':'unused'))await gate.promise;
+   return response;
+  };
+  const enable=f.camera.enable();
+  await flush();
+  if(delayed==='renew'){await enable;f.setNow(20100);f.camera.tick();await flush();}
+  f.setNow(60100);
+  gate.resolve();
+  await enable;await flush();
+  assert.equal(f.camera.snapshot.captureActive,false,delayed);
+  assert.equal(f.server().captureActive,false,delayed);
+  if(delayed!=='grant')assert.equal(f.track.readyState,'ended');
+ }
+});
+test('a renewal resolving after local stop cannot report capture again or clear a later request',async()=>{
+ const f=fixture(),gate=Promise.withResolvers();
+ f.running.renew=()=>gate.promise;
+ await f.camera.enable();
+ f.setNow(20200);f.camera.tick();await flush();
+ await f.camera.stop();gate.resolve();await flush();
+ assert.equal(f.camera.snapshot.captureActive,false);
+ assert.doesNotMatch(f.camera.snapshot.message,/capturing/iu);
+ assert.equal(f.camera.snapshot.currentObservationUsable,false);
+});
+
+for(const code of ['clock_uncertain','clock_challenge_invalid']){
+ test('a failed camera clock renewal stops input and requires a new review · '+code,async()=>{
+  const f=fixture();await f.camera.enable();
+  const api=f.camera.api;
+  let renewals=0;
+  f.camera.api=async(path,options)=>{
+   if(JSON.parse(options.body).action==='renew'){
+    renewals++;throw Object.assign(Error('Unknown technical detail'),{code});
+   }
+   return api(path,options);
+  };
+  f.setNow(20100);f.camera.tick();await flush();
+  assert.equal(renewals,1);
+  assert.equal(f.camera.snapshot.captureActive,false);
+  assert.equal(f.camera.snapshot.currentObservationUsable,false);
+  assert.equal(f.track.readyState,'ended');
+  assert.match(f.camera.snapshot.message,/could not confirm camera timing/i);
+  assert.doesNotMatch(f.camera.snapshot.message,/Unknown technical detail/);
+  const calls=f.calls.length;
+  f.setNow(40100);f.camera.tick();await flush();
+  assert.equal(f.calls.length,calls);assert.equal(renewals,1);
+ });
+}

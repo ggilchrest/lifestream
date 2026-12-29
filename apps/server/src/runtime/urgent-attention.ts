@@ -49,6 +49,7 @@ export class UrgentAttentionRuntime{
  }
  private time(){const now=this.now();if(!(now instanceof Date)||!Number.isFinite(now.getTime()))return fail('invalid_clock');return now;}
  private notify(deliveries:UrgentAttentionDelivery[]){let failed=false;for(const d of deliveries)try{this.onCancel?.(structuredClone(d));}catch{failed=true;}if(failed)return fail('cancel_callback_failed');}
+ conditionBindings():readonly UrgentAttentionBinding[]{return structuredClone(this.bindings);}
  settings(scope:UrgentAttentionScope):UrgentAttentionSettings{
   const settings=this.repository.settings(scope);return {...settings,rules:this.bindings.map(b=>settings.rules.find(rule=>bindingKey(rule)===bindingKey(b))??{sourceRef:b.sourceRef,eventClass:b.eventClass,enabled:false,bypassQuietHours:false})};
  }

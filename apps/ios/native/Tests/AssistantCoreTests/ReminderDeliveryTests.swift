@@ -34,6 +34,20 @@ final class ReminderDeliveryTests: XCTestCase {
         let k = item+"/1"
         let good: [String:Any] = ["key":k,"delivered":false,"disclosure":"generic","surface":[["surfaceUpdate":["surfaceId":"s","components":[["id":"notice"]]]],["beginRendering":["surfaceId":"s","root":"notice"]]]]
         XCTAssertEqual(try parsed([k],cards:[good]).cards.first?.key,k)
+        for metadata: [String:Any] in [["version":2],["version":true],["leaseMs":0],["leaseMs":-1]] {
+            let snapshot = metadata.merging(["activeKeys":[],"cards":[]]) { a,_ in a }
+            XCTAssertThrowsError(try JSONDecoder().decode(ReminderSnapshot.self,from:data(snapshot)))
+        }
+        for wrong in ["catalog","extra","duplicate","root"] {
+            var candidate=good
+            let ids = wrong=="extra" ? ["notice","action"] : wrong=="duplicate" ? ["notice","notice"] : ["notice"]
+            candidate["surface"]=[
+                ["surfaceUpdate":["surfaceId":"s","components":ids.map{["id":$0]}]],
+                ["beginRendering":["surfaceId":"s","root":wrong=="root" ? "absent":"notice",
+                    "catalogId":wrong=="catalog" ? "foreign":"https://a2ui.org/specification/v0_8/standard_catalog_definition.json"]]
+            ]
+            XCTAssertThrowsError(try parsed([k],cards:[candidate]))
+        }
         for bad in [["cards":[]], ["activeKeys":[k]], ["activeKeys":[k,k],"cards":[]], ["activeKeys":["bad"],"cards":[]], ["activeKeys":[],"cards":[good]], ["activeKeys":[k],"cards":[good,good]], ["activeKeys":[k],"cards":[["key":k]]]] as [[String:Any]] {
             XCTAssertThrowsError(try JSONDecoder().decode(ReminderSnapshot.self,from:data(bad)))
         }
@@ -48,6 +62,11 @@ final class ReminderDeliveryTests: XCTestCase {
         ledger.setRegistration(nil); ledger.setRegistration(bob)
         XCTAssertEqual(ledger.remoteOwner(for:key),alice)
         XCTAssertNil(ledger.remoteOwner(for:item+"/2"))
+        XCTAssertNil(try ledger.dismissRemote(item+"/2"))
+        XCTAssertNil(ledger.partitions[bob])
+        XCTAssertEqual(try ledger.dismissRemote(key),alice)
+        XCTAssertEqual(try ledger.dismissRemote(key),alice)
+        XCTAssertEqual(ledger.partitions[alice]?.pendingDismiss,[key])
         ledger.reconcile(try parsed([item+"/2"]),scope:bob)
         XCTAssertEqual(ledger.remoteOwner(for:item+"/2"),bob)
     }

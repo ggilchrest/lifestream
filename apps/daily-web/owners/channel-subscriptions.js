@@ -2,7 +2,7 @@ import {readSettingsOwnerScope} from '/daily/owners/settings-owner-router.js';
 const element=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 const channelName={telegram:'Telegram','ios-push':'iOS app notifications','android-push':'Android app notifications'};
 /** Saved subscriber intent remains separate from pairing and live delivery. */
-export function installChannelSubscriptions({anchor,api,scope}){
+export function installChannelSubscriptions({listen=(node,...args)=>node.addEventListener(...args),embedded=false,anchor,api,scope}){
  const section=element('section');section.className='room-history';section.dataset.settingsOwnerRegion='subscriptions';section.setAttribute('aria-label','Subscribers & chat destinations');
  section.innerHTML=`<h3>Subscribers & chat destinations</h3><p>Add destinations for yourself or other registered people. Each destination has separate conversation and alert permissions. Saving here does not connect a chat account or send anything.</p>
  <button type="button" data-channel-refresh class="secondary">Refresh subscribers</button><p data-channel-status role="status" aria-live="polite">Refresh to manage subscribers for this Assistant.</p>
@@ -16,7 +16,7 @@ export function installChannelSubscriptions({anchor,api,scope}){
  <div class="actions"><button type="submit" data-channel-save>Save destination</button><button type="button" data-channel-cancel class="secondary" hidden>Cancel edit</button></div></fieldset></form>
  <div data-channel-list></div>`;anchor.append(section);
  const $=name=>section.querySelector(`[data-channel-${name}]`);let data=null,editing=null,busy=false,epoch=0;
- const identity=()=>{if(document.hidden||!['#conversation','#connections','#notifications'].includes(location.hash)||!readSettingsOwnerScope(window)||document.documentElement.dataset.audienceProtected!=='false')throw Error('Use a visible private conversation to manage subscribers.');return JSON.stringify(scope());};
+ const identity=()=>{if(document.hidden||(embedded?!embedded.current():!['#conversation','#connections','#notifications'].includes(location.hash))||!readSettingsOwnerScope(window)||document.documentElement.dataset.audienceProtected!=='false')throw Error('Use a visible private conversation to manage subscribers.');return JSON.stringify(scope());};
  const message=text=>{$('status').textContent=text;};
  const controls=()=>{$('refresh').disabled=busy;$('fields').disabled=busy||!data;$('person').disabled=!!editing;$('kind').disabled=!!editing;$('conversations').disabled=$('kind').value!=='telegram';for(const button of $('list').querySelectorAll('button'))button.disabled=busy;};
  const reset=()=>{editing=null;$('form').reset();$('title').textContent='Add a destination';$('cancel').hidden=true;controls();};
@@ -58,6 +58,6 @@ export function installChannelSubscriptions({anchor,api,scope}){
  $('kind').onchange=()=>{$('conversations').disabled=$('kind').value!=='telegram';if($('conversations').disabled)$('conversations').checked=false;};
  $('form').onsubmit=event=>{event.preventDefault();void run(()=>mutate({operation:editing?'update':'create',...(editing?{id:editing.id,expectedRevision:editing.revision}:{principalId:$('person').value,channel:$('kind').value}),label:$('label').value,requestedConversations:$('conversations').checked,requestedAlerts:$('alerts').checked},'Destination saved. Pairing and connection remain pending.'));};
  const clear=()=>{epoch++;busy=false;data=null;editing=null;$('list').replaceChildren();$('person').replaceChildren(new Option('Choose a registered person',''));reset();message('Refresh to manage subscribers for this Assistant.');};
- for(const event of ['lifestream-user-context','lifestream-auth','lifestream-assistant','lifestream-session-context','lifestream-audience','hashchange','pagehide'])window.addEventListener(event,clear);document.addEventListener('visibilitychange',clear);
- return {clear};
+ for(const event of ['lifestream-user-context','lifestream-auth','lifestream-assistant','lifestream-session-context','lifestream-audience','hashchange','pagehide'])listen(window,event,clear);listen(document,'visibilitychange',clear);
+ return {clear,refresh:fetchData};
 }

@@ -1,6 +1,18 @@
 import XCTest
 @testable import AssistantCore
 final class VoiceProtocolTests: XCTestCase {
+    func testChatChoicesAreAnExactReadOnlyPhoneRoute() {
+        let path = "/api/runtime/v1/phone/assistants"
+        XCTAssertTrue(EndpointPolicy.permits(path, method: "GET"))
+        for verb in ["POST", "PUT", "PATCH", "DELETE"] {
+            XCTAssertFalse(EndpointPolicy.permits(path, method: verb))
+        }
+        for suffix in ["/", "/drafts", "?assistantId=1", "/../settings"] {
+            XCTAssertFalse(EndpointPolicy.permits(path + suffix, method: "GET"))
+        }
+        XCTAssertFalse(EndpointPolicy.permits("/api/runtime/v1/daily-context", method: "GET"))
+    }
+
     func testEmailRoutesUseOnlyPrivateSignalsOriginalAndFeedback() {
         let root="/api/runtime/v1/email/"
         XCTAssertTrue(EndpointPolicy.permits(root+"signals",method:"GET"))

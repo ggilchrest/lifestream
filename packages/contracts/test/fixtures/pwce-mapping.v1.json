@@ -1,0 +1,290 @@
+{
+  "fixtureSetId": "lifestream.pwce.mapping",
+  "fixtureSetVersion": "1.0.0",
+  "binding": {
+    "worldRef": "world.fixture",
+    "executionEnvironmentRef": "test",
+    "siteRefs": [
+      "home.one"
+    ],
+    "authorityContextRef": "context.fixture",
+    "authorityExpiresAt": "2027-01-07T22:00:00.000Z",
+    "requestId": "request.fixture",
+    "correlationId": "correlation.fixture",
+    "now": 1799358900000
+  },
+  "wire": {
+    "worldRef": "world.fixture",
+    "executionEnvironmentRef": "test",
+    "requestId": "request.fixture",
+    "correlationId": "correlation.fixture",
+    "profileId": "pwce-agent-gateway.v1",
+    "profileVersion": "1.0.0",
+    "sourceRevision": "synthetic.5",
+    "evaluatedAt": "2027-01-07T21:55:00.000Z",
+    "invalidationCursor": "6",
+    "siteRef": "home.one",
+    "limitations": []
+  },
+  "subjectRef": "home.one::sensor.sample",
+  "property": "state",
+  "cases": [
+    {
+      "mode": "prepared",
+      "response": {
+        "inputs": [
+          {
+            "eventTime": "2027-01-07T21:55:00.000Z",
+            "recordedAt": "2027-01-07T21:55:00.000Z",
+            "value": false,
+            "sourceRef": "source.fixture",
+            "observationRef": "record.fixture",
+            "freshnessMs": 30000,
+            "siteRef": "home.one",
+            "entityRef": "home.one::sensor.sample",
+            "property": "state",
+            "knowledgeState": "current",
+            "freshnessState": "current",
+            "basis": "observed",
+            "evidenceRefs": [
+              "record.fixture"
+            ]
+          }
+        ],
+        "sources": [],
+        "knowledgeState": "known",
+        "revision": "synthetic.5"
+      },
+      "expected": "current"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "eventTime": "2027-01-07T21:55:00.000Z",
+        "recordedAt": "2027-01-07T21:55:00.000Z",
+        "value": false,
+        "sourceRef": "source.fixture",
+        "observationRef": "record.fixture",
+        "freshnessMs": 30000,
+        "siteRef": "home.one",
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "current",
+        "freshnessState": "current",
+        "basis": "observed",
+        "evidenceRefs": [
+          "record.fixture"
+        ]
+      },
+      "expected": "current"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "stale",
+        "freshnessAccepted": false,
+        "basis": "observed"
+      },
+      "expected": "stale"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "unknown"
+      },
+      "expected": "unknown"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "notDetected"
+      },
+      "expected": "notDetected"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "unavailable"
+      },
+      "expected": "unavailable"
+    },
+    {
+      "mode": "history",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "current",
+        "observations": [
+          {
+            "eventTime": "2027-01-07T21:55:00.000Z",
+            "recordedAt": "2027-01-07T21:55:00.000Z",
+            "value": false,
+            "sourceRef": "source.fixture",
+            "observationRef": "record.fixture",
+            "freshnessMs": 30000
+          }
+        ],
+        "hasMore": true,
+        "nextCursor": "page.one"
+      },
+      "expected": "historical"
+    },
+    {
+      "mode": "asOf",
+      "asOf": "2027-01-07T21:55:00.000Z",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "current",
+        "basis": "observed",
+        "asOf": "2027-01-07T21:55:00.000Z",
+        "selected": {
+          "eventTime": "2027-01-07T21:55:00.000Z",
+          "recordedAt": "2027-01-07T21:55:00.000Z",
+          "value": false,
+          "sourceRef": "source.fixture",
+          "observationRef": "record.fixture",
+          "freshnessMs": 30000
+        },
+        "observations": [
+          {
+            "eventTime": "2027-01-07T21:55:00.000Z",
+            "recordedAt": "2027-01-07T21:55:00.000Z",
+            "value": false,
+            "sourceRef": "source.fixture",
+            "observationRef": "record.fixture",
+            "freshnessMs": 30000
+          }
+        ],
+        "evidenceRefs": [
+          "record.fixture"
+        ]
+      },
+      "expected": "current"
+    },
+    {
+      "mode": "explain",
+      "response": {
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "basis": "observed",
+        "knowledgeState": "conflicted",
+        "evidenceRefs": [
+          "record.fixture",
+          "other.fixture"
+        ],
+        "contradictions": [
+          {
+            "eventTime": "2027-01-07T21:55:00.000Z",
+            "recordedAt": "2027-01-07T21:55:00.000Z",
+            "value": false,
+            "sourceRef": "source.fixture",
+            "observationRef": "record.fixture",
+            "freshnessMs": 30000
+          },
+          {
+            "eventTime": "2027-01-07T21:55:00.000Z",
+            "recordedAt": "2027-01-07T21:55:00.000Z",
+            "value": true,
+            "sourceRef": "source.other",
+            "observationRef": "other.fixture",
+            "freshnessMs": 30000
+          }
+        ]
+      },
+      "expected": "conflicted"
+    },
+    {
+      "mode": "search",
+      "response": {
+        "knowledgeState": "current",
+        "matches": [
+          {
+            "entityRef": "home.one::sensor.sample",
+            "siteRef": "home.one",
+            "displayName": "Test sensor"
+          }
+        ],
+        "limitations": [
+          "Catalog only."
+        ]
+      },
+      "expected": "catalog"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "eventTime": "2027-01-07T21:55:00.000Z",
+        "recordedAt": "2027-01-07T21:55:00.000Z",
+        "value": false,
+        "sourceRef": "source.fixture",
+        "observationRef": "record.fixture",
+        "freshnessMs": 30000,
+        "siteRef": "home.two",
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "current",
+        "freshnessState": "current",
+        "basis": "observed",
+        "evidenceRefs": [
+          "record.fixture"
+        ]
+      },
+      "expected": "scope_mismatch"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "eventTime": "2027-01-07T21:55:00.000Z",
+        "recordedAt": "2027-01-07T21:55:00.000Z",
+        "value": false,
+        "sourceRef": "source.fixture",
+        "observationRef": "record.fixture",
+        "freshnessMs": 30000,
+        "siteRef": "home.one",
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "current",
+        "freshnessState": "current",
+        "basis": "observed",
+        "evidenceRefs": [
+          "record.fixture"
+        ],
+        "worldRef": "world.other"
+      },
+      "expected": "scope_mismatch"
+    },
+    {
+      "mode": "current",
+      "response": {
+        "eventTime": "2027-01-07T21:55:00.000Z",
+        "recordedAt": "2027-01-07T21:55:00.000Z",
+        "value": false,
+        "sourceRef": "source.fixture",
+        "observationRef": "record.fixture",
+        "freshnessMs": 30000,
+        "siteRef": "home.one",
+        "entityRef": "home.one::sensor.sample",
+        "property": "state",
+        "knowledgeState": "current",
+        "freshnessState": "current",
+        "basis": "observed",
+        "evidenceRefs": [
+          "record.fixture"
+        ],
+        "mediaRefs": [
+          "media.unsupported"
+        ]
+      },
+      "expected": "invalid_response"
+    }
+  ]
+}

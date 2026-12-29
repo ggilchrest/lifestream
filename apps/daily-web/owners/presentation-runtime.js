@@ -1,6 +1,6 @@
 import {createConstellation,updateConstellation,frameConstellation,presentConstellationTransition,retireConstellation,acknowledgmentMapping,acceptsAcknowledgmentTrack} from "/control/constellation.js";
 import {normalizeMouthSettings} from '/control/presentation-mouth-settings.js';
-import {preparePresentation,applyPresentationFrame,releasePresentation} from '/control/presentation-core.js';
+import {preparePresentation,applyPresentationFrame,releasePresentation,commitPresentation} from '/control/presentation-core.js';
 export {disposePresentation} from '/control/presentation-core.js';
 import {sampleFaceMotion} from '/control/presentation-motion.js';
 import * as THREE from 'three';
@@ -59,7 +59,10 @@ export class PresentationRuntime {
  motionAction(kind,arg){if(this.disposed||this.contextLost||!this.current?.adapter||this.playback()?.playing)return false;const a=this.current.adapter;if(kind==='clip')a.playClip(arg);else if(kind==='cycle')a.playCycle();else if(kind==='pause')a.pause();else if(kind==='seek')a.seek(arg);else return false;return true;}
  release(value){releasePresentation(value);}
  setMouthSettings(settings){this.mouthSettings=normalizeMouthSettings(settings);if(this.current)this.current.mouthSettings=this.mouthSettings;}
- commit(value){value.mouthSettings=this.mouthSettings??normalizeMouthSettings();this.view={yaw:0,pitch:0,zoom:1,panX:0,panY:0};this.endPreview();const old=this.current;this.current=value;this.scene.add(value.root);if(old){this.scene.remove(old.root);this.release(old);}this.state='idle';this.renderState('idle');value.mixer?.update(0);this.frame(value);presentConstellationTransition(this,old,value);}
+ commit(value){
+  value.mouthSettings=this.mouthSettings??normalizeMouthSettings();
+  commitPresentation(this,value,presentConstellationTransition);
+ }
  frame(value){
   if(value.id==='neutral'&&frameConstellation(THREE,this.camera,value))return;
   this.invalidateFrame();value.root.updateMatrixWorld(true);value.root.traverse(n=>{if(n.isSkinnedMesh)n.computeBoundingBox();});const box=new THREE.Box3().setFromObject(value.root);if(box.isEmpty())return;
@@ -87,7 +90,7 @@ export class PresentationRuntime {
  previewFace(mode){if(!['blink','left','right','up','down','center'].includes(mode)||this.disposed||this.playback()?.playing)throw Error('Face preview is unavailable.');if(!(mode==='blink'?this.current?.manifest.face?.blink:this.current?.manifest.face?.gaze))throw Error('This appearance has no '+(mode==='blink'?'blink':'gaze')+' mapping.');this.endPreview();this.facePreview={mode,until:performance.now()+5000};return mode;}
  endPreview(){if(this.adapterPreview&&this.current?.adapter)this.current.adapter.playCycle();this.adapterPreview=false;if(this.playlistPreview&&this.current){this.current.action?.stop();this.current.action=null;this.current.playlist=new AnimationPlaylist(this.current,{enabled:clip=>this.animationEnabled(clip)});}this.playlistPreview=false;this.previewState=null;this.facePreview=null;this.semanticKey=null;}
  renderState(state){const value=this.current;if(!value)return;if(value.adapter){this.state=state;this.mapping={requested:state,effective:'library',clip:value.adapter.state.clipId,degraded:false,transitionSeconds:value.manifest.worldDelta.transitionSeconds};return;}if(value.playlist){this.state=state;this.mapping={requested:state,effective:'library',clip:value.playlist.current,degraded:false,transitionSeconds:value.manifest.transitionSeconds??.2};return;}for(const [clip,action] of value.actions??[])if(!this.animationEnabled(clip))action.stop();this.state=state;const mapping=this.mapping=animationForState(value.manifest,state),enabled=!mapping.clip||this.animationEnabled(mapping.clip),action=enabled?value.actions?.get(mapping.clip):undefined;if(this.reducedMotion.matches&&!this.previewState&&value.action&&enabled)return;if(action!==value.action){const previous=value.action;if(!enabled||mapping.transitionSeconds===0)previous?.stop();else previous?.fadeOut(mapping.transitionSeconds);if(action){action.reset().setEffectiveWeight(1);if(previous&&mapping.transitionSeconds>0)action.fadeIn(mapping.transitionSeconds);action.play();}value.action=action;}}
- animate(){if(this.disposed||!this.visible||this.contextLost)return;this.animation=requestAnimationFrame(()=>this.animate());const now=performance.now(),delta=Math.min(.05,(now-this.last)/1000);this.last=now;if(document.hidden||this.renderer.domElement.getClientRects().length===0){updateConstellation(this.current,null,null,true);this.current?.adapter?.suspend();this.invalidateFrame();return;}const value=this.current,sample=this.playback(),identity=this.identity();updateConstellation(value,sample,identity,this.reducedMotion.matches);if(this.motionPreference!==this.reducedMotion.matches){this.motionPreference=this.reducedMotion.matches;if(this.motionPreference)this.constellationFade?.cancel();this.endPreview();}
+ animate(){if(this.disposed||!this.visible||this.contextLost)return;this.animation=requestAnimationFrame(()=>this.animate());const now=performance.now(),delta=Math.min(.05,(now-this.last)/1000);this.last=now;if(document.hidden||this.renderer.domElement.getClientRects().length===0){updateConstellation(this.current,null,null,true);this.current?.adapter?.suspend();this.invalidateFrame();return;}const value=this.current,identity=this.identity(),sample=BehaviorController.playback(this.playback(),identity);updateConstellation(value,sample,identity,this.reducedMotion.matches);if(this.motionPreference!==this.reducedMotion.matches){this.motionPreference=this.reducedMotion.matches;if(this.motionPreference)this.constellationFade?.cancel();this.endPreview();}
   if(identity?.assistantId&&identity?.endpointId){
    const scope=JSON.stringify(identity);if(scope!==this.behaviorScope){this.behaviorScope=scope;this.behavior=new BehaviorController({...identity,stateId:crypto.randomUUID(),interactionTraceId:sample?.trace??crypto.randomUUID()});this.semanticKey=null;}
    const signature=JSON.stringify([this.interaction,!!sample?.playing,sample?.trace??null]);
@@ -97,7 +100,14 @@ export class PresentationRuntime {
   if(this.previewState&&(now>=this.previewState.until||sample?.playing)||this.facePreview&&(now>=this.facePreview.until||sample?.playing))this.endPreview();
   this.renderState(this.previewState?.state??(this.semantic?stateForPresentation(this.semantic):'idle'));this.onState(this.state,this.semantic,{...this.mapping,preview:!!this.previewState,facePreview:this.facePreview?.mode??null,reducedMotion:this.reducedMotion.matches,bodyMotionPaused:this.reducedMotion.matches&&!this.previewState,face:{blink:!!value?.manifest.face?.blink,gaze:!!value?.manifest.face?.gaze}});
   const mode=this.facePreview?.mode,face=value?.faceMotion?(mode?{blink:mode==='blink'?1:0,gazeX:mode==='left'?-1:mode==='right'?1:0,gazeY:mode==='up'?1:mode==='down'?-1:0}:sampleFaceMotion((now-this.motionStartedAt)/1000,{blink:value.manifest.face?.blink,attention:this.interaction==='idle'?'none':'participant',reducedMotion:this.reducedMotion.matches})):null;
-  applyPresentationFrame(value,{sample,delta,bodyMotion:!this.reducedMotion.matches||!!this.previewState,face});this.followMotionAnchor(value);this.draw(value,now);}
+  // A state observer can synchronously interrupt or replace the owner.
+  // Sample the active clock again only while audio was playing.
+  if(this.disposed||this.contextLost||this.current!==value)return;
+  const recheckPlayback=()=>this.disposed||this.contextLost||this.current!==value?null:BehaviorController.playback(this.playback(),this.identity());
+  const prepareView=()=>{if(!this.disposed&&!this.contextLost&&this.current===value)this.followMotionAnchor(value);};
+  applyPresentationFrame(value,{sample,recheckPlayback,prepareView,delta,bodyMotion:!this.reducedMotion.matches||!!this.previewState,face});
+  if(this.disposed||this.contextLost||this.current!==value)return;
+  this.draw(value,now);}
  // The builtin neutral has no animated body. Reuse only its unchanged pixels;
  // state/playback sampling above continues, and loaded motion always draws.
  invalidateFrame(){this.staticRenderedValue=null;}

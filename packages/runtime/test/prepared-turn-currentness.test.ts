@@ -30,3 +30,29 @@ for(const mode of ['disabled','enabled','throwing','legacy']as const)test('prepa
  assert.equal(logs.length,mode==='disabled'||mode==='legacy'?0:1);if(logs[0])assert.deepEqual([logs[0].stage,logs[0].predicate],['source','source_unavailable']);assert.doesNotMatch(JSON.stringify(logs),/PRIVATE/);
  allowed=true;assert.throws(()=>requestForFinalizedTurn(turn,f.binding,()=>true));assert.equal(calls,initialCalls+1);
 });
+
+test('matching prompt and release guards run at the two original boundaries without a third identical lookup',()=>{
+ const f=fixture(Date.now()+30000);
+ let calls=0,edge=Infinity;
+ const current=()=>++calls<edge;
+ const turn=finalizePreparedTurn(f.input,current);
+ calls=0;
+ assert.equal(requestForFinalizedTurn(turn,f.binding,current).scope.sessionId,f.input.sessionId);
+ assert.equal(calls,2);
+ calls=0;edge=2;
+ assert.throws(()=>requestForFinalizedTurn(turn,f.binding,current));
+ assert.equal(calls,2);
+ edge=Infinity;
+ assert.throws(()=>requestForFinalizedTurn(turn,f.binding,current));
+ assert.equal(calls,2,'retired prompts cannot be revived');
+});
+
+test('a different admission callback cannot revoke the original source and then publish',()=>{
+ const f=fixture(Date.now()+30000);
+ let permitted=true;
+ const current=()=>permitted;
+ const turn=finalizePreparedTurn(f.input,current);
+ assert.throws(()=>requestForFinalizedTurn(turn,f.binding,()=>{permitted=false;return true;}));
+ permitted=true;
+ assert.throws(()=>requestForFinalizedTurn(turn,f.binding,current));
+});

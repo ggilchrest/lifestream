@@ -22,7 +22,7 @@ test('phone controller reads private email without retiring voice and drops a la
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => server.close());
     const {chromium} = await import(process.env.PLAYWRIGHT_MODULE);
-    const browser = await chromium.launch({headless: true});
+    const browser = await chromium.launch({headless: true,...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
     t.after(() => browser.close());
     const page = await browser.newPage({viewport: {width: 390, height: 844}, colorScheme: 'dark'});
     const principalId = randomUUID(), assistantId = randomUUID(), secondAssistantId = randomUUID(), conversationId = randomUUID();
@@ -62,7 +62,7 @@ test('phone controller reads private email without retiring voice and drops a la
             enforced:true,principalId,authenticatedSessionId:account.sessionId,revision:1,expiresAt:null,leaseId:null,leaseExpiresAt:null});
           if(path.endsWith('/session-context'))return response({revision:1,endpoint,selectedConversation});
           if(path.endsWith('/conversations'))return response({producerPin:pin,result:{conversationId,entries:[],nextCursor:null}});
-          if(path.endsWith('/assistants'))return response({assistants:[{assistantId,profiles:[{displayName:'Tifa'}]},{assistantId:secondAssistantId,profiles:[{displayName:'Other Assistant'}]}]});
+          if(path==='/api/runtime/v1/phone/assistants')return response({assistants:[{assistantId,displayName:'Example Assistant'},{assistantId:secondAssistantId,displayName:'Other Assistant'}]});
           return response({});
         },
       };

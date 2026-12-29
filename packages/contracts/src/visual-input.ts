@@ -49,7 +49,29 @@ export type VisualInputPerceptionResult = Readonly<{
 export type VisualBatchResponse = ResponseBase & Readonly<{requestId:string;queued:boolean;result:VisualInputPerceptionResult}>;
 export type VisualInputErrorResponse = Readonly<{code:string;message?:string}>;
 
+/** A separate browser offer wraps the unchanged compact negotiation. The
+ * digest identifies the preselected origin-scoped device, never permission. */
+export type BrowserVisionSource=Readonly<{
+  profile:'lifestream.conversational-vision.browser.v1';
+  endpointId:string;
+  sessionRevision:number;
+  sourceRevision:number;
+  deviceDigest:string;
+  bindingDigest:string;
+  label:string;
+  permission:'granted'|'denied'|'unknown';
+  interpretation:'localOnly'|'configuredRemote';
+  subjectReview?:true;
+}>;
+export type BrowserVisionOffer=Readonly<{capabilities:VisualCapabilitiesResponse;source:BrowserVisionSource|null}>;
+type SubjectReviewKey=Readonly<{reviewId:string;observationId:string;sourceRevision:number}>;
+export type VisualSubjectRequest=RequestBase&({operation:'review'}|({operation:'confirm'}&SubjectReviewKey));
+export type VisualSubjectResponse={profile:'lifestream.conversational-vision.subject.v1'}&(
+ {status:'queued'|'unavailable'}|({status:'review';capturedAt:string;expiresAt:string;description:string}&SubjectReviewKey));
 export type VisualInputShapes = {
+  subjectRequest:VisualSubjectRequest;
+  subjectResponse:VisualSubjectResponse;
+  browserOffer:BrowserVisionOffer;
   capabilitiesRequest:VisualCapabilitiesRequest;
   cameraRequest:VisualCameraRequest;
   batchRequest:VisualBatchRequest;
@@ -60,7 +82,7 @@ export type VisualInputShapes = {
 };
 export type VisualInputKind = keyof VisualInputShapes;
 const definitions:Readonly<Record<VisualInputKind,string>> = Object.freeze({
-  capabilitiesRequest:'CapabilitiesRequest',cameraRequest:'CameraRequest',batchRequest:'BatchRequest',
+  subjectRequest:'SubjectRequest',subjectResponse:'SubjectResponse',browserOffer:'BrowserOffer',capabilitiesRequest:'CapabilitiesRequest',cameraRequest:'CameraRequest',batchRequest:'BatchRequest',
   capabilitiesResponse:'CapabilitiesResponse',cameraResponse:'CameraResponse',batchResponse:'BatchResponse',errorResponse:'ErrorResponse'
 });
 

@@ -2,7 +2,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
-const names = ['conversation-history', 'shell-preferences', 'effective-subject', 'desktop-session'];
+const names = ['conversation-history', 'shell-preferences', 'effective-subject', 'desktop-session', 'conversation-delivery', 'desktop-workspace', 'desktop-activity'];
 if (process.argv.slice(2).some(argument => argument !== '--check')) throw Error('Use --check, or no arguments to regenerate.');
 const contracts = {};
 for (const name of names) {
@@ -20,9 +20,9 @@ const pins = '// Generated from published schemas; check with node scripts/gener
 const browserAdmission = `
 export function admitUnifiedDesktopProducer(boundary, pin) {
   const expected = unifiedDesktopConsumerPins[boundary];
-  if (!expected || !pin || typeof pin !== 'object' || Array.isArray(pin)) return false;
+  if (!Object.hasOwn(unifiedDesktopConsumerPins, boundary) || !expected || !pin || typeof pin !== 'object' || Array.isArray(pin)) return false;
   const fields = Object.getOwnPropertyDescriptors(pin);
-  return Reflect.ownKeys(fields).length === 3 && ['schemaId','schemaVersion','digest'].every(key => fields[key] && 'value' in fields[key] && fields[key].value === expected[key]);
+  return Reflect.ownKeys(fields).length === 3 && ['schemaId','schemaVersion','digest'].every(key => fields[key]?.enumerable && 'value' in fields[key] && fields[key].value === expected[key]);
 }
 `;
 const outputs = new Map([

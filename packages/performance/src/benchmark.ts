@@ -202,13 +202,19 @@ const visualMetric=(trial:VisualPerformanceTrial,metric:VisualMetric):number|nul
 /** Offline evaluator of supplied observations, not a measurement collector.
  * All attempted turns remain in denominators; cold trials never fill warm pairs.
  * Caller evidence labels do not authenticate hardware, playback or providers. */
-export function benchmarkVisualConversation(environment:VisualPerformanceEnvironment,runs:Record<VisualPerformanceCondition,readonly VisualPerformanceTrial[]>) {
+type VisualTrials=Record<VisualPerformanceCondition,readonly VisualPerformanceTrial[]>;
+export function benchmarkVisualConversation(environment:VisualPerformanceEnvironment,runs:VisualTrials,interruptions?:VisualTrials) {
+  if(interruptions!==undefined && !visualKeys(interruptions,visualPerformanceConditions))throw Error('closed visual interruption envelope required');
   if(!visualKeys(environment,['hardware','os','powerMode','network','sourceRevision','speechProviderRevision','perceptionProviderRevision','configurationDigest','clockMappingRevision','evidence','seed'])||!visualKeys(runs,visualPerformanceConditions))throw new Error('closed visual measurement envelope required');
   for(const key of ['hardware','os','powerMode','network','sourceRevision','speechProviderRevision','perceptionProviderRevision','configurationDigest','clockMappingRevision'] as const)
     if(!visualId(environment[key]))throw new Error('complete pinned visual experiment required');
   if(!/^[a-f0-9]{64}$/u.test(environment.configurationDigest)||!Number.isSafeInteger(environment.seed)||environment.seed<0||environment.seed>0xffffffff||!['fixture','developmentEndpoint','physical'].includes(environment.evidence))throw new Error('invalid visual experiment identity');
   const gates:{condition:VisualPerformanceCondition;metric:string;status:'pass'|'fail'|'unverified';detail:string}[]=[];
   const warm={} as Record<VisualPerformanceCondition,VisualPerformanceTrial[]>;
+  const stops:Partial<Record<VisualPerformanceCondition,{
+    attempts:number;cancelled:number;failed:number;timedOut:number;completed:number;
+    measured:Distribution|null;underruns:number;duplicateAudioOwners:number;visual:VisualBatchSummary;
+  }>>={};
   const reports={} as Record<VisualPerformanceCondition,{
     attempts:number;completed:number;failed:number;timedOut:number;cancelled:number;
     cold:{attempts:number;completed:number;failed:number;timedOut:number;cancelled:number;underruns:number;duplicateAudioOwners:number;metrics:Record<VisualMetric,Distribution|null>;visual:VisualBatchSummary};
@@ -228,8 +234,12 @@ export function benchmarkVisualConversation(environment:VisualPerformanceEnviron
   };
   for(const condition of visualPerformanceConditions){
     const trials=runs[condition];if(!Array.isArray(trials)||trials.length>5000)throw new Error('bounded trials required for every visual condition');
+    const companions=interruptions===undefined?[]:interruptions[condition];
+    if(!Array.isArray(companions)||companions.length>5000)throw Error('bounded interruption trials required for each condition');
+    if(interruptions && trials.some(t=>t.bargeInDetectedAt!==null||t.audibleStoppedAt!==null))
+      throw Error('cannot mix companion and embedded interruption measurements');
     const ids=new Set<string>(),batchIds=new Set<string>();
-    for(const trial of trials){
+    for(const trial of [...trials,...companions]){
       if(!visualKeys(trial,['pairId','temperature','status','turnCommittedAt','preparedStartedAt','preparedCompletedAt','firstAudioAt','firstAudioKind','bargeInDetectedAt','audibleStoppedAt','underruns','duplicateAudioOwners','visualBatches']))throw new Error('closed visual trial required');
       if(!trial||!visualId(trial.pairId)||!['warm','cold'].includes(trial.temperature)||!['completed','failed','timedOut','cancelled'].includes(trial.status)||ids.has(trial.temperature+':'+trial.pairId))throw new Error('unique explicit visual trial identities required');
       ids.add(trial.temperature+':'+trial.pairId);
@@ -248,10 +258,30 @@ export function benchmarkVisualConversation(environment:VisualPerformanceEnviron
       if(condition==='disabled'&&trial.visualBatches.length)throw new Error('disabled baseline cannot perform visual work');
     }
     warm[condition]=trials.filter(t=>t.temperature==='warm');const cold=trials.filter(t=>t.temperature==='cold'),sample=warm[condition],summary=summarize(sample);
+    if(interruptions){
+      // A real interruption ends a turn. Measure it in its own cohort, never
+      // by attaching a stop time to an unrelated successful completion.
+      if(companions.some(t=>t.temperature!=='warm'||t.status==='completed'))throw Error('separate warm interruption trials required');
+      const values=companions.flatMap(t=>t.status==='cancelled'&&t.firstAudioKind==='requestedSpeech'&&
+        t.bargeInDetectedAt!==null&&t.audibleStoppedAt!==null?[t.audibleStoppedAt-t.bargeInDetectedAt]:[]);
+      const measured=distribution(values);
+      const observations={...counts(companions),...resources(companions),measured,visual:visualSummary(companions)};
+      stops[condition]=observations;
+      summary.audibleStop=measured;
+      const baselineIds=new Set(interruptions.disabled.map(t=>t.pairId));
+      const matched=baselineIds.size===companions.length&&companions.every(t=>baselineIds.has(t.pairId));
+      const fail=observations.failed+observations.timedOut+observations.underruns+
+        observations.duplicateAudioOwners+observations.visual.lateUsable>0;
+      gates.push({condition,metric:'interruptionCoverage',status:fail?'fail':
+        matched&&values.length>=200&&values.length===companions.length?'pass':'unverified',
+        detail:values.length+'/'+companions.length+' independently interrupted trials. Require matching IDs, requested speech, a stop receipt and no failures.'});
+    }
     const visual=visualSummary(sample),coldVisual=visualSummary(cold),capture=visual.captureToUsable;
     reports[condition]={...counts(sample),...resources(sample),cold:{...counts(cold),...resources(cold),metrics:summarize(cold),visual:coldVisual},metrics:summary,visual};
-    for(const metric of metrics){const report=summary[metric],complete=report!==null&&report.count===sample.length&&report.count>=200;
-      gates.push({condition,metric,status:report&&(report.p50>limits[metric][0]||report.p95>limits[metric][1])?'fail':complete?'pass':'unverified',detail:`${report?.count??0}/${sample.length} warm attempts measured; require 200 completed observations and p50/p95 <= ${limits[metric].join('/')} ms`});}
+    for(const metric of metrics){
+      const denominator=interruptions&&metric==='audibleStop'?companions.length:sample.length;
+      const report=summary[metric],complete=report!==null&&report.count===denominator&&report.count>=200;
+      gates.push({condition,metric,status:report&&(report.p50>limits[metric][0]||report.p95>limits[metric][1])?'fail':complete?'pass':'unverified',detail:`${report?.count??0}/${denominator} warm attempts measured; require 200 completed observations and p50/p95 <= ${limits[metric].join('/')} ms`});}
     gates.push({condition,metric:'foregroundCompletion',status:trials.some(t=>t.status==='failed'||t.status==='timedOut')?'fail':sample.length<200||trials.some(t=>t.status!=='completed')?'unverified':'pass',detail:'All warm and cold foreground failures retained; cold trials never fill warm sample counts and cancellation does not become success.'});
     gates.push({condition,metric:'audioContinuity',status:trials.some(t=>t.underruns>0||t.duplicateAudioOwners>0)?'fail':summary.firstSpokenWord?.count===sample.length&&sample.length>=200?'pass':'unverified',detail:'Requested warm speech required; no observed warm or cold underruns or duplicate audio owners. Cold resource totals remain separate.'});
     if(condition!=='disabled'){
@@ -272,7 +302,7 @@ export function benchmarkVisualConversation(environment:VisualPerformanceEnviron
     comparisons.push({condition,matchedAttempts,completedSpeechPairs:pairs.length,p95Delta,pairedDelta:distribution(pairs.map(p=>p[1]-p[0])),uncertainty});
     gates.push({condition,metric:'pairedSpeechOverhead',status:p95Delta!==null&&p95Delta>50?'fail':!complete||!uncertainty||uncertainty.upper>50?'unverified':'pass',detail:`${pairs.length}/${baseline.size} complete paired warm speech turns; same pair set required, added p95 <= 50 ms. Missing and failed attempts cannot be pooled out.`});
   }
-  return {environment:structuredClone(environment),percentileMethod:'nearest-rank',reports,comparisons,gates,status:gates.some(g=>g.status==='fail')?'failedObjectives':gates.some(g=>g.status==='unverified')?'incompleteEvidence':'passedMeasuredObjectives',qualification:environment.evidence==='fixture'?'fixtureOnly':'suppliedMeasurementsOnly',claimBoundary:'Offline scoring only. No provider, endpoint, physical or Human acceptance is established by a supplied evidence label. Cold starts and all failed/timeout/cancelled attempts remain separate and retained.',raw:structuredClone(runs)};
+  return {environment:structuredClone(environment),percentileMethod:'nearest-rank',reports,comparisons,gates,...(interruptions?{interruptionReports:stops,rawInterruptions:structuredClone(interruptions)}:{}),status:gates.some(g=>g.status==='fail')?'failedObjectives':gates.some(g=>g.status==='unverified')?'incompleteEvidence':'passedMeasuredObjectives',qualification:environment.evidence==='fixture'?'fixtureOnly':'suppliedMeasurementsOnly',claimBoundary:'Offline scoring only. No provider, endpoint, physical or Human acceptance is established by a supplied evidence label. Cold starts and all failed/timeout/cancelled attempts remain separate and retained.',raw:structuredClone(runs)};
 }
 
 export type GamePerformanceEnvironment={

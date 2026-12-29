@@ -52,18 +52,19 @@ export class ProductionCameraBinding {
  prepare(input:VisualScope,signal:AbortSignal):CameraReservation{
   const scope=structuredClone(input),selection=this.selected(scope),utc=this.now(),mono=this.mono();
   if(!selection||signal.aborted||this.entries.size>=4||![utc,mono].every(Number.isFinite))throw new CameraBindingUnavailable();
-  let resource:CameraResourceLease|undefined;
+  let resource:CameraResourceLease|undefined,owned:CameraReservation|undefined;
   try{
    resource=this.ports.broker.acquireLease({resourceId:selection.resourceId,operation:'capture',owner:`conversation-camera:${scopeKey(scope)}`,ttlMs:60_000});
-   if(!this.resourceMatches(resource,selection.resourceId,`conversation-camera:${scopeKey(scope)}`)||resource.expiresAt<=utc||resource.expiresAt>utc+60_000)throw new CameraBindingUnavailable();
+   if(!this.resourceMatches(resource,selection.resourceId,`conversation-camera:${scopeKey(scope)}`)||resource.expiresAt<=utc||resource.expiresAt>this.now()+60_000)throw new CameraBindingUnavailable();
    const reservation={reservationId:randomUUID(),resourceId:selection.resourceId,sourceBindingRef:selection.sourceBindingRef,configurationRevision:selection.configurationRevision};
-   const entry:Entry={scope,selection,resource:structuredClone(resource),reservation,deadline:mono+resource.expiresAt-utc,utc,mono,signal,abort:()=>this.release(reservation)};
-   this.entries.set(reservation.reservationId,entry);signal.addEventListener('abort',entry.abort,{once:true});
+   const entry:Entry={scope,selection,resource:structuredClone(resource),reservation,deadline:mono+Math.min(60_000,resource.expiresAt-utc),utc,mono,signal,abort:()=>this.release(reservation)};
+   owned=reservation;this.entries.set(reservation.reservationId,entry);signal.addEventListener('abort',entry.abort,{once:true});
    if(!this.currentEntry(entry,false)){this.release(reservation);throw new CameraBindingUnavailable();}
    return structuredClone(reservation);
   }catch(error){
    // Release only this captured acquisition; never look up a resource's successor.
-   if(resource)try{this.ports.broker.releaseLease({leaseId:resource.leaseId,fencingToken:resource.fencingToken});}catch{/* expired/retired */}
+   if(owned)this.release(owned);
+   else if(resource&&resource.resourceId===selection.resourceId&&resource.owner===`conversation-camera:${scopeKey(scope)}`&&resource.operation==='capture')try{this.ports.broker.releaseLease({leaseId:resource.leaseId,fencingToken:resource.fencingToken});}catch{/* expired/retired */}
    throw error instanceof CameraBindingUnavailable?error:new CameraBindingUnavailable();
   }
  }
@@ -78,11 +79,15 @@ export class ProductionCameraBinding {
    this.ports.broker.assertLease(r,e.resource.fencingToken);
    const allowed=!requireHost||!!e.host&&utc<e.host.expiresAt&&this.ports.hostLeaseCurrent(e.scope,structuredClone(e.host))===true;
    const finalUtc=this.now(),finalMono=this.mono();
-   if(!allowed||![finalUtc,finalMono].every(Number.isFinite)||finalUtc<utc||finalMono<mono||finalMono>=e.deadline||finalUtc>=e.resource.expiresAt||requireHost&&finalUtc>=e.host!.expiresAt)return false;
+   if(!allowed||this.entries.get(e.reservation.reservationId)!==e||e.signal.aborted||![finalUtc,finalMono].every(Number.isFinite)||finalUtc<utc||finalMono<mono||finalMono>=e.deadline||finalUtc>=e.resource.expiresAt||requireHost&&finalUtc>=e.host!.expiresAt)return false;
    e.utc=finalUtc;e.mono=finalMono;return true;
   }catch{return false;}
  }
  private entry(reservation:CameraReservation):Entry|undefined{const e=this.entries.get(reservation.reservationId);return e&&digest(e.reservation)===digest(reservation)?e:undefined;}
+ prepared(reservation:CameraReservation):boolean{
+  const e=this.entry(reservation);
+  return !!e&&!e.host&&this.currentEntry(e,false);
+ }
  adopt(reservation:CameraReservation,host:AcceptedCameraLease):boolean{
   const e=this.entry(reservation);if(!e||e.host||!this.currentEntry(e,false))return false;
   const accepted=structuredClone(host),now=this.now(),mono=this.mono();
@@ -93,14 +98,18 @@ export class ProductionCameraBinding {
  }
  current(reservation:CameraReservation,host:AcceptedCameraLease):boolean{const e=this.entry(reservation);return !!e?.host&&digest(e.host)===digest(host)&&this.currentEntry(e,true);}
  /** Only a genuinely accepted renewed host lease may extend resource custody. */
- renew(reservation:CameraReservation,host:AcceptedCameraLease):boolean{
-  const e=this.entry(reservation);if(!e?.host||!this.currentEntry(e,false)||e.host.leaseId!==host.leaseId||e.host.clockMappingId!==host.clockMappingId)return false;
+ renew(reservation:CameraReservation,host:AcceptedCameraLease,previous?:AcceptedCameraLease):boolean{
+  const e=this.entry(reservation);
+  if(!e?.host||!this.currentEntry(e,false)||e.host.leaseId!==host.leaseId||!text(host.clockMappingId))return false;
+  // A clock challenge creates a new mapping while retaining the same host
+  // lease. Crossing that boundary requires the precise previously held epoch.
+  if(previous?digest(previous)!==digest(e.host)||previous.clockMappingId===host.clockMappingId:e.host.clockMappingId!==host.clockMappingId)return false;
   const accepted=structuredClone(host),utc=this.now(),mono=this.mono(),ttl=accepted.expiresAt-utc;
   if(!Number.isFinite(ttl)||ttl<=0||ttl>60_000||!Number.isInteger(ttl))return false;
   try{
    if(this.ports.hostLeaseCurrent(e.scope,accepted)!==true)return false;
    const r=this.ports.broker.renewLease({leaseId:e.resource.leaseId,fencingToken:e.resource.fencingToken,ttlMs:ttl});
-   if(!this.resourceMatches(r,e.resource.resourceId,e.resource.owner)||r.fencingToken!==e.resource.fencingToken||r.expiresAt!==accepted.expiresAt)return false;
+   if(!this.resourceMatches(r,e.resource.resourceId,e.resource.owner)||r.leaseId!==e.resource.leaseId||r.fencingToken!==e.resource.fencingToken||r.expiresAt<accepted.expiresAt||r.expiresAt>this.now()+ttl)return false;
    e.resource=structuredClone(r);e.host=accepted;e.deadline=mono+ttl;return this.currentEntry(e,true);
   }catch{return false;}
  }

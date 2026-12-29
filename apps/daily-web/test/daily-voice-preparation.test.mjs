@@ -6,9 +6,9 @@ import {scene,settle,id} from './fixtures/bootstrap-context-draft-owner-join.mjs
 const held=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const click=f=>f.doc.getElementById('room-mic-start').onclick({isTrusted:true,preventDefault(){}});
 const audioDTO=f=>{const value=f.readSessionDTO();value.endpoint.inputModalities=['text','audio'];value.endpoint.outputModalities=['text','audio'];return value;};
-async function setup({connect=false}={}){
+async function setup({connect=false,beforePlayback}={}){
  const previous=new Map(),counts={created:0,closed:0,sockets:0,microphones:0},permission=held();
- class SilentAudio extends EventTarget{constructor(){super();counts.created++;this.state='suspended';}async resume(){this.state='running';}async close(){if(this.state!=='closed')counts.closed++;this.state='closed';}}
+ class SilentAudio extends EventTarget{constructor(){super();this.ordinal=++counts.created;this.state='suspended';}async resume(){if(beforePlayback)await beforePlayback(this.ordinal);if(this.state!=='closed')this.state='running';}async close(){if(this.state!=='closed')counts.closed++;this.state='closed';}}
  class Socket extends EventTarget{
   static OPEN=1;
   constructor(){super();counts.sockets++;if(!connect)throw Error('Controlled transport unavailable.');this.readyState=0;queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'));});}
@@ -125,4 +125,58 @@ test('ready Voice still requires a trusted gesture and its preparation deadline 
   t.mock.timers.tick(6001);await settle();assert.equal(counts.closed,0,'The setup budget ends before original connection/capture permission handling');
   permission.reject(Error('Controlled permission refusal'));await pending;await settle();assert.match(f.doc.getElementById('room-status').textContent,/Controlled permission refusal/);assert.equal(counts.closed,1);assert.equal(counts.sockets,1);assert.equal(counts.microphones,1);noDispatch(f);
  }finally{permission.reject(Error('Controlled cleanup'));if(pending)await pending;await close();}
+});
+
+for(const reason of ['timeout','stop'])test('suspended browser output releases chat on '+reason+' and never captures on a late resume',async t=>{
+ const blocked=held();
+ const {f,counts,close,permission}=await setup({connect:true,beforePlayback:i=>i===1?blocked.promise:undefined});
+ let first,retry,finished=false;
+ try{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
+  f.setRequestHook(path=>path==='/api/runtime/v1/session-context'?{handled:true,value:audioDTO(f)}:null);
+  first=click(f).then(()=>{finished=true;});await settle();
+  assert.equal(finished,false);assert.equal(counts.sockets,0);
+  assert.equal(f.doc.getElementById('room-send').disabled,true);
+  if(reason==='timeout'){
+   t.mock.timers.tick(4999);await settle();assert.equal(finished,false);
+   t.mock.timers.tick(2);
+  }else await f.doc.getElementById('room-stop').onclick({preventDefault(){}});
+  await settle();
+  assert.equal(finished,true);assert.equal(counts.closed,1);
+  assert.equal(counts.sockets,0);assert.equal(counts.microphones,0);
+  assert.equal(f.doc.getElementById('room-send').disabled,false);
+  if(reason==='timeout')assert.match(f.doc.getElementById('room-status').textContent,/audio.*timed out/i);
+  retry=click(f);await settle();
+  assert.equal(counts.sockets,1);assert.equal(counts.microphones,1);
+  blocked.resolve();await first;await settle();
+  assert.equal(counts.closed,1);assert.equal(counts.sockets,1);assert.equal(counts.microphones,1);
+  permission.reject(Error('Controlled retry denial'));await retry;
+  assert.equal(counts.closed,2);
+ }finally{
+  permission.resolve({getTracks:()=>[]});
+  blocked.resolve();if(first)await first;
+  if(retry)await retry;await close();
+ }
+});
+
+test('after permission a stalled input clock releases the acquired track and does not restart it',async t=>{
+ const gate=held();
+ const {f,counts,close,permission}=await setup({connect:true,beforePlayback:i=>i===2?gate.promise:undefined});
+ let pending,finished=false,stopped=false;
+ try{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
+  f.setRequestHook(path=>path==='/api/runtime/v1/session-context'?{handled:true,value:audioDTO(f)}:null);
+  pending=click(f).then(()=>{finished=true;});await settle();
+  assert.equal(counts.microphones,1);assert.equal(counts.created,1);
+  t.mock.timers.tick(20000);await settle();assert.equal(finished,false);
+  permission.resolve({getTracks:()=>[{stop(){stopped=true;}}]});await settle();
+  assert.equal(counts.created,2);assert.equal(stopped,false);
+  t.mock.timers.tick(5001);await settle();
+  assert.equal(finished,true);assert.equal(stopped,true);assert.equal(counts.closed,2);
+  assert.equal(f.doc.getElementById('room-send').disabled,false);
+  gate.resolve();await pending;await settle();
+  assert.equal(counts.sockets,1);assert.equal(counts.microphones,1);
+ }finally{
+  permission.resolve({getTracks:()=>[]});gate.resolve();if(pending)await pending;await close();
+ }
 });

@@ -21,11 +21,11 @@ const routeSource=serverSource.slice(start,serverSource.indexOf('\n    if(',star
 class AuthenticationError extends Error{constructor(status=401,code='unauthorized'){super(code);this.status=status;}}
 const route=runInNewContext(stripTypeScriptTypes('globalThis.route=async function(request,response,path,method,readBody,asObject,json){'+routeSource+'};')+';route;',{AuthenticationError,URL,Object,Number,String});
 const owner={principalId:'00000000-0000-4000-8000-000000000001',assistantId:'00000000-0000-4000-8000-000000000003',relationshipId:'00000000-0000-4000-8000-000000000007'},jobId='a'.repeat(64);
-function fixture(t,{state='failed',attempts=2,prepared=null,expired=false}={}){
+function fixture(t,{state='failed',attempts=2,prepared=null,expired=false,paused=false}={}){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec('CREATE TABLE automatic_memory_work(id TEXT PRIMARY KEY,scope_key TEXT,state TEXT,attempts INTEGER,expires_at INTEGER,input_text TEXT,prepared_json TEXT,result_json TEXT,reason TEXT,created_at INTEGER);CREATE TABLE automatic_memory_policies(scope_key TEXT,enabled INTEGER,revision INTEGER,approved_at TEXT)');
  db.prepare('INSERT INTO automatic_memory_work VALUES(?,?,?,?,?,?,?,?,?,?)').run(jobId,klass.scopeKey(owner),state,attempts,Date.now()+(expired?-1000:60000),'CONTROLLED_SOURCE',prepared,null,'old_failure',1790000000000);
  const worker=new klass.Worker();Object.assign(worker,{database:{connection:db},visual:{sweep(){},inspect:()=>({policy:{revision:0},episodes:[],complete:true}),policy:()=>({revision:0})},visualIntakeReceipts:new Map(),visualPending:new Map(),scopeAllowed:()=>true,contentAllowed:()=>true});let permitted=true,ownedRelationship=true,csrf=true;const counts={csrf:0};
- const host={automaticMemory:worker,requestContext:()=>({principalId:owner.principalId}),localAuth:{canAdminister:()=>permitted,csrf(){counts.csrf++;if(!csrf)throw new AuthenticationError(403,'csrf_refused');}},admin:{conversationRelationshipId:(assistant,relationship,principal)=>ownedRelationship&&assistant===owner.assistantId&&relationship===owner.relationshipId&&principal===owner.principalId?relationship:null}};
+ const host={automaticMemory:worker,personalDesktopPaused:actor=>paused&&actor.principalId===owner.principalId,requestContext:()=>({principalId:owner.principalId}),localAuth:{bindContext:actor=>actor,effectiveUser:actor=>actor.principalId,assertCurrent(){},canAdminister:()=>permitted,csrf(){counts.csrf++;if(!csrf)throw new AuthenticationError(403,'csrf_refused');}},admin:{conversationRelationshipId:(assistant,relationship,principal)=>ownedRelationship&&assistant===owner.assistantId&&relationship===owner.relationshipId&&principal===owner.principalId?relationship:null}};
  const call=async(body={assistantId:owner.assistantId,relationshipId:owner.relationshipId,operation:'retry',id:jobId},method='POST')=>route.call(host,{url:'/api/runtime/v1/memory?'+new URLSearchParams({assistantId:owner.assistantId,relationshipId:owner.relationshipId}),headers:{'x-lifestream-csrf':'controlled-csrf'},body},{},'/api/runtime/v1/memory',method,async r=>r.body,v=>v&&typeof v==='object'&&!Array.isArray(v)?v:null,(_res,status,body)=>({status,body}));
  return {call,db,worker,counts,host,set permitted(v){permitted=v;},set ownedRelationship(v){ownedRelationship=v;},set csrf(v){csrf=v;},row:()=>db.prepare('SELECT * FROM automatic_memory_work').get()};
 }
@@ -37,4 +37,14 @@ test('original worker refuses nonfailed, exhausted, expired and foreign-scope jo
 });
 test('original route retains request key validation, relationship ownership, administration and CSRF checks',async t=>{
  for(const kind of ['extraIdempotency','badId','relationship','administration','csrf','method'])await t.test(kind,async t=>{const f=fixture(t);if(kind==='relationship')f.ownedRelationship=false;if(kind==='administration')f.permitted=false;if(kind==='csrf')f.csrf=false;const body={assistantId:owner.assistantId,relationshipId:owner.relationshipId,operation:'retry',id:jobId,...(kind==='extraIdempotency'?{idempotencyKey:'not-supported'}:kind==='badId'?{id:42}:{})};if(['administration','csrf'].includes(kind))await assert.rejects(f.call(body),error=>error.status===403);else assert.equal((await f.call(body,kind==='method'?'DELETE':'POST')).status,kind==='relationship'?409:kind==='method'?405:422);assert.equal(f.row().state,'failed');});
+});
+
+
+test('a paused desktop refuses both inspection and retry without touching work',async t=>{
+ const f=fixture(t,{paused:true}),before=f.row();
+ for(const method of ['GET','POST']){
+  await assert.rejects(f.call(undefined,method),error=>error instanceof AuthenticationError&&
+    error.status===403&&error.message==='memory_scope_unavailable');
+  assert.deepEqual(f.row(),before);
+ }
 });

@@ -29,7 +29,7 @@ test('Discovery timing never releases context after a lookup clock reversal or s
  }
 });
 
-test('a deadline miss cannot become a reusable two-minute prepared context',async()=>{
+test('a Discovery timeout keeps the ordinary reply valid but cannot supply a reusable view',async()=>{
  const {appendDiscoveryContext}=await import('../src/admin/discovery-selection.ts');
  const {compileRelationshipContext}=await import('@lifestream/runtime/context');
  const view=compileRelationshipContext({records:[],userInput:'synthetic detail',audienceScope:'authenticatedSession',profileRevision:'1',relationshipRevision:'1',configurationRevision:'1'});
@@ -37,16 +37,44 @@ test('a deadline miss cannot become a reusable two-minute prepared context',asyn
  const repository={select(){clock+=11;return [{id:'synthetic-source',content:'Optional detail',rank:0,freshUntil:Date.now()+60000}];}} as unknown as UnderstandingRepository;
  const result=selectDiscoveryContext({repository,scope,boundary:'synthetic-boundary',input:'synthetic detail',audience:'authenticatedSession',remainingBytes:1024,settings:{enabled:true,budget:{enrichmentTokens:512,selectedItems:4,optionalSelectionDeadlineMs:10}},current:()=>true,now:()=>clock});
  assert.equal(result.disposition,'deadline');
- appendDiscoveryContext(view,result);
- assert.ok(Date.parse(view.freshUntil)<=Date.now(),'the next request must reselect rather than replay the transient omission');
+ const sourceExpiry=new Date(Date.now()+15000).toISOString();
+ view.freshUntil=sourceExpiry;
+ view.sourceValidUntil=sourceExpiry;
+ const originalExpiry=view.freshUntil,ordinaryBytes=view.budget.usedBytes;
+ const decision=appendDiscoveryContext(view,result);
+ assert.equal(view.freshUntil,originalExpiry);
+ assert.equal(view.sourceValidUntil,sourceExpiry);
+ assert.equal(decision.cacheable,false);
+ assert.equal(view.budget.usedBytes,ordinaryBytes);
+ assert.deepEqual(view.selections,[]);
  assert.equal(view.discoveryContent,undefined);
  assert.deepEqual(view.omissions,[{id:'discovery:optional-selection',revision:1,reason:'deadline; totalMs=11.000; lookupMs=11.000; selectionMs=0.000'}]);
  const next=compileRelationshipContext({records:[],userInput:'synthetic detail',audienceScope:'authenticatedSession',profileRevision:'1',relationshipRevision:'1',configurationRevision:'1'});
  const recovered=selectDiscoveryContext({repository,scope,boundary:'synthetic-boundary',input:'synthetic detail',audience:'authenticatedSession',remainingBytes:1024,settings:{enabled:true,budget:{enrichmentTokens:512,selectedItems:4,optionalSelectionDeadlineMs:10}},current:()=>true,now:()=>0});
- appendDiscoveryContext(next,recovered);
+ assert.equal(appendDiscoveryContext(next,recovered).cacheable,true);
  assert.equal(recovered.disposition,'included');
  assert.match(next.discoveryContent!,/Optional detail/);
  assert.ok(Date.parse(next.freshUntil)>Date.now());
+ assert.equal(Date.parse(next.freshUntil),recovered.freshUntil);
+ assert.equal(next.freshUntil,next.sourceValidUntil);
  assert.deepEqual(next.omissions,[]);
 
+});
+
+test('a failed source lookup is retried but an ordinary empty result is reusable',async()=>{
+ const {appendDiscoveryContext}=await import('../src/admin/discovery-selection.ts');
+ const {compileRelationshipContext}=await import('@lifestream/runtime/context');
+ let reads=0;
+ const repository={select(){if(++reads===1)throw Error('private lookup detail');return [];}} as unknown as UnderstandingRepository;
+ for(const expected of [false,true]){
+  const view=compileRelationshipContext({records:[],userInput:'question',audienceScope:'authenticatedSession',profileRevision:'1',relationshipRevision:'1',configurationRevision:'1'});
+  const original=view.freshUntil;
+  const result=selectDiscoveryContext({repository,scope,boundary:'synthetic-boundary',input:'question',audience:'authenticatedSession',
+   remainingBytes:512,settings:{enabled:true,budget:{enrichmentTokens:400,selectedItems:2,optionalSelectionDeadlineMs:10}},current:()=>true,now:()=>100});
+  assert.equal(appendDiscoveryContext(view,result).cacheable,expected);
+  assert.equal(view.freshUntil,original);
+  assert.equal(view.discoveryContent,undefined);
+  assert.equal(view.omissions.some(o=>o.id==='discovery:optional-selection'),!expected);
+  assert.ok(!JSON.stringify(view).includes('private lookup detail'));
+ }
 });

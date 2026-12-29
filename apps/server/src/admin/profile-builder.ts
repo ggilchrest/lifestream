@@ -100,7 +100,7 @@ export class ProfileBuilderAdmin {
     } catch (error) { if (!this.closed) this.repository.fail(jobId, revision, error instanceof ProfileBuilderError ? error.message : "Bounded local extraction failed; no candidate was admitted"); }
     finally { this.active.delete(jobId); this.drainRetries(); }
   }
-  handle(method: string, tail: string[], actor: string, scope: Scope, input: unknown, admit: (candidate: ProfileCandidate) => void | (() => void)): Result {
+  handle(method: string, tail: string[], actor: string, scope: Scope, input: unknown, admit: (candidate: ProfileCandidate) => void | (() => void),reviewer=actor): Result {
     try {
       if (!actor || actor !== scope.userId) throw new ProfileBuilderError("Profile Builder requires the authenticated relationship subject", 403);
       const raw = object(input);
@@ -115,7 +115,7 @@ export class ProfileBuilderAdmin {
       if (tail[1] === "snapshot") { allowedFields(raw, ["expectedRevision", "files"]); this.repository.snapshot(job.jobId, revision, raw.files as ProfileUpload[]); return result(); }
       if (tail[1] === "extract" || tail[1] === "resume") { allowedFields(raw, ["expectedRevision"]); if (this.closed || this.active.size >= PROFILE_BUILDER_LIMITS.concurrentJobs) throw new ProfileBuilderError("Bounded extraction capacity is unavailable", 409); const next = this.repository.beginExtraction(job.jobId, revision); void this.extract(job.jobId, next.job.revision, next.uploads); return result(202); }
       if (tail[1] === "cancel") { allowedFields(raw, ["expectedRevision"]); this.repository.cancel(job.jobId, revision); return result(); }
-      if (tail[1] === "review") { allowedFields(raw, ["expectedRevision", "items"]); this.repository.review(job.jobId, revision, actor, raw.items as Parameters<ProfileBuilderRepository["review"]>[3]); return result(); }
+      if (tail[1] === "review") { allowedFields(raw, ["expectedRevision", "items"]); this.repository.review(job.jobId, revision, actor, raw.items as Parameters<ProfileBuilderRepository["review"]>[3],reviewer); return result(); }
       if (tail[1] === "admit") { allowedFields(raw, ["expectedRevision", "expectedRelationshipRevision", "items"]); if (raw.expectedRelationshipRevision !== scope.revision) throw new ProfileBuilderError("Target relationship revision is stale", 409); this.repository.admit(job.jobId, revision, actor, raw.items as Parameters<ProfileBuilderRepository["admit"]>[3], admit); return result(); }
       throw new ProfileBuilderError("Unsupported builder operation", 404);
     } catch (error) { return { status: error instanceof ProfileBuilderError ? error.status : 422, body: { code: "profile_builder_rejected", message: error instanceof ProfileBuilderError ? error.message : "Malformed or unsupported bounded builder request" } }; }

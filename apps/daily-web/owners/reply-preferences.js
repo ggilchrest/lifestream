@@ -25,7 +25,10 @@ export function installDailyReplyPreferences({anchor,api,capture,isCurrentOwner,
  const scope=(interactive=true)=>{try{
   if(disposed||doc.hidden||!anchor.isConnected||anchor.hidden||anchor.closest('[hidden]')||interactive&&anchor.closest('[inert]')||!dialog.open||win.lifestreamAuth!==authentication||authentication.mode!=='local-password'||win.lifestreamUserContext!==controller||controller.read!==read||controller.readScopeState!==readState||doc.documentElement.dataset.audienceProtected==='true')return null;
   const o=capture(),session=authentication.session;if(!o||o.binding?.session!==session||o.binding.controller!==controller||!isCurrentOwner(o)||!uuid(o.assistantId)||!uuid(o.profileId)||!Number.isSafeInteger(o.profileRevision)||o.profileRevision<1||!uuid(o.relationship?.id)||o.relationship.status!=='active'||o.relationship.userId!==o.effectiveUserId)return null;
-  const state=readState.call(controller),envelope=read.call(controller),b=workspaceContextBinding(envelope,session);if(state.phase!=='ready'||state.busy||!b||envelope!==o.binding.envelope||envelope.impersonating!==false||b.actorId!==b.effectiveUserId)return null;
+  const state=readState.call(controller),envelope=read.call(controller),b=workspaceContextBinding(envelope,session);if(state.phase!=='ready'||state.busy||!b||envelope!==o.binding.envelope||b.effectiveUserId!==o.effectiveUserId)return null;
+  if(b.actorId===b.effectiveUserId?envelope.impersonating!==false:
+     envelope.impersonating!==true||envelope.actor?.systemAdministrator!==true||envelope.actor.principalId!==b.actorId||
+     envelope.effectiveUser?.principalId!==b.effectiveUserId||b.generation<1)return null;
   const after=readState.call(controller);if(after.phase!=='ready'||after.busy||read.call(controller)!==envelope||authentication.session!==session||!isCurrentOwner(o))return null;
   return {owner:o,generation,key:ordered([b,o.assistantId,o.profileId,o.profileRevision,o.relationship,o.endpointId,o.endpointRevision,o.sessionRevision,o.epoch]),writeKey:ordered([b.actorId,b.effectiveUserId,b.sessionId,o.assistantId,o.relationship.id])};
  }catch{return null;}};

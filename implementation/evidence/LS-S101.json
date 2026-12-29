@@ -1,0 +1,46 @@
+{
+  "slice": "LS-S101",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-208",
+    "LS-TEST-209",
+    "LS-TEST-210",
+    "LS-TEST-211",
+    "LS-TEST-212"
+  ],
+  "revision": "34710d7e6f5a79cabfc64174431940ccc8ef16ef",
+  "specificationRevision": "8de322088b03dfd0588b26f195db36875d1edfb1",
+  "qualificationScope": "Desktop-only host implementation, published protocol and source checks. Real isolated Linux x86-64 GUI under emulation using synthetic browser and editor data. Independent deployment and performance qualifications remain pending.",
+  "checks": [
+    {
+      "command": "node scripts/generate-unified-desktop-contracts.mjs --check && node scripts/ci-application.mjs verify && pnpm build && pnpm typecheck && pnpm lint && node --experimental-transform-types --test packages/contracts/test/{contract-validation,unified-desktop,desktop-workspace,conversation-delivery}.test.ts",
+      "result": "pass",
+      "evidence": "19/19 contract checks with build, types, lint, roster and generator agreement."
+    },
+    {
+      "command": "node --test scripts/qualify-desktop-container.test.mjs && node scripts/qualify-desktop-container.mjs ../orchestration/runtime-profiles/ubuntu-desktop.json ../orchestration/deployment/desktop/endpoint-bindings.example.json ../orchestration/deployment/desktop/contract-lock.json",
+      "result": "pass",
+      "evidence": "Two readiness and budget validation suites and pinned profile checks passed. No physical timing credited."
+    },
+    {
+      "command": "Composition host package npm test, node qualify.mjs IMAGE and node qualify-failures.mjs IMAGE",
+      "result": "pass",
+      "evidence": "9 guard and binding checks, 8 real host scenarios, 4 fault cases including storage, audio, guard and display loss. Different account isolation, actual committed submission once, epoch changes and closed-copy rollback."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/server/test/daily-user-context-stream.test.ts apps/daily-web/test/{account-session-projection,bootstrap-account-status,administrator-workspace-browser}.test.mjs",
+      "result": "pass",
+      "evidence": "30/30 account transition and browser checks. Resolves two isolated host-controller failures in the earlier 4d43fad full run."
+    }
+  ],
+  "exclusions": [
+    "Retired activity LS-TEST-210 superseded, mixed assertions split.",
+    "LS-TEST-211 physical Ubuntu stable LAN, speech, audio and independent browser performance not inferred.",
+    "The upstream native WebSocket media check was through a synthetic TLS handler. Joined authenticated viewing and exclusive control are qualified separately under LS-S102.",
+    "No Windows cutover, live traffic, physical input grants, production deployment or Human acceptance."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "compositionRevision": "d18034782ebb2d8abd1fb1546f0c49a7c31ab411",
+  "candidateImage": "sha256:6986f85785abb010607f59511211dc4a27ead8e8ec912b8cc9b190592dfbb877"
+}

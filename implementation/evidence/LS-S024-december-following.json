@@ -1,0 +1,79 @@
+{
+  "slice": "LS-S024",
+  "caseIds": [
+    "LS-TEST-021"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "qualificationScope": "W-10, SCN-007 and PV1-ACC-005, isolated software only. Profile A explicit refusal, B local, D and E genuine watch and authenticated HTTP with disposable producer. No receiver in profile C. Actual signed sessions, WebSocket speech transport, synthetic audio and location providers, replay-only device host and two rendered browsers.",
+  "checks": [
+    {
+      "command": "node scripts/workspace.mjs check && node scripts/sync-pwce-location.mjs && pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=2 packages/runtime/test/endpoints-handoff.test.ts packages/contracts/test/*handoff*.test.ts packages/providers-pwce/test/{objects,person-location}.test.ts apps/server/test/{session-handoff,session-handoff-retention,room-*,audio-playback}.test.ts apps/control-web/test/{session-handoff,room-following}.test.mjs apps/daily-web/test/{settings-tabs,settings-search,settings-families-browser,settings-migration}.test.mjs",
+      "evidence": "Policy and freshness, context, interrupted audit, held requery, dual ownership, revoked audience, clock and gap cases, manual handoff regression, keyboard withdrawal, one transfer and Settings navigation. Build, type, lint, workspace, test inventory and generated pins.",
+      "logSha256": "a87689549d1a5b93185afe134145f5367c70462c96b31048efb5992cb5bb8abb",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../PWCE && node scripts/generate-person-location.mjs && node scripts/generate-object-contracts.mjs && npm run validate && node --test --test-concurrency=2 test/{person-location,object-*,source-*,gateway-*}.test.js",
+      "evidence": "Closed values, ambiguity, dropped or withdrawn source and restart against SQLite and JSON, owner validation, support watches, Gateway qualification and artifact checks.",
+      "logSha256": "b29c498c45d73ffc802be4d6f3e153a9e4af686fd19b750ff6f259db9bfe5018",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../orchestration && node --test --test-concurrency=2 integration/{room-bindings,room-journey,endpoint-*,assistant-runtime}.test.mjs",
+      "evidence": "Refuse without presence. Local and integrated attended origin, short visit, shared audience, stale observation, disconnected receiver, restart, single private move and context in a subsequent voice request. Zero retained leases. Old playback ticket refused. Restore isolation and concurrent device claims.",
+      "logSha256": "73a128fc6de5d64e35ea4b59814ec1781790b4cd5e2d7af0ce1ae8a04dd5c158",
+      "result": "pass"
+    }
+  ],
+  "priorResults": [
+    "Initial missing schema, owner, watch refresh, idle fence, policy, route and UI tests failed. Synthetic restart fixture originally re-seeded an existing store. Corrected the test to reopen with only the path. The occupancy test required a simulated shutdown acknowledgement.",
+    "Initial web test opened the hidden Settings button at phone width. Changed the test to open navigation. Review showed scrolling text above the title and receiving on a used sign-in. Added a measured layout assertion and current receiving eligibility.",
+    "The first larger browser run reported 134/135. The short simulation reached the transfer deadline without a receipt. Two composition cases also failed during concurrent runs with short observation windows. The browser now waits for displayed origin confirmation, the software journey renews both leases and the selected test thresholds allow for full browser rendering. Kept strict production signal and sampling gap guards.",
+    "Running schema worker validation through stdin with --input-type failed. Repeated as a normal module and verified current to changed, ambiguous, source loss, reconnect without new evidence, fresh evidence and withdrawal. Resolved the WebSocket test dependency from its owning server package."
+  ],
+  "exclusions": [
+    "Real presence and identification accuracy",
+    "Physical movement, unassisted listening and active hardware",
+    "Provider quality, deployment activation and Human acceptance"
+  ],
+  "publishedBundles": [
+    {
+      "id": "pwce-person-location.bundle.v1",
+      "version": "1.0.0",
+      "sha256": "4a3909a3ed0647b02027d4a29d5bc3115cfe2536ec26d37e1973ca6d9e6e0388",
+      "producerRevision": "1bc2c42e2ba949a18f230ea2083235da236aa122",
+      "requires": "d0feefda7aac62880225671badbb4b3aeb957781016e71c9f65ee51396fa6405"
+    }
+  ],
+  "receiver": {
+    "declared": true,
+    "expiresWithinSeconds": 120,
+    "movesPerApproval": 1,
+    "automaticAudio": false,
+    "unsettledAudioAllowed": false
+  },
+  "browser": {
+    "widths": [
+      390,
+      1440
+    ],
+    "guideImages": 6
+  },
+  "recordedAt": "2026-12-23T16:50:50+00:00",
+  "runId": "LS-S024-following-2026-12-23T16:50:50+00:00",
+  "revision": "137e9886fd32f9f6a0603095272f91dbc928603a",
+  "specificationRevision": "f645f3da0dd042e6f7698dfc74d355110d677271",
+  "producer": "4e1b8a228d1c35992d4a7683c26d0b825113c48c",
+  "producerSpecification": "a1479c7eda1448896a1a3b00c4b92d3c646f52b3",
+  "composition": "ceb5b80807dd5ab2a1e4d6417717b5dc2d91a79d",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "Darwin arm64",
+    "chromium": "159.0.8154.113"
+  },
+  "testRegistration": {
+    "rosterLines": 380,
+    "digest": "013a2f5d5eca5d9b8c4f2168c40e0f1117592bb38ac2004979065a330d1d8d2d"
+  }
+}

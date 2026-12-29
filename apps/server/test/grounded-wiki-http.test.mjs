@@ -78,6 +78,13 @@ test('ordinary authenticated wiki reads current and explicit historical facts wi
   const talk=async userInput=>{const response=await call('/api/runtime/v1/messages',{assistantId:assistant.assistantId,relationshipId:relation.relationshipId,userInput,requestId:randomUUID()});assert.equal(response.status,200,await response.clone().text());return response.text();};
   const offline=await talk('As of 2020-06-01, what did the Synthetic Republic council adopt?');
   assert.match(offline,/historical selection 2020-06-01/);assert.ok(offline.includes(claim.statement));assert.equal(coverageCalls,1);assert.equal(reads,0,'historical covered question must be cache-only even with a live lookup grant');
+  for(const date of ['2020-02-30','2999-10-22','2020-13-01','2020-01-01T28:00:00Z']) {
+    const denied=await talk('As of '+date+', what did the Synthetic Republic council adopt?');
+    assert.match(denied,/valid historical date/i);
+    assert.ok(!denied.includes(claim.statement));
+    assert.equal(coverageCalls,1);
+    assert.equal(reads,0,'an unresolved historical question cannot fall through to current acquisition');
+  }
   const currentTalk=await talk('What did the Synthetic Republic council adopt?');
   assert.ok(!currentTalk.includes(claim.statement));assert.equal(coverageCalls,1);assert.equal(reads,1,'current question may attempt its own approved source but not reuse expired historical fact');
   const unchanged=await api(path+'?'+params+'&historicalAt=2020-06-01');
@@ -287,4 +294,38 @@ for(const exclusionKind of ['claimId','revisionId'])test('embedded reference cus
  await app.shutdown();config.storage.databasePath=backup;app=make();await app.start();app.providers.inference.generate=generate;base='http://127.0.0.1:'+app.address().port;headers.origin=base;delete headers.cookie;delete headers['x-lifestream-csrf'];delete headers['x-lifestream-user-context'];const login=await call('/api/auth/v1/sign-in',{username:'synthetic-owner',password});assert.equal(login.status,200);await bind(login);
  mode='warm';absent(await talk());await allowed();await fresh('regroup');
  profileRevision='e';await restart();assert.equal((await readback()).length,0);await fresh('fresh');assert.equal((await readback()).length,0);
+});
+
+test('interleaved library lookups retain their own expiry, rights and snapshot through completion',async()=>{
+ const {groundedLibraryPorts}=await import('../src/runtime/grounded-library.ts');
+ const topics=['North','South'].map(name=>({topicRef:name,publicTerms:name,aliases:[],edition:'edition',fixedEdition:true}));
+ const tokenFor=topicId=>({topicId,revision:0,scopeKey:topicId});
+ const retired=new Set();
+ let allowed=true;
+ const db={
+  snapshot:(_scope,id)=>tokenFor(id),isCurrent:(scope,token)=>scope.current()&&!retired.has(token.topicId),
+  read:(_scope,id)=>({token:tokenFor(id),checks:[{from:10,through:30,checkedThrough:30,status:'complete',completeSources:[]}],
+    claims:[{revisionId:'claim',statement:'The vessel arrived.',status:'current',edition:'edition',spoilerClass:'full',
+    effectiveFrom:null,effectiveUntil:null,evidence:[{sourceRevision:'rev',locator:'chapter',stance:'support'}],
+    sources:[{revisionId:'rev',sourceId:'fixture',title:'Vessel',url:'https://example.invalid/article'}],
+    subject:'vessel',predicate:'arrived',value:'yes'}]})
+ };
+ const authority={spoilerBoundary:'full',current:()=>true,savedAdmits:()=>allowed,
+   libraryContext:{allowRead:true,allowSave:true,fixedEdition:true}};
+ const port=groundedLibraryPorts(db);
+ const make=()=>({userText:'The vessel?',interactionId:randomUUID(),signal:new AbortController().signal,current:()=>true});
+ const a=make(),b=make();
+ const one=port.readSaved(topics[0],authority,a);
+ const two=port.readSaved(topics[1],authority,b);
+ assert.equal(one.clauses.length,1);assert.equal(two.clauses.length,1);
+ const {groundedTopicIdentity}=await import('../src/runtime/grounded-research.ts');
+ retired.add(groundedTopicIdentity(topics[0],'full'));
+ assert.equal(port.freshCurrent(a),false);
+ assert.equal(port.freshCurrent(b),true);
+ assert.equal(port.saveChecked(topics[0],authority,a,[])?.(),false);
+ assert.equal(port.freshCurrent(b),true);
+ assert.equal(two.checkedIntervals.length,0);
+ allowed=false;
+ assert.equal(two.admits(two.clauses[0]),false);
+ assert.equal(port.saveChecked(topics[1],authority,b,[])?.(),true);
 });

@@ -35,11 +35,18 @@ test('local audio UI requires an explicit action, stops on Settings, and renders
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright'),browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.locator('#status').filter({hasText:'Connect to'}).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.calls),[]);assert.deepEqual(await page.evaluate(()=>window.copies),[],'clipboard is untouched without a button tap');assert.equal(await page.locator('#probe-stop').isDisabled(),true);
- await page.locator('#open-settings').click();await page.getByText('Advanced & Diagnostics',{exact:true}).click();await page.locator('#audio-diagnostics summary').click();await page.locator('#probe-media').click();assert.equal(await page.locator('#probe-stop').isDisabled(),false);assert.match(await page.locator('#probe-status').innerText(),/Microphone is off/);
+ const diagnostics=async()=>{
+  await page.locator('#open-settings').click();
+  if(await page.locator('#settings-back').isVisible())await page.locator('#settings-back').click();
+  await page.locator('[data-page=diagnostics] > summary').click();
+  const audio=page.locator('#audio-diagnostics');
+  if(!await audio.evaluate(node=>node.open))await audio.locator('summary').click();
+ };
+ await diagnostics();await page.locator('#probe-media').click();assert.equal(await page.locator('#probe-stop').isDisabled(),false);assert.match(await page.locator('#probe-status').innerText(),/Microphone is off/);
  await page.locator('#probe-conversation').click();assert.match(await page.locator('#probe-status').innerText(),/echo processing on/);assert.equal(await page.locator('#input-status').innerText(),'Test mic (no capture)');assert.equal(await page.locator('#stop').isDisabled(),false);
  await page.locator('#probe-stop').click();assert.equal(await page.locator('#probe-stop').isDisabled(),true);
  await page.locator('#probe-media').click();await page.locator('#close-settings').click();assert.equal(await page.locator('#settings-pane').isVisible(),false);assert.equal(await page.locator('#probe-stop').isDisabled(),true);
- await page.locator('#open-settings').click();await page.locator('#probe-conversation').click();await page.locator('#probe-stop').click();assert.equal(await page.locator('#probe-stop').isDisabled(),true);
+ await diagnostics();await page.locator('#probe-conversation').click();await page.locator('#probe-stop').click();assert.equal(await page.locator('#probe-stop').isDisabled(),true);
  await page.evaluate(()=>window.emit({type:'audioProbe',active:false,status:'<script>unsafe</script>',diagnostics:'<img src=x onerror=unexpected()>'}));assert.equal(await page.locator('#probe-detail img').count(),0);assert.match(await page.locator('#probe-detail').innerText(),/img src/);
  assert.deepEqual(await page.evaluate(()=>window.copies),[],'playback and diagnostic events never copy automatically');
  await page.locator('#copy-audio-diagnostics').click();assert.deepEqual(await page.evaluate(()=>window.copies),[[]],'explicit copy requests native metadata without forwarding displayed text');assert.match(await page.locator('#diagnostics-copy-status').textContent(),/Diagnostics copied.*5 minutes/);

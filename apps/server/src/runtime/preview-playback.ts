@@ -9,6 +9,9 @@ export class PreviewPlayback {
   const playback=new AudioPlayback(trace,deadlineAt,stop);this.active.set(trace,{owner:{...owner},playback});
   void playback.settled.then(()=>{this.active.delete(trace);release();});return playback;
  }
+ retireSession(sessionId:string){
+  for(const {owner,playback} of this.active.values())if(owner.sessionId===sessionId)playback.interrupt();
+ }
  acknowledge(owner:Owner,message:unknown):boolean {
   if(!message||typeof message!=='object'||Array.isArray(message))return false;
   const trace=(message as Record<string,unknown>).interactionTraceId;if(typeof trace!=='string')return false;

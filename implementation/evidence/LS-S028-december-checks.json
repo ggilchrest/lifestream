@@ -1,0 +1,369 @@
+{
+  "slice": "LS-S028",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "caseIds": [
+    "LS-TEST-032",
+    "LS-TEST-053",
+    "PV1-ACC-009",
+    "PV1-ACC-010"
+  ],
+  "workItems": [
+    "W-01",
+    "W-02",
+    "W-03",
+    "W-04",
+    "W-13"
+  ],
+  "qualificationScope": "Scoped reads, event replay, private status controls, journaled effects, strict two-host core Gateway matrix. Optional follow, media and object claims remain separate.",
+  "revision": "500884032755dd0c95f96afc2c6cf8bc26b977c8",
+  "specificationRevision": "baac305baa408f696a8d60b78e2732c112fd8fa7",
+  "profile": "synthetic-loopback",
+  "environment": {
+    "os": "darwin",
+    "arch": "arm64",
+    "node": "v24.14.1",
+    "pnpm": "10.0.0",
+    "npm": "11.11.0"
+  },
+  "checks": [
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "Public application roster included 370 TypeScript test files. A clean first build at 33ee461 rejected three uses of Promise.withResolvers against ES2023, preventing schema installation. Repaired before the independent build."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=3 packages/contracts/test/pwce-compatibility.test.ts packages/providers-pwce/test/*.test.ts packages/runtime/test/pwce-mapping.test.ts apps/server/test/pwce-*.test.ts apps/server/test/urgent-*.test.ts",
+      "result": "pass",
+      "evidence": "436 passed. No skips, failures or cancellations."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test apps/control-web/test/{pwce-world-readiness,capability-list-refresh}.test.mjs",
+      "result": "pass",
+      "evidence": "11 passed on the controls included in 98fe3c7. Isolated Chromium 159.0.8154.113 private Control and 390px Daily used synthetic interface responses. Delayed audience withdrawal and site counts tested independently over HTTP."
+    },
+    {
+      "command": "env -u PLAYWRIGHT_MODULE PWCE_HOST_DISPATCH=1 node --experimental-transform-types scripts/check-pwce-host-process.mjs",
+      "result": "pass",
+      "evidence": "27 checks in w03-cap-start-b. Four separate requests with four synthetic contacts and eight admission or invocation posts. An event uses status only. No additional effect after response loss, restart, retired scope or concurrent retries."
+    },
+    {
+      "command": "npm run qualify:gateway -- --composition-rev <compositionRevision> --pwce <producer-root> --pwce-rev <producerRevision> --lifestream <consumer-root> --lifestream-rev <consumerRevision> --output <new-external-directory>",
+      "result": "pass",
+      "evidence": "Independent clean archives from both public Git owners. Strict lock passed. Pin, missing target, failure, stale pair, skip and duplicate mutations each rejected. Commands run from the composition orchestration directory."
+    }
+  ],
+  "priorResults": [
+    "A historical invalidation initially closed new grants. First independent fixture and authenticated case attempt passed 54/80. Unclosed suspended readers then failed cleanup and invalidated the complete attempt. Separating changed approval denial from conflicting input and closing readers gave 56/80. Fresh baseline handling then passed twice with 80/80 before isolated builds.",
+    "The action script required Node TypeScript transforms. The owner packet now records this flag. A new post-revocation catalog test exposed re-advertisement after removal. PWCE now filters the grant projection and capability list.",
+    "The host restart test now verifies the two unbound startup health contexts separately and forbids any authority creation during retained action inspection."
+  ],
+  "gateway": {
+    "runId": "c14d7739-170c-4ab3-87dc-4ef5338810b2",
+    "startedAt": "2026-12-23T13:40:24.018Z",
+    "finishedAt": "2026-12-23T13:40:55.564Z",
+    "pins": {
+      "caseCatalogSha256": "51c877f4f7580250335ab9b1d73d3ae29b79c44578901ccd1efb31b1a510dd6b",
+      "fixtureDigest": "d69af6ccd960866972ed56654175883c753c06cc24376c5ce25b56d5e6438d42",
+      "pwceBundle": {
+        "bundleId": "pwce-agent-gateway.bundle.v1",
+        "bundleVersion": "1.0.0",
+        "bundleDigest": "32c555ba675b61b4c1ec82245e314a8f6ca537484defbeb48b9fe1b6bdf4e2e2"
+      },
+      "generatedClientSha256": "fdb2a5a425b1a54e0d41c923e6ae701eb865e710334869c885b499f06abde175",
+      "pwceFixtures": [
+        {
+          "fixtureSetId": "pwce.shared.contract.vectors",
+          "fixtureSetVersion": "0.1.0",
+          "status": "published",
+          "sha256": "5a857e42a6d2c47c28c04b8c2abad20ae1c36a578646de3f9c0ee1eacc706103"
+        }
+      ],
+      "schemaVersion": "1.0.0",
+      "runId": "c14d7739-170c-4ab3-87dc-4ef5338810b2",
+      "producerRevision": "2fa6543ffed5a304217b6ede8e0c8bfc7eef5167",
+      "consumerRevision": "500884032755dd0c95f96afc2c6cf8bc26b977c8",
+      "compositionRevision": "a7e0f92317763cdf0d23673c056ae59c06dd7c21",
+      "adapterRevision": "500884032755dd0c95f96afc2c6cf8bc26b977c8",
+      "environment": "synthetic-loopback",
+      "lifestreamProfile": {
+        "profileId": "lifestream-pwce.v1",
+        "profileVersion": "1.0.0",
+        "schemaStatus": "published",
+        "schemaDigest": "8daa8430d96db08631f950a86a757b5e49cbdec635db5a604a141100afd9998d",
+        "operationCatalogDigest": "2b2ceface76947c35f80adbc7f6fd04126906f6327aa14ecf5b51ea525b4656a",
+        "fixtures": [
+          {
+            "fixtureSetId": "lifestream.pwce.mapping",
+            "fixtureSetVersion": "1.0.0",
+            "status": "published",
+            "sha256": "11b35b2e4972bbd0235d9027d7d5245b91a56533ea4deaa18cfdfb9087db0f3a"
+          }
+        ]
+      },
+      "extensions": [
+        {
+          "bundleId": "pwce-capability-contracts.bundle.v1",
+          "bundleVersion": "1.0.0",
+          "bundleDigest": "6df58c602d8a43fdababd388c588aef631662e5904139837baa36db9c6730a0c"
+        },
+        {
+          "bundleId": "pwce-trusted-dispatch.bundle.v1",
+          "bundleVersion": "1.0.0",
+          "bundleDigest": "c61b022af86244d9da5f6b1e2222b44df22487289c0a963816f5242e0958e7be"
+        },
+        {
+          "bundleId": "pwce-action-admission.bundle.v1",
+          "bundleVersion": "1.0.0",
+          "bundleDigest": "0379a7615ee3df928024d8f0290bbcf62b5ccb67e016ef3c3373d37a87294f8f"
+        },
+        {
+          "bundleId": "pwce-action-invocation.bundle.v1",
+          "bundleVersion": "1.0.1",
+          "bundleDigest": "dafcdadf33216ae5c27429a7687f46b4bad442eac0baf2eded683cc2e122ecc6"
+        },
+        {
+          "bundleId": "pwce-admission-recovery.bundle.v1",
+          "bundleVersion": "1.0.0",
+          "bundleDigest": "43d1d8e574bf09a92bf1cd24ac69ffbb6a2e6a56c7628ae8dfe35d18854a5ab3"
+        },
+        {
+          "bundleId": "pwce-approval-recovery.bundle.v1",
+          "bundleVersion": "1.0.0",
+          "bundleDigest": "9c53528c6116123aa64831b8bc96b42c2bfaf1529ebf55094ed316ccf9de7e05"
+        }
+      ]
+    },
+    "receiptSha256": "0895dab8ba183c2353b2c0fc60b42bdd9ada551e1337a54f63585961add8fccd",
+    "buildsSha256": "e5ada5ea0119e8a3731f2326f08a1d45a8a72281cb8ea00da7c17d5b3d30cdda",
+    "targets": [
+      "fixture",
+      "authenticated"
+    ],
+    "operations": [
+      "context.getPreparedInputs",
+      "context.query",
+      "evidence.get",
+      "events.subscribe",
+      "authority.evaluate",
+      "authority.authorizeDispatch",
+      "authority.getGrants",
+      "capabilities.getSnapshot",
+      "capabilities.invoke",
+      "capabilities.getInvocation",
+      "trace.publish",
+      "health.get"
+    ],
+    "attempted": 80,
+    "passed": 80,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "observed": [
+      {
+        "operation": "context.getPreparedInputs",
+        "caseId": "prepared",
+        "bothTargets": "bounded-personal-scope"
+      },
+      {
+        "operation": "context.getPreparedInputs",
+        "caseId": "withdraw",
+        "bothTargets": "withheld-after-revocation"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "current",
+        "bothTargets": "qualified-site-and-value"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "history",
+        "bothTargets": "ordered-inclusive-history"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "as-of",
+        "bothTargets": "historical-instant"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "explain",
+        "bothTargets": "evidence-and-contradictions"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "search",
+        "bothTargets": "limited-catalog"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "conflict",
+        "bothTargets": "conflicted-not-current"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "stale-page",
+        "bothTargets": "restart-required"
+      },
+      {
+        "operation": "context.query",
+        "caseId": "outside",
+        "bothTargets": "denied-site"
+      },
+      {
+        "operation": "evidence.get",
+        "caseId": "basis",
+        "bothTargets": "exact-observation"
+      },
+      {
+        "operation": "evidence.get",
+        "caseId": "outside",
+        "bothTargets": "withheld-evidence"
+      },
+      {
+        "operation": "events.subscribe",
+        "caseId": "join",
+        "bothTargets": "replay-to-live"
+      },
+      {
+        "operation": "events.subscribe",
+        "caseId": "duplicate",
+        "bothTargets": "no-duplicate-delivery"
+      },
+      {
+        "operation": "events.subscribe",
+        "caseId": "invalid",
+        "bothTargets": "resync-required"
+      },
+      {
+        "operation": "events.subscribe",
+        "caseId": "disconnect",
+        "bothTargets": "retired-cache"
+      },
+      {
+        "operation": "authority.evaluate",
+        "caseId": "decision",
+        "bothTargets": "applicable-decision"
+      },
+      {
+        "operation": "authority.evaluate",
+        "caseId": "preview",
+        "bothTargets": "no-consumption-no-effect"
+      },
+      {
+        "operation": "authority.authorizeDispatch",
+        "caseId": "admit",
+        "bothTargets": "trusted-exact-admission"
+      },
+      {
+        "operation": "authority.authorizeDispatch",
+        "caseId": "ordinary",
+        "bothTargets": "no-ordinary-admission"
+      },
+      {
+        "operation": "authority.authorizeDispatch",
+        "caseId": "changed",
+        "bothTargets": "no-changed-scope-admission"
+      },
+      {
+        "operation": "authority.getGrants",
+        "caseId": "scoped",
+        "bothTargets": "grants-and-revision"
+      },
+      {
+        "operation": "authority.getGrants",
+        "caseId": "revoked",
+        "bothTargets": "retired-context"
+      },
+      {
+        "operation": "capabilities.getSnapshot",
+        "caseId": "snapshot",
+        "bothTargets": "bound-and-expiring"
+      },
+      {
+        "operation": "capabilities.getSnapshot",
+        "caseId": "stale",
+        "bothTargets": "no-stale-admission"
+      },
+      {
+        "operation": "capabilities.invoke",
+        "caseId": "approved",
+        "bothTargets": "one-contact"
+      },
+      {
+        "operation": "capabilities.invoke",
+        "caseId": "replay",
+        "bothTargets": "one-contact-after-replay"
+      },
+      {
+        "operation": "capabilities.invoke",
+        "caseId": "changed",
+        "bothTargets": "idempotency-conflict"
+      },
+      {
+        "operation": "capabilities.invoke",
+        "caseId": "lost",
+        "bothTargets": "one-contact-after-response-loss"
+      },
+      {
+        "operation": "capabilities.getInvocation",
+        "caseId": "restart",
+        "bothTargets": "durable-original"
+      },
+      {
+        "operation": "capabilities.getInvocation",
+        "caseId": "outside",
+        "bothTargets": "foreign-status-withheld"
+      },
+      {
+        "operation": "capabilities.getInvocation",
+        "caseId": "uncertain",
+        "bothTargets": "no-new-contact"
+      },
+      {
+        "operation": "trace.publish",
+        "caseId": "bounded",
+        "bothTargets": "correlated-count"
+      },
+      {
+        "operation": "trace.publish",
+        "caseId": "many",
+        "bothTargets": "over-count-rejected"
+      },
+      {
+        "operation": "trace.publish",
+        "caseId": "large",
+        "bothTargets": "over-bytes-rejected"
+      },
+      {
+        "operation": "trace.publish",
+        "caseId": "shape",
+        "bothTargets": "unknown-fields-withheld"
+      },
+      {
+        "operation": "health.get",
+        "caseId": "scoped",
+        "bothTargets": "scoped-source-counts"
+      },
+      {
+        "operation": "health.get",
+        "caseId": "missing",
+        "bothTargets": "unavailable-source"
+      },
+      {
+        "operation": "health.get",
+        "caseId": "offline",
+        "bothTargets": "unavailable-transport"
+      },
+      {
+        "operation": "health.get",
+        "caseId": "optional",
+        "bothTargets": "unnegotiated-profile"
+      }
+    ]
+  },
+  "exclusions": [
+    "No real sensors, names, sites, model or hardware qualification, provider replacement, audible assessment, human acceptance or production rollout.",
+    "An exact matching pair is required for subsequent evidence. This integration receipt does not cover changes to either owner made after these revisions."
+  ]
+}

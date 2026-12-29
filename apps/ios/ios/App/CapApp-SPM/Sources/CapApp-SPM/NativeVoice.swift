@@ -59,6 +59,7 @@ final class NativeVoice {
     private var forceServer=false
     private var diagnostics=CaptureDiagnostics()
     private var playback=PlaybackBuffer()
+    private var answerTimeline=PlaybackTimeline()
     private var playbackTimer:Timer?
     private var lastAudioArrival:TimeInterval?,maximumAudioGap:TimeInterval=0
     private var maximumCallbackDispatch:TimeInterval=0,maximumReadDispatch:TimeInterval=0
@@ -95,7 +96,15 @@ final class NativeVoice {
     func snapshot()->[String:Any]{
         let stats=capture?.snapshot() ?? lastCaptureStats
         let visiblePhase=VoiceCaptureRecovery.phase(paused:capturePausedForBackpressure,halted:protocolBackpressure && blockedInput==nil,inFlight:inFlightInputs.count,pending:pendingInput.hasCompleted,sending:sendingInput,blocked:blockedInput != nil,normal:inputFailureNotice ?? phase)
-        let cue=cueSample()
+        var cue=cueSample()
+        if cue.isEmpty,playback.isPlaying {
+            // The completion callback is settlement evidence only. It does
+            // not select the pose or the level of a queued future buffer.
+            let position=player.flatMap { engine?.isRunning==true ?
+                PlaybackRenderClock.sample(player:$0,maximumSamples:answerTimeline.maximumPlayerSample)?.offset:nil }
+            cue=answerTimeline.sample(generation:outputGeneration,playerSample:position) ??
+                ["playing":false,"amplitude":Float(0),"clock":"render time unavailable"]
+        }
         return activity.snapshot.merging(["active":active,"phase":visiblePhase,"canFinishSpeech":active && accepted && gate.speaking && !finishingSpeech,"backgroundEnabled":background,"route":routeSummary(),"selectedInputLabel":inputSelectionSummary(),"captureDiagnostics":diagnostics.lines,"playbackDiagnostics":playbackDiagnostics(),"playing":playback.isPlaying,"amplitude":amplitude,"sampleOffset":played,"trace":reply.trace ?? "","clock":"dataPlayedBack callbacks","queuedSamples":queued,"rawInputBuffers":stats?.rawBuffers ?? 0,"convertedInputBuffers":stats?.convertedBuffers ?? 0,"captureSampleRate":stats?.sampleRate ?? 0,"captureChannels":stats?.channels ?? 0,"captureEngineRunning":engine?.isRunning == true,"acknowledgmentCacheCount":cueCache.count,"acknowledgmentCacheState":cueCache.isEmpty ? "unavailable":cueCache.count==cueDeclaredCount ? "ready":"partial","acknowledgmentClockCalibration":cueClockCalibration ?? [:],"acknowledgmentTiming":cueTiming]){_,new in new}.merging(cue){_,new in new}
     }
     private func publish(){emit(["type":"state","state":snapshot()])}
@@ -377,7 +386,12 @@ final class NativeVoice {
         }
         if type=="turnStarted"{guard let inputSequence=m["inputSequence"] as? Int,inputSequence>0,inputSequence<=orderedInput.committed else{throw VoiceError.invalidMessage};if orderedInput.isSuperseded(inputSequence){inputCommitTimes.removeValue(forKey:inputSequence);try reply.ignore(trace);return};diagnosticTurn?(.voiceTurnStarted,nil,inFlightDiagnostics[inputSequence]);replyInputSequence=inputSequence;replyDiagnosticTurn=inFlightDiagnostics[inputSequence];try reply.begin(trace);
             if let audit=m["diagnostics"] as? [String:Any],audit["version"] as? Int==1,let sid=audit["session"] as? String,let attempt=audit["attempt"] as? String,let turn=audit["turn"] as? Int,transport.audit.record(.turnStarted,session:sid,attempt:attempt,turn:turn){auditTurns[trace]=turn;auditTurn=turn;diagnostic?(.auditTurnEnrolled,nil)}
-            retireCue();outputGeneration += 1;cueTiming=["trace":trace,"generation":outputGeneration,"clock":"systemUptime / AVAudioTime host time"];cueTiming["gateCommitUptime"]=inputCommitTimes.removeValue(forKey:inputSequence);cueTiming["turnStartedReceived"]=ProcessInfo.processInfo.systemUptime;if let calibration=cueClockCalibration{cueTiming["clockCalibration"]=calibration};answerRenderObserved=false;cueFence.begin(trace:trace,generation:outputGeneration);playback.begin(generation:outputGeneration);lastAudioArrival=nil;played=0;armResponseDeadline();activity.committed();phase="Transcribing your speech";publish();return}
+            retireCue();outputGeneration += 1
+            // ReplyStream.begin has admitted a fresh turn, before any of
+            // its buffers are scheduled. A paused player retains its old time.
+            if queued==0{player?.stop()}
+            answerTimeline.begin(generation:outputGeneration,trace:trace,endpoint:request["endpointId"] as? String ?? "")
+            cueTiming=["trace":trace,"generation":outputGeneration,"clock":"systemUptime / AVAudioTime host time"];cueTiming["gateCommitUptime"]=inputCommitTimes.removeValue(forKey:inputSequence);cueTiming["turnStartedReceived"]=ProcessInfo.processInfo.systemUptime;if let calibration=cueClockCalibration{cueTiming["clockCalibration"]=calibration};answerRenderObserved=false;cueFence.begin(trace:trace,generation:outputGeneration);playback.begin(generation:outputGeneration);lastAudioArrival=nil;played=0;armResponseDeadline();activity.committed();phase="Transcribing your speech";publish();return}
         if type=="acknowledgment" || type=="acknowledgmentRetired" {
             guard trace==reply.trace else{return}
             let wire=m["outputGeneration"] as? String
@@ -398,7 +412,7 @@ final class NativeVoice {
         }
         if type=="response",let payload=event?["payload"] as? [String:Any]{
             if payload["type"] as? String == "textDelta",let text=payload["text"] as? String,text.count<=16000{closeCueEligibility(trace:trace,wire:nil);activity.receivedText();emit(["type":"textDelta","text":text,"trace":trace])}
-            if payload["type"] as? String == "terminal"{retireCue();let state=payload["state"] as? String;auditRecord(state=="completed" ? .terminalCompleted:state=="interrupted" ? .terminalInterrupted:.terminalFailed);let problem=payload["error"] as? [String:Any];if let failure=VoiceDiagnostic.terminal(state:payload["state"] as? String,code:problem?["code"] as? String){let origin=FailureOrigin.decode(payload["failureOrigin"]);diagnosticFailure?(failure.0,failure.1,replyDiagnosticTurn,origin);outputGeneration += 1;playback.stop(generation:outputGeneration);player?.stop();reply.retire();turnPending=false;deadline?.invalidate();phase=VoiceDiagnostic.userFailureMessage(origin.stage);publish();return};try reply.finish(trace);diagnosticTurn?(.voiceGenerationDone,nil,replyDiagnosticTurn);activity.generationFinished();applyPlayback(playback.finish(generation:outputGeneration,at:ProcessInfo.processInfo.systemUptime));completeIfReady()}
+            if payload["type"] as? String == "terminal"{retireCue();let state=payload["state"] as? String;auditRecord(state=="completed" ? .terminalCompleted:state=="interrupted" ? .terminalInterrupted:.terminalFailed);let problem=payload["error"] as? [String:Any];if let failure=VoiceDiagnostic.terminal(state:payload["state"] as? String,code:problem?["code"] as? String){let origin=FailureOrigin.decode(payload["failureOrigin"]);diagnosticFailure?(failure.0,failure.1,replyDiagnosticTurn,origin);outputGeneration += 1;answerTimeline.retire(generation:outputGeneration);playback.stop(generation:outputGeneration);player?.stop();reply.retire();turnPending=false;deadline?.invalidate();phase=VoiceDiagnostic.userFailureMessage(origin.stage);publish();return};try reply.finish(trace);diagnosticTurn?(.voiceGenerationDone,nil,replyDiagnosticTurn);activity.generationFinished();applyPlayback(playback.finish(generation:outputGeneration,at:ProcessInfo.processInfo.systemUptime));completeIfReady()}
         }
         if type=="audio"{
             guard let chunk=m["chunk"] as? [String:Any],let segment=chunk["segmentId"] as? String,let frame=chunk["frame"] as? [String:Any],let format=frame["format"] as? [String:Any],format["encoding"] as? String == "pcm_s16le",format["sampleRateHz"] as? Int == 48000,format["channels"] as? Int == 1,let n=frame["sampleCount"] as? Int,let seq=frame["sequence"] as? Int,let offset=frame["sampleOffset"] as? Int,let encoded=frame["dataBase64"] as? String,let bytes=Data(base64Encoded:encoded) else{throw VoiceError.invalidFrame}
@@ -414,6 +428,8 @@ final class NativeVoice {
             if let previous=lastAudioArrival{let gap=now-previous;maximumAudioGap=max(maximumAudioGap,gap);if gap>=0.25{diagnose("delivery-gap-\(Int(min(999999,gap*1000)))ms")}};lastAudioArrival=now
             let completion=try playback.enqueue(samples:n,generation:outputGeneration,at:now)
             let ticket=outputGeneration,level=sqrt(energy/Float(n));playbackLevel=level
+            answerTimeline.append(generation:ticket,segment:segment,frame:frame["frameId"] as? String ?? "",
+                offset:offset,count:n,amplitude:level,timing:chunk["timing"] as? [String:Any])
             player.scheduleBuffer(buffer,completionCallbackType:.dataPlayedBack){[weak self] _ in
                 let callbackAt=ProcessInfo.processInfo.systemUptime
                 DispatchQueue.main.async{
@@ -581,7 +597,7 @@ final class NativeVoice {
         let viseme=entry.cues.first{($0["startMs"] as? Double ?? -1)<=ms && ms<($0["endMs"] as? Double ?? -1)}?["cue"] as? String
         let count=min(480,Int(entry.buffer.frameLength)-offset),channel=entry.buffer.floatChannelData![0]
         var energy:Float=0;for index in offset..<(offset+count){energy += channel[index]*channel[index]}
-        var sample:[String:Any]=["playing":true,"amplitude":sqrt(energy/Float(count)),"acknowledgment":true,"trace":ticket.trace,"segmentId":entry.id,"sampleOffset":offset,"clock":"AVAudioPlayerNode.playerTime","cueSet":entry.cueSet,"analysisRevision":entry.analysisRevision]
+        var sample:[String:Any]=["playing":true,"amplitude":sqrt(energy/Float(count)),"acknowledgment":true,"trace":ticket.trace,"segmentId":entry.id,"sampleOffset":offset,"sampleRateHz":48000,"playbackEpoch":outputGeneration,"clock":"AVAudioPlayerNode.playerTime","cueSet":entry.cueSet,"analysisRevision":entry.analysisRevision]
         if entry.cueSet==AcknowledgmentAmplitude.cueSet {sample["amplitudeCue"]=viseme as Any? ?? NSNull()}
         else{sample["viseme"]=viseme as Any? ?? NSNull()}
         return sample
@@ -628,8 +644,12 @@ final class NativeVoice {
             player.play();auditRecord(.playbackStart);amplitude=playbackLevel;activity.playing();phase="Speaking"
             diagnose("start-\(playback.lastStartReason?.rawValue ?? "unknown")-\(playback.lastStartQueuedSamples/48)ms")
         case .pause:
-            player?.pause();queueDrains += 1;amplitude=0;activity.playbackDrained();phase="Waiting for more speech";diagnose("queue-drained")
+            let last=player.flatMap{PlaybackRenderClock.sample(player:$0,maximumSamples:Int64.max)?.offset}
+            player?.pause()
+            answerTimeline.drained(generation:outputGeneration,playerSample:last)
+            queueDrains += 1;amplitude=0;activity.playbackDrained();phase="Waiting for more speech";diagnose("queue-drained")
         case .finished:
+            answerTimeline.retire(generation:outputGeneration)
             retireCue(publishState:false);player?.pause();playbackTimer?.invalidate();playbackTimer=nil;amplitude=0;activity.playbackDrained();diagnose("playback-finished")
         }
     }
@@ -664,14 +684,14 @@ final class NativeVoice {
     /// Stop obsolete output locally without cancelling its admitted recognition.
     private func supersedeOutput() {
         if reply.trace != nil { speechInterruptions += 1;diagnose("speech-interrupt") }
-        retireCue();outputGeneration += 1;playback.stop(generation:outputGeneration);playbackTimer?.invalidate();playbackTimer=nil
+        retireCue();outputGeneration += 1;answerTimeline.retire(generation:outputGeneration);playback.stop(generation:outputGeneration);playbackTimer?.invalidate();playbackTimer=nil
         player?.stop();amplitude=0;played=0;activity.completed()
         if let trace=reply.trace { send(["type":"playbackSettled","interactionTraceId":trace,"outcome":"stopped","receivedSamples":reply.totalSamples]);reply.retire() }
         turnPending=false;deadline?.invalidate();if let resume=resumeRead{resumeRead=nil;resume()}
     }
     private func interruptReply(_ reason:String,settlementSent:((Bool)->Void)?=nil){
         if reply.trace != nil{auditRecord(reason=="New speech" ? .speechInterrupt:reason=="Stopped by runtime" ? .runtimeStop:.localStop);if reason=="New speech"{speechInterruptions += 1;diagnose("speech-interrupt")}else{diagnose("reply-cancel")}}
-        retireCue();outputGeneration += 1;playback.stop(generation:outputGeneration);playbackTimer?.invalidate();playbackTimer=nil
+        retireCue();outputGeneration += 1;answerTimeline.retire(generation:outputGeneration);playback.stop(generation:outputGeneration);playbackTimer?.invalidate();playbackTimer=nil
         player?.stop();amplitude=0;played=0;activity.completed()
         if let trace=reply.trace{send(["type":"interrupt","interactionTraceId":trace,"reason":reason]);send(["type":"playbackSettled","interactionTraceId":trace,"outcome":"stopped","receivedSamples":reply.totalSamples],finished:settlementSent);reply.retire()}else{settlementSent?(false)};turnPending=false;deadline?.invalidate();if let resume=resumeRead{resumeRead=nil;resume()}
     }

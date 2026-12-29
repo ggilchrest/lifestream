@@ -1,0 +1,184 @@
+{
+  "slice": "LS-S068",
+  "status": "implementationCompleteVerificationPending",
+  "caseIds": [
+    "LS-TEST-086"
+  ],
+  "revision": "75faa25b7971084be906c498c677bcbf1a501a6c",
+  "revisions": {
+    "lifestream": "75faa25b7971084be906c498c677bcbf1a501a6c",
+    "lifestreamSpecifications": "a43f47b4433a39d613474594e85fbd71c35948ae",
+    "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+    "pwce": "8ba25ac9c62834c1586c743f523465095187f7dc",
+    "pwceSpecifications": "660ebf579b070abe89d232470fd0d95987594d0f"
+  },
+  "claimClass": "Local synthetic reminder presentation on a shared display",
+  "checkedAt": "2026-12-25T10:50:30+00:00",
+  "checks": [
+    {
+      "name": "wall-at-source",
+      "owner": "lifestream",
+      "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+      "at": "2026-12-25T10:48:59+00:00",
+      "command": "PLAYWRIGHT_MODULE=<installed> node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/control-web/test/reminder-dismiss.test.mjs",
+      "result": "passed",
+      "logSHA256": "db7fb4b8ebf8d657a27bcd972b019ee67ff47dd67638d4469ef43027dd66561d",
+      "counts": {
+        "tests": 6,
+        "suites": 0,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": [
+        "chromium 159.0.8154.113"
+      ]
+    },
+    {
+      "name": "wall-source-webkit",
+      "owner": "lifestream",
+      "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+      "at": "2026-12-25T10:49:09+00:00",
+      "command": "PLAYWRIGHT_MODULE=<installed> DESKTOP_TEST_ENGINE=webkit node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern='delayed private|visible current card' apps/control-web/test/reminder-dismiss.test.mjs",
+      "result": "passed",
+      "logSHA256": "f9dc90691b695941ad6c6b4f581c603af2e319085344603b25f0ca60a2db03d4",
+      "counts": {
+        "tests": 4,
+        "suites": 0,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": [
+        "webkit 26.4"
+      ]
+    },
+    {
+      "name": "wall-source-previous",
+      "owner": "lifestream",
+      "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+      "at": "2026-12-25T10:49:13+00:00",
+      "command": "PLAYWRIGHT_MODULE=<installed> DESKTOP_BROWSER_PATH=<reviewed Chromium 158> node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern='delayed private|visible current card' apps/control-web/test/reminder-dismiss.test.mjs",
+      "result": "passed",
+      "logSHA256": "6ecfa4b147f99e6b4b531b462a655b01602362378f6b1a72b6f22f8e10c7cd5b",
+      "counts": {
+        "tests": 4,
+        "suites": 0,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": [
+        "chromium 158.0.8127.18"
+      ]
+    },
+    {
+      "name": "wall-display-cases",
+      "owner": "lifestream",
+      "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+      "at": "2026-12-25T10:49:45+00:00",
+      "command": "PLAYWRIGHT_MODULE=<installed> node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/server/test/{reminder-fanout,reminder-wall-http,reminder-apns,reminder-freshness}.test.ts apps/server/test/reminder-endpoint-races.test.mjs apps/ios/test/reminder-notifications.test.mjs apps/daily-web/test/list-actions-browser.test.mjs",
+      "result": "passed",
+      "logSHA256": "486b0c341d6cffb9e791033b4821a03b8142f614cd57db62acccda41c03c6d63",
+      "counts": {
+        "tests": 16,
+        "suites": 0,
+        "pass": 16,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": [
+        "chromium 159.0.8154.113"
+      ]
+    },
+    {
+      "name": "wall-full-shop",
+      "owner": ".",
+      "source": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "at": "2026-12-25T10:50:30+00:00",
+      "command": "From composition orchestration with PLAYWRIGHT_MODULE set, node --experimental-transform-types --test --test-concurrency=1 integration/shop-reminder.test.mjs",
+      "result": "passed",
+      "logSHA256": "672e1fccd27d445182f677b05a9e6568814d8a1372dc35c95aa994c289bbf239",
+      "counts": {
+        "tests": 6,
+        "suites": 0,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "engines": []
+    }
+  ],
+  "changedFiles": [
+    {
+      "path": "apps/control-web/conversation-room.js",
+      "sha256": "8dffe8fff69ee92a079996ed01c231009d01a1a2964d9fb3c15cc225738b0b0d"
+    },
+    {
+      "path": "apps/control-web/reminder-wall.js",
+      "sha256": "2c9f457a1fda4c8318df02544311a4f36ff41793096427abadb9fe49de81b59b"
+    },
+    {
+      "path": "apps/control-web/test/reminder-dismiss.test.mjs",
+      "sha256": "e84e4d5e446bfdeba815b632e0ef78be0ba2c2853ccf87c1dda0c3a942cbf8ba"
+    },
+    {
+      "path": "apps/daily-web/owners/conversation-room.js",
+      "sha256": "f35a5ba9d95b95d300407ea51da99610a7fb9d57a93d134cb031673682babf45"
+    },
+    {
+      "path": "docs/daily-workspace.md",
+      "sha256": "fbb0b330a2cf39e57b09d9935740f20932ee4bd25c976a5889704d28268d4548"
+    }
+  ],
+  "observations": [
+    "Control and Daily use the same presentation checks. The Control conversation route and the active Daily session stay independently scoped.",
+    "A delayed private offer stays hidden when local protection starts. Rejected stale offers cannot acknowledge a reminder. A fresh server-authorized generic notice is shown without an item title or controls.",
+    "The card needs an active lease, valid key, visible rendered body and a visible hit target after two frames. Hidden, covered and offscreen cases do not send a shown receipt. Restoring a suspended page requires a fresh read.",
+    "The separate-process shop suite includes all ten synthetic scenarios and a real Daily renderer. One displayed task completes and the list can be read back from a new sign-in."
+  ],
+  "previous": [
+    {
+      "sha256": "b0d7625d5d900ab23bf70d2f038af0ab5a739c7596ca66506d40305305285be1",
+      "at": "2026-12-25T10:43:51+00:00",
+      "source": "f0456d8b18ce528ab046f29e1f6bb37b45ee41c5",
+      "description": "New browser tests added to the previous implementation. Both private-only controls passed. Both clients accepted a late private reminder behind a local cover and reported an offscreen card as shown.",
+      "passed": 2,
+      "failed": 4
+    },
+    {
+      "sha256": "a0134d3d35d8eca86f4a430f555722ed6961eaab950d7166b94e6b4e02f3933e",
+      "at": "2026-12-25T10:45:05+00:00",
+      "description": "First change withheld the poll made during privacy restoration. The two checks now require a blank screen for that overlapping reply and wait for a separate current poll.",
+      "intermediateWorkingCopy": true
+    },
+    {
+      "sha256": "97f4e8377f94fb48884f314acec08ab3f6675922aec1da43f5491ba536bc4e0e",
+      "at": "2026-12-25T10:47:28+00:00",
+      "description": "The interim renderer accepted a private title incorrectly marked generic. Restrict the shared v1 notice to its one fixed text component.",
+      "intermediateWorkingCopy": true
+    },
+    {
+      "sha256": "46314b33947b43a46caa1b44a9654b0b5801b762e853d6d8ac8382612f4a3b00",
+      "at": "2026-12-25T10:47:50+00:00",
+      "description": "Two comparisons encountered a trailing layout newline in WebKit. Check actual visibility and exact DOM text including any hidden material.",
+      "intermediateWorkingCopy": true
+    }
+  ],
+  "exclusions": [
+    "Overlapping checks and repeated browsers are separate. A presentation receipt is not an acknowledgment or task completion.",
+    "No physical display or device, native Safari, Windows, live sensor, real push service, operational data, release or Human decision."
+  ],
+  "production": false,
+  "humanAcceptance": false
+}

@@ -20,7 +20,10 @@ export type LocalAuthOptions = { stateDirectory: string; installerToken?: string
 type Account = { principal_id: string; username: string; owner: number; password_verifier: string; totp_secret: string | null; totp_last_step: number; epoch: number; disabled: number; created_at: number };
 type CredentialSnapshot = { account: Account; recoveryHashes: string[]; requiresCommittedAccount?: true };
 type AssistantAccess = 'use' | 'admin' | 'none';
-type Session = { principal_id: string; session_id: string; csrf_hash: string; origin: string; epoch: number; authenticated_at: number; admin_last_activity: number; revoked: number };
+type SessionIdentity = Pick<Account,'principal_id'|'owner'|'disabled'> & {
+  session_id:string; origin:string; epoch:number; account_epoch:number;
+  authenticated_at:number; admin_last_activity:number; revoked:number;
+};
 export type LocalSession = { token: string; csrfToken: string; principalId: string; sessionId: string; owner: boolean; adminExpiresAt: string|null; sessionPolicy?:Readonly<PersonalDailySessionMetadata> };
 export type ProposedOperation = { method: "POST" | "PUT" | "PATCH" | "DELETE"; path: string; body: Record<string, unknown>; expectedRevision: number | null };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -152,7 +155,7 @@ export class LocalAuthentication {
   }
   private activeRecoveryHashes(principalId: string): string[] { return (this.database.connection.prepare("SELECT code_hash FROM local_recovery_codes WHERE principal_id=? AND consumed=0").all(principalId) as Array<{code_hash:string}>).map(row=>row.code_hash); }
   private writeEpoch(principalId: string, epoch: number): void { const path = join(this.options.stateDirectory, `epoch-${principalId}`); const temporary = `${path}-${randomUUID()}`; this.writeExclusive(temporary, String(epoch)); renameSync(temporary, path); const dir = openSync(this.options.stateDirectory, "r"); try { fsyncSync(dir); } finally { closeSync(dir); } }
-  private safetyMatches(account: Account): boolean { try { return readFileSync(join(this.options.stateDirectory, `epoch-${account.principal_id}`), "utf8") === String(account.epoch); } catch { return false; } }
+  private safetyMatches(account: Pick<Account,'principal_id'|'epoch'>): boolean { try { return readFileSync(join(this.options.stateDirectory, `epoch-${account.principal_id}`), "utf8") === String(account.epoch); } catch { return false; } }
   private accountCount(): number { return (this.database.connection.prepare("SELECT COUNT(*) AS n FROM local_accounts").get() as { n: number }).n; }
   private account(principalId: string): Account | undefined { return this.database.readGet("SELECT * FROM local_accounts WHERE principal_id = ?",principalId) as Account | undefined; }
   private seal(secret: string, principalId: string): string { const iv = randomBytes(12); const cipher = createCipheriv("aes-256-gcm", this.key, iv); cipher.setAAD(Buffer.from(principalId)); const data = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]); return [iv, cipher.getAuthTag(), data].map(value => value.toString("base64url")).join("."); }
@@ -176,7 +179,9 @@ export class LocalAuthentication {
   private persistentOwner(principalId:string,origin:string):boolean {
     if(!this.personalSessionPolicy.enabled)return false;
     let url:URL;try{url=new URL(origin);}catch{return false;}
-    return url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&this.account(principalId)?.owner===1&&this.enrollmentPrincipal()===principalId;
+    return url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&
+      this.database.readGet<{owner:number}>('SELECT owner FROM local_accounts WHERE principal_id=?',principalId)?.owner===1&&
+      this.enrollmentPrincipal()===principalId;
   }
   sessionMetadata(context:LocalContext):{adminExpiresAt:string|null;sessionPolicy?:Readonly<PersonalDailySessionMetadata>} {
     this.assertCurrent(context,false);
@@ -194,17 +199,26 @@ export class LocalAuthentication {
       this.database.connection.prepare("DELETE FROM local_auth_attempts WHERE bucket=?").run(digest(`signin:${normalized}`)); this.event(account.principal_id, "signed_in"); return this.issue(current, origin);
     });
   }
+  // One fresh SELECT binds the session to this account revision without
+  // materializing credentials or the CSRF digest. Never reuse a result
+  // across checks. Revocation and safety files still have independent custody.
+  private sessionIdentity(tokenHash:string){
+    return this.database.readGet<SessionIdentity>(
+      `SELECT s.principal_id,s.session_id,s.origin,s.epoch,s.authenticated_at,s.admin_last_activity,s.revoked,
+        a.epoch AS account_epoch,a.owner,a.disabled FROM local_sessions s
+       JOIN local_accounts a ON a.principal_id=s.principal_id WHERE s.token_hash=?`,tokenHash);
+  }
   context(token: string, origin: string, administration = true): LocalContext | undefined {
     if (!token || token.length > 100) return undefined;
     const tokenHash = digest(token);
-    const session = this.database.connection.prepare("SELECT * FROM local_sessions WHERE token_hash=?").get(tokenHash) as Session | undefined;
+    const session = this.sessionIdentity(tokenHash);
     if (!session || session.revoked || existsSync(join(this.options.stateDirectory, `revoked-${tokenHash}`)) || session.origin !== origin) return undefined;
-    const account = this.account(session.principal_id), now = this.now();
-    if (!account || account.disabled || account.epoch !== session.epoch || !this.safetyMatches(account) || !this.validSessionTime(session, now, administration)) return undefined;
-    return Object.freeze({ principalId: account.principal_id, owner: !!account.owner, sessionId: session.session_id, origin,
-      expiresAt: this.persistentOwner(account.principal_id,origin)?null:new Date(session.admin_last_activity + AUTH_PARAMETERS.adminIdleMs).toISOString(), authenticatedAt: session.authenticated_at, tokenHash });
+    const now = this.now();
+    if (session.disabled || session.account_epoch !== session.epoch || !this.safetyMatches(session) || !this.validSessionTime(session, now, administration)) return undefined;
+    return Object.freeze({ principalId: session.principal_id, owner: !!session.owner, sessionId: session.session_id, origin,
+      expiresAt: this.persistentOwner(session.principal_id,origin)?null:new Date(session.admin_last_activity + AUTH_PARAMETERS.adminIdleMs).toISOString(), authenticatedAt: session.authenticated_at, tokenHash });
   }
-  private validSessionTime(session: Session, now: number, administration: boolean): boolean {
+  private validSessionTime(session: SessionIdentity, now: number, administration: boolean): boolean {
     return Number.isSafeInteger(now) && now >= 0 && now <= 8_640_000_000_000_000 &&
       Number.isSafeInteger(session.authenticated_at) && Number.isSafeInteger(session.admin_last_activity) &&
       session.authenticated_at >= 0 && session.admin_last_activity <= 8_640_000_000_000_000 - AUTH_PARAMETERS.adminIdleMs &&
@@ -214,12 +228,11 @@ export class LocalAuthentication {
   private assertAuthenticationCurrent(context: LocalContext, administration = true): LocalContext {
     const expected = { ...context };
     if (typeof expected.tokenHash !== 'string' || !/^[a-f0-9]{64}$/.test(expected.tokenHash)) throw new AuthenticationError();
-    const session = this.database.readGet("SELECT * FROM local_sessions WHERE token_hash=?",expected.tokenHash) as Session | undefined;
-    const account = session && this.account(session.principal_id), now = this.now();
-    if (!session || session.revoked || existsSync(join(this.options.stateDirectory, `revoked-${expected.tokenHash}`)) || !account || account.disabled ||
-      session.epoch !== account.epoch || !this.safetyMatches(account) || !this.validSessionTime(session, now, false) ||
+    const session = this.sessionIdentity(expected.tokenHash), now = this.now();
+    if (!session || session.revoked || existsSync(join(this.options.stateDirectory, `revoked-${expected.tokenHash}`)) || session.disabled ||
+      session.epoch !== session.account_epoch || !this.safetyMatches(session) || !this.validSessionTime(session, now, false) ||
       expected.principalId !== session.principal_id || expected.sessionId !== session.session_id || expected.origin !== session.origin ||
-      expected.authenticatedAt !== session.authenticated_at || expected.owner !== !!account.owner ||
+      expected.authenticatedAt !== session.authenticated_at || expected.owner !== !!session.owner ||
       (this.persistentOwner(session.principal_id,session.origin)?expected.expiresAt!==null:expected.expiresAt===null||!Number.isFinite(Date.parse(expected.expiresAt))||Date.parse(expected.expiresAt)>session.admin_last_activity+AUTH_PARAMETERS.adminIdleMs) ||
       (Object.keys(expected) as Array<keyof LocalContext>).some(key => context[key] !== expected[key])) throw new AuthenticationError();
     if (administration && !this.validSessionTime(session, now, true)) throw new AuthenticationError(403, 'administration_freshness_required');
@@ -246,7 +259,11 @@ export class LocalAuthentication {
       return principalId;
     }catch{this.enrollmentProof=undefined;throw new AuthenticationError(503,'owner_enrollment_evidence_invalid');}
   }
-  accountEnabled(id:string):boolean {const account=this.account(id);return !!account&&!account.disabled&&this.safetyMatches(account);}
+  accountEnabled(id:string):boolean {
+    const account=this.database.readGet<Pick<Account,'principal_id'|'epoch'|'disabled'>>(
+      'SELECT principal_id,epoch,disabled FROM local_accounts WHERE principal_id=?',id);
+    return !!account&&!account.disabled&&this.safetyMatches(account);
+  }
   hostSessionContext(sessionId:string):LocalContext {const row=this.database.connection.prepare('SELECT s.*,a.owner FROM local_sessions s JOIN local_accounts a ON a.principal_id=s.principal_id WHERE session_id=?').get(sessionId) as {principal_id:string;session_id:string;token_hash:string;origin:string;owner:number;authenticated_at:number;admin_last_activity:number}|undefined;if(!row)throw new AuthenticationError();const actor:LocalContext={principalId:row.principal_id,sessionId:row.session_id,tokenHash:row.token_hash,origin:row.origin,owner:!!row.owner,authenticatedAt:row.authenticated_at,expiresAt:this.persistentOwner(row.principal_id,row.origin)?null:new Date(row.admin_last_activity+AUTH_PARAMETERS.adminIdleMs).toISOString()};this.assertAuthenticationCurrent(actor,false);return this.bindContext(actor,undefined,true);}
   accountDisplay(id:string):{principalId:string;username:string;owner:boolean}|null {const a=this.account(id);return a&&!a.disabled?{principalId:a.principal_id,username:a.username,owner:!!a.owner}:null;}
   bindContext(context:LocalContext,reference:unknown,exempt=false):LocalContext {const current=this.effectiveSubjects.bind(context,reference,exempt);return Object.freeze({...context,effectiveContext:current.context,contextRef:current.contextRef});}
@@ -360,6 +377,24 @@ export class LocalAuthentication {
   revokeAccount(context: LocalContext, principalId: string): void { this.assertCurrent(context); const account = this.account(principalId); if (!this.isSystemAdministrator(context) || !account || account.owner) throw new AuthenticationError(403, "account_revocation_denied"); this.administrators.protectDisable(principalId); this.changeCredentials({ ...account, disabled: 1, epoch: account.epoch + 1 }, []); this.assertAuthenticationCurrent(context);this.database.connection.prepare("UPDATE local_sessions SET admin_last_activity=? WHERE token_hash=?").run(this.now(),context.tokenHash); this.event(context.principalId, "account_revoked"); }
   private bindProposal(context:LocalContext,id:string){this.database.exec('CREATE TABLE IF NOT EXISTS local_proposal_context(proposal_id TEXT PRIMARY KEY,context_ref TEXT)');this.database.connection.prepare('INSERT INTO local_proposal_context VALUES(?,?)').run(id,context.contextRef??null);}
   private assertProposalBinding(context:LocalContext,id:string){this.database.exec('CREATE TABLE IF NOT EXISTS local_proposal_context(proposal_id TEXT PRIMARY KEY,context_ref TEXT)');const row=this.database.connection.prepare('SELECT context_ref FROM local_proposal_context WHERE proposal_id=?').get(id) as {context_ref:string|null}|undefined;if(row&&(row.context_ref??null)!==(context.contextRef??null))throw new AuthenticationError(409,'proposal_effective_context_changed');}
+  listProposals(context:LocalContext) {
+    this.assertCurrent(context);
+    const rows=this.database.connection.prepare(`SELECT proposal_id,created_at FROM local_admin_proposals
+      WHERE principal_id=? AND session_id=? AND created_at>? ORDER BY created_at DESC,proposal_id LIMIT 100`)
+      .all(context.principalId,context.sessionId,this.now()-AUTH_PARAMETERS.adminIdleMs);
+    const proposals=rows.flatMap(row=>{
+      try{
+        const id=String(row.proposal_id),item=this.review(context,id);
+        const assistantId=item.operation.path.match(/^\/api\/(?:admin|authority)\/v1\/assistants\/([^/]+)/)?.[1];
+        if(assistantId&&!this.canAdminister(context,assistantId))return [];
+        return [{proposalId:id,status:item.status,method:item.operation.method,
+          resource:item.operation.path.split('/').filter(Boolean).slice(3).filter(part=>!/^[a-f0-9-]{36}$/.test(part)).join(' / '),
+          expectedRevision:item.operation.expectedRevision,createdAt:new Date(Number(row.created_at)).toISOString()}];
+      }catch{return [];}
+    });
+    this.assertCurrent(context);
+    return {schemaVersion:'1.0.0',proposals};
+  }
   propose(context: LocalContext, operation: ProposedOperation): { proposalId: string; digest: string; operation: ProposedOperation; status: "proposed" } { this.assertCurrent(context); if (!operation || typeof operation!=="object" || !["POST", "PUT", "PATCH", "DELETE"].includes(operation.method) || !/^\/api\/(admin|authority)\/v1\//.test(operation.path) || operation.path.includes("?") || operation.path.includes("..") || !operation.body || typeof operation.body !== "object" || Array.isArray(operation.body) || !(operation.expectedRevision === null || Number.isInteger(operation.expectedRevision)) || JSON.stringify(operation).length > 32768) throw new AuthenticationError(422, "invalid_proposed_operation"); const proposalId = randomUUID(), hash = operationDigest(operation); this.database.connection.prepare("INSERT INTO local_admin_proposals VALUES (?,?,?,?,?,?,?,NULL)").run(proposalId, context.principalId, context.sessionId, JSON.stringify(operation), hash, this.now(), "proposed"); this.bindProposal(context,proposalId); return { proposalId, digest: hash, operation: structuredClone(operation), status: "proposed" }; }
   review(context: LocalContext, proposalId: string): { operation: ProposedOperation; digest: string; status: string } { this.assertCurrent(context); this.assertProposalBinding(context,proposalId); const proposal = this.database.connection.prepare("SELECT * FROM local_admin_proposals WHERE proposal_id=? AND principal_id=?").get(proposalId, context.principalId) as { session_id: string; operation_json: string; digest: string; status: string; created_at: number } | undefined; if (!proposal || proposal.session_id !== context.sessionId || proposal.created_at + AUTH_PARAMETERS.adminIdleMs <= this.now()) throw new AuthenticationError(409, "proposal_requires_fresh_review"); return { operation: JSON.parse(proposal.operation_json) as ProposedOperation, digest: proposal.digest, status: proposal.status }; }
   approve<T>(context: LocalContext, proposalId: string, reviewedDigest: string, humanConfirmed: boolean, apply: (operation: ProposedOperation) => T): T { const proposal = this.review(context, proposalId); if (!humanConfirmed || proposal.status !== "proposed" || !equal(proposal.digest, reviewedDigest)) throw new AuthenticationError(409, "proposal_changed_or_unapproved"); const result = this.database.connection.prepare("UPDATE local_admin_proposals SET status='consumed',decided_by=? WHERE proposal_id=? AND status='proposed'").run(context.principalId, proposalId); if (result.changes !== 1) throw new AuthenticationError(409, "proposal_already_consumed"); this.touch(context); this.event(context.principalId, "human_proposal_approval_consumed"); return apply(proposal.operation); }

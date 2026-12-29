@@ -6,7 +6,7 @@ import type {AuthorityRequest,AuthorityDispatchRequest,CapabilityInvocationReque
 import {verifyPwceApprovalEvidence,type PwceApprovalIntent,PwceTransportError,PwceAuthorityAdmission,PwceInvocation,pwceGovernedDisposition,type PwceTrustedDispatchClient,PwceAuthorityPreview,pwceLightOperation,PWCE_LIGHT_CAPABILITY_ID,EXPECTED_PWCE_CAPABILITY_BUNDLE,type PwcePreparedAction,type PwceCatalogRecord} from '@lifestream/providers-pwce';
 import {boundedJson,canonicalJson,validateCapabilitySchema} from '@lifestream/runtime/capabilities/schema-validation';
 import {resolveCapabilitySchema} from '@lifestream/runtime/capabilities/schema-artifacts';
-import {CapabilityCall} from '@lifestream/runtime/capabilities/call';
+import {CapabilityCall,CapabilityCallError} from '@lifestream/runtime/capabilities/call';
 import type {CapabilityCallContext} from '@lifestream/runtime/capabilities/ports';
 import {AuthenticationError,type LocalAuthentication,type LocalContext} from '../auth/local-auth.ts';
 import type {PwceCapabilityDiscovery,PwceCapabilityOwner,PwceCapabilityLease} from '../composition/pwce-capabilities.ts';
@@ -100,8 +100,26 @@ export class PwceActionPreparation {
  private async scoped<T>(provider:PwceCapabilityDiscovery,owner:PwceCapabilityOwner,inputCall:CapabilityCallContext,operation:(lease:PwceCapabilityLease)=>Promise<T>,original?:PwceCatalogRecord):Promise<T>{
   // Preserve known host validation failures only after the outer scope checks.
   // Foreign/provider failures still use the bounded call's sanitized error.
-  const result=await provider.withCatalog(owner,inputCall,async lease=>{try{return {ok:true as const,value:await operation(lease)};}catch(error){if(error instanceof AuthenticationError)return {ok:false as const,error};throw error;}},original);
-  if(!result.ok)throw result.error;return result.value;
+  try{
+   const result=await provider.withCatalog(owner,inputCall,async lease=>{
+    try{return {ok:true as const,value:await operation(lease)};}
+    catch(error){if(error instanceof AuthenticationError)return {ok:false as const,error};throw error;}
+   },original);
+   if(!result.ok)throw result.error;
+   return result.value;
+  }catch(error){
+   // Only the bounded runtime call can classify a provider failure.
+   // Never relay the provider message or infer whether an effect occurred.
+   if(!(error instanceof CapabilityCallError))throw error;
+   switch(error.code){
+    case 'providerUnavailable':return fail();
+    case 'scopeChanged':return fail('pwce_preparation_scope_changed',409);
+    case 'cancelled':return fail('pwce_preparation_cancelled',409);
+    case 'timedOut':return fail('pwce_preparation_timed_out',504);
+    case 'invalidResponse':return fail('pwce_preparation_invalid_response',502);
+    default:throw error;
+   }
+  }
  }
  private async inspectRecord(record:PwceActionPreparationRecord,assistantId:string,local:LocalContext,inputCall:CapabilityCallContext,replayed:boolean){
   this.guard(assistantId,local);const {provider,owner}=this.binding(assistantId,local,inputCall),{isCurrent:_current,...metadata}=owner;
@@ -204,9 +222,34 @@ export class PwceActionPreparation {
    const decision=admitted.outcome.payload as providerMessages_DefsExternalAuthorityDecision;
    if(decision.kind!=='dispatch')return fail();
    const invoke:CapabilityInvocationRequest={...dispatch,scope:{...dispatch.scope,interactionTraceId},operation:'CapabilityProvider.invoke',requestId:randomUUID(),payload:{invocationId,capabilityId:PWCE_LIGHT_CAPABILITY_ID,capabilityVersion:descriptor.schemaVersion,snapshotId:record.catalog.snapshot.snapshotId,snapshotRevision:record.catalog.snapshot.revision,operationScope:dispatch.payload.scope,input:record.prepared.input,inputSchema:record.inputSchema,inputDigest:dispatch.payload.inputDigest,dispatchReceipt:decision.evidenceRef}};
-   const result=await invocation.invoke(invoke,lease.context);current();
-   if(result.outcome.status!=='succeeded')return fail('pwce_invocation_unavailable');
-   return {providerRef:'pwce',replayed:!!prior,admission:admitted.outcome.payload,invocation:result.outcome.payload,grantsAuthority:false};
+   let settle!:()=>void;
+   const settled=new Promise<void>(resolve=>{settle=resolve;});
+   if(lease.watchAction){
+    // Bind a notification only to the independently verified original
+    // admission. Notification payloads cannot choose the status request.
+    const original=await admission.resolveInvocation(invoke,lease.context,'read');
+    current();original.assertCurrent();
+    const immutable=structuredClone(invoke);
+    const readAdmission=new PwceAuthorityAdmission({providerRef:'pwce',client:lease.client,catalog:lease.catalog,
+      preview,custody:journal.admissions,authorize:async()=>false});
+    const statusOnly=new PwceInvocation({providerRef:'pwce',client:lease.client,admission:readAdmission,custody:journal.invocations});
+    lease.watchAction(original.proof.actionRef,async(context,deadlineAt)=>{
+      await settled;
+      if(context.signal.aborted||!context.isCurrent(immutable.scope)||Date.parse(deadlineAt)<=Date.now())return true;
+      journal.assertCurrent();
+      const claimed=journal.invocations.read(invocationId);
+      if(!claimed||!isDeepStrictEqual(claimed.request,immutable))return true;
+      const query:CapabilityStatusRequest={...immutable,operation:'CapabilityProvider.getInvocation',
+        requestId:randomUUID(),cancellationId:randomUUID(),deadlineAt,payload:{invocationId}};
+      const observation=await statusOnly.getInvocation(query,context);
+      return observation.outcome.status==='succeeded'&&journal.invocations.read(invocationId)?.latest?.terminal===true;
+    });
+   }
+   try{
+    const result=await invocation.invoke(invoke,lease.context);current();
+    if(result.outcome.status!=='succeeded')return fail('pwce_invocation_unavailable');
+    return {providerRef:'pwce',replayed:!!prior,admission:admitted.outcome.payload,invocation:result.outcome.payload,grantsAuthority:false};
+   }finally{settle();}
  }
  async readStatus(assistantId:string,invocationId:string,local:LocalContext,inputCall:CapabilityCallContext,journal:PwceActionJournal){
   this.guard(assistantId,local);if(!uuid.test(invocationId))return fail('invalid_invocation_reference',422);

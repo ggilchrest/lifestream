@@ -19,7 +19,7 @@ export const PWCE_GATEWAY_ARTIFACTS = Object.freeze([
 ] as const);
 export const PWCE_GENERATED_CLIENT_SHA256 = "fdb2a5a425b1a54e0d41c923e6ae701eb865e710334869c885b499f06abde175";
 export const LIFESTREAM_PWCE_MAPPING_SCHEMA_SHA256 = "8daa8430d96db08631f950a86a757b5e49cbdec635db5a604a141100afd9998d";
-export const LIFESTREAM_PWCE_FIXTURE_SHA256 = "9554ff2ddd4c1e1564961d1d1a9d0e8e98dc03088e0443967f1279a15e02df39";
+export const LIFESTREAM_PWCE_FIXTURE_SHA256 = "11b35b2e4972bbd0235d9027d7d5245b91a56533ea4deaa18cfdfb9087db0f3a";
 export const REQUIRED_PWCE_OPERATIONS = Object.freeze(["context.getPreparedInputs", "context.query", "evidence.get", "events.subscribe", "authority.evaluate", "authority.authorizeDispatch", "authority.getGrants", "capabilities.getSnapshot", "capabilities.invoke", "capabilities.getInvocation", "trace.publish", "health.get"]);
 
 export function createPwceConsumerPin(adapterRevision: string): PwceConsumerPin {

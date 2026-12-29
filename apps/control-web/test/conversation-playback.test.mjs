@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ConversationOutput} from '../conversation-output.js';
+import {ConversationOutput,speechFrameStart} from '../conversation-output.js';
+
+test('conversation and preview reuse a single sample clock until Stop resets the cursor',()=>{
+ const first=speechFrameStart(0,12,true);
+ assert.equal(first,12.08);
+ const end=first+.1;
+ assert.equal(speechFrameStart(end,end-.001,false),end);
+ assert.equal(speechFrameStart(end,end,false),end+.02);
+ assert.equal(speechFrameStart(end,14,false),14.02);
+ assert.equal(speechFrameStart(0,17,true),17.08);
+});
 
 function output(t){
  const original=globalThis.WebSocket;globalThis.WebSocket={OPEN:1};t.after(()=>{globalThis.WebSocket=original;});

@@ -1,0 +1,3566 @@
+{
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-222",
+    "LS-TEST-223",
+    "LS-TEST-224"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "revision": "202d207a4f592b2b45d17ec82f3a45009ae22529",
+  "specificationRevision": "70c0d1d0f663efe9324b575bf4e31798ccef9064",
+  "compositionRevision": "31e31847e00e51791ba627c5cf7b2e41604d3745",
+  "worldRevision": "8ba25ac9c62834c1586c743f523465095187f7dc",
+  "worldSpecificationRevision": "660ebf579b070abe89d232470fd0d95987594d0f",
+  "claimClass": "Local software and isolated display qualification. No deployment or device acceptance.",
+  "app": {
+    "originalBrowserSource": "75faa25b7971084be906c498c677bcbf1a501a6c",
+    "testFixtureRevision": "0d8e7da155fdbc6f3e2c3adff9d637e376b57f93",
+    "commands": [
+      {
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T11:00:09+00:00",
+        "command": "pnpm test",
+        "counts": {
+          "tests": 4000,
+          "suites": 0,
+          "pass": 3985,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 13,
+          "todo": 0
+        },
+        "exit": 1,
+        "logSHA256": "fc3bcaa68b283c479c4c5fc81dd5e7fce52ebfb6741d2b16df7c6109774d2f7a",
+        "problem": "Two instances of the same synthetic Health consent case exceeded the unchanged in-process handler timeout. Both the original Health and the combined Health/Calendar fixture were affected."
+      },
+      {
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T11:07:42+00:00",
+        "command": "pnpm test:browser-surface",
+        "counts": {
+          "tests": 272,
+          "suites": 0,
+          "pass": 270,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "exit": 1,
+        "logSHA256": "4416b32cddb0ec8f22c2c6e7429f30ef6323e7b25b43c604a38709d600e62321",
+        "problem": "Two urgent conversation checks could not import the shared reminder module. The test HTTP server now serves the real module with the other Control assets."
+      },
+      {
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T11:16:22+00:00",
+        "command": "pnpm test:daily with isolated test credentials, Playwright, accessibility checks, browser zoom, private desktop, signed-in browser and editor control enabled",
+        "counts": {
+          "tests": 1277,
+          "suites": 0,
+          "pass": 1275,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 2,
+          "todo": 0
+        },
+        "exit": 0,
+        "logSHA256": "4af42bab854f829e88e36e37c962e90549b1713fe70de95da286dbd48faf6030",
+        "problem": "The two skipped tests are the separately scheduled long desktop and speech pressure workloads."
+      },
+      {
+        "source": "0d8e7da155fdbc6f3e2c3adff9d637e376b57f93",
+        "at": "2026-12-25T11:17:38+00:00",
+        "command": "pnpm test:browser-surface",
+        "counts": {
+          "tests": 272,
+          "suites": 0,
+          "pass": 272,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "exit": 0,
+        "logSHA256": "b9bca880703fd6aaa6efb7b0cf3adc3c250b6e31ed8fa2ea82bad8e1330fa4b5",
+        "problem": "The fixture now includes the shared renderer. No test assertion or production resource changed between the two Control runs."
+      },
+      {
+        "name": "wall-consent-match",
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T11:00:59+00:00",
+        "command": "node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern='actual original production owner defaults deny and independently requires Human collection and transmission' apps/server/test/{health-and-calendar-production,health-production-consent}.test.ts",
+        "counts": {
+          "tests": 2,
+          "suites": 0,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "b77aa321c07ce7e3131d072f194f1548bac526221efa57a09d17e07b8625d548",
+        "engines": []
+      },
+      {
+        "name": "wall-native-run",
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T10:53:12+00:00",
+        "command": "node scripts/package-desktop.mjs <new directory>, check ad hoc signature and run pnpm test:desktop with the resulting Electron executable",
+        "counts": {
+          "tests": 32,
+          "suites": 0,
+          "pass": 30,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 2,
+          "todo": 0
+        },
+        "logSHA256": "a73a2fbe20ad2384b8400356e8c3f925b9ef5fcbe217eced76e315e2ccef6394",
+        "engines": [
+          "chromium 159.0.8154.113"
+        ],
+        "skips": "Two Windows-only tests. No notarization or installation."
+      },
+      {
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T11:23:00+00:00",
+        "command": "pnpm test",
+        "counts": {
+          "tests": 4000,
+          "suites": 0,
+          "pass": 3987,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 13,
+          "todo": 0
+        },
+        "exit": 0,
+        "logSHA256": "086475aba5416aefb6005c2e8dc5b76b85d69390aedd822a3220182a1704db22"
+      },
+      {
+        "name": "linux-speech-wall",
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "at": "2026-12-25T11:24:03+00:00",
+        "command": "LIFESTREAM_TEST_VOXCPM_PYTHON=/usr/local/bin/python3 node --experimental-transform-types --test apps/server/test/voxcpm-priority.test.ts",
+        "counts": {
+          "tests": 11,
+          "suites": 0,
+          "pass": 11,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "a81588b9874d174db20b6552f8186bb772734acdc3167b771f99056c76fc9db5",
+        "engines": []
+      }
+    ],
+    "builds": {
+      "command": "pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify",
+      "digests": {
+        "75faa25b7971084be906c498c677bcbf1a501a6c": {
+          "build": "943424349408cc021055fb8c83bf0c691d1c478789f26d5f5eb02ca0e29b91ba",
+          "lint": "145aa2facb13e5f42ffe4e0d67418f09dc155e8c975daa20a75984e7f526063b",
+          "typecheck": "1e9987db13ebd8328b0512049f10affa921740707bea7ba8df7ade7d36e1aa45"
+        },
+        "0d8e7da155fdbc6f3e2c3adff9d637e376b57f93": {
+          "build": "2393ae8f2b265f79152b4ada9c3ce018a6ee27c3e51d3279a79e4e2e79a0941b",
+          "lint": "35d1fdf393e448e562665910c42fd4f5dd07e360d9327413baac858b05a37070",
+          "typecheck": "67609602e4f9602822ceac03e5c9beeadcac6f7d3b9acbbe6dec24b910f77410"
+        }
+      },
+      "roster": {
+        "jsFiles": 77,
+        "jsSha256": "64831126c8a35599da2f249fb3a097a74b5d38e659c3e55ef2722bd3029d5bdd",
+        "files": 383,
+        "sha256": "85c94e7ca7d284531e50be815bcc962ce0d7fa28790056bd9aa3a9e9f3bd4407",
+        "scheduleSha256": "8262a339a750d3ca78a2762b3f933c150af20ebbdcbfbcd78e2ad10aa9e7bc97"
+      }
+    },
+    "javascript": [
+      {
+        "system": "macOS arm64",
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "manifestSHA256": "fb3f3db9e2e58a563945cf8eedfd967a07a3ea53c5fe409b50c47a413aab2a92",
+        "command": "node scripts/ci-application.mjs test-js",
+        "files": 77,
+        "counts": {
+          "tests": 695,
+          "passed": 695,
+          "skipped": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "todo": 0
+        },
+        "at": "2026-12-25T10:52:30+00:00",
+        "skipped": []
+      },
+      {
+        "system": "Linux arm64, read-only offline container",
+        "source": "75faa25b7971084be906c498c677bcbf1a501a6c",
+        "manifestSHA256": "4eaac8a95ce52e7e1a67017394b99b27789254e94e0ed6d2acdae1e128641e1d",
+        "command": "node scripts/ci-application.mjs test-js",
+        "files": 77,
+        "counts": {
+          "tests": 695,
+          "passed": 694,
+          "skipped": 1,
+          "failed": 0,
+          "cancelled": 0,
+          "todo": 0
+        },
+        "at": "2026-12-25T11:16:32+00:00",
+        "skipped": [
+          "apps/server/test/voice-preview-build.test.mjs"
+        ]
+      }
+    ],
+    "settings": {
+      "families": 31,
+      "destinations": 22,
+      "paths": 34
+    },
+    "results": [
+      "Both failing tests on the first TypeScript run hit the synthetic handler timeout. These passed unchanged separately and then within a second complete run with no change to the timeout.",
+      "The new reminder module was absent from the urgent-attention fixture HTTP server. Only the fixture asset list changed for the 272-case Control replay. Both failing cases also ran separately using the corrected fixture before that commit.",
+      "Eleven of the thirteen omitted TypeScript tests ran separately in Linux. Both historical Health tests require the earlier pinned journal reader. The macOS wrapper excludes Windows. The Linux JavaScript suite excludes one Swift test which passed on macOS. Daily timing is separate."
+    ]
+  },
+  "desktop": {
+    "pins": {
+      "lifestreamSpecs": "70c0d1d0f663efe9324b575bf4e31798ccef9064",
+      "pwce": "8ba25ac9c62834c1586c743f523465095187f7dc",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f",
+      "lifestream": "202d207a4f592b2b45d17ec82f3a45009ae22529",
+      "composition": "31e31847e00e51791ba627c5cf7b2e41604d3745"
+    },
+    "offlineImage": {
+      "nodeSHA256": "bf9112eb83a827dc9f9c8d19bb7bddcbf00f7b2fedae18fdcaee05406981f20a",
+      "logSHA256": "4779644905f0556219cd67d834d389bd202ac5c2a24388998461c4d2e9f0dbc0",
+      "engineConfigSHA256": "f560445bb3e11d99e86314765c63d31390ad0270b613809024c5ac3f32fbfff7",
+      "image": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02"
+    },
+    "checks": [
+      {
+        "name": "oc-current-wall",
+        "source": "31e31847e00e51791ba627c5cf7b2e41604d3745",
+        "at": "2026-12-25T11:23:30+00:00",
+        "command": "Local Playwright, frozen speech directory and digest. node --experimental-transform-types --test --test-concurrency=2 integration/*.test.mjs device-host/test/*.test.js",
+        "counts": {
+          "tests": 351,
+          "suites": 0,
+          "pass": 347,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 4,
+          "todo": 0
+        },
+        "logSHA256": "c5e6bd190de76fdd3e4f6ed0a8b6a9f1ee7303b33a9eb7aa9329bd159d0d0ac4",
+        "engines": []
+      },
+      {
+        "name": "oc-launch-wall",
+        "source": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "at": "2026-12-25T11:16:40+00:00",
+        "command": "From orchestration/deployment/desktop with DESKTOP_QUALIFICATION_IMAGE and PLAYWRIGHT_MODULE defined, run npm test.",
+        "counts": {
+          "tests": 22,
+          "suites": 0,
+          "pass": 21,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "a24f9632a06ace11784989dc27956acaeaf1532e0241b3ceadb457eb7eec0a9b",
+        "engines": [],
+        "problem": "The opt-in launcher imported a TypeScript parameter property. Strip-only mode could not load the server.",
+        "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+      },
+      {
+        "name": "oc-launch-patched",
+        "source": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "at": "2026-12-25T11:17:53+00:00",
+        "command": "From orchestration/deployment/desktop with DESKTOP_QUALIFICATION_IMAGE and PLAYWRIGHT_MODULE defined, run npm test.",
+        "counts": {
+          "tests": 22,
+          "suites": 0,
+          "pass": 22,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "bc34a79cb14f7dc223806a5f7d6a3c5dd88cdd2c979a685fc9164582e0a09b11",
+        "engines": [],
+        "problem": "Uncommitted test-command change on the original image. Tested with the same credentials protocol in an independent installation.",
+        "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8"
+      },
+      {
+        "name": "oc-desktop-current",
+        "source": "31e31847e00e51791ba627c5cf7b2e41604d3745",
+        "at": "2026-12-25T11:21:32+00:00",
+        "command": "From orchestration/deployment/desktop with DESKTOP_QUALIFICATION_IMAGE and PLAYWRIGHT_MODULE defined, run npm test.",
+        "counts": {
+          "tests": 22,
+          "suites": 0,
+          "pass": 22,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "3fb2fc84e7bb46429ad62935df61147447c107e62d1511acb7e6dadc95a5e7e0",
+        "engines": [],
+        "image": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02"
+      }
+    ],
+    "host": [
+      {
+        "at": "2026-12-25T11:23:31+00:00",
+        "command": "node qualify.mjs <local immutable image>",
+        "result": "passed",
+        "checks": [
+          "isolatedDisplayAndGuard",
+          "singleWriter",
+          "boundedBrowserAndPendingSubmission",
+          "handoffAndOneCommittedSubmission",
+          "heldKeyReleasedAndExpiredOwnerFenced",
+          "differentOwnerIsolation",
+          "recreated",
+          "rollbackCopy"
+        ],
+        "logSHA256": "2df1bb6653ee4aabd7c8a9968ed3613f5d59aac0c9ad4f0fb354da9380db869e"
+      },
+      {
+        "at": "2026-12-25T11:23:44+00:00",
+        "command": "node qualify-editor.mjs <local immutable image>",
+        "result": "passed",
+        "checks": [
+          "pointerScrollKeySelectionAndReopenedFile",
+          "changedFocusNoInput",
+          "unexpectedModalNoInput",
+          "sameExtentPreservesController",
+          "resizedSourceRetiredAndFreshGrantRequired",
+          "rapidResizeReleasesModifierAndRejectsOldKeyboard"
+        ],
+        "logSHA256": "0e4ddd59cb36254887ff1d647c98d51be3e8c1f092c0f7ac2a4849e3650c99a4"
+      },
+      {
+        "at": "2026-12-25T11:24:27+00:00",
+        "command": "node qualify-failures.mjs <local immutable image>",
+        "result": "passed",
+        "checks": [
+          "audioLossSeparateFromDisplay",
+          "boundedStorageExhaustion",
+          "missingGuardRequiresRecovery",
+          "missingDisplayRequiresRecovery"
+        ],
+        "logSHA256": "fecdda1eb4a249fd83021d7d514ae0b91cf7b4abe534300fd8bd5c164cb7d984"
+      }
+    ],
+    "exclusions": [
+      "The integration suite omits three isolated restore cases and a Windows-only launcher test. Separate restore evidence has its own pinned pair.",
+      "The first opt-in desktop launcher run could not import the TypeScript server in strip-only mode. The corrected test command passed with the previous image, then passed from the committed revision and a fresh offline image."
+    ]
+  },
+  "refresh": {
+    "original": {
+      "name": "release-order-red",
+      "source": "58c7848f9cb967fc91c1249055a81e3f56b7310d",
+      "at": "2026-12-25T09:43:44+00:00",
+      "command": "Run the added delayed-stop browser regression on the previous implementation with the offline TLS workspace enabled.",
+      "counts": {
+        "tests": 1,
+        "suites": 0,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "27fd54fc13d6a17e2887d873c0d4624ca59f8181b1ced51f80d2ec09c9aedd7b",
+      "engines": [
+        "chromium 159.0.8154.113"
+      ],
+      "observation": "After the authorization event retired the viewer, a late End task response left Watch unavailable even after an explicit Refresh."
+    },
+    "checks": [
+      {
+        "name": "release-order-fixed",
+        "source": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+        "at": "2026-12-25T09:44:31+00:00",
+        "command": "Run the isolated hosted desktop test with the End task response held until its revocation event. Reauthorize using Refresh. Verify an empty frame and no control until Watch.",
+        "counts": {
+          "tests": 1,
+          "suites": 0,
+          "pass": 1,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "f84750accd1f50b845a363dbe1e7256fd023175a0b69b2ae23ec7c384bc195aa",
+        "engines": [
+          "chromium 159.0.8154.113"
+        ]
+      },
+      {
+        "name": "desktop-state-review",
+        "source": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+        "at": "2026-12-25T09:45:26+00:00",
+        "command": "Run the four desktop viewer, task, rollback and activity browser test files.",
+        "counts": {
+          "tests": 19,
+          "suites": 0,
+          "pass": 19,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "logSHA256": "099f6d48479e045b1c7c9283b8f624dc183229fbf3b81e715e98cb5b4a1dc761",
+        "engines": [
+          "chromium 159.0.8154.113"
+        ]
+      }
+    ],
+    "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+    "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+    "correction": "Refresh rechecks the current account, conversation and activity before offering Watch. The screen stays blank, audio stays stopped and no input grant is created by refreshing."
+  },
+  "changesSincePriorChecks": [
+    "apps/control-web/conversation-room.js",
+    "apps/control-web/reminder-wall.js",
+    "apps/control-web/test/reminder-dismiss.test.mjs",
+    "apps/control-web/test/urgent-attention.test.mjs",
+    "apps/daily-web/owners/conversation-room.js"
+  ],
+  "wall": {
+    "reference": "implementation/evidence/LS-S068-reminder-presentation.json",
+    "sha256": "d5e0a4a7460416729d3fa6e1fe317ccc6698e083c4fedaa098cc5ae8b078948c",
+    "note": "The reminder renderer changed after the pinned timing source. The later controller, urgent conversation and browser client suites include the corrected renderer."
+  },
+  "measurements": {
+    "method": "docs/desktop-performance.md",
+    "environment": "macOS arm64, emulated Linux amd64 container, signed-in Chrome or Chromium, private WSS loopback and generated content. Each run starts with one independent unscored key.",
+    "distribution": "[count, median, nearest-rank p95, maximum]. Durations other than seconds use ms. Frame age samples exclude clock uncertainty, p95Age includes it. Use the unrounded measurements for scoring.",
+    "gate": {
+      "minSeconds": 600,
+      "minKeys": 200,
+      "inputP95Ms": 150,
+      "frameAgeP95Ms": 250,
+      "minFps": 25,
+      "maxAudioGapMs": 250,
+      "maxSkewMs": 100,
+      "allowedUnmatched": 0,
+      "foregroundMedianMs": 900,
+      "foregroundP95Ms": 1500
+    },
+    "earlier": "43 original desktop attempts remain in the earlier evaluation. The one additional capped-connection run on the prior client is separate. Nine unstarted cases were superseded before launch by the new ten-condition plan. No results were substituted between runs.",
+    "initialSingleTrial": {
+      "selectionDigest": "304393d8291c491ec9d84730a1d5a599f976cb5b4c9e7ff8d56f482ece14b223",
+      "revisions": {
+        "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "lifestream": "8efc6ebf6fe0a54d06a91a8ba87a760234e99e0e",
+        "pwce": "8ba25ac9c62834c1586c743f523465095187f7dc",
+        "lifestreamSpecs": "b7e54e39a5b1b801ce35e9202cae7142c6ef8435",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      },
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+      "measured": 1,
+      "withinAllLocalLimits": 0,
+      "trials": [
+        {
+          "id": "d9-158-cap",
+          "state": "Review",
+          "startedAt": "2026-12-25T09:24:31Z",
+          "finishedAt": "2026-12-25T09:35:13Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "158.0.8127.18",
+          "logSHA256": "db451feb87d7f568882de395ef0a7f627da5c85988e79f30731f405a1980f783",
+          "traceSHA256": "51376afa08b7edfcae61d694ef182b1baadda550f7f6c9e05943da20ab215cc3",
+          "scoreSHA256": "b9f68112ab3f2436a34cb2da5e9561f346a09a548751f50a00d997f539858ef6",
+          "profile": "loopback-constrained",
+          "finding": "sound and picture timing · unmatched markers (3 audio, 0 visual)",
+          "seconds": 610,
+          "visibleInputs": 210,
+          "p95Age": 93,
+          "fps": 28.91,
+          "gap": 109.99,
+          "skew": 89.07,
+          "unmatchedAudio": 3,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            51.3,
+            133.3,
+            232.8
+          ],
+          "frameAge": [
+            17638,
+            25,
+            92,
+            234
+          ],
+          "absoluteSkew": [
+            606,
+            56.934,
+            79.391,
+            89.067
+          ],
+          "deliveryMbps": 0.625,
+          "missedSourceFrames": 663,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.544,
+            0.57,
+            0.589
+          ],
+          "hostBytes": [
+            43,
+            1068232704,
+            1100746752,
+            1103204352
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.702,
+            23.256,
+            23.397
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 160000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        }
+      ]
+    },
+    "afterRefresh": {
+      "selectionDigest": "39a2e1f98b9cad7c746d5db6607aec98eef2a78e6d11603635a2c430f1e65ef7",
+      "revisions": {
+        "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "lifestream": "10d3a7137cb427653d21412b5c91de2c206ab9a9",
+        "pwce": "8ba25ac9c62834c1586c743f523465095187f7dc",
+        "lifestreamSpecs": "1bd5435844e6884a4cdef2ba38d5860f5e6350f0",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      },
+      "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+      "measured": 10,
+      "withinAllLocalLimits": 5,
+      "trials": [
+        {
+          "id": "d10-158-work",
+          "state": "Review",
+          "startedAt": "2026-12-25T10:10:43Z",
+          "finishedAt": "2026-12-25T10:21:30Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "158.0.8127.18",
+          "logSHA256": "a7e7e15c030a560678e5a12c9b38c7f3f4ab6fe65fe6f35d4a96561aacc87a1b",
+          "traceSHA256": "2af0cf3c6d903be6dc3d77c204036142609ae239b415b9f5c37c9a74c0872b7a",
+          "scoreSHA256": "c00718a9d2f0c1d8a8d4920e7fce138073ea7a0f2e71409f44e6d1061817d1f0",
+          "profile": "loopback-foreground-competing",
+          "finding": "sound and picture timing · unmatched markers (1 audio, 1 visual)",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 44.5,
+          "fps": 28.37,
+          "gap": 90.0,
+          "skew": 100.79,
+          "unmatchedAudio": 1,
+          "unmatchedVideo": 1,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            54.8,
+            117.3,
+            151.9
+          ],
+          "frameAge": [
+            17307,
+            16.5,
+            42.5,
+            173.5
+          ],
+          "absoluteSkew": [
+            608,
+            66.809,
+            87.199,
+            100.788
+          ],
+          "deliveryMbps": 0.697,
+          "missedSourceFrames": 992,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.543,
+            0.576,
+            0.586
+          ],
+          "hostBytes": [
+            43,
+            1064407040,
+            1092947968,
+            1098379264
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.555,
+            22.85,
+            23.278
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 2,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "concurrent": {
+              "historyReads": 37594,
+              "displayDraws": 36602
+            },
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              437.2,
+              437.2,
+              437.2
+            ],
+            "warm": [
+              209,
+              428.2,
+              463.1,
+              546.1
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "d10-158-cap",
+          "state": "Review",
+          "startedAt": "2026-12-25T10:21:30Z",
+          "finishedAt": "2026-12-25T10:32:10Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "158.0.8127.18",
+          "logSHA256": "24e58142b94a92bcce88ce11e588b3867af67e88e1cffb68c11ce30156818941",
+          "traceSHA256": "5900da9036d93e45c79fb352a059897ebae72eccf0200dd84e3c2b40a2100c29",
+          "scoreSHA256": "9bfb6005c12bd7a8804eca46768b6b9b4175fa5e74e2adc33d92a470968076b5",
+          "profile": "loopback-constrained",
+          "finding": "input delay",
+          "seconds": 610,
+          "visibleInputs": 210,
+          "p95Age": 90,
+          "fps": 28.81,
+          "gap": 110.01,
+          "skew": 90.2,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [
+            "inputLatency"
+          ],
+          "input": [
+            210,
+            52.4,
+            150.3,
+            220.2
+          ],
+          "frameAge": [
+            17572,
+            25,
+            88,
+            222
+          ],
+          "absoluteSkew": [
+            609,
+            57.307,
+            80.305,
+            90.196
+          ],
+          "deliveryMbps": 0.655,
+          "missedSourceFrames": 729,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.551,
+            0.572,
+            0.595
+          ],
+          "hostBytes": [
+            43,
+            1069731840,
+            1104478208,
+            1106145280
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.909,
+            23.193,
+            23.257
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 2,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 160000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        },
+        {
+          "id": "d10-159-cap",
+          "state": "Review",
+          "startedAt": "2026-12-25T10:32:10Z",
+          "finishedAt": "2026-12-25T10:42:53Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "159.0.8154.113",
+          "logSHA256": "0b5084b398c957169c2637cd009870851f5bb7e3e1a92e01424f0dcaf16b90ed",
+          "traceSHA256": "5c869ab202464705b0624aef4c6655bc46ed0e68559fbdf7d7deb5991bf3c752",
+          "scoreSHA256": "7f5dcd71002e586ae12f7f49544262b861a74934cd30d81f7bce8383015e7909",
+          "profile": "loopback-constrained",
+          "finding": "sound and picture timing",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 90,
+          "fps": 28.78,
+          "gap": 90.0,
+          "skew": 105.64,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            54,
+            143.4,
+            188.2
+          ],
+          "frameAge": [
+            17558,
+            24,
+            89,
+            201
+          ],
+          "absoluteSkew": [
+            609,
+            56.16,
+            77.633,
+            105.635
+          ],
+          "deliveryMbps": 0.658,
+          "missedSourceFrames": 740,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.549,
+            0.572,
+            0.586
+          ],
+          "hostBytes": [
+            43,
+            1073381376,
+            1105682432,
+            1106800640
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.704,
+            22.912,
+            23.052
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 160000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        },
+        {
+          "id": "d10-159-work",
+          "state": "Review",
+          "startedAt": "2026-12-25T11:24:34Z",
+          "finishedAt": "2026-12-25T11:35:21Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "159.0.8154.113",
+          "logSHA256": "e2a87d6d2de42192ff3d3e5ed728404e57be19511cb049a1dba126390317d9bb",
+          "traceSHA256": "6f2fd4bce348235b637f258854f7a4ba1ad5b0af614a5ed8c2fcd4b1ae90d188",
+          "scoreSHA256": "96b342b753b3d47634c52d1c04cc7f8babb4687fabb16e8616ba18563826baf5",
+          "profile": "loopback-foreground-competing",
+          "finding": "sound and picture timing · unmatched markers (1 audio, 0 visual)",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 43,
+          "fps": 28.42,
+          "gap": 100.0,
+          "skew": 100.99,
+          "unmatchedAudio": 1,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            53.3,
+            116.4,
+            155.8
+          ],
+          "frameAge": [
+            17339,
+            16,
+            42,
+            150
+          ],
+          "absoluteSkew": [
+            608,
+            67.086,
+            87.249,
+            100.989
+          ],
+          "deliveryMbps": 0.7,
+          "missedSourceFrames": 961,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.54,
+            0.573,
+            0.594
+          ],
+          "hostBytes": [
+            43,
+            1065656320,
+            1093787648,
+            1095319552
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.635,
+            22.911,
+            24.424
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "concurrent": {
+              "historyReads": 37599,
+              "displayDraws": 36602
+            },
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              440.3,
+              440.3,
+              440.3
+            ],
+            "warm": [
+              209,
+              424.6,
+              462.8,
+              544.7
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "d10-159-talk",
+          "state": "Review",
+          "startedAt": "2026-12-25T11:35:22Z",
+          "finishedAt": "2026-12-25T11:46:08Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "159.0.8154.113",
+          "logSHA256": "57cbf2d5a4798bc3d95a8e827d417f97f0066bb062d40bf4be9bc7a379e7a534",
+          "traceSHA256": "cad42f2a8e7f17e653583865698682173f2c86bb421867dbab51b977da1b2f47",
+          "scoreSHA256": "6ccc896170ea5c6d2d5d7b4de11fa23b6c168bb57adc7c80cf5c600b80ca5b0f",
+          "profile": "loopback-foreground",
+          "finding": "sound and picture timing",
+          "seconds": 610.01,
+          "visibleInputs": 210,
+          "p95Age": 44,
+          "fps": 28.34,
+          "gap": 80.0,
+          "skew": 100.46,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            56.3,
+            120.1,
+            149.9
+          ],
+          "frameAge": [
+            17290,
+            17,
+            43,
+            177
+          ],
+          "absoluteSkew": [
+            609,
+            67.264,
+            86.109,
+            100.461
+          ],
+          "deliveryMbps": 0.699,
+          "missedSourceFrames": 1010,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.542,
+            0.575,
+            0.604
+          ],
+          "hostBytes": [
+            43,
+            1060548608,
+            1093128192,
+            1095540736
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.498,
+            23.253,
+            25.21
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              432.4,
+              432.4,
+              432.4
+            ],
+            "warm": [
+              209,
+              423.8,
+              455.9,
+              542.9
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "d10-158-talk",
+          "state": "Passed",
+          "startedAt": "2026-12-25T11:46:08Z",
+          "finishedAt": "2026-12-25T11:56:53Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "158.0.8127.18",
+          "logSHA256": "6783dbceb12feacbc4fb41cded4c3dc60f044e490013628fa3c92a3101fa1339",
+          "traceSHA256": "f593e6a9cc463b5d759723b1771a74477d2e3bf75c67a182f458e3d95d4945c4",
+          "scoreSHA256": "85e981b907c8a20f5a8cb40a525d26bfb53fd4ea8c60fbb2650f665fcaa22e54",
+          "profile": "loopback-foreground",
+          "finding": "Within local limits",
+          "seconds": 610,
+          "visibleInputs": 210,
+          "p95Age": 44,
+          "fps": 28.4,
+          "gap": 245.01,
+          "skew": 99.45,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            56,
+            110.6,
+            213.4
+          ],
+          "frameAge": [
+            17321,
+            16,
+            43,
+            160
+          ],
+          "absoluteSkew": [
+            609,
+            63.813,
+            90.811,
+            99.454
+          ],
+          "deliveryMbps": 0.699,
+          "missedSourceFrames": 978,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.539,
+            0.578,
+            0.739
+          ],
+          "hostBytes": [
+            43,
+            1069056000,
+            1092575232,
+            1098960896
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.309,
+            22.837,
+            28.562
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              487.9,
+              487.9,
+              487.9
+            ],
+            "warm": [
+              209,
+              424.2,
+              459.7,
+              730.9
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "d10-159-second",
+          "state": "Passed",
+          "startedAt": "2026-12-25T11:56:53Z",
+          "finishedAt": "2026-12-25T12:07:36Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "159.0.8154.113",
+          "logSHA256": "e7a5d0daa2c4ceb5af93022d86d153fd8f00262fe49cf37cda49afa02b9d0f0d",
+          "traceSHA256": "a352de6c7be62eef3f3857139e66f2417ce498b1992ff4a605c3cbf1b49d5b53",
+          "scoreSHA256": "dc7c13c0859aad9bd1a4b8459cbe66d12b9daaf18127274968bbc142d21c00b3",
+          "profile": "loopback-slow-observer",
+          "finding": "Within local limits",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 33.5,
+          "fps": 29.92,
+          "gap": 50.0,
+          "skew": 72.49,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            41,
+            58.8,
+            85.9
+          ],
+          "frameAge": [
+            18252,
+            15.5,
+            31.5,
+            59.5
+          ],
+          "absoluteSkew": [
+            609,
+            42.998,
+            60.802,
+            72.494
+          ],
+          "deliveryMbps": 0.695,
+          "missedSourceFrames": 49,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.549,
+            0.603,
+            0.834
+          ],
+          "hostBytes": [
+            43,
+            1069879296,
+            1103994880,
+            1104965632
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.704,
+            23.118,
+            23.408
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 2,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 1000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 11,
+            "completedChallenges": 11,
+            "observedClosuresMs": [
+              11,
+              3725,
+              6304,
+              6304
+            ],
+            "blankWithNoInputAndControllerKept": 11
+          }
+        },
+        {
+          "id": "d10-158-second",
+          "state": "Passed",
+          "startedAt": "2026-12-25T12:07:37Z",
+          "finishedAt": "2026-12-25T12:18:19Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "158.0.8127.18",
+          "logSHA256": "27d4af01fb89d3077a2ad177cb113a54694ba88d80ad432fad42b0524d4cb645",
+          "traceSHA256": "4977029fa16ad3f52b6f13de71e6a1e2124e9e45b2cdee9162098835a1604aa2",
+          "scoreSHA256": "95ac3d2a6b3f5a65127f6014c06eaa3e0285b919d43db4af006f3bc5475c9444",
+          "profile": "loopback-slow-observer",
+          "finding": "Within local limits",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 39,
+          "fps": 29.9,
+          "gap": 109.99,
+          "skew": 74.14,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            44.3,
+            67.9,
+            147.3
+          ],
+          "frameAge": [
+            18239,
+            18,
+            38,
+            100
+          ],
+          "absoluteSkew": [
+            609,
+            39.491,
+            62.269,
+            74.14
+          ],
+          "deliveryMbps": 0.694,
+          "missedSourceFrames": 59,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.547,
+            0.637,
+            0.825
+          ],
+          "hostBytes": [
+            43,
+            1071734784,
+            1105027072,
+            1106341888
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.567,
+            23.184,
+            25.944
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 1000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 11,
+            "completedChallenges": 11,
+            "observedClosuresMs": [
+              11,
+              3623,
+              4344,
+              4344
+            ],
+            "blankWithNoInputAndControllerKept": 11
+          }
+        },
+        {
+          "id": "d10-159-sole",
+          "state": "Passed",
+          "startedAt": "2026-12-25T12:18:19Z",
+          "finishedAt": "2026-12-25T12:29:04Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "159.0.8154.113",
+          "logSHA256": "62a9c7b5fa4d3ec1a5b74a4228dd6222d236a4b3a5525e1d188ab3aaed32772a",
+          "traceSHA256": "fc1e7148e80fb86ae3381c89fbe889f73fc416cd995ce19a49f65275b209725e",
+          "scoreSHA256": "8c1cd0697e5a4cc4b6b6e9b224a89ac31e46e5e1bff163e5ff9005a6e041be3f",
+          "profile": "loopback-baseline",
+          "finding": "Within local limits",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 39.5,
+          "fps": 29.96,
+          "gap": 30.0,
+          "skew": 65.39,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            43.5,
+            66.7,
+            80.7
+          ],
+          "frameAge": [
+            18276,
+            17.5,
+            36.5,
+            65.5
+          ],
+          "absoluteSkew": [
+            609,
+            29.777,
+            57.755,
+            65.387
+          ],
+          "deliveryMbps": 0.695,
+          "missedSourceFrames": 25,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.54,
+            0.571,
+            0.585
+          ],
+          "hostBytes": [
+            43,
+            1055854592,
+            1089871872,
+            1091026944
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.267,
+            22.707,
+            23.072
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 3,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        },
+        {
+          "id": "d10-158-sole",
+          "state": "Passed",
+          "startedAt": "2026-12-25T12:29:04Z",
+          "finishedAt": "2026-12-25T12:39:46Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "158.0.8127.18",
+          "logSHA256": "798cd3b77bbd0a9759e8cf3ef4f97e6292e53dd6da41d64bc5322a3cdc7aabb3",
+          "traceSHA256": "b17ad7d1838995c4ec87fac2961f87c618e4b19f6b576c303da35625bf1ea180",
+          "scoreSHA256": "9e31a7f6d127792e8443fe1a52d4317a8899e2852807b09faab5f65afce7b7d3",
+          "profile": "loopback-baseline",
+          "finding": "Within local limits",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 29,
+          "fps": 29.97,
+          "gap": 11.68,
+          "skew": 64.83,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            40.2,
+            57.1,
+            65
+          ],
+          "frameAge": [
+            18280,
+            16,
+            28,
+            49
+          ],
+          "absoluteSkew": [
+            609,
+            36.491,
+            63.702,
+            64.831
+          ],
+          "deliveryMbps": 0.697,
+          "missedSourceFrames": 21,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.545,
+            0.57,
+            0.601
+          ],
+          "hostBytes": [
+            43,
+            1060655104,
+            1088389120,
+            1092206592
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.636,
+            23.048,
+            23.326
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        }
+      ]
+    },
+    "referenceSpeech": {
+      "samplesSHA256": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "standalone": [
+        {
+          "major": "158",
+          "recordingExit": 0,
+          "testLogSHA256": "f612fa00980e60f843cfeedc80a2807a7e345b52cea9e7beac38586391998f3a",
+          "finishedAt": "2026-12-25T12:50:31+00:00",
+          "withinSoftwareBudgets": true,
+          "observations": {
+            "requested": 210,
+            "received": 210,
+            "invalid": [],
+            "completedRenderSamples": 13685070,
+            "matchedSamples": true,
+            "issues": [],
+            "coldFirstFrameMs": 313.7,
+            "coldRenderMs": 397.6,
+            "warmFirstFrameMs": {
+              "count": 209,
+              "p50": 289.4,
+              "p95": 308.9,
+              "maximum": 394.3
+            },
+            "warmRenderMs": {
+              "count": 209,
+              "p50": 372.9,
+              "p95": 393.8,
+              "maximum": 479.3
+            },
+            "warmCompletionMs": {
+              "count": 209,
+              "p50": 1727.8,
+              "p95": 1748.7,
+              "maximum": 1834.2
+            },
+            "scheduledGapsMs": {
+              "count": 210,
+              "p50": 0,
+              "p95": 0,
+              "maximum": 0
+            },
+            "withinSoftwareBudgets": true
+          },
+          "version": "158.0.8127.18",
+          "sha256": "1aff04a9ad44637dcde9d3ef0cdd5d05f2b900cbbf1bfd5a24e85644e0e6ab28",
+          "seconds": 607.9
+        },
+        {
+          "major": "159",
+          "recordingExit": 0,
+          "testLogSHA256": "b458d16ff5a6943192778266bacdebd2b1471cf64d8815d2c7f472fee676e7d5",
+          "finishedAt": "2026-12-25T13:00:50+00:00",
+          "withinSoftwareBudgets": true,
+          "observations": {
+            "requested": 210,
+            "received": 210,
+            "invalid": [],
+            "completedRenderSamples": 13685070,
+            "matchedSamples": true,
+            "issues": [],
+            "coldFirstFrameMs": 307.6,
+            "coldRenderMs": 389.3,
+            "warmFirstFrameMs": {
+              "count": 209,
+              "p50": 288.2,
+              "p95": 309.2,
+              "maximum": 421.5
+            },
+            "warmRenderMs": {
+              "count": 209,
+              "p50": 371.5,
+              "p95": 390.8,
+              "maximum": 505.4
+            },
+            "warmCompletionMs": {
+              "count": 209,
+              "p50": 1726.4,
+              "p95": 1745.6,
+              "maximum": 1861.2
+            },
+            "scheduledGapsMs": {
+              "count": 210,
+              "p50": 0,
+              "p95": 0,
+              "maximum": 0
+            },
+            "withinSoftwareBudgets": true
+          },
+          "version": "159.0.8154.113",
+          "sha256": "3a07ce352e6a053bca7769434f1d6f1c37ea306de1c0608b59605340c1dd9db6",
+          "seconds": 607.8
+        }
+      ],
+      "concurrent": [
+        {
+          "id": "d10-158-work",
+          "caseStatus": "Review",
+          "browser": "158",
+          "speechCompared": true,
+          "voice": {
+            "requested": 210,
+            "received": 210,
+            "invalid": [],
+            "completedRenderSamples": 13685070,
+            "matchedSamples": true,
+            "issues": [],
+            "coldFirstFrameMs": 355.1,
+            "coldRenderMs": 437.2,
+            "warmFirstFrameMs": {
+              "count": 209,
+              "p50": 345,
+              "p95": 381,
+              "maximum": 460.6
+            },
+            "warmRenderMs": {
+              "count": 209,
+              "p50": 428.2,
+              "p95": 463.1,
+              "maximum": 546.1
+            },
+            "warmCompletionMs": {
+              "count": 209,
+              "p50": 1783.1,
+              "p95": 1817.9,
+              "maximum": 1900.8
+            },
+            "scheduledGapsMs": {
+              "count": 210,
+              "p50": 0,
+              "p95": 0,
+              "maximum": 0
+            },
+            "withinSoftwareBudgets": true
+          },
+          "changeMs": {
+            "p50": 55.3,
+            "p95": 69.3
+          }
+        },
+        {
+          "id": "d10-159-work",
+          "caseStatus": "Review",
+          "browser": "159",
+          "speechCompared": true,
+          "voice": {
+            "requested": 210,
+            "received": 210,
+            "invalid": [],
+            "completedRenderSamples": 13685070,
+            "matchedSamples": true,
+            "issues": [],
+            "coldFirstFrameMs": 359.1,
+            "coldRenderMs": 440.3,
+            "warmFirstFrameMs": {
+              "count": 209,
+              "p50": 341.5,
+              "p95": 379.8,
+              "maximum": 462.5
+            },
+            "warmRenderMs": {
+              "count": 209,
+              "p50": 424.6,
+              "p95": 462.8,
+              "maximum": 544.7
+            },
+            "warmCompletionMs": {
+              "count": 209,
+              "p50": 1779.4,
+              "p95": 1817.6,
+              "maximum": 1899.4
+            },
+            "scheduledGapsMs": {
+              "count": 210,
+              "p50": 0,
+              "p95": 0,
+              "maximum": 0
+            },
+            "withinSoftwareBudgets": true
+          },
+          "changeMs": {
+            "p50": 53.1,
+            "p95": 72.0
+          }
+        },
+        {
+          "id": "d10-159-talk",
+          "caseStatus": "Review",
+          "browser": "159",
+          "speechCompared": true,
+          "voice": {
+            "requested": 210,
+            "received": 210,
+            "invalid": [],
+            "completedRenderSamples": 13685070,
+            "matchedSamples": true,
+            "issues": [],
+            "coldFirstFrameMs": 347.7,
+            "coldRenderMs": 432.4,
+            "warmFirstFrameMs": {
+              "count": 209,
+              "p50": 341.4,
+              "p95": 372.7,
+              "maximum": 457.7
+            },
+            "warmRenderMs": {
+              "count": 209,
+              "p50": 423.8,
+              "p95": 455.9,
+              "maximum": 542.9
+            },
+            "warmCompletionMs": {
+              "count": 209,
+              "p50": 1778.6,
+              "p95": 1810.8,
+              "maximum": 1897.7
+            },
+            "scheduledGapsMs": {
+              "count": 210,
+              "p50": 0,
+              "p95": 0,
+              "maximum": 0
+            },
+            "withinSoftwareBudgets": true
+          },
+          "changeMs": {
+            "p50": 52.3,
+            "p95": 65.1
+          }
+        },
+        {
+          "id": "d10-158-talk",
+          "caseStatus": "Passed",
+          "browser": "158",
+          "speechCompared": true,
+          "voice": {
+            "requested": 210,
+            "received": 210,
+            "invalid": [],
+            "completedRenderSamples": 13685070,
+            "matchedSamples": true,
+            "issues": [],
+            "coldFirstFrameMs": 406,
+            "coldRenderMs": 487.9,
+            "warmFirstFrameMs": {
+              "count": 209,
+              "p50": 341.1,
+              "p95": 375.5,
+              "maximum": 647.6
+            },
+            "warmRenderMs": {
+              "count": 209,
+              "p50": 424.2,
+              "p95": 459.7,
+              "maximum": 730.9
+            },
+            "warmCompletionMs": {
+              "count": 209,
+              "p50": 1778.9,
+              "p95": 1814.4,
+              "maximum": 2085.7
+            },
+            "scheduledGapsMs": {
+              "count": 210,
+              "p50": 0,
+              "p95": 0,
+              "maximum": 0
+            },
+            "withinSoftwareBudgets": true
+          },
+          "changeMs": {
+            "p50": 51.3,
+            "p95": 65.9
+          }
+        }
+      ],
+      "limits": [
+        "Different clocks and trials, no causal effect or statistical equivalence claim. Sign is concurrent minus standalone. A software speech check is independent of all video and signal criteria.",
+        "The earlier Chromium 158 reference misses remain in LS-S103-december-desktop.json. No actual provider, listener or acoustic acceptance."
+      ]
+    },
+    "diagnosticOnly": {
+      "question": "Can smaller Opus packets or wider spacing of scheduled keyframes improve picture and sound synchronization without trading away useful input, recovery, frame rate or speech?",
+      "protocolSHA256": "8d0eba32a3c84507f18e106cb6ae68528f6425ba26c4309ca7aeb830325438d8",
+      "started": "2026-12-25T11:21:33+00:00",
+      "finished": "2026-12-25T13:48:41+00:00",
+      "revisions": {
+        "lifestreamSpecs": "70c0d1d0f663efe9324b575bf4e31798ccef9064",
+        "pwce": "8ba25ac9c62834c1586c743f523465095187f7dc",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f",
+        "lifestream": "202d207a4f592b2b45d17ec82f3a45009ae22529",
+        "composition": "31e31847e00e51791ba627c5cf7b2e41604d3745"
+      },
+      "arms": {
+        "original": {
+          "image": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02",
+          "configurationSHA256": "f560445bb3e11d99e86314765c63d31390ad0270b613809024c5ac3f32fbfff7",
+          "frameMs": 10,
+          "queuePackets": 16,
+          "refreshSeconds": 2.0
+        },
+        "shorter": {
+          "image": "sha256:5c7e9873a9fc05d02eb167c8f01197c0c6eb90f98d753f6654588ab9dfb11076",
+          "configurationSHA256": "8f18c7fb9bf6b782ce92f2deaeca6129d0bbb8234fe1bc9b9e34a987a70b37e1",
+          "frameMs": 5,
+          "queuePackets": 32,
+          "refreshSeconds": 2.0
+        },
+        "spaced": {
+          "image": "sha256:4101a432bedf2a9a711b8c6e1ef7388869499cbb247a2f1c0293346a31e0b121",
+          "configurationSHA256": "640bfce1bc9d58a3e52fbdea0fb6d2b775fee4eb06b24ebe1080292a445fa895",
+          "frameMs": 10,
+          "queuePackets": 16,
+          "refreshSeconds": 2.5
+        },
+        "combined": {
+          "image": "sha256:7b6cac35206acb931477a4d279fc138088114a8088b4612e5a9c4e7d584887fa",
+          "configurationSHA256": "4219750958bd407bf568b6eedc1449fc6097ac6b7b20386d032c69d90f64cc71",
+          "frameMs": 5,
+          "queuePackets": 32,
+          "refreshSeconds": 2.5
+        }
+      },
+      "ranking": [
+        "Measure paired changes under both foreground load and constrained bandwidth on each of the two selected browsers. Inspect CPU, bandwidth, speech, drops, gaps and controller retention separately.",
+        "Each timing probe lasts only 146 seconds for 50 inputs. All are shortMotion and incompleteInputs under the ordinary scorer. None is a qualification pass. No data from these trials fills a missing full run."
+      ],
+      "trials": [
+        {
+          "id": "trial-01-158-cap-original",
+          "finishedAt": "2026-12-25T13:04:07Z",
+          "profile": "loopback-constrained",
+          "mode": "original",
+          "scoreSHA256": "8a46281972c68c753db6cddd14ff538848629c86504331763e13d6d043dca369",
+          "inputCount": 50,
+          "p95input": 145.8,
+          "p95age": 95,
+          "fps": 29.05,
+          "p95skew": 81.86,
+          "maxSkew": 83.89,
+          "signalGap": 100.0,
+          "packetsPerSecond": 100.01,
+          "otherFindings": [],
+          "cpu": 0.59,
+          "bandwidthMbps": 0.66,
+          "rawSHA256": "b247ccf4f636e7f1aa5ec2ef6b40c8b57673f7eb6bf895e104abb4ea314a8f5b",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 1.644
+        },
+        {
+          "id": "trial-02-158-cap-shorter",
+          "finishedAt": "2026-12-25T13:07:02Z",
+          "profile": "loopback-constrained",
+          "mode": "shorter",
+          "scoreSHA256": "ba889ddf92244366473557b988ee005142c0bb05e09273ff48a10bd29ba7f5a3",
+          "inputCount": 50,
+          "p95input": 122.8,
+          "p95age": 98,
+          "fps": 28.86,
+          "p95skew": 77.63,
+          "maxSkew": 81.49,
+          "signalGap": 100.0,
+          "packetsPerSecond": 200.01,
+          "otherFindings": [],
+          "cpu": 0.63,
+          "bandwidthMbps": 0.67,
+          "rawSHA256": "36489e61897354d09efd1ec3a618fd15b53d608acc92d24c3e91e1b279567216",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 2.24
+        },
+        {
+          "id": "trial-03-158-cap-combined",
+          "finishedAt": "2026-12-25T13:09:56Z",
+          "profile": "loopback-constrained",
+          "mode": "combined",
+          "scoreSHA256": "8d9f6d679dc4f9fe88ebe8731a8551bbd0df372b2a2a2e295a7a5282c64f283e",
+          "inputCount": 50,
+          "p95input": 175.8,
+          "p95age": 99,
+          "fps": 28.99,
+          "p95skew": 69.52,
+          "maxSkew": 75.87,
+          "signalGap": 110.01,
+          "packetsPerSecond": 200.01,
+          "otherFindings": [
+            "inputLatency"
+          ],
+          "cpu": 0.62,
+          "bandwidthMbps": 0.6,
+          "rawSHA256": "437238c9fe05c865f4fc8502aed89e91646423b15b9965e9f950017a6f922a04",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 1.894
+        },
+        {
+          "id": "trial-04-158-cap-spaced",
+          "finishedAt": "2026-12-25T13:12:50Z",
+          "profile": "loopback-constrained",
+          "mode": "spaced",
+          "scoreSHA256": "b24b1e605da28ae251265952bfc365bbe520403bf3253d01491118c409020d25",
+          "inputCount": 50,
+          "p95input": 151.9,
+          "p95age": 87.5,
+          "fps": 29.14,
+          "p95skew": 78.86,
+          "maxSkew": 84.6,
+          "signalGap": 95.0,
+          "packetsPerSecond": 100.01,
+          "otherFindings": [
+            "inputLatency"
+          ],
+          "cpu": 0.59,
+          "bandwidthMbps": 0.64,
+          "rawSHA256": "e4adcce9a2dbd9ec046b44a999c6c4375790a1030baf1327a72df4ee013f0874",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 1.199
+        },
+        {
+          "id": "trial-05-159-work-shorter",
+          "finishedAt": "2026-12-25T13:15:52Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "shorter",
+          "scoreSHA256": "2fa8c63dd0b062b7c2c2bdc56e9560e244917bd74abc32eae561f85fda14d86a",
+          "inputCount": 50,
+          "p95input": 121.7,
+          "p95age": 47,
+          "fps": 28.39,
+          "p95skew": 84.68,
+          "maxSkew": 85.98,
+          "signalGap": 70,
+          "packetsPerSecond": 199.99,
+          "otherFindings": [],
+          "cpu": 0.62,
+          "bandwidthMbps": 0.72,
+          "rawSHA256": "0243b55f68ee5762092939500738540738e72791f57baa26c4b26ab1a7ab8187",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 1.253
+        },
+        {
+          "id": "trial-06-159-work-spaced",
+          "finishedAt": "2026-12-25T13:18:54Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "spaced",
+          "scoreSHA256": "54daea01bd2e7c785e66a170941ae8423846146fe66c831131e90114c60ba682",
+          "inputCount": 50,
+          "p95input": 89,
+          "p95age": 49,
+          "fps": 28.41,
+          "p95skew": 78.43,
+          "maxSkew": 83.42,
+          "signalGap": 110.0,
+          "packetsPerSecond": 99.99,
+          "otherFindings": [],
+          "cpu": 0.6,
+          "bandwidthMbps": 0.68,
+          "rawSHA256": "a9f3a4fac6878ae9d2d0e6732f2d44f96d096b50f2801a1d9c5298dcc010e708",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 0.897
+        },
+        {
+          "id": "trial-07-159-work-original",
+          "finishedAt": "2026-12-25T13:21:55Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "original",
+          "scoreSHA256": "eff93440da06c04b18a8dcafefe0416ff79c028972fea74e50733736d0f82b19",
+          "inputCount": 50,
+          "p95input": 87.1,
+          "p95age": 48,
+          "fps": 28.47,
+          "p95skew": 90.47,
+          "maxSkew": 100.75,
+          "signalGap": 60,
+          "packetsPerSecond": 100.01,
+          "otherFindings": [
+            "audioVideoSkew"
+          ],
+          "cpu": 0.58,
+          "bandwidthMbps": 0.7,
+          "rawSHA256": "fa422e7a2717ec6cade381e903db7d792a812354a71437c02257e26045b1989a",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 0.794
+        },
+        {
+          "id": "trial-08-159-work-combined",
+          "finishedAt": "2026-12-25T13:24:57Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "combined",
+          "scoreSHA256": "54dccc9aca34874ab8403d4f7859b58edf6e1a1bf358fb2f6344dd07f7567917",
+          "inputCount": 50,
+          "p95input": 88.1,
+          "p95age": 45,
+          "fps": 28.16,
+          "p95skew": 70.21,
+          "maxSkew": 98.97,
+          "signalGap": 835.19,
+          "packetsPerSecond": 198.86,
+          "otherFindings": [
+            "audioGap",
+            "audioVideoSkew"
+          ],
+          "cpu": 0.77,
+          "bandwidthMbps": 0.7,
+          "rawSHA256": "8a2f6bc3f8f87b2e4c9f1c3c7dd7822a7d3af36a6aaf7a62d9e8ea0aa0afde33",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 1.364
+        },
+        {
+          "id": "trial-09-159-cap-spaced",
+          "finishedAt": "2026-12-25T13:27:54Z",
+          "profile": "loopback-constrained",
+          "mode": "spaced",
+          "scoreSHA256": "da0e6f541088d878f4c2ac2a1f53b34905d741fab2e2a36c67386432153e2e79",
+          "inputCount": 50,
+          "p95input": 131.8,
+          "p95age": 92,
+          "fps": 29.22,
+          "p95skew": 77.46,
+          "maxSkew": 88.36,
+          "signalGap": 125.01,
+          "packetsPerSecond": 100.0,
+          "otherFindings": [],
+          "cpu": 0.6,
+          "bandwidthMbps": 0.64,
+          "rawSHA256": "2747f9b2b4360095a461d4643176489eeb5ba809d960ff808801bde32943d8c3",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 1.781
+        },
+        {
+          "id": "trial-10-159-cap-combined",
+          "finishedAt": "2026-12-25T13:30:51Z",
+          "profile": "loopback-constrained",
+          "mode": "combined",
+          "scoreSHA256": "1eee43a0fc5024123e9d7a27b37afec949668f6d81b34def18e5afe204b13702",
+          "inputCount": 50,
+          "p95input": 129.8,
+          "p95age": 81,
+          "fps": 28.93,
+          "p95skew": 66.02,
+          "maxSkew": 79.04,
+          "signalGap": 105.01,
+          "packetsPerSecond": 200.01,
+          "otherFindings": [],
+          "cpu": 0.62,
+          "bandwidthMbps": 0.51,
+          "rawSHA256": "67a69b9bbf261b2d983a3c304bf9a568c9611b2b2a273c94440ff1b4503a0d8e",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 1.541
+        },
+        {
+          "id": "trial-11-159-cap-shorter",
+          "finishedAt": "2026-12-25T13:33:48Z",
+          "profile": "loopback-constrained",
+          "mode": "shorter",
+          "scoreSHA256": "81614ec2cf9cfcf01826f52b7a37e22ccb5bc672fbd5134567c198d971581d12",
+          "inputCount": 50,
+          "p95input": 153.4,
+          "p95age": 110,
+          "fps": 28.9,
+          "p95skew": 67.75,
+          "maxSkew": 84.65,
+          "signalGap": 90.0,
+          "packetsPerSecond": 199.94,
+          "otherFindings": [
+            "inputLatency"
+          ],
+          "cpu": 0.62,
+          "bandwidthMbps": 0.62,
+          "rawSHA256": "0c59043a5aef4d3d09aebb403955ac85b2e55d2737edd4c5e4a96908ac6d3111",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 2.206
+        },
+        {
+          "id": "trial-12-159-cap-original",
+          "finishedAt": "2026-12-25T13:36:45Z",
+          "profile": "loopback-constrained",
+          "mode": "original",
+          "scoreSHA256": "32471c39376e77b69b2b093c1e79f24e053cb006b04ce4e7194002106203ccd1",
+          "inputCount": 50,
+          "p95input": 151.3,
+          "p95age": 82,
+          "fps": 28.88,
+          "p95skew": 77.94,
+          "maxSkew": 92.19,
+          "signalGap": 115.01,
+          "packetsPerSecond": 100.0,
+          "otherFindings": [
+            "inputLatency"
+          ],
+          "cpu": 0.58,
+          "bandwidthMbps": 0.67,
+          "rawSHA256": "2e7e020dc3ec6c0fea1c31363e3f358f88c95892a55ff36619af7edf8c96fae4",
+          "browser": "159.0.8154.113",
+          "playbackDropPct": 0.829
+        },
+        {
+          "id": "trial-13-158-work-combined",
+          "finishedAt": "2026-12-25T13:39:45Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "combined",
+          "scoreSHA256": "61c3527a8862a2ee32303297b51926fa049d569cd5575c114d708440235c2aec",
+          "inputCount": 50,
+          "p95input": 109.6,
+          "p95age": 48,
+          "fps": 28.5,
+          "p95skew": 80.42,
+          "maxSkew": 84.81,
+          "signalGap": 90.0,
+          "packetsPerSecond": 199.99,
+          "otherFindings": [],
+          "cpu": 0.65,
+          "bandwidthMbps": 0.7,
+          "rawSHA256": "b091ef68158bad2fe79a659dceeea5834283a34aa0e3a31fcbf8eef6b6a6f41d",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 1.202
+        },
+        {
+          "id": "trial-14-158-work-original",
+          "finishedAt": "2026-12-25T13:42:44Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "original",
+          "scoreSHA256": "bfeb97b5f6b4a5c6ab438eb4e6a5181d20e06c90888128e26148b4dd6a816324",
+          "inputCount": 50,
+          "p95input": 127.4,
+          "p95age": 44,
+          "fps": 28.5,
+          "p95skew": 94.88,
+          "maxSkew": 101.47,
+          "signalGap": 70.0,
+          "packetsPerSecond": 100.0,
+          "otherFindings": [
+            "audioVideoSkew"
+          ],
+          "cpu": 0.58,
+          "bandwidthMbps": 0.7,
+          "rawSHA256": "e17d20b1cd1916193b6d00fc2ced0f0d04355b0216384a604a7827c518a6d773",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 0.829
+        },
+        {
+          "id": "trial-15-158-work-spaced",
+          "finishedAt": "2026-12-25T13:45:41Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "spaced",
+          "scoreSHA256": "41ef800e450bb17d15f7f31571799fe10bb7855957397f8593e664fd6edf6fc5",
+          "inputCount": 50,
+          "p95input": 124.7,
+          "p95age": 48,
+          "fps": 28.53,
+          "p95skew": 83.76,
+          "maxSkew": 90.8,
+          "signalGap": 55.0,
+          "packetsPerSecond": 100.0,
+          "otherFindings": [],
+          "cpu": 0.57,
+          "bandwidthMbps": 0.68,
+          "rawSHA256": "67f64d48f38ff2c1f95552b8e93c662b6bbc37c4213dab4c0340e40e0a136186",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 0.911
+        },
+        {
+          "id": "trial-16-158-work-shorter",
+          "finishedAt": "2026-12-25T13:48:41Z",
+          "profile": "loopback-foreground-competing",
+          "mode": "shorter",
+          "scoreSHA256": "bb4340bba5a81378c6940413736fff4874ea005a2683028e333967c4b7c5a92f",
+          "inputCount": 50,
+          "p95input": 89.6,
+          "p95age": 45,
+          "fps": 28.34,
+          "p95skew": 90.98,
+          "maxSkew": 92.63,
+          "signalGap": 60.0,
+          "packetsPerSecond": 200.03,
+          "otherFindings": [],
+          "cpu": 0.63,
+          "bandwidthMbps": 0.71,
+          "rawSHA256": "2b6ecda9f35d126e306b052acf387d02a68771e5f30a5cfba8d86f9fe8a8ae77",
+          "browser": "158.0.8127.18",
+          "playbackDropPct": 1.188
+        }
+      ],
+      "decision": "Take the wider keyframe spacing alone to full trials. All four matched p95 skew changes favored it, with a median difference of -7.06 ms and input p95 difference of -0.4 ms. The shorter audio setting increased playback packet drop ratios for all four comparisons. Combined changes produced an 835 ms signal gap in one trial, overlapping a 725 ms event-loop stall. No causal claim."
+    },
+    "extendedTrial": {
+      "selectionDigest": "05a3cff3d2ee42301720bfa1216a984c48e03193e06bdd3f1da5f9fa46e0b1df",
+      "revisions": {
+        "lifestreamSpecs": "70c0d1d0f663efe9324b575bf4e31798ccef9064",
+        "pwce": "8ba25ac9c62834c1586c743f523465095187f7dc",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f",
+        "lifestream": "202d207a4f592b2b45d17ec82f3a45009ae22529",
+        "composition": "31e31847e00e51791ba627c5cf7b2e41604d3745"
+      },
+      "image": "sha256:4101a432bedf2a9a711b8c6e1ef7388869499cbb247a2f1c0293346a31e0b121",
+      "measured": 10,
+      "withinAllLocalLimits": 5,
+      "trials": [
+        {
+          "id": "d11-158-work",
+          "state": "Review",
+          "startedAt": "2026-12-25T13:52:22Z",
+          "finishedAt": "2026-12-25T14:03:07Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "158.0.8127.18",
+          "logSHA256": "de654297a66b8ef27c40f07c0c91158b924c0fa2d20e7f7b9fb318cc5532c38c",
+          "traceSHA256": "652634226280b2008061233bb51e78c5e7afcfaddd3479bcda15f91bc4ba95b0",
+          "scoreSHA256": "1e138bb25b494827a7e37d8337fe66155f5faaeddfc689fa1f4f89e285d5da9d",
+          "profile": "loopback-foreground-competing",
+          "finding": "sound gap, sound and picture timing · unmatched markers (2 audio, 0 visual)",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 51,
+          "fps": 27.53,
+          "gap": 279.99,
+          "skew": 117.03,
+          "unmatchedAudio": 2,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioGap",
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            56.2,
+            145.1,
+            523.3
+          ],
+          "frameAge": [
+            16791,
+            17,
+            50,
+            468
+          ],
+          "absoluteSkew": [
+            605,
+            68.854,
+            89.764,
+            117.032
+          ],
+          "deliveryMbps": 0.753,
+          "missedSourceFrames": 1485,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.551,
+            0.761,
+            0.824
+          ],
+          "hostBytes": [
+            43,
+            1074458624,
+            1096486912,
+            1104158720
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.713,
+            31.082,
+            33.794
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "concurrent": {
+              "historyReads": 37439,
+              "displayDraws": 36598
+            },
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              436.4,
+              436.4,
+              436.4
+            ],
+            "warm": [
+              209,
+              430.9,
+              557.9,
+              1022.6
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              140.0
+            ]
+          }
+        },
+        {
+          "id": "d11-158-cap",
+          "state": "Passed",
+          "startedAt": "2026-12-25T14:03:08Z",
+          "finishedAt": "2026-12-25T14:13:50Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "158.0.8127.18",
+          "logSHA256": "fe09df3c1c2209a8bde191e2eaf2a27e179c991293871fdae86434ec3736ed58",
+          "traceSHA256": "af0ca9f9288ccb73f67416681b833187a1f0873a76a7a87769db9736d96150cb",
+          "scoreSHA256": "2e663a433f3f01fb855821d4f7bf2f8ee72184187b51bd3bd723e0c2605d5a22",
+          "profile": "loopback-constrained",
+          "finding": "Within local limits",
+          "seconds": 610,
+          "visibleInputs": 210,
+          "p95Age": 87,
+          "fps": 28.92,
+          "gap": 180.01,
+          "skew": 96.93,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            51.4,
+            140.8,
+            202.3
+          ],
+          "frameAge": [
+            17641,
+            24,
+            85,
+            245
+          ],
+          "absoluteSkew": [
+            609,
+            53.771,
+            80.286,
+            96.934
+          ],
+          "deliveryMbps": 0.593,
+          "missedSourceFrames": 656,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.557,
+            0.68,
+            0.721
+          ],
+          "hostBytes": [
+            43,
+            1069203456,
+            1105620992,
+            1106247680
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.981,
+            28.227,
+            29.605
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 2,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 160000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        },
+        {
+          "id": "d11-159-cap",
+          "state": "Review",
+          "startedAt": "2026-12-25T14:13:51Z",
+          "finishedAt": "2026-12-25T14:24:34Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "159.0.8154.113",
+          "logSHA256": "a978fd23c4fa091f6606bac615b343fd36caf5de9e274bed44857e969b771fff",
+          "traceSHA256": "5c717059599b2be212580581bc76911534a4ae3e19466d9967a19e3f4a6674f1",
+          "scoreSHA256": "d19ee3a57cd177788d51a1dfb8dccb8e3ee9351f902bcbddc3c8f192ca375119",
+          "profile": "loopback-constrained",
+          "finding": "sound and picture timing · unmatched markers (1 audio, 0 visual)",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 92,
+          "fps": 29.05,
+          "gap": 125.0,
+          "skew": 116.69,
+          "unmatchedAudio": 1,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            52.8,
+            127.7,
+            200.5
+          ],
+          "frameAge": [
+            17721,
+            25,
+            90,
+            269
+          ],
+          "absoluteSkew": [
+            609,
+            53.682,
+            74.432,
+            116.687
+          ],
+          "deliveryMbps": 0.624,
+          "missedSourceFrames": 578,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.548,
+            0.581,
+            0.603
+          ],
+          "hostBytes": [
+            43,
+            1075888128,
+            1105010688,
+            1107066880
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.792,
+            23.671,
+            24.569
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 2,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 160000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        },
+        {
+          "id": "d11-159-work",
+          "state": "Review",
+          "startedAt": "2026-12-25T14:24:34Z",
+          "finishedAt": "2026-12-25T14:35:23Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "159.0.8154.113",
+          "logSHA256": "6f81893e09f20c3580854dedb605d697c7402703fd58202677922e391182aebf",
+          "traceSHA256": "cb82c67c12bd73b9612733a37c5251f2a020c6e2799f85698b5a3d6f916e3d56",
+          "scoreSHA256": "125c29d8c4e1f249ddbd729df2ec1697ded26877b0ee50386a452eaae23e7760",
+          "profile": "loopback-foreground-competing",
+          "finding": "sound gap, sound and picture timing · unmatched markers (3 audio, 1 visual)",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 54,
+          "fps": 27.78,
+          "gap": 405.0,
+          "skew": 118.35,
+          "unmatchedAudio": 3,
+          "unmatchedVideo": 1,
+          "issues": [
+            "audioGap",
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            54.3,
+            146.4,
+            679.3
+          ],
+          "frameAge": [
+            16943,
+            18,
+            48,
+            535
+          ],
+          "absoluteSkew": [
+            605,
+            67.778,
+            90.032,
+            118.35
+          ],
+          "deliveryMbps": 0.774,
+          "missedSourceFrames": 1333,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.552,
+            0.662,
+            0.679
+          ],
+          "hostBytes": [
+            43,
+            1069248512,
+            1105047552,
+            1106481152
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.906,
+            27.27,
+            28.558
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 6,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "concurrent": {
+              "historyReads": 37493,
+              "displayDraws": 36602
+            },
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              444.5,
+              444.5,
+              444.5
+            ],
+            "warm": [
+              209,
+              429.7,
+              664.9,
+              1219.9
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "d11-159-talk",
+          "state": "Review",
+          "startedAt": "2026-12-25T14:35:23Z",
+          "finishedAt": "2026-12-25T14:46:09Z",
+          "recordingExit": 0,
+          "scoringExit": "1",
+          "version": "159.0.8154.113",
+          "logSHA256": "4a365034165f54daef19ce941f5b3610e44713df35f2b14d5a197d2148f2e315",
+          "traceSHA256": "77321d3ad8470da89040d17c801742017b3b60a1566c53810ed04b5245d07121",
+          "scoreSHA256": "455c5c1aa3cd6e92fa35f54efaef38a1bb3064993df05e98035487ef4d531fc7",
+          "profile": "loopback-foreground",
+          "finding": "sound and picture timing · unmatched markers (4 audio, 0 visual)",
+          "seconds": 610.02,
+          "visibleInputs": 210,
+          "p95Age": 60,
+          "fps": 27.29,
+          "gap": 215.0,
+          "skew": 205.7,
+          "unmatchedAudio": 4,
+          "unmatchedVideo": 0,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "input": [
+            210,
+            70.7,
+            144.2,
+            209.6
+          ],
+          "frameAge": [
+            16649,
+            19,
+            59,
+            417
+          ],
+          "absoluteSkew": [
+            604,
+            66.281,
+            92.24,
+            205.704
+          ],
+          "deliveryMbps": 0.881,
+          "missedSourceFrames": 1640,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.628,
+            0.782,
+            0.826
+          ],
+          "hostBytes": [
+            43,
+            1079197696,
+            1105727488,
+            1109504000
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            26.299,
+            32.32,
+            34.297
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 210,
+            "completedChallenges": 210
+          },
+          "foreground": {
+            "cold": [
+              1,
+              440.9,
+              440.9,
+              440.9
+            ],
+            "warm": [
+              209,
+              427.3,
+              682.9,
+              860.7
+            ],
+            "gaps": [
+              209,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "d11-158-talk",
+          "state": "Incomplete",
+          "startedAt": "2026-12-25T14:46:09Z",
+          "finishedAt": "2026-12-25T14:56:57Z",
+          "recordingExit": 1,
+          "scoringExit": "missing",
+          "logSHA256": "32964a2a1a56c659d9eb9a7088f0853673113800cc79a8a43eaa21b0aef0a7ad",
+          "profile": "loopback-foreground",
+          "finding": "Viewer disconnected",
+          "checkpointSHA256": "763c04090ef3a5682a512406a2c6e2c0c06a1a223760ea89a73522bf9632ea72",
+          "checkpoint": {
+            "observedSeconds": 591,
+            "partialInputs": 205,
+            "visibleAtLastCheckpoint": 205
+          }
+        },
+        {
+          "id": "d11-159-second",
+          "state": "Passed",
+          "startedAt": "2026-12-25T14:56:58Z",
+          "finishedAt": "2026-12-25T15:07:43Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "159.0.8154.113",
+          "logSHA256": "8ddbef2839eb5cd8bc2a2bd7f8af85b23c1d058c349714b303aa3a146cb5f7c0",
+          "traceSHA256": "21f2b64bffb5574a1dc5c542cf0f20b847f00d1e428bfdb5e0580652f38147c6",
+          "scoreSHA256": "3cc7e0d8fd87c1c8dbdddc0cce7a659798ff51537cbbfce1b6ac5e9d6fbfa163",
+          "profile": "loopback-slow-observer",
+          "finding": "Within local limits",
+          "seconds": 610,
+          "visibleInputs": 210,
+          "p95Age": 35,
+          "fps": 29.85,
+          "gap": 45.0,
+          "skew": 74.59,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            39.9,
+            63.2,
+            94.6
+          ],
+          "frameAge": [
+            18207,
+            15,
+            34,
+            57
+          ],
+          "absoluteSkew": [
+            609,
+            45.588,
+            67.997,
+            74.591
+          ],
+          "deliveryMbps": 0.68,
+          "missedSourceFrames": 94,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.558,
+            0.619,
+            0.834
+          ],
+          "hostBytes": [
+            43,
+            1071566848,
+            1102114816,
+            1103126528
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.843,
+            23.399,
+            24.113
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 1000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 11,
+            "completedChallenges": 11,
+            "observedClosuresMs": [
+              11,
+              3535,
+              6047,
+              6047
+            ],
+            "blankWithNoInputAndControllerKept": 11
+          }
+        },
+        {
+          "id": "d11-158-second",
+          "state": "Passed",
+          "startedAt": "2026-12-25T15:07:44Z",
+          "finishedAt": "2026-12-25T15:18:26Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "158.0.8127.18",
+          "logSHA256": "66462a57ee374fb563084310e5a3ef1778842457e01cc42ee244e676cce03a5a",
+          "traceSHA256": "3f9eca1bfe78472cc0a0840bec38a2d70ad10dd8712366bad02fecc601e00f03",
+          "scoreSHA256": "e3b48209caf00bd96b62c10664cc88a2ada1748dff3f22162e45a143b3b02bcd",
+          "profile": "loopback-slow-observer",
+          "finding": "Within local limits",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 57,
+          "fps": 29.83,
+          "gap": 60.01,
+          "skew": 87.51,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            48.9,
+            72.8,
+            110
+          ],
+          "frameAge": [
+            18196,
+            28,
+            56,
+            177
+          ],
+          "absoluteSkew": [
+            609,
+            32.631,
+            65.424,
+            87.514
+          ],
+          "deliveryMbps": 0.68,
+          "missedSourceFrames": 102,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.557,
+            0.634,
+            0.82
+          ],
+          "hostBytes": [
+            43,
+            1074933760,
+            1106235392,
+            1108340736
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.914,
+            23.752,
+            26.014
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 1000,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 11,
+            "completedChallenges": 11,
+            "observedClosuresMs": [
+              11,
+              3353,
+              3795,
+              3795
+            ],
+            "blankWithNoInputAndControllerKept": 11
+          }
+        },
+        {
+          "id": "d11-159-sole",
+          "state": "Passed",
+          "startedAt": "2026-12-25T15:18:26Z",
+          "finishedAt": "2026-12-25T15:29:09Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "159.0.8154.113",
+          "logSHA256": "5346904c676b2280bf7feaf2bfa1ea76104dbc47692f849b43b637b45213b800",
+          "traceSHA256": "bfeee1f4b7a6cbd7be04e91d7ec621a4bfa9c6ebee0cc4349881a9fa75b8cd8a",
+          "scoreSHA256": "da182b9097a575d40caa91c7ba91858196e0c7c94d5f6bf30ddfb7a3e0bed2ab",
+          "profile": "loopback-baseline",
+          "finding": "Within local limits",
+          "seconds": 610.0,
+          "visibleInputs": 210,
+          "p95Age": 27.5,
+          "fps": 29.88,
+          "gap": 40.0,
+          "skew": 89.66,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            38.7,
+            58.5,
+            75.1
+          ],
+          "frameAge": [
+            18229,
+            15.5,
+            25.5,
+            70.5
+          ],
+          "absoluteSkew": [
+            609,
+            48.676,
+            65.949,
+            89.657
+          ],
+          "deliveryMbps": 0.682,
+          "missedSourceFrames": 71,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.552,
+            0.675,
+            0.707
+          ],
+          "hostBytes": [
+            43,
+            1057144832,
+            1090506752,
+            1095970816
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.774,
+            28.429,
+            30.359
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 2,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        },
+        {
+          "id": "d11-158-sole",
+          "state": "Passed",
+          "startedAt": "2026-12-25T15:29:09Z",
+          "finishedAt": "2026-12-25T15:39:50Z",
+          "recordingExit": 0,
+          "scoringExit": "0",
+          "version": "158.0.8127.18",
+          "logSHA256": "760e13ac0fe3379ee2c0a4910626b2a57d6db1444ffb751a18199f74fbfc83c5",
+          "traceSHA256": "c160087416009dc356c577826835384c6b34657b5d5c28dc2d0c2d3495defdf1",
+          "scoreSHA256": "078999710f470a5af5e16e24ee4c486fe06e581f61df8c763b425bfa0b39daef",
+          "profile": "loopback-baseline",
+          "finding": "Within local limits",
+          "seconds": 610,
+          "visibleInputs": 210,
+          "p95Age": 38,
+          "fps": 29.93,
+          "gap": 20,
+          "skew": 79.4,
+          "unmatchedAudio": 0,
+          "unmatchedVideo": 0,
+          "issues": [],
+          "input": [
+            210,
+            42.1,
+            63.6,
+            73.2
+          ],
+          "frameAge": [
+            18260,
+            17,
+            37,
+            62
+          ],
+          "absoluteSkew": [
+            609,
+            38.94,
+            59.358,
+            79.396
+          ],
+          "deliveryMbps": 0.683,
+          "missedSourceFrames": 41,
+          "scheduledInputs": 210,
+          "hostCpuCores": [
+            43,
+            0.543,
+            0.572,
+            0.586
+          ],
+          "hostBytes": [
+            43,
+            1059573760,
+            1089556480,
+            1092206592
+          ],
+          "streamerTicksPerSecond": [
+            43,
+            22.362,
+            22.771,
+            22.84
+          ],
+          "playbackClock": "outputTimestamp",
+          "output": "default",
+          "clockErrors": 0,
+          "clockUncertaintyMs": 1,
+          "negotiated": [
+            "observeVideo",
+            "fullscreen",
+            "observeAudio",
+            "pointer",
+            "keyboard"
+          ],
+          "load": {
+            "bytesPerSecond": 0,
+            "control": {
+              "atWindowEnd": true,
+              "afterCollection": true
+            },
+            "attempts": 0,
+            "completedChallenges": 0
+          }
+        }
+      ],
+      "scope": "Isolated alternative image. Relative to the named composition revision only host/lifecycle.mjs changed, replacing the 2.0 second keyframe interval by 2.5. The application and contract bundles remain unchanged. No camera or device capture.",
+      "sourceFileSHA256": "640bfce1bc9d58a3e52fbdea0fb6d2b775fee4eb06b24ebe1080292a445fa895",
+      "comparison": {
+        "earlier": {
+          "cases": 10,
+          "completed": 10,
+          "passed": 5,
+          "inputs": 2100,
+          "pressureRunsWithSpeech": 4,
+          "issues": {
+            "audioVideoSkew": 4,
+            "inputLatency": 1
+          },
+          "unmatchedAudio": 2,
+          "unmatchedPicture": 1
+        },
+        "current": {
+          "cases": 10,
+          "completed": 9,
+          "passed": 5,
+          "inputs": 1890,
+          "pressureRunsWithSpeech": 4,
+          "issues": {
+            "audioGap": 2,
+            "audioVideoSkew": 4,
+            "incomplete": 1
+          },
+          "unmatchedAudio": 10,
+          "unmatchedPicture": 1
+        },
+        "gained": [
+          "158-constrained"
+        ],
+        "retained": [
+          "159-slow-observer",
+          "158-slow-observer",
+          "159-baseline",
+          "158-baseline"
+        ],
+        "lost": [
+          "158-foreground"
+        ],
+        "paired": 9,
+        "medians": {
+          "skew95": 2.783,
+          "packetRejections": 0,
+          "fps": -0.074,
+          "maxSkew": 14.565,
+          "payloadMbps": -0.014,
+          "decoderUnderruns": 928,
+          "foreground95": 202.1,
+          "audioGap": 34.998,
+          "unmatchedSound": 0,
+          "unmatchedPicture": 0,
+          "hostCPU95": 0.089,
+          "p95Input": 4.9,
+          "decoderDrops": 187,
+          "inputMedian": 1.0,
+          "age95WithError": 6.5
+        },
+        "notes": [
+          "Differences are new minus original. All times are milliseconds. CPU values are whole-core equivalents. Frame rate, bandwidth, packet rejections, decoder drops and underrun samples have their own units.",
+          "Reported medians compare each individual workload with its partner on the same browser major. A missing or incomplete observation cannot pass. Earlier failed attempts are not waived.",
+          "A 50-input diagnostic, an emulated browser, real provider performance, a stable LAN and a human judgment cover distinct requirements. This report cannot approve deployment."
+        ],
+        "safetyAndRecovery": [
+          {
+            "name": "idle-spaced-158",
+            "owner": "lifestream",
+            "source": "202d207a4f592b2b45d17ec82f3a45009ae22529",
+            "at": "2026-12-25T13:52:17+00:00",
+            "command": "Open a fresh idle browser over signed-in TLS. Observe without and with the input lease separately for 18 seconds each. Terminate its owned upstream and require the viewer and the host input lease to be withdrawn.",
+            "result": "passed",
+            "logSHA256": "e66c914d2661b538b6cd47af0e1625ccedda620725816af07ba71213233b52e3",
+            "counts": {
+              "tests": 1,
+              "suites": 0,
+              "pass": 1,
+              "fail": 0,
+              "cancelled": 0,
+              "skipped": 0,
+              "todo": 0
+            },
+            "engines": [
+              "chromium 158.0.8127.18"
+            ],
+            "observations": [
+              {
+                "browser": "158.0.8127.18",
+                "controller": false,
+                "checks": 18,
+                "frames": 543,
+                "elapsedMs": 18115,
+                "maxGapMs": 50
+              },
+              {
+                "browser": "158.0.8127.18",
+                "controller": true,
+                "checks": 18,
+                "frames": 543,
+                "elapsedMs": 18120,
+                "maxGapMs": 67
+              }
+            ],
+            "environment": "Measured counts and timestamps of received video frames. One retained viewer, real input lease, separate real upstream cut. No payload capture."
+          },
+          {
+            "name": "idle-spaced-159",
+            "owner": "lifestream",
+            "source": "202d207a4f592b2b45d17ec82f3a45009ae22529",
+            "at": "2026-12-25T13:51:41+00:00",
+            "command": "Open a fresh idle browser over signed-in TLS. Observe without and with the input lease separately for 18 seconds each. Terminate its owned upstream and require the viewer and the host input lease to be withdrawn.",
+            "result": "passed",
+            "logSHA256": "30a51ebad626044767a1a2813816969941082c2c363d2d621cce9f428c4ae217",
+            "counts": {
+              "tests": 1,
+              "suites": 0,
+              "pass": 1,
+              "fail": 0,
+              "cancelled": 0,
+              "skipped": 0,
+              "todo": 0
+            },
+            "engines": [
+              "chromium 159.0.8154.113"
+            ],
+            "observations": [
+              {
+                "browser": "159.0.8154.113",
+                "controller": false,
+                "checks": 18,
+                "frames": 543,
+                "elapsedMs": 18098,
+                "maxGapMs": 53
+              },
+              {
+                "browser": "159.0.8154.113",
+                "controller": true,
+                "checks": 18,
+                "frames": 543,
+                "elapsedMs": 18103,
+                "maxGapMs": 75
+              }
+            ],
+            "environment": "Measured counts and timestamps of received video frames. One retained viewer, real input lease, separate real upstream cut. No payload capture."
+          },
+          {
+            "command": "node qualify.mjs <isolated test image>",
+            "checks": [
+              "isolatedDisplayAndGuard",
+              "singleWriter",
+              "boundedBrowserAndPendingSubmission",
+              "handoffAndOneCommittedSubmission",
+              "heldKeyReleasedAndExpiredOwnerFenced",
+              "differentOwnerIsolation",
+              "recreated",
+              "rollbackCopy"
+            ],
+            "at": "2026-12-25T13:50:52+00:00",
+            "logSHA256": "d27b09f52301ee6dee8d456a9f778e1e87035989e5057f948b5a09a758b7762a"
+          },
+          {
+            "command": "node qualify-editor.mjs <isolated test image>",
+            "checks": [
+              "pointerScrollKeySelectionAndReopenedFile",
+              "changedFocusNoInput",
+              "unexpectedModalNoInput",
+              "sameExtentPreservesController",
+              "resizedSourceRetiredAndFreshGrantRequired",
+              "rapidResizeReleasesModifierAndRejectsOldKeyboard"
+            ],
+            "at": "2026-12-25T13:51:06+00:00",
+            "logSHA256": "072eda6b9f9e719527fb2c59829616e064e6535c1996d0142b0278a3b73b2dcc"
+          },
+          {
+            "command": "node qualify-failures.mjs <isolated test image>",
+            "checks": [
+              "audioLossSeparateFromDisplay",
+              "boundedStorageExhaustion",
+              "missingGuardRequiresRecovery",
+              "missingDisplayRequiresRecovery"
+            ],
+            "at": "2026-12-25T13:51:49+00:00",
+            "logSHA256": "25970a0bfa86848f7e1a7537b75a15e1518d3d4b64407d0e7053703a69c695cd"
+          }
+        ]
+      },
+      "speech": {
+        "samplesSHA256": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+        "standalone": [
+          {
+            "major": "158",
+            "recordingExit": 0,
+            "testLogSHA256": "8290c2627356dd0aad4491d193aa94e524b764ad6ef597ea46102b336e41081d",
+            "finishedAt": "2026-12-25T15:50:36+00:00",
+            "withinSoftwareBudgets": true,
+            "observations": {
+              "requested": 210,
+              "received": 210,
+              "invalid": [],
+              "completedRenderSamples": 13685070,
+              "matchedSamples": true,
+              "issues": [],
+              "coldFirstFrameMs": 316.5,
+              "coldRenderMs": 401.8,
+              "warmFirstFrameMs": {
+                "count": 209,
+                "p50": 281.6,
+                "p95": 311.7,
+                "maximum": 406.6
+              },
+              "warmRenderMs": {
+                "count": 209,
+                "p50": 364.3,
+                "p95": 396.2,
+                "maximum": 492
+              },
+              "warmCompletionMs": {
+                "count": 209,
+                "p50": 1719.2,
+                "p95": 1751.3,
+                "maximum": 2286.5
+              },
+              "scheduledGapsMs": {
+                "count": 210,
+                "p50": 0,
+                "p95": 0,
+                "maximum": 0
+              },
+              "withinSoftwareBudgets": true
+            },
+            "version": "158.0.8127.18",
+            "sha256": "4bd7df0751ca8a993f75b7eb89b56d4c60d60afb6ef8e927232cce5ba245c004",
+            "seconds": 607.9
+          },
+          {
+            "major": "159",
+            "recordingExit": 0,
+            "testLogSHA256": "1b934e9294dd49659bf88ce4c16220c762c9a97eb4fae5d649b68b6de08c2f93",
+            "finishedAt": "2026-12-25T16:00:56+00:00",
+            "withinSoftwareBudgets": true,
+            "observations": {
+              "requested": 210,
+              "received": 210,
+              "invalid": [],
+              "completedRenderSamples": 13685070,
+              "matchedSamples": true,
+              "issues": [],
+              "coldFirstFrameMs": 323,
+              "coldRenderMs": 405.8,
+              "warmFirstFrameMs": {
+                "count": 209,
+                "p50": 288.5,
+                "p95": 319,
+                "maximum": 426.2
+              },
+              "warmRenderMs": {
+                "count": 209,
+                "p50": 371.6,
+                "p95": 401.8,
+                "maximum": 508
+              },
+              "warmCompletionMs": {
+                "count": 209,
+                "p50": 1726.7,
+                "p95": 1762.5,
+                "maximum": 2145.1
+              },
+              "scheduledGapsMs": {
+                "count": 210,
+                "p50": 0,
+                "p95": 0,
+                "maximum": 0
+              },
+              "withinSoftwareBudgets": true
+            },
+            "version": "159.0.8154.113",
+            "sha256": "e5255dafe00075da3db4e5c45a45b4ecac7bb5d0d87d20f3acb6cf5ce249e092",
+            "seconds": 607.9
+          }
+        ],
+        "concurrent": [
+          {
+            "id": "d11-158-work",
+            "caseStatus": "Review",
+            "browser": "158",
+            "speechCompared": true,
+            "voice": {
+              "requested": 210,
+              "received": 210,
+              "invalid": [],
+              "completedRenderSamples": 13685070,
+              "matchedSamples": true,
+              "issues": [],
+              "coldFirstFrameMs": 354.5,
+              "coldRenderMs": 436.4,
+              "warmFirstFrameMs": {
+                "count": 209,
+                "p50": 347.8,
+                "p95": 474.6,
+                "maximum": 939.5
+              },
+              "warmRenderMs": {
+                "count": 209,
+                "p50": 430.9,
+                "p95": 557.9,
+                "maximum": 1022.6
+              },
+              "warmCompletionMs": {
+                "count": 209,
+                "p50": 1785.8,
+                "p95": 1912.6,
+                "maximum": 2377.2
+              },
+              "scheduledGapsMs": {
+                "count": 210,
+                "p50": 0,
+                "p95": 0,
+                "maximum": 140.0
+              },
+              "withinSoftwareBudgets": true
+            },
+            "changeMs": {
+              "p50": 66.6,
+              "p95": 161.7
+            }
+          },
+          {
+            "id": "d11-159-work",
+            "caseStatus": "Review",
+            "browser": "159",
+            "speechCompared": true,
+            "voice": {
+              "requested": 210,
+              "received": 210,
+              "invalid": [],
+              "completedRenderSamples": 13685070,
+              "matchedSamples": true,
+              "issues": [],
+              "coldFirstFrameMs": 361.6,
+              "coldRenderMs": 444.5,
+              "warmFirstFrameMs": {
+                "count": 209,
+                "p50": 346.5,
+                "p95": 581.5,
+                "maximum": 1136.2
+              },
+              "warmRenderMs": {
+                "count": 209,
+                "p50": 429.7,
+                "p95": 664.9,
+                "maximum": 1219.9
+              },
+              "warmCompletionMs": {
+                "count": 209,
+                "p50": 1784.8,
+                "p95": 2019.7,
+                "maximum": 2574.7
+              },
+              "scheduledGapsMs": {
+                "count": 210,
+                "p50": 0,
+                "p95": 0,
+                "maximum": 0
+              },
+              "withinSoftwareBudgets": true
+            },
+            "changeMs": {
+              "p50": 58.1,
+              "p95": 263.1
+            }
+          },
+          {
+            "id": "d11-159-talk",
+            "caseStatus": "Review",
+            "browser": "159",
+            "speechCompared": true,
+            "voice": {
+              "requested": 210,
+              "received": 210,
+              "invalid": [],
+              "completedRenderSamples": 13685070,
+              "matchedSamples": true,
+              "issues": [],
+              "coldFirstFrameMs": 356.2,
+              "coldRenderMs": 440.9,
+              "warmFirstFrameMs": {
+                "count": 209,
+                "p50": 343.8,
+                "p95": 599.5,
+                "maximum": 776
+              },
+              "warmRenderMs": {
+                "count": 209,
+                "p50": 427.3,
+                "p95": 682.9,
+                "maximum": 860.7
+              },
+              "warmCompletionMs": {
+                "count": 209,
+                "p50": 1782.1,
+                "p95": 2037.8,
+                "maximum": 2215.5
+              },
+              "scheduledGapsMs": {
+                "count": 210,
+                "p50": 0,
+                "p95": 0,
+                "maximum": 0
+              },
+              "withinSoftwareBudgets": true
+            },
+            "changeMs": {
+              "p50": 55.7,
+              "p95": 281.1
+            }
+          },
+          {
+            "id": "d11-158-talk",
+            "caseStatus": "Incomplete",
+            "browser": "158",
+            "speechCompared": false
+          }
+        ],
+        "limits": [
+          "Different clocks and trials, no causal effect or statistical equivalence claim. Sign is concurrent minus standalone. A software speech check is independent of all video and signal criteria.",
+          "The earlier Chromium 158 reference misses remain in LS-S103-december-desktop.json. No actual provider, listener or acoustic acceptance."
+        ]
+      },
+      "observedAt": "2026-12-25T16:00:56+00:00",
+      "disposition": {
+        "image": "sha256:4101a432bedf2a9a711b8c6e1ef7388869499cbb247a2f1c0293346a31e0b121",
+        "actualSeriesDigest": "5ca854a1ac68c1221fd657984643bd91a6f8cd005879547afff8e1a28ff7a861",
+        "selectedDefaultImage": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02",
+        "outcome": "retain existing two-second default",
+        "productionChanged": false,
+        "reason": [
+          "The longer interval helped capped input in both browsers. One previously missed case passed. The full trial did not yield more passing conditions overall. Both competing foreground trials now missed the 250 ms sound gap limit.",
+          "The Chromium 158 foreground case did not return a complete recording and cannot qualify. The final progress marker had 205 confirmed inputs in less than 600 seconds. The protected state had zero frames, neutral input and no control lease.",
+          "Longer measurements also showed changing event-loop stalls and were separate runs, including the reminder renderer fix. This is not a controlled estimate of causation. Keep the current host while testing the selected native target and stable LAN."
+        ],
+        "incomplete": {
+          "test": "d11-158-talk",
+          "reached": 205,
+          "elapsedSeconds": 591.451,
+          "screen": "protected",
+          "frames": 0,
+          "neutral": true,
+          "activeLease": false,
+          "checkpointSHA256": "763c04090ef3a5682a512406a2c6e2c0c06a1a223760ea89a73522bf9632ea72"
+        },
+        "stallDiagnostics": [
+          {
+            "test": "d10-158-work",
+            "observedStalls": 1,
+            "maxStallMs": 105
+          },
+          {
+            "test": "d10-159-work",
+            "observedStalls": 1,
+            "maxStallMs": 92
+          },
+          {
+            "test": "d10-159-talk",
+            "observedStalls": 2,
+            "maxStallMs": 81
+          },
+          {
+            "test": "d10-158-talk",
+            "observedStalls": 3,
+            "maxStallMs": 294
+          },
+          {
+            "test": "d11-158-work",
+            "observedStalls": 36,
+            "maxStallMs": 305
+          },
+          {
+            "test": "d11-159-work",
+            "observedStalls": 45,
+            "maxStallMs": 261
+          },
+          {
+            "test": "d11-159-talk",
+            "observedStalls": 58,
+            "maxStallMs": 244
+          }
+        ],
+        "decisionBasis": {
+          "basePassed": 5,
+          "trialPassed": 5,
+          "gainedConditions": [
+            "158-constrained"
+          ],
+          "lostConditions": [
+            "158-foreground"
+          ]
+        }
+      }
+    }
+  },
+  "references": [
+    "implementation/evidence/LS-S103.json",
+    "implementation/evidence/LS-S103-december-desktop.json",
+    "implementation/evidence/LS-S103-turn-pressure.json",
+    "implementation/evidence/LS-S070-collected-followup.json",
+    "implementation/evidence/LS-S090-visual-followup.json"
+  ],
+  "exclusions": [
+    "Retain the existing launcher. A successful recording does not imply all budgets passed. The clock probes do not establish acoustic or perceptual timing. No real LAN, live inference, display device, native Safari, Windows, signed iPhone or APNs delivery claim.",
+    "Synthetic evidence alone does not establish an actual backup destination, production key custody, Human acceptance, an approved cutover or a qualified operational profile. No local run promotes the compatibility lock."
+  ],
+  "stableLanAcceptance": false,
+  "humanAcceptance": false,
+  "deployment": false,
+  "collectedAt": "2026-12-25T16:00:56+00:00"
+}

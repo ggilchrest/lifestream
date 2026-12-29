@@ -17,12 +17,14 @@ const secret=()=>randomBytes(32).toString('hex'),pin=unifiedDesktopContractPin('
 const envelope=(operation,payload)=>({producerPin:pin,request:{schemaVersion:'1.0.0',operation,operationId:randomUUID(),...(operation==='create'?{idempotencyKey:randomUUID()}:{}),payload}});
 const settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
 const wait=async check=>{for(let i=0;i<100&&!check();i++)await new Promise(r=>setTimeout(r,5));assert.ok(check(),'Controlled original route phase was not reached');};
-async function fixture({enabled=true,selected=true,holdGeneration=false,endpointClass='desktopCompanion',retentionMode=true,actualAdapters=false,selectedSplit=false,question='Controlled normal-route voice question'}={}){
+async function fixture({useOnly=false,delivery=false,enabled=true,selected=true,holdGeneration=false,endpointClass='desktopCompanion',retentionMode=true,actualAdapters=false,selectedSplit=false,question='Controlled normal-route voice question'}={}){
  const root=mkdtempSync(join(realpathSync(tmpdir()),'voice-history-http-'));chmodSync(root,0o700);const mask=process.umask(0o077),config=loadProfile('test');config.authority.authentication='local-password';config.storage={databasePath:join(root,'test.sqlite'),artifactDirectory:join(root,'artifacts')};
- const installerToken=secret(),app=createLifestreamServer({config,...(selectedSplit?{personalLists:true,mobileSchemaPlan:'calendar-consent/1',assistantUiMode:'disabled'}:{}),historyRetention:retentionMode?{mode:'localUserConsent',retention:'untilDeletion',journalInitialization:'initializeEmpty'}:{mode:'disabled'},historyStateRoot:root,localAuth:{stateDirectory:join(root,'auth'),installerToken}});let release,owner;const gate=new Promise(r=>{release=r;}),sockets=new Set(),calls={stt:0,inference:0,tts:0},observed={stt:[],tts:[],inference:[]};
+ const installerToken=secret(),app=createLifestreamServer({config,...(delivery?{conversationDeliverySchemaPlan:'conversation-delivery/1'}:{}),...(selectedSplit?{personalLists:true,mobileSchemaPlan:'calendar-consent/1',assistantUiMode:'disabled'}:{}),historyRetention:retentionMode?{mode:'localUserConsent',retention:'untilDeletion',journalInitialization:'initializeEmpty'}:{mode:'disabled'},historyStateRoot:root,localAuth:{stateDirectory:join(root,'auth'),installerToken}});let release,owner;const gate=new Promise(r=>{release=r;}),sockets=new Set(),calls={stt:0,inference:0,tts:0},observed={stt:[],tts:[],inference:[]};
  try{
   await app.start();
-  app.providers.stt={async *transcribe(){calls.stt++;yield {kind:'data',payload:{type:'committed',text:question}};yield {kind:'terminal',outcome:'succeeded'};}};
+  app.providers.stt={async *transcribe(){calls.stt++;
+   if(delivery)for(const text of [' provisional phrase',' corrected phrase'])yield {kind:'data',payload:{type:'partial',text}};
+   yield {kind:'data',payload:{type:'committed',text:question}};yield {kind:'terminal',outcome:'succeeded'};}};
   app.providers.inference={async *generate(request){calls.inference++;observed.inference.push(request);yield {kind:'text',text:JSON.stringify({version:'voice-response/1'})+'\n'+JSON.stringify({channel:'speech',text:'Controlled normal-route voice reply.'})+'\n'};if(holdGeneration){await gate;yield {kind:'text',text:'PRIVATE_LATE_AFTER_LOGOUT'};}yield {kind:'done'};}};
   app.providers.tts={async *synthesize(input){calls.tts++;observed.tts.push(input.text);yield {kind:'data',segmentId:input.segmentId,frame:{frameId:randomUUID(),sequence:0,format:input.format,sampleOffset:0,sampleCount:480,dataBase64:Buffer.alloc(960).toString('base64')}};yield {kind:'terminal',outcome:'succeeded'};}};
   if(actualAdapters){
@@ -43,14 +45,33 @@ async function fixture({enabled=true,selected=true,holdGeneration=false,endpoint
   const request=(path,body,headers={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{origin:base,'content-type':'application/json',...(owner?{cookie:owner.cookie,'x-lifestream-csrf':owner.csrf,...(owner.contextRef?{'x-lifestream-user-context':owner.contextRef}:{})}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(5000)});
   const setup=await request('/api/auth/v1/setup',{username:'synthetic-owner',password:secret(),installerToken});assert.equal(setup.status,201);const {session}=await setup.json();owner={sessionId:session.sessionId,principalId:session.principalId,csrf:session.csrfToken,cookie:setup.headers.get('set-cookie').split(';')[0],contextRef:''};
   const userContext=await request('/api/auth/v1/user-context');assert.equal(userContext.status,200);owner.contextRef=(await userContext.json()).contextRef;
+  let startingAssistant;
+  const administrator=owner;
+  if(useOnly){
+   const created=await request('/api/admin/v1/assistants',{displayName:'Voice conversation'});
+   assert.equal(created.status,201);
+   const {assistantId,profile}=await created.json();startingAssistant=assistantId;
+   assert.equal((await request('/api/admin/v1/assistants/'+assistantId+'/activate',{profileId:profile.profileId,expectedActiveRevision:null})).status,200);
+   const account={username:'test-voice-member',password:secret()};
+   assert.equal((await request('/api/auth/v1/accounts',{...account,assistantId})).status,201);
+   owner=undefined;
+   const login=await request('/api/auth/v1/sign-in',account);assert.equal(login.status,200);
+   const {session}=await login.json();
+   owner={sessionId:session.sessionId,principalId:session.principalId,csrf:session.csrfToken,cookie:login.headers.get('set-cookie').split(';')[0]};
+   owner.contextRef=(await (await request('/api/auth/v1/user-context')).json()).contextRef;
+  }
   const initial=await request('/api/runtime/v1/session-context');assert.equal(initial.status,200);const sessionResponse=await request('/api/runtime/v1/session-context',{expectedRevision:(await initial.json()).revision,mode:'audio',audienceScope:'authenticatedSession',endpointClass,bindingKey:randomUUID()});assert.equal(sessionResponse.status,200,await sessionResponse.clone().text());
-  const profile=new AssistantProfileRepository(app.database),assistantId=randomUUID();const createProfile=id=>{profile.create({schemaVersion:'2.0.0',assistantId:id,profileId:randomUUID(),revision:1,status:'draft',createdBy:owner.principalId,createdAt:new Date().toISOString()});app.localAuth.permitCreator(app.localAuth.hostSessionContext(owner.sessionId),id);};createProfile(assistantId);
+  const profile=new AssistantProfileRepository(app.database),assistantId=startingAssistant??randomUUID();const createProfile=id=>{profile.create({schemaVersion:'2.0.0',assistantId:id,profileId:randomUUID(),revision:1,status:'draft',createdBy:owner.principalId,createdAt:new Date().toISOString()});app.localAuth.permitCreator(app.localAuth.hostSessionContext(owner.sessionId),id);};if(!useOnly)createProfile(assistantId);
   const refreshed=await request('/api/auth/v1/user-context');assert.equal(refreshed.status,200);owner.contextRef=(await refreshed.json()).contextRef;
-  if(endpointClass==='desktopCompanion'){const retention=await request('/api/runtime/v1/conversation-retention',{assistantId,schemaVersion:'1.0.0',operation:'set',expectedRevision:0,enabled,retention:'untilDeletion',bodyScope:'textAndTranscripts'});assert.equal(retention.status,200,await retention.clone().text());}
+  if(!useOnly&&endpointClass==='desktopCompanion'){const retention=await request('/api/runtime/v1/conversation-retention',{assistantId,schemaVersion:'1.0.0',operation:'set',expectedRevision:0,enabled,retention:'untilDeletion',bodyScope:'textAndTranscripts'});assert.equal(retention.status,200,await retention.clone().text());}
   const created=await request(route,envelope('create',{assistantId,title:'Synthetic voice route'}));assert.equal(created.status,200);const conversationId=(await created.json()).result.conversationId;
   const select=async(id,assistant=assistantId)=>{const value=await request(route+'/select',{producerPin:pin,conversationId:id,assistantId:assistant,expectedSessionRevision:readSessionEndpoint(app.database,owner.sessionId).revision});assert.equal(value.status,200,await value.clone().text());};if(selected)await select(conversationId);
 
   return {app,owner,assistantId,conversationId,request,select,calls,release,observed,
+   async revoke(){const response=await request('/api/auth/v1/permissions',
+     {principalId:owner.principalId,assistantId,access:'none'},
+     {cookie:administrator.cookie,'x-lifestream-csrf':administrator.csrf,'x-lifestream-user-context':administrator.contextRef});
+    assert.equal(response.status,200);},
    async otherConversation(){const id=randomUUID();createProfile(id);const response=await request(route,envelope('create',{assistantId:id,title:'Other synthetic chat'}));assert.equal(response.status,200);return {assistantId:id,conversationId:(await response.json()).result.conversationId};},
    async page(){const response=await request(route,envelope('page',{conversationId,direction:'older',pageSize:50}));assert.equal(response.status,200,await response.clone().text());return (await response.json()).result.entries;},
    rows:()=>app.database.connection.prepare('SELECT speaker,state,modality,retained_text FROM conversation_timeline ORDER BY ordinal').all(),
@@ -59,6 +80,31 @@ async function fixture({enabled=true,selected=true,holdGeneration=false,endpoint
   };
  }catch(error){release();for(const socket of sockets)socket.terminate();await app.shutdown();process.umask(mask);rmSync(root,{recursive:true,force:true});throw error;}
 }
+
+for(const ordered of [true,false])test('a finalized '+(ordered?'ordered':'ordinary')+' utterance resolves the same history and qualified playback at the delivery owner',{timeout:25000},async()=>{
+ const f=await fixture({delivery:true});
+ try{
+  const voice=await f.connect(f.owner.contextRef,{deliveryPin:unifiedDesktopContractPin('conversation-delivery'),...(ordered?{continuationMode:'ordered-v1'}:{})});
+  await voice.start();voice.turn();await voice.complete();
+  const id=voice.events.find(event=>event.type==='turnStarted').interactionTraceId;
+  const revisions=voice.events.filter(event=>event.type==='transcript');
+  assert.deepEqual(revisions.map(event=>[event.state,event.transcriptRevision]),[['provisional',1],['provisional',2],['committed',3]]);
+  assert.ok(revisions.every(event=>event.interactionTraceId===id));
+  assert.doesNotMatch(JSON.stringify(f.rows()),/provisional phrase|corrected phrase/);
+  const pin=unifiedDesktopContractPin('conversation-delivery');
+  const lookup=()=>f.request(route,{producerPin:pin,request:{schemaVersion:'1.0.0',operation:'lookupSubmission',
+    operationId:randomUUID(),payload:{conversationId:f.conversationId,requestId:id}}});
+  const result=await lookup();assert.equal(result.status,200);
+  const receipt=(await result.json()).result;
+  assert.equal(receipt.turnId,id);assert.equal(receipt.modality,'voice');
+  assert.equal(receipt.state,'completed');assert.equal(receipt.disposition,'settled');
+  assert.equal(receipt.audioDelivery,'completed');
+  const rows=await f.page();assert.deepEqual(rows.map(r=>r.turnId),[id,id]);
+  assert.deepEqual(rows.map(r=>r.speaker),['human','assistant']);
+  assert.equal(f.calls.stt,1);assert.equal(f.calls.inference,1);
+  assert.equal(f.app.database.connection.prepare('SELECT COUNT(*) n FROM conversation_submissions').get().n,1);
+ }finally{await f.close();}
+});
 
 test('normal authenticated audio upgrade binds the selected conversation and saves voice lifecycle once', {timeout:20000},async()=>{
  const f=await fixture();try{const voice=await f.connect();await voice.start();voice.turn();await voice.complete();const rows=await f.page();assert.equal(rows.length,2);assert.ok(rows.every(r=>r.modality==='voice'&&r.state==='completed'));assert.equal(rows.find(r=>r.speaker==='human').content.text,'Controlled normal-route voice question');assert.equal(rows.find(r=>r.speaker==='assistant').content.text,'Controlled normal-route voice reply.');assert.equal(new Set(rows.map(r=>r.turnId)).size,1);assert.equal((await f.page()).length,2);assert.deepEqual(f.calls,{stt:1,inference:1,tts:1});voice.turn();await voice.complete();const later=await f.page();assert.equal(later.length,4);assert.equal(new Set(later.map(r=>r.turnId)).size,2);assert.deepEqual(f.calls,{stt:2,inference:2,tts:2});}finally{await f.close();}
@@ -221,4 +267,156 @@ for(const [question,publicRequest] of [
   assert.equal(rows.filter(r=>r.speaker==='human').at(-1).content.text,question);
   if(publicRequest)assert.equal(rows.filter(r=>r.speaker==='assistant').at(-1).content.text,noEvidence);
  }finally{await f.close();}
+});
+
+test('a Use grant allows ordinary voice only on its active Assistant and selected chat, with no voice overrides', {timeout:25000},async t=>{
+ const f=await fixture({useOnly:true,delivery:true});t.after(()=>f.close());
+ const voice=await f.connect(f.owner.contextRef,{deliveryPin:unifiedDesktopContractPin('conversation-delivery')});
+ await voice.start();voice.turn();await voice.complete();
+ const saved=await f.page();
+ assert.equal(saved.length,2);
+ assert.ok(saved.every(row=>row.modality==='voice'&&row.actorId===f.owner.principalId&&row.effectiveUserId===f.owner.principalId));
+ voice.socket.terminate();
+ for(const params of [{assistantId:randomUUID()},{voiceSettings:{seed:2}}]){
+  const denied=await f.connect(f.owner.contextRef,params);
+  await wait(()=>denied.socket.readyState===WebSocket.CLOSED||denied.events.some(e=>e.type==='error'));
+  assert.equal(denied.events.some(e=>e.type==='accepted'),false);
+ }
+ assert.equal(f.calls.stt,1);
+});
+test('withdrawing a Use grant during speech fences further playback and prevents a late saved reply',{timeout:25000},async t=>{
+ const f=await fixture({useOnly:true,holdGeneration:true});t.after(()=>f.close());
+ const voice=await f.connect();await voice.start();voice.turn();
+ await wait(()=>voice.events.some(e=>e.event?.payload.type==='textDelta'));
+ await f.revoke();
+ const count=voice.events.filter(e=>e.type==='audio').length;
+ f.release();
+ await wait(()=>voice.events.some(e=>e.type==='error')||voice.socket.readyState===WebSocket.CLOSED);
+ await settle();
+ assert.equal(voice.events.filter(e=>e.type==='audio').length,count);
+ assert.equal(f.rows().some(row=>row.speaker==='assistant'&&row.state==='completed'),false);
+ assert.equal((await f.request(route,envelope('page',{conversationId:f.conversationId,direction:'older',pageSize:50}))).status,403);
+});
+
+
+test('a ready burst of reply frames allows pending I/O between emissions and still settles every sample',{timeout:30000},async t=>{
+ const f=await fixture();
+ t.after(()=>f.close());
+ f.app.providers.tts={async *synthesize(input){
+  for(let sequence=0;sequence<18;sequence++){
+   yield {kind:'data',segmentId:input.segmentId,frame:{frameId:randomUUID(),sequence,
+    format:input.format,sampleOffset:sequence*480,sampleCount:480,dataBase64:Buffer.alloc(960,4).toString('base64')}};
+  }
+  yield {kind:'terminal',outcome:'succeeded'};
+ }};
+ const voice=await f.connect();await voice.start();
+ const send=WebSocket.prototype.send;
+ let sends=0,beforeEnd=false;
+ t.mock.method(WebSocket.prototype,'send',function(value,...args){
+  if(typeof value==='string'&&JSON.parse(value).type==='audio'){
+   sends++;
+   if(sends===1)setImmediate(()=>{beforeEnd=sends<18;});
+  }
+  return send.call(this,value,...args);
+ });
+ voice.turn();await voice.complete();
+ assert.equal(sends,18);assert.equal(beforeEnd,true);
+ assert.deepEqual(voice.events.filter(x=>x.type==='audio').map(x=>x.chunk.frame.sampleOffset),
+  Array.from({length:18},(_,n)=>n*480));
+});
+
+
+test('pending I/O runs after voice recognition and before synchronous context preparation',{timeout:30000},async t=>{
+ const f=await fixture();t.after(()=>f.close());
+ let delivered=false,observed=false;
+ const prepare=f.app.prepareAudioRuntimeInput.bind(f.app);
+ t.mock.method(f.app,'prepareAudioRuntimeInput',(...args)=>{
+  observed=delivered;
+  return prepare(...args);
+ });
+ f.app.providers.stt={async *transcribe(){
+  yield {kind:'data',payload:{type:'committed',text:'Controlled voice request.'}};
+  setImmediate(()=>{delivered=true;});
+  yield {kind:'terminal',outcome:'succeeded'};
+ }};
+ const voice=await f.connect();await voice.start();voice.turn();await voice.complete();
+ assert.ok(observed);
+});
+
+for(const ordered of [false,true])test('a queued interruption can retire the '+(ordered?'ordered':'ordinary')+
+ ' reservation before private context assembly',{timeout:30000},async t=>{
+ const f=await fixture({delivery:true,useOnly:true});
+ t.after(()=>f.close());
+ const voice=await f.connect(f.owner.contextRef,{deliveryPin:unifiedDesktopContractPin('conversation-delivery'),
+  ...(ordered?{continuationMode:'ordered-v1'}:{})});
+ await voice.start();
+ const [session]=[...f.app.audioSessions];
+ const prepare=f.app.prepareAudioRuntimeInput.bind(f.app);
+ const assemble=f.app.prepareRuntimeInput.bind(f.app);
+ let assembled=0,interrupted=0;
+ t.mock.method(f.app,'prepareRuntimeInput',(...args)=>{
+  if(args[0]?.submissionId)assembled++;
+  return assemble(...args);
+ });
+ t.mock.method(f.app,'prepareAudioRuntimeInput',(...args)=>{
+  const interactionTraceId=args[0].submissionId;
+  assert.ok(interactionTraceId);
+  setImmediate(()=>{
+   interrupted++;
+   void session.message(JSON.stringify({type:'interrupt',interactionTraceId}));
+  });
+  return prepare(...args);
+ });
+ voice.turn();
+ await wait(()=>voice.events.some(e=>e.event?.payload.type==='terminal'));
+ assert.equal(interrupted,1);
+ assert.equal(assembled,0,'stop arrived between reservation and private data assembly');
+ assert.equal(f.calls.inference,0);
+ assert.equal(f.calls.tts,0);
+ assert.equal(voice.events.some(e=>e.type==='audio'||e.event?.payload.type==='textDelta'),false);
+ const rows=f.app.database.connection.prepare('SELECT state,disposition,effect FROM conversation_submissions').all();
+ assert.equal(rows.length,1);assert.equal(rows[0].state,'interrupted');
+ assert.notEqual(rows[0].disposition,'pending');
+ assert.equal(rows[0].effect,'none');
+});
+
+test('a continuing voice session shares an exact live reader, but a fresh socket and retraction remain independent',{timeout:30000},async t=>{
+ const f=await fixture({useOnly:true,delivery:true});t.after(()=>f.close());
+ const observed=[];
+ const bind=f.app.conversationHistory.bind.bind(f.app.conversationHistory);
+ t.mock.method(f.app.conversationHistory,'bind',(scope,current,...rest)=>{
+  if(scope.conversationId===f.conversationId)observed.push(current);
+  return bind(scope,current,...rest);
+ });
+ const voice=await f.connect();await voice.start();
+ voice.turn();await voice.complete();
+ const one=observed.at(-1);assert.equal(typeof one,'function');
+ voice.turn();await voice.complete();
+ assert.equal(observed.at(-1),one,'the exact live authority did not change');
+ assert.equal(one(),true);
+ const next=await f.connect();await next.start();
+ const other=observed.at(-1);
+ assert.notEqual(other,one);assert.equal(other(),true);
+ await f.revoke();assert.equal(one(),false);assert.equal(other(),false);
+ assert.equal(f.calls.inference,2);
+});
+
+test('checking a personal conversation uses the conversation role without requesting an administration session',async t=>{
+ const f=await fixture({useOnly:true,delivery:true});t.after(()=>f.close());
+ const {app,owner,assistantId,conversationId}=f;
+ const auth=app.localAuth;
+ const actor=auth.hostSessionContext(owner.sessionId);
+ assert.equal(auth.canAdminister(actor,assistantId),false);
+ const reader=app.historyReadAccess(actor,'conversation');
+ const existing=app.historyReadAccess(actor);
+ const original=auth.canAdminister.bind(auth);
+ let administrative=0;
+ const call=t.mock.method(auth,'canAdminister',(...args)=>{administrative++;return original(...args);});
+ assert.equal(reader.authorizeSelection(assistantId,conversationId),true);
+ assert.equal(reader.authorizeSelection(randomUUID(),conversationId),false);
+ assert.equal(existing.authorizeSelection(assistantId,conversationId),false);
+ assert.equal(administrative,0);
+ call.mock.restore();
+ await f.revoke();
+ assert.equal(reader.authorizeSelection(assistantId,conversationId),false);
 });

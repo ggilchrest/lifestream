@@ -1,3 +1,4 @@
+import {dailyContextDeclaration} from './daily-context-declaration.mjs';
 import {beforeFixtureNodes,observedDataset,FixtureMutationObserver} from './fixture-dom-observation.mjs';
 import {afterEach} from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,readFile,writeFile,readdir,rm,mkdir} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -8,7 +9,7 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 const loaderPins={};for(const [area,folder] of [['owners','apps/daily-web/owners'],['control','apps/control-web']])for(const name of await readdir(sourceRoot+'/'+folder))if(name.endsWith('.js'))loaderPins[area+'/'+name]=digest(await readFile(sourceRoot+'/'+folder+'/'+name));
 const appSource=await readFile(sourceRoot+'/apps/daily-web/app.js','utf8');
 const selectedProtect='function protect(){'+appSource.split('function protect(){')[1].split('\nfunction renderIdentity()')[0];
-const selectedContext=appSource.slice(appSource.indexOf('const context=()=>{'),appSource.indexOf('\nconst api='));
+const selectedContext=dailyContextDeclaration(appSource);
 const selectedPublish=appSource.slice(appSource.indexOf('function publishAssistantChange(){'),appSource.indexOf('\nlet startupRead='));
 const selectedReady=appSource.split('\n').find(line=>line.startsWith('const ready=()=>{'));
 const loaderRuns=[];

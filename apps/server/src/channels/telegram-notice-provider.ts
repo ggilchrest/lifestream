@@ -1,3 +1,4 @@
+import {whileCurrent} from './telegram-ownership.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {capabilityInputDigest} from '@lifestream/runtime/capabilities/resolver';
 import type {CapabilityProvider,CapabilityScope,CapabilityDefinition,CapabilitySnapshotRequest,CapabilityCallContext,AdmittedCapabilityInvocation,CapabilityStatusRequest,CapabilityInvocationResult} from '@lifestream/runtime/capabilities/ports';
@@ -46,10 +47,20 @@ export class TelegramNoticeProvider implements CapabilityProvider {
   if(this.current(invocation,context)&&Date.parse(input.expiresAt)>Date.now()){
    const controller=new AbortController(),deadline=AbortSignal.timeout(Math.max(1,Math.min(Date.parse(context.deadlineAt),Date.parse(input.expiresAt))-Date.now())),signal=AbortSignal.any([controller.signal,deadline,context.signal]);
    const guard=setInterval(()=>{if(!this.current(invocation,context))controller.abort();},100);guard.unref();
-   try{const result=await this.api.send(this.binding.chatId,input.message as string,signal);state=result.status==='accepted'?'accepted':result.status==='unknown'?'unknown':result.status==='notStarted'?'cancelled':'rejected';if(result.status==='accepted')messageId=result.messageId;}
+   try{
+    const result=await whileCurrent(signal,()=>this.api.send(this.binding.chatId,input.message,signal));
+    if(signal.aborted || !this.current(invocation,context))state='unknown';
+    else if(result.status==='accepted' && Number.isSafeInteger(result.messageId) && result.messageId>0){
+      state='accepted';
+      messageId=result.messageId;
+    }else state=result.status==='notStarted'?'cancelled':result.status==='rejected'?'rejected':'unknown';
+   }
    catch{state='unknown';}finally{clearInterval(guard);controller.abort();}
   }
-  this.db.connection.prepare('UPDATE telegram_notice_deliveries SET state=?,message_id=?,updated_at=? WHERE invocation_id=?').run(state,messageId,Date.now(),invocation.invocationId);
+  // A restart or restore can already have retired this attempt. Late
+  // transport callbacks cannot revise a recovered unknown to accepted.
+  this.db.connection.prepare("UPDATE telegram_notice_deliveries SET state=?,message_id=?,updated_at=? WHERE invocation_id=? AND state='sending' AND scope_digest=? AND binding_digest=? AND input_digest=?")
+    .run(state,messageId,Date.now(),invocation.invocationId,this.scopeDigest,this.bindingDigest,inputDigest);
   return this.result(this.db.connection.prepare('SELECT * FROM telegram_notice_deliveries WHERE invocation_id=?').get(invocation.invocationId) as Row);
  }
 }

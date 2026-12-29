@@ -35,8 +35,8 @@ test('aborted preparation ignores late results from a provider that ignores canc
 
 test('world materialization carries the earliest actual cache expiry across sites',async t=>{
  const now=Date.now(),siteRefs=['home.one','home.two'],world=new PwceWorldContext({...profile,siteRefs},'synthetic-token');t.after(()=>world.close());
- t.mock.method((world as any).client,'authority',async()=>({authorityContextRef:'authority.synthetic',expiresAt:new Date(now+60_000).toISOString(),siteRefs}));
- t.mock.method(PwceContextSession.prototype,'subscribeInvalidations',async function*(signal?:AbortSignal){await new Promise<void>(resolve=>{if(signal?.aborted)resolve();else signal?.addEventListener('abort',()=>resolve(),{once:true});});});
+ t.mock.method((world as any).client,'authority',async(sites:string[])=>({authorityContextRef:'authority.synthetic',expiresAt:new Date(now+60_000).toISOString(),siteRefs:sites}));
+ t.mock.method(PwceContextSession.prototype,'subscribeInvalidations',async function*(signal?:AbortSignal,onReady?:()=>void){onReady?.();await new Promise<void>(resolve=>{if(signal?.aborted)resolve();else signal?.addEventListener('abort',()=>resolve(),{once:true});});});
  let site=0;
  t.mock.method(PwceContextSession.prototype,'getPreparedInputs',async()=>{
   const index=site++,stamp=new Date(now).toISOString();

@@ -35,13 +35,16 @@ function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{
   refusePrompt?: boolean;
   leaseCurrent?: () => boolean;
   onRemember?: () => void;
+  onLease?: () => void;
+  interactiveInput?:()=>boolean;
+  audienceCurrent?:()=>boolean;
   acknowledgment?: ConstructorParameters<typeof RuntimeAudioSession>[1]['acknowledgment'];
 }={}) {
   let now=Date.now(),authority=true,releases=0;
   const events:any[]=[],prompts:any[]=[],completed:string[]=[];
   const sessionId=randomUUID(),endpointId=randomUUID(),assistantId=randomUUID(),audioInputId=randomUUID(),leaseId=randomUUID();
   const scope:VisualScope={assistantId,principalId:randomUUID(),relationshipId:null,environmentId:'synthetic-audio',conversationId:randomUUID(),sessionId,endpointId,sessionRevision:1,audienceRevision:1,scopeGeneration:1,sourceBindingRef:'camera:synthetic-no-device',captureConfigurationRevision:1};
-  const store=new VisualObservationStore({now:()=>now,current:()=>authority});
+  const store=new VisualObservationStore({now:()=>now,current:()=>authority&&(dispatch.audienceCurrent?.()??true)});
   assert.equal(store.publish({scope,leaseId,sequence:1,requestId:randomUUID(),capturedAtEarliestMs:now-100,capturedAtLatestMs:now-50,receivedAtMs:now-30,interpretedAtMs:now,provider:{id:'synthetic-visual',version:'1'},observations:[{observationId:'synthetic-scene',frameIds:[randomUUID()],appearance:'A striped synthetic object is beside a chair.',inference:'It may be a toy.',confidence:null,limitations:['Scripted fixture, not interpreted pixels.']}]}),true);
   const preparedTurnBinding=createPreparedTurnBinding({viewId:randomUUID(),revision:1,invalidationKey:randomUUID(),scope:{assistantId:scope.assistantId,principalId:scope.principalId,relationshipId:scope.relationshipId,conversationId:scope.conversationId,sessionId:scope.sessionId,endpointId:scope.endpointId},conversation:'[]',sourceRevisions:{runtime:'synthetic-visual-audio',conversation:'synthetic-dialogue-1'}});
   const view=store.prepare({scope,leaseId,viewId:preparedTurnBinding.viewId,revision:preparedTurnBinding.revision,invalidationKey:preparedTurnBinding.invalidationKey,conversation:preparedTurnBinding.conversation,explicitQuestion:false,allowAside:true,topic:'chair'});
@@ -52,7 +55,11 @@ function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{
   const inference={async *generate(request:unknown){prompts.push(request);yield {kind:'text',text:'Continue with the next task.'};}};
   const tts={async *synthesize(request:any){yield {kind:'data',segmentId:request.segmentId,frame:{...frame(100),format:request.format}};await beforeSynthesisTerminal();yield {kind:'terminal',outcome:'succeeded'};}};
   const socket={readyState:1,send:(raw:string)=>events.push(JSON.parse(raw)),close(){}};
-  const session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never,prepare,acknowledgment:dispatch.acknowledgment,outputLease:()=>({current:dispatch.leaseCurrent??(()=>true),release(){releases++;}})},sessionId);
+  const session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never,
+    ...(dispatch.interactiveInput?{interactiveInput:dispatch.interactiveInput,prepare:async(_input,checkpoint)=>{
+      await checkpoint?.serviceInput();return prepare();
+    }}:{prepare}),
+    acknowledgment:dispatch.acknowledgment,outputLease:()=>{dispatch.onLease?.();return {current:dispatch.leaseCurrent??(()=>true),release(){releases++;}};}},sessionId);
   const receipt=()=>{const trace=events.findLast(event=>event.type==='turnStarted')?.interactionTraceId;return {trace,samples:events.filter(event=>event.type==='audio'&&event.interactionTraceId===trace).reduce((sum,event)=>sum+event.chunk.frame.sampleCount,0)};};
   const acknowledge=async(outcome='completed',receivedSamples=receipt().samples,interactionTraceId=receipt().trace)=>session.message(JSON.stringify({type:'playbackSettled',interactionTraceId,outcome,receivedSamples}));
   return {session,socket,inference,store,view,events,prompts,completed,receipts:()=>journal.receipts(scope),receipt,acknowledge,releases:()=>releases,
@@ -172,7 +179,7 @@ test("audio uses host world preparation and fences an invalidated world reply be
   const socket = { readyState: 1, send: (value: string) => events.push(JSON.parse(value)), close: () => undefined };
   const stt = { async *transcribe() { yield { kind: "data", payload: { type: "committed", text: "synthetic input" } }; } };
   const inference = { async *generate(request: unknown) { requests.push(request); current = false; yield { kind: "text", text: "STALE_PRIVATE_SPEECH" }; } };
-  const tts = { async *synthesize() { yield { kind: "data", segmentId: randomUUID(), frame: frame(1200) }; yield { kind: "terminal", outcome: "succeeded" }; } };
+  const tts = { async *synthesize(request:{segmentId:string}) { yield { kind: "data", segmentId: request.segmentId, frame: frame(1200) }; yield { kind: "terminal", outcome: "succeeded" }; } };
   const prepare = () => ({ assistantId: "synthetic-assistant", runtimeSelfContext: { sourceRevision: "host-state-2", runtimeStatus: "ready" as const, inputModalities: { text: "active" as const, microphone: "activeForSession" as const, visual: "notConfigured" as const }, outputModalities: { text: "active" as const, speechGeneration: "healthy" as const, speechDelivery: "notObserved" as const, presentation: "notConfigured" as const }, endpointScope: "sessionEndpoint" as const, audienceScope: "authenticatedSession" as const, permissionState: "authenticatedSession" as const, limitations: ["No physical audibility observation."] }, profileProjection: { sourceRef: "assistant-profile:synthetic", sourceRevision: "3", corePersona: "Synthetic active core", adaptivePersona: "No active adaptation" }, prepareWorld: async () => ({context:{content:"Synthetic qualified world",sourceRef:"pwce:prepared-world",sourceRevision:"synthetic-world-revision"},isCurrent:()=>current,isSnapshotCurrent:()=>current}), isCurrent: () => true });
   const sessionId = randomUUID(), audioInputId = randomUUID(); const session = new AudioSession(socket, { stt: stt as never, inference: inference as never, tts: tts as never, prepare }, sessionId);
   await session.message(JSON.stringify({ type: "start", request: { schemaVersion: "1.0.0", requestId: randomUUID(), correlationId: randomUUID(), sessionId, expectedSessionRevision: 1, endpointId: randomUUID(), audioInputId, format: frame(0).format } }));
@@ -187,7 +194,7 @@ test('recognition finishes and releases its transport before inference and playb
   const socket={readyState:1,send:(value:string)=>events.push(JSON.parse(value)),close:()=>undefined};
   const stt={async *transcribe(){try{yield {kind:'data',payload:{type:'committed',text:'Hello.'}};yield {kind:'terminal',outcome:'succeeded'};}finally{released=true;}}};
   const inference={async *generate(){assert.equal(released,true,'STT must not retain its socket/deadline across TTS');yield {kind:'text',text:'Ready.'};}};
-  const tts={async *synthesize(){yield {kind:'data',segmentId:randomUUID(),frame:frame(1200)};yield {kind:'terminal',outcome:'succeeded'};}};
+  const tts={async *synthesize(request:{segmentId:string}){yield {kind:'data',segmentId:request.segmentId,frame:frame(1200)};yield {kind:'terminal',outcome:'succeeded'};}};
   const sessionId=randomUUID(),audioInputId=randomUUID(),session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never},sessionId);
   await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));
   await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(0)}));
@@ -201,7 +208,7 @@ test('STT terminal failure is visible and does not poison the next turn', async 
   const socket={readyState:1,send:(value:string)=>events.push(JSON.parse(value)),close:()=>undefined};
   const stt={async *transcribe(){if(++attempts===1)yield {kind:'terminal',outcome:'failed'};else yield {kind:'data',payload:{type:'committed',text:'Recovered.'}};}};
   const inference={async *generate(){yield {kind:'text',text:'Ready.'};}};
-  const tts={async *synthesize(){yield {kind:'data',segmentId:randomUUID(),frame:frame(1200)};yield {kind:'terminal',outcome:'succeeded'};}};
+  const tts={async *synthesize(request:{segmentId:string}){yield {kind:'data',segmentId:request.segmentId,frame:frame(1200)};yield {kind:'terminal',outcome:'succeeded'};}};
   const sessionId=randomUUID(),audioInputId=randomUUID(),session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never},sessionId);
   await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));
   for(let i=0;i<2;i++){
@@ -219,7 +226,7 @@ test("a multi-sentence reply over 30 seconds gets fresh bounded segment deadline
   const socket = { readyState: 1, send: (value: string) => events.push(JSON.parse(value)), close: () => undefined };
   const stt = { async *transcribe() { yield {kind:"data",payload:{type:"committed",text:"Explain in three sentences"}}; } };
   const inference = { async *generate() { for(let i=0;i<3;i++) yield {kind:"text",text:"This is one sentence that should be spoken clearly. "}; } };
-  const tts = { async *synthesize(request: {deadlineAt:string}) {deadlines.push(Date.parse(request.deadlineAt));context.mock.timers.tick(16_000);yield {kind:"data",segmentId:randomUUID(),frame:frame(1200)};yield {kind:"terminal",outcome:"succeeded"};} };
+  const tts = { async *synthesize(request: {deadlineAt:string;segmentId:string}) {deadlines.push(Date.parse(request.deadlineAt));context.mock.timers.tick(16_000);yield {kind:"data",segmentId:request.segmentId,frame:frame(1200)};yield {kind:"terminal",outcome:"succeeded"};} };
   const sessionId=randomUUID(),audioInputId=randomUUID(),session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never},sessionId);
   await session.message(JSON.stringify({type:"start",request:{schemaVersion:"1.0.0",requestId:randomUUID(),correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));
   await session.message(JSON.stringify({type:"frame",audioInputId,frame:frame(0)}));
@@ -241,16 +248,20 @@ test("duplicate start during voice capability lookup cannot revive a closed sess
   assert.equal(events.filter(event => event.type === "accepted").length, 0);
 });
 
-test("a voice deadline fails visibly and the same session accepts the next turn", async context => {
+test("a voice deadline fails visibly and the same session accepts the next turn", {timeout:5000}, async context => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   const events: any[] = [];
   const socket = { readyState: 1, send: (value: string) => events.push(JSON.parse(value)), close: () => undefined };
   const stt = { async *transcribe() { yield { kind: "data", payload: { type: "committed", text: "hello" } }; } };
   const inference = { async *generate() { yield { kind: "text", text: "Hello." }; } };
   let requests = 0;
-  const tts = { async *synthesize(_request: unknown, signal: AbortSignal) {
-    if (++requests === 1) await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
-    yield { kind: "data", segmentId: randomUUID(), frame: frame(1200) };
+  const started=Promise.withResolvers<void>();
+  const tts = { async *synthesize(request: {segmentId:string}, signal: AbortSignal) {
+    if (++requests === 1) await new Promise<void>(resolve => {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+      started.resolve();
+    });
+    yield { kind: "data", segmentId: request.segmentId, frame: frame(1200) };
     yield { kind: "terminal", outcome: "succeeded" };
   } };
   const sessionId = randomUUID(), audioInputId = randomUUID();
@@ -258,7 +269,9 @@ test("a voice deadline fails visibly and the same session accepts the next turn"
   await session.message(JSON.stringify({ type: "start", request: { schemaVersion: "1.0.0", requestId: randomUUID(), correlationId: randomUUID(), sessionId, expectedSessionRevision: 1, endpointId: randomUUID(), audioInputId, format: frame(0).format } }));
   await session.message(JSON.stringify({ type: "frame", audioInputId, frame: frame(0) }));
   const first = session.message(JSON.stringify({ type: "commitTurn", audioInputId, nextSequence: 1, sampleCount: 4800 }));
-  await new Promise<void>(resolve => setImmediate(resolve));
+  // Preparation yields to pending I/O. Start the simulated deadline at
+  // the held synthesis call, regardless of how many turns that takes.
+  await started.promise;
   assert.equal(requests, 1);
   context.mock.timers.tick(VOICE_TURN_DEADLINE_MS); await first;
   assert.equal(events.at(-1).event.payload.error.code, "audio_deadline_exceeded");
@@ -306,7 +319,7 @@ test("canonical audio interrupt fences downstream work and playback", async () =
   let release: (() => void) | undefined;
   const stt = { async *transcribe() { yield { kind: "data" as const, sequence: 0, payload: { type: "committed" as const, utteranceId: randomUUID(), text: "hello", startSample: 0, endSample: 4800, speakerRef: null, confidence: 0 } }; } };
   const inference = { async *generate(_request: unknown, context: { signal: AbortSignal }) { yield { kind: "text" as const, text: "answer" }; await new Promise<void>((resolve) => { release = resolve; context.signal.addEventListener("abort", () => { resolve(); }, { once: true }); }); } };
-  const tts = { synthesize: async function* (_request:unknown,signal:AbortSignal) { await new Promise<void>(resolve=>{if(signal.aborted)resolve();else signal.addEventListener('abort',()=>resolve(),{once:true});});yield { kind: "terminal" as const, sequence: 0, segmentId: randomUUID(), outcome: "cancelled" as const, outputSamples: 0, frameCount: 0, disposition: "cancelled" as const, degradedDimensions: [], mappingRevision: "test" }; } };
+  const tts = { synthesize: async function* (request:{segmentId:string},signal:AbortSignal) { await new Promise<void>(resolve=>{if(signal.aborted)resolve();else signal.addEventListener('abort',()=>resolve(),{once:true});});yield { kind: "terminal" as const, sequence: 0, segmentId: request.segmentId, outcome: "cancelled" as const, outputSamples: 0, frameCount: 0, disposition: "cancelled" as const, degradedDimensions: [], mappingRevision: "test" }; } };
   const sessionId = randomUUID(); const endpointId = randomUUID(); const audioInputId = randomUUID(); const correlationId = randomUUID(); const session = new AudioSession(socket, { stt: stt as never, inference: inference as never, tts: tts as never }, sessionId);
   await session.message(JSON.stringify({ type: "start", request: { schemaVersion: "1.0.0", requestId: randomUUID(), correlationId, sessionId, expectedSessionRevision: 1, endpointId, audioInputId, format: { encoding: "pcm_s16le", sampleRateHz: 16000, channels: 1 } } }));
   await session.message(JSON.stringify({ type: "frame", audioInputId, frame: frame(0) }));
@@ -324,7 +337,7 @@ test("committed speech is rendered as a user transcript before the Assistant res
   const socket = { readyState: 1, send: (value: string) => events.push(JSON.parse(value)), close: () => undefined };
   const stt = { async *transcribe() { yield { kind: "data" as const, sequence: 0, payload: { type: "committed" as const, utteranceId: randomUUID(), text: "what is ready", startSample: 0, endSample: 4800, speakerRef: null, confidence: 1 } }; } };
   const inference = { async *generate() { yield { kind: "text" as const, text: "The Assistant runtime is ready." }; } };
-  const tts = { async *synthesize() { yield { kind: "data", segmentId: randomUUID(), frame: frame(1200) }; yield { kind: "terminal" as const, sequence: 1, segmentId: randomUUID(), outcome: "succeeded" as const, outputSamples: 4800, frameCount: 1, disposition: "delivered" as const, degradedDimensions: [], mappingRevision: "test" }; } };
+  const tts = { async *synthesize(request:{segmentId:string}) { yield { kind: "data", segmentId: request.segmentId, frame: frame(1200) }; yield { kind: "terminal" as const, sequence: 1, segmentId: request.segmentId, outcome: "succeeded" as const, outputSamples: 4800, frameCount: 1, disposition: "delivered" as const, degradedDimensions: [], mappingRevision: "test" }; } };
   const sessionId = randomUUID(); const endpointId = randomUUID(); const audioInputId = randomUUID();
   const session = new AudioSession(socket, { stt: stt as never, inference: inference as never, tts: tts as never }, sessionId);
   await session.message(JSON.stringify({ type: "start", request: { schemaVersion: "1.0.0", requestId: randomUUID(), correlationId: randomUUID(), sessionId, expectedSessionRevision: 1, endpointId, audioInputId, format: { encoding: "pcm_s16le", sampleRateHz: 16000, channels: 1 } } }));
@@ -643,5 +656,241 @@ test('lookup cues follow an admitted recognized turn, do not wait for answer and
    assert.ok(events.some(e=>e.type==='audio'&&e.interactionTraceId===next));assert.ok(!events.some(e=>e.type==='audio'&&e.interactionTraceId===abandoned));
   }
   session.close();
+ }
+});
+test('an admitted entrant or count loss stops queued private playback before an endpoint can claim completion',async t=>{
+ const {AudienceCoordinator}=await import('../src/runtime/audience.ts');
+ for(const reason of ['entrant','obstructed','countLoss','expired'] as const){
+  let now=Date.now(),mono=1000,privateRevision:number|undefined;
+  const changes:{at:number;classification:string}[]=[];
+  const stops:{at:number;trace:string}[]=[];
+  const guard=new AudienceCoordinator({
+   sourceIds:['independent'],cameraSourceIds:['camera'],now:()=>now,monotonicMs:()=>mono,
+   onCameraChanged:(_who,view)=>{
+    if(privateRevision!==undefined&&!view.privateAllowed){
+     changes.push({at:performance.now(),classification:view.classification});
+     f.session.invalidateIfStale();
+    }
+   }
+  },()=>{});
+  const f=visualAudioHarness(undefined,{},{
+   audienceCurrent:()=>privateRevision===undefined||guard.snapshot(identity).revision===privateRevision&&guard.snapshot(identity).privateAllowed
+  });
+  const {scope,leaseId}=f.view;
+  const identity={sessionId:scope.sessionId,principalId:scope.principalId,endpointId:scope.endpointId};
+  const binding={sourceId:'camera',sourceBindingRef:scope.sourceBindingRef,configurationRevision:scope.captureConfigurationRevision,leaseId,captureEpoch:randomUUID()};
+  const time=(delta=0)=>new Date(now+delta).toISOString();
+  const observation=(sequence:number)=>({evidenceRef:randomUUID(),sequence,value:'one' as const,capturedAtEarliest:time(-40),
+   capturedAtLatest:time(-30),interpretedAt:time(),expiresAt:time(1960),declaredFieldOfView:'Front camera only',
+   coverage:'frameOnly' as const,confidence:null,limitations:['Synthetic count, no identification'],uncertaintyReasons:[]});
+  const send=f.socket.send;
+  f.socket.send=event=>{const v=JSON.parse(event);if(v.type==='stopPlayback')stops.push({at:performance.now(),trace:v.interactionTraceId});return send(event);};
+  try{
+   guard.beginCamera(identity,binding);
+   mono+=100;now+=100;
+   assert.ok(guard.observeCamera(identity,binding,observation(0)));
+   const established=guard.requalifyCamera(identity,{binding,expectedAudienceRevision:guard.snapshot(identity).revision,
+    ownerEvidence:{sourceId:'independent',evidenceRef:randomUUID(),endpointId:scope.endpointId,principalId:scope.principalId,
+     observedAt:time(),expiresAt:time(4000),coverageKnown:true,ownerPresent:true,occupants:1}});
+   assert.equal(established.privateAllowed,true);
+   privateRevision=established.revision;
+   await f.start();await f.turn();
+   assert.ok(f.receipt().samples>0);
+   assert.equal(f.releases(),0);
+   assert.equal(stops.length,0);
+   const step=reason==='expired'?1960:1000;
+   mono+=step;now+=step;
+   const admitted=performance.now();
+   if(reason==='countLoss')guard.withdrawCameraEvidence(identity,binding);
+   else if(reason==='expired')guard.tick();
+   else assert.ok(guard.observeCamera(identity,binding,{...observation(1),value:reason==='entrant'?'multiple':'uncertain',
+    coverage:reason==='entrant'?'frameOnly':'obstructed',uncertaintyReasons:reason==='entrant'?[]:['View obstructed']}));
+   assert.ok(changes.length&&stops.length,reason);
+   assert.equal(guard.snapshot(identity).privateAllowed,false);
+   assert.equal(stops[0]!.trace,f.receipt().trace);
+   const restrictionMs=changes[0]!.at-admitted,stopRequestMs=stops[0]!.at-admitted;
+   assert.ok(restrictionMs>=0&&restrictionMs<=100,reason);
+   assert.ok(stopRequestMs>=restrictionMs);
+   await f.acknowledge();
+   assert.deepEqual(f.completed,[],'stale completed playback cannot establish delivery');
+   await f.acknowledge('stopped',0);
+   assert.equal(f.releases(),1);
+   assert.ok(f.receipts().some(r=>r.stage==='playbackFenced'));
+   assert.ok(!f.receipts().some(r=>r.stage==='endpointSettled'&&r.outcome==='completed'));
+   mono++;now++;
+   assert.equal(guard.observeCamera(identity,binding,observation(2)),true);
+   assert.equal(guard.snapshot(identity).privateAllowed,false,'one person in view is insufficient to return to private');
+   t.diagnostic(JSON.stringify({reason,syntheticCaptureToCountMs:reason==='countLoss'||reason==='expired'?null:40,restrictionMs,stopRequestMs,physicalStopMs:null}));
+  }finally{await f.close();guard.close();}
+ }
+});
+
+test('review a spoken command only in a permitted personal audience when verification changes after recognition',async()=>{
+ for(const privateReview of [false,true]) {
+  const events:any[]=[];
+  const socket={readyState:1,send:(raw:string)=>events.push(JSON.parse(raw)),close(){}};
+  const transcript='Add paper to my supplies list';
+  let eligible=true,commits=0;
+  const stt={async *transcribe(){
+   yield {kind:'data',payload:{type:'committed',text:transcript}};
+   eligible=false;
+   yield {kind:'terminal',outcome:'succeeded'};
+  }};
+  const tts={async *synthesize(input:{segmentId:string}){
+   yield {kind:'data',segmentId:input.segmentId,frame:frame(900)};
+   yield {kind:'terminal',outcome:'succeeded',segmentId:input.segmentId};
+  }};
+  const sessionId=randomUUID(),audioInputId=randomUUID();
+  const session=new AudioSession(socket,{stt:stt as never,tts:tts as never,inference:{} as never,
+    canReviewList:()=>privateReview,prepareSpokenList:(_request,_trace,command)=>{
+      assert.equal(command.kind,'add');assert.equal(eligible,true);
+      return {current:()=>eligible,perform(admit){if(eligible){admit();commits++;}return undefined;}};
+    }},sessionId);
+  await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),
+    correlationId:randomUUID(),sessionId,expectedSessionRevision:1,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));
+  await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(0)}));
+  await session.message(JSON.stringify({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800}));
+  assert.equal(commits,0);
+  const finals=events.filter(e=>e.type==='transcript');
+  assert.equal(finals.length,1);
+  assert.equal(finals[0].reviewListRequest===true,privateReview);
+  assert.equal(events.some(e=>e.type==='listSurface'),false);
+  assert.ok(events.some(e=>e.event?.payload.state==='completed'));
+ }
+});
+
+for(const point of ['admission','firstChunk','readyTail'] as const)
+ test('foreground input can withdraw a ready speech producer before '+point,async()=>{
+  let withdrew=false;
+  const pending=()=>setImmediate(()=>{withdrew=true;f.withdraw();});
+  const f=visualAudioHarness(undefined,{onInferenceRequest(){if(point==='admission')pending();}});
+  f.inference.generate=async function*(request:unknown){
+   f.prompts.push(request);
+   if(point==='firstChunk')pending();
+   if(point==='readyTail'){
+    yield {kind:'text',text:'Before withdrawal'};
+    pending();
+   }
+   yield {kind:'text',text:'Answer after withdrawal.'};
+  };
+  try{
+   await f.start();await f.turn();
+   await new Promise<void>(resolve=>setImmediate(resolve));
+   assert.ok(withdrew);
+   assert.equal(f.prompts.length,point==='admission'?0:1);
+   const text=f.events.filter(event=>event.event?.payload.type==='textDelta').map(event=>event.event.payload.text).join('');
+   assert.equal(text,point==='readyTail'?'Before withdrawal':'');
+   assert.equal(f.receipt().samples,0);
+   assert.ok(f.events.some(event=>event.event?.payload.type==='terminal'&&event.event.payload.state!=='completed'));
+  }finally{await f.close();}
+ });
+
+test('a queued Stop at the first inference result wins before text or speech can play',async()=>{
+ const f=visualAudioHarness();
+ let stopped:Promise<void>|undefined;
+ f.inference.generate=async function*(request:unknown){
+  f.prompts.push(request);
+  setImmediate(()=>{stopped=f.session.message(JSON.stringify({type:'interrupt',interactionTraceId:f.receipt().trace}));});
+  yield {kind:'text',text:'Late response should not play.'};
+ };
+ try{
+  await f.start();await f.turn();
+  await new Promise<void>(resolve=>setImmediate(resolve));assert.ok(stopped);await stopped;
+  assert.equal(f.prompts.length,1);assert.equal(f.receipt().samples,0);
+  assert.equal(f.events.some(event=>event.event?.payload.type==='textDelta'),false);
+  assert.ok(f.events.some(event=>event.event?.payload.type==='terminal'&&event.event.payload.state==='interrupted'));
+ }finally{await f.close();}
+});
+
+test('a queued Stop also retires additional display and speech units from the same model chunk',async()=>{
+ const events:any[]=[],sessionId=randomUUID(),audioInputId=randomUUID();
+ const stt={async *transcribe(){yield {kind:'data',payload:{type:'committed',text:'Multiple sentences.'}};yield {kind:'terminal',outcome:'succeeded'};}};
+ const inference={async *generate(){
+  const units=[{version:'voice-response/1'},{channel:'speech',text:'First part'},
+   {channel:'speech',text:'Part queued after the stop.'}];
+  yield {kind:'text',text:units.map(row=>JSON.stringify(row)).join('\n')+'\n'};yield {kind:'done'};
+ }};
+ const tts={async *synthesize(input:any){
+  yield {kind:'data',segmentId:input.segmentId,frame:{...frame(100),format:input.format}};
+  yield {kind:'terminal',outcome:'succeeded'};
+ }};
+ let queued=false;
+ const session=new RuntimeAudioSession({readyState:1,send:raw=>{
+  const value=JSON.parse(raw);events.push(value);
+  if(!queued&&value.event?.payload.type==='textDelta'){
+   queued=true;
+   setImmediate(()=>{void session.message(JSON.stringify({type:'interrupt',interactionTraceId:value.event.interactionTraceId}));});
+  }
+ },close(){}},{stt:stt as never,inference:inference as never,tts:tts as never},sessionId);
+ try{
+  await session.message(JSON.stringify({type:'start',request:{schemaVersion:'1.0.0',requestId:randomUUID(),
+   correlationId:randomUUID(),sessionId,expectedSessionRevision:0,endpointId:randomUUID(),audioInputId,format:frame(0).format}}));
+  await session.message(JSON.stringify({type:'frame',audioInputId,frame:frame(100)}));
+  await session.message(JSON.stringify({type:'commitTurn',audioInputId,nextSequence:1,sampleCount:4800}));
+  assert.equal(queued,true);
+  assert.deepEqual(events.filter(v=>v.event?.payload.type==='textDelta').map(v=>v.event.payload.text),['First part']);
+  assert.equal(events.filter(v=>v.type==='audio').length,0);
+  assert.ok(events.some(v=>v.event?.payload.type==='terminal'&&v.event.payload.state==='interrupted'));
+ }finally{session.close();}
+});
+
+test('a withdrawal forwarded by the local desktop edge reaches the speech owner before release',async()=>{
+ const f=visualAudioHarness();
+ let reached=false;
+ f.inference.generate=async function*(request:unknown){
+  f.prompts.push(request);
+  // The edge receives the event first. Forwarding it to the application
+  // puts the second read in a later poll cycle.
+  setImmediate(()=>setImmediate(()=>{reached=true;f.withdraw();}));
+  yield {kind:'text',text:'This queued reply should be retired.'};
+ };
+ try{
+  await f.start();await f.turn();
+  await new Promise<void>(done=>setImmediate(()=>setImmediate(done)));
+  assert.ok(reached);
+  assert.equal(f.prompts.length,1);
+  assert.equal(f.events.some(event=>event.type==='audio'||event.event?.payload.type==='textDelta'),false);
+  assert.ok(f.events.some(event=>event.event?.payload.type==='terminal'&&event.event.payload.state!=='completed'));
+ }finally{await f.close();}
+});
+
+test('a queued scope withdrawal on playback acquisition cannot enter uncommitted speech into dialogue',async()=>{
+ let messages=0,cleared=false;
+ const f=visualAudioHarness(undefined,{},{
+  onLease(){setImmediate(()=>{cleared=true;f.withdraw();});},
+  onRemember(){messages++;}
+ });
+ try{
+  await f.start();await f.turn();
+  assert.ok(cleared);assert.equal(messages,0);assert.equal(f.prompts.length,0);
+  assert.equal(f.receipt().samples,0);
+  assert.ok(f.events.some(event=>event.event?.payload.type==='terminal'&&event.event.payload.state!=='completed'));
+ }finally{await f.close();}
+});
+
+test('voice startup gives a competing controller time to deliver Stop at each preparation boundary',async()=>{
+ for(const stopAt of [1,2,3,0]){
+  let checks=0,remembered=0,stop:Promise<void>|undefined;
+  const f=visualAudioHarness(undefined,{},{
+   onRemember:()=>{remembered++;},
+   interactiveInput:()=>{
+    if(++checks===stopAt)queueMicrotask(()=>{
+     stop=f.session.message(JSON.stringify({type:'interrupt',interactionTraceId:f.receipt().trace}));
+    });
+    return true;
+   }
+  });
+  try{
+   await f.start();await f.turn();
+   if(stopAt){
+    assert.ok(stop);await stop;
+    assert.equal(checks,stopAt);
+    assert.equal(remembered,0);assert.equal(f.prompts.length,0);assert.equal(f.receipt().samples,0);
+    assert.ok(f.events.some(event=>event.event?.payload.type==='terminal'&&event.event.payload.state==='interrupted'));
+   }else{
+    assert.equal(checks,3,'no extra polling delay for text or playback frames');
+    assert.equal(f.prompts.length,1);assert.equal(f.receipt().samples,4800);
+   }
+  }finally{await f.close();}
  }
 });

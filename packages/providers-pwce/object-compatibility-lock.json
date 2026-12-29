@@ -1,0 +1,14 @@
+{
+  "producer": "PWCE",
+  "producerRevision": "0ca3af32df907ff29ee0e00c4e29a3a06419bbee",
+  "schemaVersion": "1.0.0",
+  "bundleId": "pwce-object-assistance.bundle.v1",
+  "bundleVersion": "1.0.1",
+  "bundleDigest": "d0feefda7aac62880225671badbb4b3aeb957781016e71c9f65ee51396fa6405",
+  "requires": {
+    "bundleId": "pwce-agent-gateway.bundle.v1",
+    "bundleDigest": "32c555ba675b61b4c1ec82245e314a8f6ca537484defbeb48b9fe1b6bdf4e2e2"
+  },
+  "generatedBoundary": "src/object-bundle.ts",
+  "generatedBoundarySha256": "eb742e221fc03261714e03c6a6ffec594fab3a4eba29c308d9a0558822153801"
+}

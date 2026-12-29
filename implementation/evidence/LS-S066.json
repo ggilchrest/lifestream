@@ -1,0 +1,52 @@
+{
+  "slice": "LS-S066",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "revision": "0fa4f578ee385d19036d7f9cf69460e4c4976685",
+  "specificationRevision": "1d12b4c7ab64ed99aeafeb5c99a302694b932248",
+  "qualificationScope": "AS-02, software only. Shared renderer validation, preview, endpoint pinning and recovery on the current local host. The dependency for integrating the selected voice and renderer is the runnable technical subset. Full LS-TEST-084 is still open.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{presentation-packages,presentation-sharing,presentation-self-context,presentation-world-delta,endpoint-configuration}.test.ts",
+      "result": "pass",
+      "evidence": "35 passed. Validated all mapped states and resources on activation and sharing, incompatible assets, version drift, and late withdrawal."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/presentation-*.test.mjs",
+      "result": "pass",
+      "evidence": "47 passed. Core, real WebGL load, failed replacement, playback, speech, preview, reduced motion and trusted adapter paths."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=1 apps/daily-web/test/{appearance-recovery-browser,presentation-selection,presentation-camera,personal-session-presentation}.test.mjs",
+      "result": "pass",
+      "evidence": "21 passed. Last rendered appearance, selected versus applied state, access loss during preparation, graphics loss/restart and continued text access."
+    },
+    {
+      "command": "npm --prefix apps/ios run verify:release-assets -- --source \"$SOURCE\" --public \"$PUBLIC\" --expected-catalog \"$REQUIRED\" --expected-audio \"$AUDIO\" --dependencies \"$DEPS\" --browser \"$BROWSER\" --output \"$NEW\"",
+      "result": "pass",
+      "evidence": "See ios-matched-december.json for the exact revision and pins. Four synthetic appearances including neutral and six ordered changes passed in each of three staged or unsigned products."
+    },
+    {
+      "command": "node scripts/ci-application.mjs verify && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "Application roster matched 364 files. Workspace shape and patch hygiene passed."
+    }
+  ],
+  "exclusions": [
+    "Full LS-TEST-084, actual operator-supplied appearance and physical, production or perceptual verification are independent.",
+    "The mobile package gate uses a desktop WebGL browser, synthetic test meshes and an isolated adapter. No new Human acceptance.",
+    "Complete archived phone qualification needs retained releases and original fixture hosts.",
+    "Application-wide suites and later owner changes are recorded separately."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "initialFailures": [
+    "Unchanged pin permitted modified package bytes. Selection or access could become stale before activation or switch. A renderer swap could dispose the last good graph prematurely.",
+    "Initial rendered tests included timing failures under heavy concurrent workload. All targeted runs above were repeated with bounded concurrency."
+  ],
+  "profile": "macOS arm64, Node 24.14.1, Chrome 159, local synthetic principals and independently owned generic packages",
+  "fullCaseStatus": "implementationCompleteVerificationPending",
+  "mobileEvidence": "implementation/evidence/ios-matched-december.json"
+}

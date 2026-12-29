@@ -1,0 +1,52 @@
+{
+  "revision": "04d78a75edfb73a21510fea5e8d4a51a8f1eba46",
+  "scope": "December administration prerequisites, personal text continuity, Linux readiness gate and non-macOS server preview",
+  "status": "implementationCompleteVerificationPending",
+  "environment": "macOS arm64 with Node 24.14.1 and local Chrome, network-isolated arm64 Linux container with Node 24.15.0. Synthetic data only.",
+  "previous": "implementation/evidence/daily-voice-debug.json",
+  "checks": [
+    {
+      "command": "node scripts/workspace.mjs preflight LS-S069",
+      "result": "pass",
+      "notes": "Rechecked against the successor LS-S062 technical receipt before editing the active scope."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-concurrency=2 apps/daily-web/test/{message-markdown,daily-text-currency,daily-text-settled-history,daily-text-stop-history}.test.mjs",
+      "result": "pass",
+      "passed": 95,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test apps/daily-web/test/daily-text-recovery-browser.test.mjs",
+      "result": "pass",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/gpu-readiness.test.ts",
+      "result": "pass",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/gpu-readiness.test.ts apps/server/test/voice-derive-mobile.test.ts",
+      "platform": "Linux",
+      "result": "pass",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "observations": [
+    "Three mocked device calls originally failed because non-Linux production readiness refused before executing the injected runner. The production guard still applies.",
+    "A heartbeat delay does not revoke a valid account. A real expired declaration or unavailable audience protects display. The earlier test also read a fixture parent without its rendered children, and underscores inside identifiers were parsed as emphasis.",
+    "The rendered test exercises actual audience recheck across pause, Stop, late provider output, a new reply and reload. Full browser offline retires the user context, a separate interrupted-send recovery case."
+  ],
+  "exclusions": [
+    "No real GPU, live user, acoustic, device or Human claim",
+    "Separate effective-subject and administration journeys remain open."
+  ]
+}

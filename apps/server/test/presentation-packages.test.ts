@@ -158,3 +158,31 @@ test('speech pose mappings require the additive schema and bounded explicit cue 
  assert.throws(()=>validatePresentation({...value,capabilities:{lipSync:'none',facialAnimation:false}}),/mapping/);
  assert.equal(validatePresentation(f.manifest).schemaVersion,'1.0.0');
 });
+
+for(const fault of ['resource','manifest','index','missing clip','ambiguous clip','missing node','invalid embedded script'])test('package fault '+fault+' prevents selection without replacing the previous choice',t=>{
+ const f=fixture();t.after(f.close);
+ const db=new Database({path:join(f.root,'selection.sqlite')});db.migrate();t.after(()=>db.close());
+ const selection=new PresentationSelection(db),path=join(f.directory,'model.gltf');
+ if(fault==='missing clip'||fault==='ambiguous clip'||fault==='missing node'||fault==='invalid embedded script'){
+  const model=JSON.parse(readFileSync(path,'utf8'));
+  if(fault==='missing node')Object.assign(f.manifest,{schemaVersion:'1.4.0',framing:{...f.manifest.framing,motionAnchor:'Absent'}});
+  if(fault==='missing clip'||fault==='ambiguous clip'){
+   const clip={name:'Idle',samplers:[],channels:[]};
+   if(fault==='ambiguous clip')model.animations=[clip,clip];
+   f.manifest.animations={idle:'Idle'};
+  }
+  if(fault==='invalid embedded script')model.extensions={unknown_script:{script:'not executable'}};
+  const bytes=Buffer.from(JSON.stringify(model));writeFileSync(path,bytes);
+  Object.assign(f.manifest.resources[0]!,{bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});f.save();
+ }
+ const catalog=f.open(),item=catalog.list('owner')[0];
+ const before=selection.select('owner','screen','session',{scope:'default',id:'neutral',digest:'neutral-v1',expectedRevision:0},catalog);
+ if(fault==='resource')writeFileSync(path,Buffer.alloc(f.manifest.resources[0]!.bytes));
+ if(fault==='index')writeFileSync(join(f.root,'index.json'),'[]');
+ if(fault==='manifest'){f.manifest.version='replaced';f.save();}
+ if(['resource','index','manifest'].includes(fault))assert.ok(item);
+ if(item)assert.throws(()=>selection.select('owner','screen','session',{
+  scope:'default',id:item.id,digest:item.digest,expectedRevision:1},catalog));
+ else assert.ok(catalog.failures.includes(f.manifest.id));
+ assert.deepEqual(selection.read('owner','screen','session'),before);
+});

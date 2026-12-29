@@ -1,13 +1,14 @@
+import {readConditionBatch,confirmConditionRead,type ConditionSource} from './urgent-condition-batch.ts';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {CapabilityResolver,capabilityInputDigest,type AuthorityDispatcher} from '@lifestream/runtime/capabilities/resolver';
 import type {CapabilityProvider,CapabilityScope,CapabilityCallContext,CapabilityInvocationResult} from '@lifestream/runtime/capabilities/ports';
 import type {CapabilitySchemaStore} from '@lifestream/runtime/capabilities/schema-artifacts';
-import type {PwceConditionClient,PwceConditionIdentity,PwceCondition} from '@lifestream/providers-pwce';
+import type {PwceConditionIdentity,PwceCondition} from '@lifestream/providers-pwce';
 import {UrgentAwayRepository,urgentAttentionScopeKey,type Database,type UrgentAwayRecord,type UrgentAwayOutcome} from '@lifestream/storage-sqlite';
 import type {UrgentAttentionRuntime,UrgentAttentionFacts,UrgentAttentionScope,UrgentAttentionDelivery} from './urgent-attention.ts';
 
-export type UrgentAwaySource=Pick<PwceConditionClient,'snapshot'|'changes'>;
+export type UrgentAwaySource=ConditionSource;
 export const URGENT_AWAY_NOTICE='A critical condition needs your attention. Open your authenticated Assistant to review.';
 export const URGENT_AWAY_SIMULATION_NOTICE='Simulation. '+URGENT_AWAY_NOTICE;
 /** Explicit provider-neutral notice contract. A provider acceptance is not a
@@ -112,19 +113,25 @@ export class UrgentAwayRuntime{
   destination.busy=true;
   try{
    const baseline=destination.cursor===null;
-   const result=baseline?await this.source.snapshot(destination.binding.identity,current,signal):await this.source.changes(destination.cursor!,destination.binding.identity,current,signal);
+   const feed={source:this.source,identity:destination.binding.identity,current,
+      signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])};
+   const result=await readConditionBatch(feed,destination.cursor,this.runtime.conditionBindings());
    if(!current())throw privateError();
    if(result.status==='resyncRequired'){this.reset(destination,'source_resync_required');destination.blocked=true;return;}
+   const outputs:{delivery:UrgentAttentionDelivery;condition:PwceCondition}[]=[];
    for(const condition of result.conditions){
     if(!current())throw privateError();
     const facts=this.facts(destination)!;
-    const admitted=this.runtime.ingest(destination.binding.scope,condition,{...facts,outputReady:facts.outputReady&&this.jobs.size<8},{baseline});
+    const admitted=this.runtime.ingest(destination.binding.scope,condition,{...facts,outputReady:facts.outputReady&&this.jobs.size+outputs.length<8},{baseline});
     if(admitted.admitted&&admitted.delivery){
      if(this.repository.find(destination.binding.scope,destination.binding.destinationRef,condition.conditionRef))this.retire(admitted.delivery,'away_already_recorded');
-     else void this.deliver(destination,admitted.delivery,condition,boundary!,result.replay);
+     else outputs.push({delivery:admitted.delivery,condition});
     }
+    await confirmConditionRead(feed,condition.conditionRef,condition.revision);
    }
+   if(!current())throw privateError();
    destination.cursor=result.nextCursor;destination.connected=true;destination.reason='connected';this.reconcile();
+   for(const {delivery,condition} of outputs)void this.deliver(destination,delivery,condition,boundary!,result.replay);
   }catch{
    if(!this.closed&&!signal.aborted){const sourceFailed=current();this.reset(destination,sourceFailed?'source_unavailable':'scope_changed');destination.blocked=sourceFailed;}
   }
@@ -152,6 +159,9 @@ export class UrgentAwayRuntime{
     getSnapshot:binding.provider.getSnapshot.bind(binding.provider),
     getInvocation:async(request,context)=>{const existing=await binding.provider.getInvocation(request,context);if(existing&&active.record.attemptedAt===null){active.priorUncertain=['started','succeeded','outcomeUnknown'].includes(existing.lifecycle);throw privateError();}return existing;},
     invoke:async(request,capability,context)=>{
+     if(!this.current(active)||active.record.state!=='reserved')throw privateError();
+     await confirmConditionRead({source:this.source,identity:binding.identity,current:()=>this.current(active),
+       signal:AbortSignal.any([context.signal,active.controller.signal])},condition.conditionRef,condition.revision);
      if(!this.current(active)||active.record.state!=='reserved')throw privateError();
      active.delivery=this.runtime.transition(active.delivery.id,active.delivery.revision,'started');
      active.record=this.repository.markAttempted(active.record.id,active.record.revision,this.time());

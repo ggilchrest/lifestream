@@ -1,0 +1,51 @@
+{
+  "slice": "LS-S095",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-220",
+    "LS-TEST-221"
+  ],
+  "revision": "c66a1dc29abd1dad05c4aa7f5e34a48e182c6274",
+  "specificationRevision": "be3e242bbf9c2408615def05e16ea4256f339c37",
+  "qualificationScope": "Four published contracts, producer and browser pins, actor/subject admission vectors, store ownership, base migration inventory and dependency routing. No live workspace or new authority by implication.",
+  "checks": [
+    {
+      "command": "node scripts/check-desktop-scope.mjs --packets",
+      "result": "pass",
+      "evidence": "All nine packet entries and 38 case owners matched. Simulation rejected a duplicate owner, unsupported activity qualification and unobserved Human release. Inventory in docs/unified-desktop-foundation.md."
+    },
+    {
+      "command": "node scripts/generate-unified-desktop-contracts.mjs && git diff --exit-code",
+      "result": "pass",
+      "evidence": "Four independent pins and exact generated consumer bytes."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=3 packages/contracts/test/unified-desktop.test.ts packages/storage-sqlite/test/canonical-grants.test.ts apps/server/test/{canonical-authority-api,canonical-history-http,canonical-conversation-history,daily-user-context-stream,admin-access,local-auth-context,memory-effective-subject}.test.ts",
+      "result": "pass",
+      "evidence": "65 passed with zero failures or skips. Synthetic fixtures, Node 24.14.1, macOS arm64."
+    }
+  ],
+  "preservation": {
+    "before": "e1df694c39d949b4b346788cd05793598bdbe11a",
+    "beforeCheckpoint": "3a4463d55c41cf8359a2aad0218599a45e6799c419a5ec73609b40eab64c6473",
+    "afterCheckpoint": "30295decf0f4845ea116a1fc7ec6161512c9087dd2c028fa1e1888761c64ac73",
+    "unchangedTracked": 2777,
+    "unchangedTreeRecordsSha256": "2516978890a7f57bb56f020ddb3ae0062d37d1041234f50669a04ce7667f2b13",
+    "changed": [
+      ".github/application-ts-files.txt",
+      "apps/daily-web/owners/unified-desktop-contracts.js",
+      "apps/server/src/auth/effective-subject.ts",
+      "docs/unified-desktop-foundation.md",
+      "implementation/checkpoint.json",
+      "packages/contracts/src/unified-desktop-contracts.ts",
+      "packages/contracts/test/unified-desktop.test.ts",
+      "scripts/check-desktop-scope.mjs",
+      "scripts/generate-unified-desktop-contracts.mjs"
+    ]
+  },
+  "exclusions": [
+    "Earlier S066 full renderer obligation remains open. Full administrator routes and real approval and dispatch are separate implementation owners.",
+    "Shell test harness failure (missing window in scope retirement) carried into S096. Contract assurance only. S098 controlled host, S103 devices, accessibility, migration and Human approval remain independent."
+  ]
+}

@@ -297,8 +297,9 @@ function cameraAudienceFixture(t:import('node:test').TestContext,options:{countL
   },()=>{},()=>audience);
   const visual=host;t.after(()=>{visual.close();audience.close();});
   const command=(action:'enable'|'renew',leaseId?:string)=>{
-    const offer=visual.capabilities(actor,['1.0.0']);mono+=20;mappingMono=mono;
-    return visual.camera(actor,{action,expectedRevision:offer.camera.revision,idempotencyKey:randomUUID(),...(leaseId?{leaseId}:{}),challengeId:offer.negotiation!.challenge!.id,endpointClockId:'camera-clock',endpointReceivedMonotonicMs:4000});
+    const offer=visual.capabilities(actor,['1.0.0']);mono+=20;
+    if(action==='enable')mappingMono=mono;
+    return visual.camera(actor,{action,expectedRevision:offer.camera.revision,idempotencyKey:randomUUID(),...(leaseId?{leaseId}:{}),challengeId:offer.negotiation!.challenge!.id,endpointClockId:'camera-clock',endpointReceivedMonotonicMs:4000+mono-mappingMono});
   };
   const initial=command('enable');
   const batch=async(classification:VisualHumanCount['classification']|undefined,advance=1000,providerDelay=0,failure=false,skipStateRead=false)=>{

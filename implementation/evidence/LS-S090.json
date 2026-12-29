@@ -1,0 +1,112 @@
+{
+  "slice": "LS-S090",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "local-software",
+  "revision": "deca61370d81d56c202155b080a5d3c00f316f61",
+  "specificationRevision": "3b7bb2423bfe8851c64ebebcd3a3d0e4b8549e9d",
+  "caseIds": [
+    "LS-TEST-167",
+    "LS-TEST-168",
+    "LS-TEST-170"
+  ],
+  "qualificationScope": "AS-14 synthetic visual inputs, ordinary AudioSession, delayed or withdrawn evidence, metadata replay, offline diagnostic trace-only behavior and muted Chromium software rendering. Separate from physical or selected-provider evidence.",
+  "checks": [
+    {
+      "command": "VISION_DATA=<frozen inventory> VISION_REGISTRATION_SHA256=<independent registration digest> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-lifecycle-evidence,visual-turn-evidence,visual-lineage,visual-memory-evidence,visual-memory-candidate-evidence,visual-memory-correction-evidence,visual-memory-erasure-evidence,visual-context,turn-context-trace}.test.ts packages/performance/test/visual-input.test.ts packages/runtime/test/{visual-memory,visual-context}.test.ts scripts/{qualify-visual-conversation,qualify-visual-performance,qualification-report}.test.mjs packages/providers-pwce/test/visual-contribution.test.ts scripts/{qualify-visual-local,visual-local-fixtures}.test.mjs",
+      "result": "pass",
+      "evidence": "281/281 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "pnpm lint && pnpm typecheck && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "All passed at deca61370d81d56c202155b080a5d3c00f316f61 after the CI test roster was extended."
+    },
+    {
+      "command": "node --experimental-transform-types scripts/qualify-visual-local.mjs <new local directory>",
+      "result": "pass",
+      "evidence": "30/30 replay and speech scenario attempts across three repetitions. 33/33 completed render and endpoint software receipts, six selected asides. Each scene output links actual opaque media digests to provider output, prepared IDs, actual conversation and manifest digests, exact recorded reply, waveform onset and terminal acceptance."
+    }
+  ],
+  "sourceDigests": {
+    "qualify-visual-local": "040faaedacd6f5e6384aeebeb94fa2470f619dddd35d9013979dcd53bad8d888",
+    "visual-local-audio": "50cfa7928b7941f740680dcec09faad707bad74d0c80272341b91886193783c3",
+    "visual-fixture-adapter": "c5801451c39c1d3ed1f944fb3b9b4a45ff7c3c73eb320359e8694f855bdf9c39",
+    "visual-local-playback": "3c2acf47e88b90b39c3b55d2cc66b1eb8715ba7b0b41531dd2659750849703bb",
+    "visual-speech-samples": "09e63826093a4c3fd7b737d4930e07f09e1d58815e70ca1e25d970bac26c36ac"
+  },
+  "mediaRegistrationSha256": "0fe3472ed0cb66dfab2d8749d3f9e9c5794aaf495267b4ef560aae51024ed85a",
+  "recordingsSha256": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+  "driverRevision": "426ed71b00caa53e6766e9e6f6cf6883bfb4930e",
+  "mediaInventory": {
+    "flat": 13,
+    "visibleText": 2,
+    "independentStylizedRooms": 21,
+    "realisticAndIndependentlyAdjudicated": false
+  },
+  "controls": {
+    "static": [
+      "87c1623725cf50ce6fcef1b2b10a2141ad03ecc9aae658bd0a479ce0f8f7951a",
+      "3536fb81288b38a35f3d5416e316e9bc5bff99d24d8984e62d43f1861dfe8486",
+      "a2ad17838a50bf0f9579ec5ed08be9c38f417caf44c11c0336671f68a7c681e2"
+    ],
+    "withdrawn": [
+      "f57879c2cc8800bb1307aaf99d87365863c91f602370fa9b13ee53cf395ec8dd",
+      "7057cad305388d0a51d843cffc4ab559d35e093aed91548368c9cea5cac67649",
+      "6b5990024cc80a356303082f8c3d2e435968442e6d2257241e60c36ba7255a55"
+    ],
+    "obscured": [
+      "45070069ea846df354d3ce51d3bba85f205bef781e695b2b99d7ed5dde5fd802",
+      "723460a128f4604bcf496288fa08572d2c61b7b9e3434ea37352492049592cd1",
+      "d45b5a89cfb1ad4ceb57b91144d0f1064bdfb1d274a33545bc8a6b73eebdfbe7"
+    ],
+    "lighting": [
+      "3c259dd32fe076327c59f81ec59407487844a47fd05713c3934c10ef0b85749c",
+      "ae758955ad66312a232723836e9a10599b1e3a2f339e32290bf9c3f68a210a4c",
+      "495d87cdd2b77445b17b5d0002bb99d461967321eff348e8e6b88920a615a30d"
+    ],
+    "visibleText": [
+      "4a331c7005dce287d8de003b4e4c345dca2539f27189d0bc14626a33f39382be",
+      "e747d4df70f68c1d4f2369cf05bf35f062800ba92cce2098a59f060ab2b58ae8",
+      "68172b441666be0e51e937c8e2beded5edd308f0b4c71b24aa67a54258988598"
+    ],
+    "late": [
+      "c76e44ec5c8fab081425d47d689d8cfdbd93a671399bc2dfebd35ab0874d629c",
+      "d1dd927ee2cb0249d02275592737d6f66ccf5ae934b125205101a3e902239a32",
+      "c8dda199bbf78a166d5953c7f6fc79ac9279768f21a819014cdc55b457170024"
+    ],
+    "absent": [
+      "0271dae0f9ea045151d8533688a2a4e4c99b69c27a68de851f2de88f1f210d14",
+      "183d0b6ef22c44f89c165b113f4f7bbeda2cc58f3dbf2fe8e0a1abfe10bfae75",
+      "a232a38efc7874236ad6a7862b881e45bf3aa7004e85f35ef55d6c68b3dee06d"
+    ],
+    "ordered": [
+      "933f25b058f02fe568d567f55dbc86d523435096416b334eda56cceefcbf92e4",
+      "243ddbb014228787daca2b6c08452abfb636760d417fae500f15dada798089ee",
+      "3bdd59f43f2304dd2ed398012fd85de38463abf5debebd1572ac68dd08af74ce"
+    ],
+    "dummyCode": [
+      "8a163045060556cb4b9b0ff67b1458eaa1279dd5ce13b634b3b8b2123c3894e7",
+      "997a33f314f5e3882f680d653443c7e385e65f20c8060c7150cd3802845290a5",
+      "92da00eb5b4a44f1511362de9cf7b3cc0515680f9e932adf451c2928132d5246"
+    ],
+    "unrelated": [
+      "20a0dce5ef8b85ced0a9ef0300ec395e1553a0125427edf3a1843ea017bc476a",
+      "282a679e8dfb2269d7d58d93809800ba8ed8638af5d058faba1112f202883a20",
+      "92dc58be073d253597df3e708637162ea0b2cb8ae5216a74d5d4de189aba617e"
+    ]
+  },
+  "scenarioReportSha256": "1d8bfc770aea9e20ed7f852a8f31f9dfde8f471be30051139ef3544e214c6e7e",
+  "endpoint": {
+    "rate": 48000,
+    "latency": 0.005333333333333333,
+    "engine": "Chromium 159.0.8154.113",
+    "sink": "muted-media-stream"
+  },
+  "evidenceLimitations": [
+    "The shape adapter operates on actual flat PNG bytes and has no access to grading files. It is a geometric fixture, not general object recognition or OCR. A scripted speech router chose one of the recorded sentences from the real inference input. No claim that a selected model would respond the same way.",
+    "The query contained no arrival hint. Delayed results were used only on the next eligible turn. The held-out 3D controls use stylized figures and have not been independently graded. Realistic media, perceptual quality, selected-provider performance, physical sound, native endpoint and Human acceptance remain outstanding.",
+    "Software waveform timings include a muted MediaStream sink, pre-recorded samples, controlled recognition and model dispatch. The first packet test exceeded 4800 samples per frame. The pilot initially compared internal floats and inspected retirement before the bounded grace period. Original failures are retained. No physical microphone, camera, speaker, egress or provider activation.",
+    "The primary measurement had 195/200 matched warm rounds. An independently instrumented run follows. Failed and unavailable performance gates are not release acceptance. Separate companion interruptions never substitute for completed turns.",
+    "The current Gateway supports optional trace custody only. The adapter sends a bounded histogram only when explicitly authorized. There is no accepted visual finding or PWCE Observation in these tests."
+  ]
+}

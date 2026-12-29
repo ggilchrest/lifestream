@@ -1,5 +1,5 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {constants,existsSync,lstatSync,mkdirSync,openSync,readFileSync,fstatSync,closeSync,writeFileSync,fsyncSync,renameSync,unlinkSync} from 'node:fs';
+import {constants,existsSync,lstatSync,readdirSync,mkdirSync,openSync,readFileSync,fstatSync,closeSync,writeFileSync,fsyncSync,renameSync,unlinkSync} from 'node:fs';
 import {join,dirname,isAbsolute,normalize} from 'node:path';
 import type {Database,ConversationRetentionPolicy,ConversationHistoryScope,ObservedTimelineEntry} from '@lifestream/storage-sqlite';
 import {canonicalAuthSessionCustody,canonicalAuthStateDirectory,AuthenticationError,type LocalAuthentication,type LocalContext} from '../auth/local-auth.ts';
@@ -109,6 +109,41 @@ export class ConversationRetentionOwner implements ConversationRetentionPolicy{
   const owner=Object.create(ConversationRetentionOwner.prototype) as ConversationRetentionOwner;
   const read=(name:string):unknown=>{const path=join(directory,name),before=lstatSync(path);need(before.isFile()&&!before.isSymbolicLink()&&before.uid===uid&&before.gid===gid&&before.nlink===1&&(before.mode&0o777)===0o600&&before.size<=65536);const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW);try{const opened=fstatSync(fd);need(same(before,opened));const body=readFileSync(fd);need(body.length===before.size&&same(opened,fstatSync(fd))&&same(opened,lstatSync(path)));return JSON.parse(body.toString('utf8'));}finally{closeSync(fd);}};
   Object.assign(owner,{read});const state=owner.validate(read('owner.json'));need(state.identity===input.identity);owner.verifyHead(state);Object.assign(owner,{state});const future=cfg.mode==='localUserConsent'&&existsSync(join(directory,'future-default.json'))?owner.validateDefault(read('future-default.json')):null;return digest({state,future});
+ }
+ /** The independent current policy may advance while an older snapshot is
+  * retained. Check both closed journals and every previously seen choice.
+  * Never initialize a missing approval or rewrite the source on restore. */
+ static checkRecoveryPolicy(identity:string,previous:string,current:string){
+  const inspect=(directory:string)=>{
+   const names=readdirSync(directory).sort().join(',');
+   need(['head.json,owner.json','future-default.json,head.json,owner.json'].includes(names));
+   const read=(name:string)=>{
+    const path=join(directory,name),stat=lstatSync(path);
+    need(stat.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1&&stat.size<=65536);
+    return JSON.parse(readFileSync(path,'utf8'));
+   };
+   const owner=Object.create(ConversationRetentionOwner.prototype) as ConversationRetentionOwner;
+   Object.assign(owner,{read});
+   const state=owner.validate(read('owner.json'));
+   need(state.identity===identity);owner.verifyHead(state);Object.assign(owner,{state});
+   const future=names.startsWith('future-default')?owner.validateDefault(read('future-default.json')):undefined;
+   return {state,future};
+  };
+  const old=inspect(previous),next=inspect(current);
+  need(next.state.epoch>=old.state.epoch);
+  if(next.state.epoch===old.state.epoch)need(digest(next.state)===digest(old.state));
+  for(const grant of old.state.grants){
+   const row=next.state.grants.find(item=>item.actorId===grant.actorId&&item.assistantId===grant.assistantId);
+   need(row&&row.revision>=grant.revision&&(row.revision>grant.revision||digest(row)===digest(grant)));
+  }
+  for(const choice of old.state.accountSaving??[]){
+   const row=next.state.accountSaving?.find(item=>item.userId===choice.userId);
+   need(row&&row.revision>=choice.revision&&(row.revision>choice.revision||digest(row)===digest(choice)));
+  }
+  need(!!old.future===!!next.future);
+  if(old.future)need(old.future.policyId===next.future?.policyId&&old.future.activatedAt===next.future.activatedAt&&
+   (old.future.withdrawnScopes??[]).every(key=>next.future?.withdrawnScopes?.includes(key)));
+  return next.state.epoch;
  }
  private validateDefault(v:unknown):FutureDefault{
   need(v&&typeof v==='object'&&!Array.isArray(v));const d=v as FutureDefault;

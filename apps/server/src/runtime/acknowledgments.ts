@@ -181,18 +181,47 @@ export class AcknowledgmentCatalogService {
   start(){if(this.timer)return;this.timer=setInterval(()=>{void this.maintain();},3600000);this.timer.unref();void this.maintain();}
   recheckQualification(){this.checkQualification?.();}
   close(){this.closed=true;if(this.timer)clearInterval(this.timer);this.controller?.abort();}
+  private sweeping=false;
+  private sweepPending=false;
   maintain(assistantId?:string):Promise<void>{
-    if(this.closed)return Promise.resolve();if(this.active){if(assistantId)this.pending.add(assistantId);return this.active;}
-    const ids=assistantId?[assistantId]:this.repository.enabled();
-    this.active=(async()=>{for(const id of ids){if(this.closed)break;try{await this.upkeep(id);}catch{this.outcomes.set(id,'failed; retained usable clips');}}if(!this.closed)await this.cleanup();})().catch(()=>{}).finally(()=>{this.active=undefined;const next=this.pending.values().next().value;if(next&&!this.closed){this.pending.delete(next);void this.maintain(next);}});return this.active;
+    if(this.closed)return Promise.resolve();
+    if(this.active){
+      if(assistantId)this.pending.add(assistantId);
+      else if(!this.sweeping)this.sweepPending=true;
+      return this.active;
+    }
+    this.sweeping=!assistantId;
+    this.active=this.maintainPagewise(assistantId).catch(()=>{}).finally(()=>{
+      this.active=undefined;
+      this.sweeping=false;
+      if(this.closed)return;
+      if(this.sweepPending){this.sweepPending=false;void this.maintain();return;}
+      const next=this.pending.values().next().value;
+      if(next){this.pending.delete(next);void this.maintain(next);}
+    });
+    return this.active;
+  }
+  private async maintainPagewise(assistantId?:string){
+    const through=assistantId??this.repository.enabledUpperBound();
+    let after="";
+    while(!this.closed&&through!==undefined){
+      const ids=assistantId?[assistantId]:this.repository.enabled(after,through);
+      if(!ids.length)break;
+      for(const id of ids){
+        if(this.closed)return;
+        try{await this.upkeep(id);}catch{this.outcomes.set(id,'failed; retained usable clips');}
+      }
+      after=ids[ids.length-1]!;
+      if(after===through||assistantId)break;
+      await yieldImmediate();
+    }
+    if(!this.closed)await this.cleanup();
   }
   private async cleanup(){
     // Membership may change while bytes are prepared. Keep freshly orphaned data
     // until the next bounded pass; unreferenced artifacts are never served.
-    const live=new Set<string>();for(const id of this.repository.enabled())for(const c of this.repository.get(id)?.clips??[]){live.add(c.audio.sha256);if(c.visemes)live.add(c.visemes.sha256);}
-    // Disabled catalogs retain favorites; include their membership as well.
-    // The host supplies all persisted membership through this repository helper.
-    for(const sha of this.repository.artifacts())live.add(sha);
+    // All persisted catalogs count, including disabled favorites and later pages.
+    const live=new Set(this.repository.artifacts());
     let names:string[];try{names=await readdir(this.directory);}catch{return;}
     for(const name of names.slice(0,2048)){if(/^[a-f0-9]{64}$/.test(name)&&!live.has(name))await unlink(this.path(name)).catch(()=>{});}
   }
@@ -285,11 +314,28 @@ export class AcknowledgmentCatalogService {
       catalog=this.repository.get(id)!;if(catalog.clips.length>=5)break;
       const success=await run(prepare,clip=>{const next=this.repository.get(id);if(!current()||!next||next.binding!==binding||next.clips.length>=5)return false;this.repository.update(id,next.revision,c=>{c.clips.push(clip);});return true;},proposed?undefined:propose);if(!success)return;
     }
-    catalog=this.repository.get(id)!;const day=new Date(this.now()).toISOString().slice(0,10);
-    if(catalog.clips.length<5||catalog.lastSweepDay===day)return;
-    const oldest=catalog.clips.filter(c=>c.expiresAt!==null&&Date.parse(c.expiresAt)<=this.now()).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))[0];if(!oldest)return;
-    await run(prepare,clip=>{const next=this.repository.get(id);if(!current()||!next||next.binding!==binding||next.lastSweepDay===day||next.clips.length<5)return false;const target=next.clips.find(c=>c.id===oldest.id);if(!target||target.revision!==oldest.revision||target.expiresAt===null||Date.parse(target.expiresAt)>this.now())return false;
+    catalog=this.repository.get(id)!;
+    const utcDay=(now:number)=>new Date(now).toISOString().slice(0,10);
+    const overdue=(snapshot:AcknowledgmentCatalog,at:number)=>snapshot.clips
+      .filter(c=>c.expiresAt!==null&&Date.parse(c.expiresAt)<=at)
+      .sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))[0];
+    const started=this.now();
+    if(catalog.clips.length<5||catalog.lastSweepDay!==null&&catalog.lastSweepDay>=utcDay(started))return;
+    const oldest=overdue(catalog,started);if(!oldest)return;
+    await run(prepare,clip=>{
+      const next=this.repository.get(id);
+      if(!current()||!next||next.binding!==binding||next.clips.length<5)return false;
       if(this.host.requiresSync?.()&&!clip.visemes)return false;
-      this.repository.update(id,next.revision,c=>{c.clips=c.clips.map(c=>c.id===oldest.id?clip:c);c.lastSweepDay=day;});return true;},proposed?undefined:propose);
+      // Synthesis can cross midnight. Check the live candidate and charge
+      // only the day of the swap. A backward clock cannot create capacity.
+      const now=this.now(),day=utcDay(now),target=overdue(next,now);
+      if(now<started||next.lastSweepDay!==null&&next.lastSweepDay>=day||
+         target?.id!==oldest.id||target.revision!==oldest.revision)return false;
+      this.repository.update(id,next.revision,c=>{
+        c.clips=c.clips.map(c=>c.id===oldest.id?clip:c);
+        c.lastSweepDay=day;
+      });
+      return true;
+    },proposed?undefined:propose);
   }
 }

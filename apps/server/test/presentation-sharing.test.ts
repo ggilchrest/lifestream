@@ -178,3 +178,21 @@ test('a trusted adapter requires the same live package grant as its manifest and
   catalog.setShared(owner, member, id, digest, false, catalog.sharing(owner)!.revision);
   assert.throws(get);
 });
+
+test('revocation and a changed resource invalidate a shared choice before any new selection or sharing revision',t=>{
+ const f=fixture(t),catalog=f.open(),entry=catalog.list(f.owner)[0]!;
+ catalog.setShared(f.owner,f.member,entry.id,entry.digest,true,'0');
+ const atGrant=catalog.sharing(f.owner)!.revision;
+ const db=new Database({path:join(f.root,'share-select.sqlite')});db.migrate();t.after(()=>db.close());
+ const selection=new PresentationSelection(db);
+ const choose=()=>selection.select(f.member,'screen','session',{scope:'default',id:entry.id,digest:entry.digest,expectedRevision:0},catalog);
+ writeFileSync(join(f.directory,'model.gltf'),Buffer.alloc(f.manifest.resources[0]!.bytes));
+ assert.throws(choose);
+ assert.throws(()=>catalog.setShared(f.owner,f.other,entry.id,entry.digest,true,atGrant));
+ assert.equal(selection.read(f.member,'screen','session').default,null);
+ assert.equal(catalog.sharing(f.owner)?.revision,atGrant);
+ // Withdrawal is still available even if validation of the asset no longer succeeds.
+ catalog.setShared(f.owner,f.member,entry.id,entry.digest,false,atGrant);
+ assert.notEqual(catalog.sharing(f.owner)?.revision,atGrant);assert.deepEqual(catalog.list(f.member),[]);
+ assert.throws(choose);
+});

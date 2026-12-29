@@ -13,6 +13,29 @@ export function mailDate(value) {
   return value && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'}) : '';
 }
 
+/** Coverage uses half-open offsets in the decoded plain text. The server
+ * rechecks that exact source before supplying an optional match range. */
+export function coverageNotice(signal) {
+  const value=signal?.coverage;
+  if (!value?.partial) return '';
+  const count=value.end-value.start;
+  const scoped=Number.isSafeInteger(value.start)&&value.start>=0&&Number.isSafeInteger(value.end)&&
+    count>=0&&count<=4096&&Number.isSafeInteger(value.sourceLength)&&value.sourceLength>=value.end;
+  return scoped?'Partial review · '+count.toLocaleString()+' of '+value.sourceLength.toLocaleString()+
+    ' characters checked. Open the original for the full message.':'Partial review. Open the original for the full message.';
+}
+
+export function showEmailText(target,original) {
+  const text=original.text,range=original.actionRange;
+  target.textContent=text;
+  if(typeof text!=='string'||!range||!Number.isSafeInteger(range.start)||!Number.isSafeInteger(range.end)||
+     range.start<0||range.end<=range.start||range.end>text.length||range.end-range.start>280)return;
+  const mark=target.ownerDocument.createElement('mark');
+  mark.textContent=text.slice(range.start,range.end);
+  target.replaceChildren(text.slice(0,range.start),mark,text.slice(range.end));
+  return mark;
+}
+
 const signalsPerPage = 2;
 
 function pendingUrgentDeadline(signal) {
@@ -24,7 +47,7 @@ function pendingUrgentDeadline(signal) {
 function compareSignals(a, b) {
   const aDeadline = pendingUrgentDeadline(a), bDeadline = pendingUrgentDeadline(b);
   if (aDeadline !== bDeadline) return aDeadline - bDeadline;
-  const actionable = signal => signal.classification === 'no_signal' ? 0 : 1;
+  const actionable = signal => ['no_signal','review'].includes(signal.classification) ? 0 : 1;
   const received = signal => Date.parse(signal.receivedAt) || 0;
   return actionable(b) - actionable(a) || received(b) - received(a);
 }
@@ -135,6 +158,8 @@ export function mountEmailSignals({root, request, scope, canAlert = () => true, 
       if (!current(ticket) || selection !== view) return;
       const text = element('p', original.text);
       text.className = 'email-original-text';
+      const match=showEmailText(text,original);
+      if(match){text.tabIndex=0;text.setAttribute('aria-label','Original message text');}
       status.replaceWith(
         element('h3', original.subject),
         element('p', original.sender),
@@ -142,6 +167,7 @@ export function mountEmailSignals({root, request, scope, canAlert = () => true, 
         text,
         element('p', 'Read-only view. Remote content is blocked and opening the message preserves its read status.'),
       );
+      if(match&&selection===view)match.scrollIntoView({block:'center'});
     } catch (error) {
       if (selection === view) fail(error, ticket, status, 'Original unavailable.');
     }
@@ -158,6 +184,8 @@ export function mountEmailSignals({root, request, scope, canAlert = () => true, 
     const metadata = element('p', '');
     metadata.className = 'email-signal-meta';
     const why = element('p', '');
+    const coverage = element('p','');
+    coverage.className='email-coverage';
     const deadline = element('p', '');
     const status = element('p', '');
     status.setAttribute('role', 'status');
@@ -210,13 +238,15 @@ export function mountEmailSignals({root, request, scope, canAlert = () => true, 
     feedbackActions.setAttribute('aria-label', 'Email importance');
     feedbackActions.append(...choices.values());
     actions.append(original, feedbackActions);
-    card.append(urgency, subject, sender, metadata, why, deadline, actions, status);
+    card.append(urgency, subject, sender, metadata, why, coverage, deadline, actions, status);
     return {card, updateChoices, update(next) {
       urgency.hidden = next.classification !== 'urgent';
       subject.textContent = next.subject;
       sender.textContent = next.sender;
       metadata.textContent = [next.accountLabel, mailDate(next.receivedAt)].filter(Boolean).join(' · ');
       why.textContent = next.why;
+      coverage.textContent=coverageNotice(next);
+      coverage.hidden=!coverage.textContent;
       const due = mailDate(next.deadline);
       deadline.textContent = due ? 'Due ' + due : '';
       deadline.hidden = !due;

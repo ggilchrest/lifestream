@@ -1,4 +1,18 @@
 const {contextBridge,ipcRenderer}=require('electron');
-// Renderer receives privacy restrictions, sanitized game-host status and stop.
-// No start, setup, filesystem, pairing, session credential or provider API.
-contextBridge.exposeInMainWorld('lifestreamDesktop',Object.freeze({gameHostStatus(){return ipcRenderer.invoke('game-host-status');},gameHostReadiness(){return ipcRenderer.invoke('game-host-readiness');},stopGameHost(){return ipcRenderer.invoke('game-host-stop');},onGameHostStatus(callback){if(typeof callback!=='function')return;const listener=(_event,status)=>callback(status);ipcRenderer.on('game-host-status',listener);ipcRenderer.invoke('game-host-status').then(status=>callback(status));return ()=>ipcRenderer.removeListener('game-host-status',listener);},onPrivacyLock(callback){if(typeof callback!=='function')return;const listener=(_event,locked)=>callback(locked===true);ipcRenderer.on('privacy-lock',listener);ipcRenderer.invoke('privacy-lock-state').then(locked=>callback(locked===true));return ()=>ipcRenderer.removeListener('privacy-lock',listener);}}));
+
+// A change delivered during the initial read takes priority over that reply.
+contextBridge.exposeInMainWorld('lifestreamDesktop',Object.freeze({
+ onPrivacyLock(callback){
+  if(typeof callback!=='function')return;
+  let current=true,seen=false;
+  const listener=(_event,locked)=>{
+   if(!current)return;
+   seen=true;
+   callback(locked!==false);
+  };
+  ipcRenderer.on('privacy-lock',listener);
+  const initial=value=>{if(current&&!seen)listener(null,value);};
+  ipcRenderer.invoke('privacy-lock-state').then(initial,()=>initial(true));
+  return ()=>{current=false;ipcRenderer.removeListener('privacy-lock',listener);};
+ }
+}));

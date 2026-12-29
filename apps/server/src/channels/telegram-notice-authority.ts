@@ -26,6 +26,13 @@ export class TelegramNoticeAuthority {
  constructor(options:Options){this.options=options;this.grants=new CanonicalGrantRepository(options.database,'local-human');this.pairs=new TelegramPairingRepository(options.database);this.now=options.now??Date.now;}
  private time(){return new Date(this.now()).toISOString();}
  private operation(binding:TelegramBinding){return {capabilityId:telegramNoticeCapability.id,capabilityVersion:telegramNoticeCapability.version,operation:'notify',targetRefs:['urn:lifestream:telegram-binding:'+digest(binding)],dataScopeRefs:[]};}
+ private reviewDigest(binding:TelegramBinding,session:TelegramAlertSession){
+  // The Human authenticates in a different session. Bind the exact delivery
+  // session to the pending confirmation before a grant can be selected.
+  return digest({operation:this.operation(binding),deliverySession:{
+    sessionId:session.sessionId,endpointId:session.endpointId,revision:session.revision
+  }});
+ }
  private check(binding:TelegramBinding,session:TelegramAlertSession,local:LocalContext,administration:boolean){
   this.options.auth.assertCurrent(local,administration);
   if(!local.owner||!binding.alertsEnabled||!this.pairs.current(binding)||!this.options.assistantAvailable(binding.assistantId)||!isDeepStrictEqual(this.options.session(binding),session)||!this.options.database.connection.prepare('SELECT 1 FROM channel_subscriptions s JOIN local_assistant_permissions p ON p.principal_id=s.created_by AND p.assistant_id=s.assistant_id WHERE s.id=? AND s.created_by=? AND p.administer=1').get(binding.subscriptionId,local.principalId))denied();
@@ -39,11 +46,19 @@ export class TelegramNoticeAuthority {
  request(binding:TelegramBinding,local:LocalContext,terms:TelegramNoticeGrantTerms,mutation=command()):GrantRequest{
   const session=this.options.session(binding);this.check(binding,session,local,true);
   const now=this.now(),expires=Date.parse(terms.expiresAt),review=Date.parse(terms.reviewAfter);
-  if(!Number.isFinite(expires)||!Number.isFinite(review)||expires<=now||expires>now+30*86400000||review<=now||review>expires)denied();
-  return this.grants.createRequest({scopeDerivation:'validatedArguments',request:{assistantId:binding.assistantId,endpointId:session.endpointId,environmentId:this.options.environmentId,sessionId:local.sessionId,invocationId:randomUUID(),interactionTraceId:randomUUID(),scope:this.operation(binding),inputDigest:digest(this.operation(binding)),effectSummary:effect,sideEffectClass:'irreversible',requestedClass:'allowPersistent',grantExpiresAt:terms.expiresAt,reviewAfter:terms.reviewAfter,expiresAt:new Date(Math.min(now+300000,expires,review)).toISOString(),untrustedRationale:null}},mutation,this.context(binding,session,local,true)).request!;
+  // Legacy clients submit a UTC expiry from the duration picker. Allow only
+  // bounded transit time within the existing five-minute review window.
+  const supported=[1,7,30].some(days=>{
+   const horizon=now+days*86400000;
+   return expires<=horizon && expires>horizon-300000;
+  });
+  if(!supported || !Number.isFinite(review) || review<=now || review>expires ||
+    new Date(expires).toISOString()!==terms.expiresAt || new Date(review).toISOString()!==terms.reviewAfter)denied();
+  return this.grants.createRequest({scopeDerivation:'validatedArguments',request:{assistantId:binding.assistantId,endpointId:session.endpointId,environmentId:this.options.environmentId,sessionId:local.sessionId,invocationId:randomUUID(),interactionTraceId:randomUUID(),scope:this.operation(binding),inputDigest:this.reviewDigest(binding,session),effectSummary:effect,sideEffectClass:'irreversible',requestedClass:'allowPersistent',grantExpiresAt:terms.expiresAt,reviewAfter:terms.reviewAfter,expiresAt:new Date(Math.min(now+300000,expires,review)).toISOString(),untrustedRationale:null}},mutation,this.context(binding,session,local,true)).request!;
  }
  approve(binding:TelegramBinding,local:LocalContext,input:{requestId:string;expectedRevision:number;confirmationDigest:string},mutation=command()){
   const session=this.options.session(binding),context=this.context(binding,session,local,true),pending=this.grants.inspectRequest(input.requestId,context);
+  if(pending.inputDigest!==this.reviewDigest(binding,session))denied();
   if(pending.sessionId!==local.sessionId||pending.requestedClass!=='allowPersistent'||pending.sideEffectClass!=='irreversible'||pending.effectSummary!==effect||!pending.reviewAfter||!isDeepStrictEqual(pending.scope,this.operation(binding)))denied();
   if(pending.state!=='pending'&&this.selection(binding.subscriptionId)?.grant_id!==pending.grantId)denied();
   context.authenticationEvidence={schemaRef:'urn:lifestream:local-authentication-proof:1',data:JSON.stringify({providerRef:'local-password',principalId:local.principalId,assistantId:binding.assistantId,sessionId:local.sessionId,authenticatedAt:new Date(local.authenticatedAt).toISOString(),verifiedAt:context.now()})};

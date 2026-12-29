@@ -73,6 +73,8 @@ export function installWorkspace() {
     if(email)id='settings';
     const entry=destinations.find(item=>item[0]===id)||destinations[0];id=entry[0];
     users.href='/control/security.html?from='+id+'#people';
+    const openDaily=header.querySelector('.guide-link:not([data-permissions])');
+    if(openDaily)openDaily.href=allowed?'/daily/?settings='+encodeURIComponent(id):'/daily/';
     permissions.href=header.querySelector('[data-permissions]').href='/control/security.html?from='+id+'#capabilities';
     if(entry[4]==='Advanced')tools.open=true;
     if(active!==id){notification.hidden=true;notification.querySelector('span').textContent='';}active=id;

@@ -1,5 +1,7 @@
 import type { BackgroundResult, BackgroundWork } from '@lifestream/runtime/understanding/coordinator';
 import type { EmailLocation, EmailTriage } from './contract.ts';
+import {EMAIL_EXCERPT_LIMIT,selectEmailExcerpt,type EmailSelection} from './excerpt.ts';
+export {EMAIL_EXCERPT_LIMIT,selectEmailExcerpt};
 
 export type EmailQualityObservation = {
   location: EmailLocation;
@@ -7,7 +9,6 @@ export type EmailQualityObservation = {
   truncated?: boolean;
 };
 
-export const EMAIL_EXCERPT_LIMIT = 4096;
 const ACTION_VERB = '(?:confirm|respond|reply|review|decide|approve|send|submit|complete|register|pay)';
 const ACTION_OBJECT = "(?:receipt|availability|(?:the|this|that|your|our|my|a|an)\\s+(?:(?!(?:is|are|was|were|be|has|have|had|will|can|could|would|should|by|before|at|on|in|for|and|or|to|that|which)\\b)[a-z]+(?:[-'][a-z]+)?\\s+){0,2}(?:window|appointment|booking|schedule|agenda|draft|proof|proposal|form|payment|plan|request|document|report|file|drawing|details|estimate|budget|invoice|application|contract|agreement|reservation|order|selection|registration))";
 const RELATIVE_DEADLINE = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm) today$/iu;
@@ -90,7 +91,7 @@ export interface EmailInference {
   preemptionBoundMs: number;
   slotReleaseBoundMs: number;
   current(): boolean;
-  classify(excerpt: string, signal: AbortSignal): Promise<string>;
+  classify(excerpt: string, signal: AbortSignal, deadlineAt?:number): Promise<string>;
 }
 
 function relativeDeadline(evidence: string, receivedAt: string, timeZone: string) {
@@ -131,9 +132,7 @@ function reason(excerpt: string, action: string | undefined, deliveryWindow: boo
 }
 
 export function cleanEmailExcerpt(text: string) {
-  return text.split(/^On [^\n]{1,300} wrote:\s*$/imu, 1)[0]!
-    .split(/\r?\n/u).filter(line => !/^\s*(?:>|unsubscribe\b)/iu.test(line)).join(' ')
-    .replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, EMAIL_EXCERPT_LIMIT);
+  return selectEmailExcerpt(text).excerpt;
 }
 
 export function parseEmailTriage(output: string, excerpt: string,
@@ -206,6 +205,25 @@ export function parseEmailTriage(output: string, excerpt: string,
     ...(clock ? { why: closed ? 'The request may have been withdrawn' : reason(excerpt, eligible ? action?.text : undefined, deliveryWindow) } : {}) };
 }
 
+/** Keep the model's confidence separate from evidence of an actual request.
+ * A partial read cannot prove urgency, a deadline or a confident dismissal. */
+export function qualifyEmailSelection(output:string,selection:EmailSelection,
+  clock?:{receivedAt:string;timeZone:string}):EmailTriage {
+  const {excerpt,coverage,unsafe}=selection;
+  const parsed=parseEmailTriage(output,excerpt,clock?{...clock,truncated:coverage.partial}:undefined);
+  if(coverage.partial){
+    const action=coverage.action;
+    if(!unsafe && action){
+      return {classification:'briefing',deadline:null,coverage,
+        why:'The sender asks you to '+action.verb+'. Review the original for full context.'};
+    }
+    return {classification:'review',deadline:null,coverage,
+      why:'Only part of this email was checked. Review the original for possible requests.'};
+  }
+  if(unsafe || !excerpt.trim())return {classification:'no_signal',deadline:null,coverage};
+  return {...parsed,coverage};
+}
+
 export async function classifyEmail(input: {
   key: string;
   text: string;
@@ -217,12 +235,15 @@ export async function classifyEmail(input: {
   run: (work: BackgroundWork<EmailTriage>) => Promise<BackgroundResult>;
 }): Promise<EmailTriage | undefined> {
   const { provider } = input;
-  const excerpt = cleanEmailExcerpt(input.text);
+  const deadlineAt=Date.now()+10_000;
+  const limit=AbortSignal.timeout(10_000);
+  const current = () => !input.signal.aborted && !limit.aborted && Date.now()<deadlineAt && input.current() && provider.current();
+  if(!current())return;
+  const selection=selectEmailExcerpt(input.text);
   let output: EmailTriage | undefined;
-  const current = () => !input.signal.aborted && input.current() && provider.current();
   const result = await input.run({
     key: input.key,
-    deadlineAt: Date.now() + 10_000,
+    deadlineAt,
     current,
     admitOnce: input.admitOnce,
     priority: 'P2',
@@ -230,10 +251,14 @@ export async function classifyEmail(input: {
     providerPreemptionBoundMs: provider.preemptionBoundMs,
     providerSlotReleaseBoundMs: provider.slotReleaseBoundMs,
     steps: [async signal => {
-      const combined = AbortSignal.any([signal, input.signal]);
+      const combined = AbortSignal.any([signal,input.signal,limit]);
       combined.throwIfAborted();
-      const clock = input.clock ? { ...input.clock, truncated: input.text.length > EMAIL_EXCERPT_LIMIT } : undefined;
-      return parseEmailTriage(await provider.classify(excerpt, combined), excerpt, clock);
+      if(!current())throw Error('email_inference_retired');
+      const output=selection.unsafe||!selection.excerpt.trim()?
+        '{"classification":"no_signal","deadline":null}':
+        await provider.classify(selection.excerpt,combined,deadlineAt);
+      combined.throwIfAborted();
+      return qualifyEmailSelection(output,selection,input.clock);
     }],
     publish(value) {
       if (!current()) return false;
@@ -252,7 +277,9 @@ export function measureEmailQuality(rows: readonly {
   truncated?: boolean;
 }[]) {
   const legitimate = rows.filter(row => row.actionable).length;
-  const surfaced = (row: typeof rows[number]) => row.result !== undefined && row.result.classification !== 'no_signal';
+  const surfaced = (row: typeof rows[number]) => row.result !== undefined &&
+    ['briefing','urgent'].includes(row.result.classification) &&
+    (!row.truncated || !!row.result.coverage?.action);
   const missed = rows.filter(row => row.actionable && !surfaced(row)).length;
   return {
     total: rows.length,

@@ -40,6 +40,19 @@ async function reply(h,saved){
  h.setRows(saved);socket.incoming({type:'response',event:{interactionTraceId:trace,payload:{type:'terminal',state:'completed'}}});assert.equal(h.ports.sources.length,1);h.ports.contexts[0].currentTime=1;h.ports.sources[0].dispatchEvent(new Event('ended'));await settle();
 }
 const visible=f=>{const local=f.doc.getElementById('room-turns'),canonical=f.room.timelineAnchor.querySelector('[data-history="entries"]');return {local:local.children.filter(n=>!n.hidden&&!local.hidden),canonical:canonical.children.filter(n=>!n.hidden&&!canonical.hidden)};};
+test('a revising transcript replaces one provisional line until the final voice contribution',async()=>{
+ const h=await fixture();try{
+  await h.start();await h.commit();const socket=h.ports.sockets[0];
+  socket.incoming({type:'turnStarted',interactionTraceId:trace});
+  const send=(n,text,state='provisional')=>socket.incoming({type:'transcript',interactionTraceId:trace,state,transcriptRevision:n,text});
+  send(1,'First fragment');const first=visible(h.f).local[0];assert.ok(first);
+  send(2,'Second fragment');send(1,'Too late');assert.equal(visible(h.f).local.length,1);
+  assert.equal(visible(h.f).local[0],first);assert.equal(first.querySelector('.room-turn-text').textContent,'Second fragment');
+  send(3,question,'committed');send(4,'After final');assert.equal(visible(h.f).local.length,1);
+  assert.equal(first.querySelector('.room-turn-text').textContent,question);
+  assert.deepEqual(h.f.shell.history.snapshot().entries,[]);
+ }finally{await h.close();}
+});
 for(const mode of ['same-turn-canonical','no-canonical','different-turn-canonical'])test('original Room voice canonical display handoff: '+mode,async t=>{
  const h=await fixture();try{
   await h.start();await h.commit();await reply(h,mode==='no-canonical'?[]:rows(mode==='different-turn-canonical'?id(99):trace));assert.match(h.f.doc.getElementById('room-status').textContent,/Voice reply completed/);

@@ -2,7 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createContractValidator } from '@lifestream/contracts';
 import type { CallScope, CapabilitySnapshotRequest, GrantQueryRequest, GrantQueryResult } from '@lifestream/contracts/provider-messages';
-import { PwceGatewayClient, PwceGrantQuery, PwceCapabilityCatalog, PwceInvalidationStreams, type PwceCapabilityBinding, type PwceCatalogRecord } from '@lifestream/providers-pwce';
+import { PwceContextSession, PwceGatewayClient, PwceGrantQuery, PwceCapabilityCatalog, PwceInvalidationStreams, type PwceCapabilityBinding, type PwceCatalogRecord } from '@lifestream/providers-pwce';
 import { CanonicalProviderBoundary } from '@lifestream/runtime/ports/provider-boundary';
 import { CapabilityCall } from '@lifestream/runtime/capabilities/call';
 import type { ProviderCallContext } from '@lifestream/runtime/ports/provider-messages';
@@ -17,9 +17,12 @@ export type PwceCapabilityOwner = {
   conversationId: string | null; interactionTraceId: string | null;
   revision: string; audienceKnown: boolean; isCurrent(): boolean;
 };
-export type PwceCapabilityLease = { client: PwceGatewayClient; catalog: PwceCapabilityCatalog; record: PwceCatalogRecord; context: ProviderCallContext; deadlineAt: string; expiresAt: string };
-type Entry = { key: string; owner: PwceCapabilityOwner; scope: CallScope; binding?: PwceCapabilityBinding; expiresAt: number;
+type ReadStatus=(context:ProviderCallContext,deadlineAt:string)=>Promise<boolean>;
+type Watch={read:ReadStatus;active:boolean;dirty:boolean;attempts:number};
+export type PwceCapabilityLease = { watchAction?:(actionRef:string,read:ReadStatus)=>void; client: PwceGatewayClient; catalog: PwceCapabilityCatalog; record: PwceCatalogRecord; context: ProviderCallContext; deadlineAt: string; expiresAt: string };
+type Entry = { watching:Map<string,Watch>; key: string; owner: PwceCapabilityOwner; scope: CallScope; binding?: PwceCapabilityBinding; expiresAt: number;
   controller: AbortController; ready: boolean; users: number; initialization: Promise<void>; onReady?: () => void };
+const streamLifetime=25000;
 let validator: ReturnType<typeof createContractValidator> | undefined;
 const common = 'https://lifestream.dev/contracts/protocol-common/1.0.0#/$defs/';
 // Unselected deployments must not compile another full schema registry.
@@ -46,7 +49,11 @@ export class PwceCapabilityDiscovery {
     };
     const isCurrent = (binding: PwceCapabilityBinding, scope: CallScope) => [...this.entries.values()].some(entry => this.current(entry) && isDeepStrictEqual(entry.scope, scope) && isDeepStrictEqual(entry.binding, binding));
     this.catalog = new PwceCapabilityCatalog({ providerRef: 'pwce', client: this.client, resolve, isCurrent });
-    this.streams = new PwceInvalidationStreams({ providerRef: 'pwce', client: this.client, catalog: this.catalog, resolve, isCurrent,
+    this.streams = new PwceInvalidationStreams({ providerRef: 'pwce', client: this.client, catalog: this.catalog, resolve, isCurrent,watchDurationMs:streamLifetime,
+      onActionUpdated: (scope,actionRef) => {
+        const entry=[...this.entries.values()].find(item=>isDeepStrictEqual(item.scope,scope));
+        if(entry)this.changed(entry,actionRef);
+      },
       onReady: scope => {
         const entry = [...this.entries.values()].find(item => isDeepStrictEqual(item.scope, scope));
         if (entry && this.current(entry)) { entry.ready = true; entry.onReady?.(); }
@@ -55,7 +62,37 @@ export class PwceCapabilityDiscovery {
   private current(entry: Entry): boolean {
     try { return !this.closed && !entry.controller.signal.aborted && this.entries.get(entry.key) === entry && Date.now() < entry.expiresAt && entry.owner.isCurrent(); } catch { return false; }
   }
+  private watchAction(entry:Entry,actionRef:string,read:ReadStatus){
+    if(!this.current(entry)||!valid('UUID',actionRef)||entry.watching.size>=32||entry.watching.has(actionRef))return;
+    entry.watching.set(actionRef,{read,active:false,dirty:false,attempts:0});
+  }
+  private changed(entry:Entry,ref:string){
+    const watch=entry.watching.get(ref);
+    if(!watch||!this.current(entry))return;
+    watch.dirty=true;
+    if(watch.active)return;
+    watch.active=true;
+    setImmediate(async()=>{
+      try{
+        // Coalesce bursts. The durable journal remains authoritative if a
+        // read is interrupted, denied or the session reaches its budget.
+        while(watch.dirty&&watch.attempts<3&&this.current(entry)&&entry.watching.get(ref)===watch){
+          watch.dirty=false;
+          watch.attempts++;
+          const deadline=Math.min(entry.expiresAt,Date.now()+this.profile.timeoutMs);
+          const context:ProviderCallContext={signal:entry.controller.signal,
+            isCurrent:scope=>this.current(entry)&&entry.watching.get(ref)===watch&&isDeepStrictEqual(scope,entry.scope)};
+          if(await watch.read(context,new Date(deadline).toISOString())){entry.watching.delete(ref);break;}
+        }
+      }catch{/* Explicit status can still reconcile the original attempt. */}
+      finally{
+        watch.active=false;
+        if(watch.attempts>=3)entry.watching.delete(ref);
+      }
+    });
+  }
   private remove(entry: Entry): void {
+    entry.watching.clear();
     entry.controller.abort();
     if (entry.scope.authorityContextRef) this.catalog.invalidateAuthority(entry.scope.authorityContextRef);
     if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
@@ -77,7 +114,21 @@ export class PwceCapabilityDiscovery {
         entry.scope.authorityContextRef = { providerRef: 'pwce', contextId: String(authority.authorityContextRef), revision: 1 };
         entry.binding = { authorityContextRef: String(authority.authorityContextRef), principalRef: this.profile.principalRef, siteRefs: [...this.profile.siteRefs], worldRef: this.profile.worldRef, executionEnvironmentRef: this.profile.executionEnvironmentRef, identity };
       }
-      const request = { schemaVersion: '1.0.0' as const, operation: 'CapabilityProvider.subscribeInvalidations' as const, requestId: randomUUID(), correlationId: randomUUID(), cancellationId: randomUUID(), deadlineAt: new Date(entry.expiresAt).toISOString(), executionMode: this.mode(), scope: { ...structuredClone(entry.scope), endpointId: entry.owner.endpointId, sessionId: entry.owner.sessionId, authorityContextRef: entry.scope.authorityContextRef! }, idempotencyKey: null, payload: { providerRef: 'pwce', afterSequence: null, sourceRevision: null } };
+      // A newly attached owner has no reusable snapshot. Revalidate the
+      // original authority and drain each site to a known boundary first.
+      // A concurrent change at any earlier site is replayed from the minimum.
+      const binding=entry.binding;
+      const cursors=await Promise.all(binding.siteRefs.map(async siteRef=>{
+        const session=new PwceContextSession(this.client,{...binding.identity,siteRef,
+          authorityContextRef:binding.authorityContextRef,authorityExpiresAt:new Date(entry.expiresAt).toISOString(),
+          worldRef:binding.worldRef,executionEnvironmentRef:binding.executionEnvironmentRef,principalRef:binding.principalRef,
+          sessionId:entry.owner.sessionId,environmentId:this.profile.lifestreamEnvironmentId},
+          {isCurrent:()=>this.current(entry),timeoutMs:this.profile.timeoutMs});
+        try{return Number(await session.replayBoundary(entry.controller.signal));}finally{session.close();}
+      }));
+      if(!this.current(entry)||!cursors.length||!cursors.every(Number.isSafeInteger))return unavailable();
+      const afterSequence=Math.min(...cursors);
+      const request = { schemaVersion: '1.0.0' as const, operation: 'CapabilityProvider.subscribeInvalidations' as const, requestId: randomUUID(), correlationId: randomUUID(), cancellationId: randomUUID(), deadlineAt: new Date(entry.expiresAt).toISOString(), executionMode: this.mode(), scope: { ...structuredClone(entry.scope), endpointId: entry.owner.endpointId, sessionId: entry.owner.sessionId, authorityContextRef: entry.scope.authorityContextRef! }, idempotencyKey: null, payload: { providerRef: 'pwce', afterSequence, sourceRevision: null } };
       let settled = false;
       await new Promise<void>((resolve, reject) => {
         entry.onReady = () => { if (this.current(entry)) { settled = true; resolve(); } };
@@ -123,9 +174,16 @@ export class PwceCapabilityDiscovery {
       }
       const key = createHash('sha256').update(JSON.stringify([metadata,original?.scope.authorityContextRef ?? null])).digest('hex');
       entry = original ? [...this.entries.values()].find(item => isDeepStrictEqual(item.scope, original.scope) && this.current(item)) : this.entries.get(key);
+      // Never begin a full operation in the last portion of an idle
+      // stream. An original review can reconnect only to its same binding.
+      // Active callers keep their own cancellation fences and deadlines.
+      if(entry?.ready&&entry.users===0&&entry.expiresAt<=Date.parse(call.context.deadlineAt)+25){
+        this.remove(entry);
+        entry=undefined;
+      }
       if (!entry) {
         if (this.entries.size >= 16) return unavailable();
-        entry = { key, owner, scope: { assistantId: owner.assistantId, endpointId: owner.endpointId, sessionId: owner.sessionId, environmentId: this.profile.lifestreamEnvironmentId, conversationId: owner.conversationId, interactionTraceId: owner.interactionTraceId, authorityContextRef: null }, controller: new AbortController(), ready: false, users: 0, expiresAt: Date.now() + 25000, initialization: Promise.resolve() };
+        entry = { key, owner, watching:new Map(), scope: { assistantId: owner.assistantId, endpointId: owner.endpointId, sessionId: owner.sessionId, environmentId: this.profile.lifestreamEnvironmentId, conversationId: owner.conversationId, interactionTraceId: owner.interactionTraceId, authorityContextRef: null }, controller: new AbortController(), ready: false, users: 0, expiresAt: Date.now() + streamLifetime, initialization: Promise.resolve() };
         if (original) { entry.scope = structuredClone(original.scope); entry.binding = structuredClone(original.binding); if(!historical)entry.expiresAt = Math.min(entry.expiresAt, Date.parse(original.snapshot.expiresAt)); }
         this.entries.set(key, entry); entry.initialization = this.initialize(entry); void entry.initialization.catch(() => undefined);
       }
@@ -143,7 +201,8 @@ export class PwceCapabilityDiscovery {
       if (result.outcome.status !== 'succeeded') return unavailable();
       const record = this.catalog.retained(result.outcome.payload.snapshotId, entry.scope);
       if (!record || original && !isDeepStrictEqual(record, original)) return unavailable();
-      const value = await call.wait(() => operation({ client: this.client, catalog: this.catalog, record: structuredClone(record), context, deadlineAt: call.context.deadlineAt, expiresAt: new Date(Math.min(entry!.expiresAt, Date.parse(record.snapshot.expiresAt))).toISOString() }));
+      const value = await call.wait(() => operation({ watchAction:(ref,read)=>this.watchAction(entry!,ref,read),
+        client: this.client, catalog: this.catalog, record: structuredClone(record), context, deadlineAt: call.context.deadlineAt, expiresAt: new Date(Math.min(entry!.expiresAt, Date.parse(record.snapshot.expiresAt))).toISOString() }));
       call.check();
       if (!this.current(entry) || !isDeepStrictEqual(this.catalog.retained(record.snapshot.snapshotId, entry.scope), record)) return unavailable();
       return value;

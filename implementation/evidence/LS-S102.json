@@ -1,0 +1,37 @@
+{
+  "slice": "LS-S102",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-213",
+    "LS-TEST-214",
+    "LS-TEST-215",
+    "LS-TEST-216",
+    "LS-TEST-217",
+    "LS-TEST-218",
+    "LS-TEST-219"
+  ],
+  "revision": "9e02ae0dbe174c3c1e1a1fcb807d9e35c78ad16f",
+  "specificationRevision": "44321cd224123c685a9b4b2f1fee51d7ccc5d500",
+  "qualificationScope": "Actual authenticated desktop session service, event journal, scoped work and host-fenced takeover. Two native GUI journeys through the integrated client mount, private HTTPS and WSS broker, real Selkies and guarded browser and GTK on synthetic data.",
+  "checks": [
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=3 apps/server/test/{desktop-session-control,desktop-session-http,desktop-task-http,loopback-browser-origin,daily-user-context-stream,assistant-ui-http,assistant-ui-turn}.test.ts apps/daily-web/test/desktop-viewer.test.mjs packages/storage-sqlite/test/desktop-sessions.test.ts packages/providers-sglang/test/{provider,desktop-inference}.test.ts",
+      "result": "pass",
+      "evidence": "54/54 with build, typecheck, lint and roster. Includes grant replay, changed scope, restart, expiry, partial outage, blocked audio, stale frame, exclusive control and unknown effect checks."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/desktop-session-browser.test.mjs",
+      "result": "pass",
+      "evidence": "2/2 Docker Desktop emulated Ubuntu x86-64 + macOS arm64 Chrome 159.0.8154.113 using synthetic accounts, a test-only loopback TLS edge and a separate native host. Exact editor text after transfer, stale approval refused, form submitted once, privacy withdrawal and resumed chat."
+    }
+  ],
+  "exclusions": [
+    "The browser cases mount the production viewer on a test anchor. The default Daily tabs and fullscreen are separate LS-S098 and LS-S103 claims.",
+    "Physical Ubuntu LAN timings and speech under pressure, audible acceptance, Windows, an external site, production deployment and Human acceptance remain independent.",
+    "No optional pop-out. Historical retired activity assertions excluded. Tests use a local TLS certificate accepted only inside a disposable browser. No real credentials used."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "compositionRevision": "21d3890fc1c92d08c668d83d50df5f4a8edbacf7",
+  "candidateImage": "sha256:84ba144248e608cc87f2aa5a9ecc6d51f45978a183c301153a5c8267e59ffe26"
+}

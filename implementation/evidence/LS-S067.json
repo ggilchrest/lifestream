@@ -1,0 +1,166 @@
+{
+  "slice": "LS-S067",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-085"
+  ],
+  "revision": "b651000e24e3a8fcb529c96d964c9b9fa97dfc9f",
+  "specificationRevision": "db6a85d6eb648d02e8c199adf7677aecd35a5ce7",
+  "qualificationScope": "AS-03. Verified the selectable clock boundary, host and render queue integration using synthetic timing and actual playback APIs. The primary voice path remains amplitude-only without an alignment source. No selected voice quality, physical alignment or timing threshold claim.",
+  "checks": [
+    {
+      "command": "pnpm exec tsc -b packages/runtime apps/server --pretty false && node --experimental-transform-types --test --test-concurrency=2 --test-timeout=70000 packages/runtime/test/segment-timing.test.ts apps/server/test/{audio-playback,audio-output,audio,audio-recognition-stop}.test.ts apps/server/test/{audio-continuation-context,audio-continuation-http,audio-history-lifecycle,voice-debug-audio}.test.mjs",
+      "result": "pass",
+      "evidence": "119 passed. Ordinary and read-aloud clocks, 16/24/48 kHz projections, wrong frame, profile, owner, buffering, segment rollover and drift."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/server/test/endpoint-configuration.test.ts apps/control-web/test/endpoint-configuration.test.mjs",
+      "result": "pass",
+      "evidence": "3 passed. Admin renders timing capability, mapping, origin, health and fallback with private-session checks."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{presentation-speech,presentation-playback,presentation-core,presentation-preview,acknowledgment-renderer-capability,acknowledgments,lookup-acknowledgment-browser,conversation-playback,audio-ownership}.test.mjs apps/daily-web/test/speech-timing.test.mjs",
+      "result": "pass",
+      "evidence": "51 passed before the final synchronous body recheck, including WebSocket and Web Audio, cached notes, interruption and queued audio."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/control-web/test/presentation-core.test.mjs",
+      "result": "pass",
+      "evidence": "13/13 passed after the body callback withdrew the output mid-frame."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/control-web/test/presentation-speech.test.mjs",
+      "result": "pass",
+      "evidence": "13/13 on each of three final browser runs. Measured timing limits are reported separately."
+    },
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/{speech-timing,daily-voice-history,daily-voice-preparation,appearance-recovery-browser,personal-session-presentation,voice-selection-browser}.test.mjs",
+      "result": "pass",
+      "evidence": "69/69 on final shared clock implementation."
+    },
+    {
+      "command": "swift test --package-path apps/ios/native --jobs 2 && cd apps/ios && node --experimental-transform-types --test --test-concurrency=1 test/{native-playback,release-assets}.test.mjs",
+      "result": "pass",
+      "evidence": "435 Swift cases, 15 integration and release checks. Both later unsigned products reverified."
+    },
+    {
+      "command": "node apps/ios/scripts/prepare-connection-receipt.mjs \"$FRESH\" and the matching native-connection-status test as documented in docs/ios-connection-status.md",
+      "result": "pass",
+      "evidence": "1/1. 68 sources, 69 objects and two resources with an independently verified build."
+    },
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "All passed, 365 TypeScript application files."
+    }
+  ],
+  "exclusions": [
+    "The absolute synthetic timing tolerance was missed on some frames. No timing pass is claimed.",
+    "No aligned output or tolerance supplied by the configured voice provider.",
+    "No speaker latency, iPhone hardware, perceptual or production acceptance. No synthetic semantics are applied to a selected real provider."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "fullCaseStatus": "implementationCompleteVerificationPending",
+  "profile": "Chrome 159 Web Audio and Three on macOS arm64, synthetic two-pose source, Native Swift sample timeline, local isolated accounts.",
+  "mobileEvidence": "implementation/evidence/ios-matched-december-qualification.json",
+  "initialFailures": [
+    "Sample transitions fixed at 48 kHz and slow smoothing overran the pose limit.",
+    "Earlier voice mocks changed their requested segment identifier. The first integration attempt also treated read-aloud subsegments as a single identifier. The post-fix tests require the original provider segments and a separate cumulative sample count.",
+    "Old UI submitted one pose after synchronous interruption in the same frame.",
+    "Native inventory refused the additional source until the new 68/69 target was verified."
+  ],
+  "measured": {
+    "scope": "Signed offsets and drift from projected Web Audio sample to render submission. Synthetic source only. No hardware audio. Never add overlapping suite counts.",
+    "first": [
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 1.4210854715202004e-14,
+        "maxAbsoluteOffsetMs": 5.354166666666535,
+        "maxAbsoluteDriftMs": 5.35416666666652,
+        "outsideTolerance": 2,
+        "physicalOutput": false
+      }
+    ],
+    "afterStateRecheck": [
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 0.0208333333332682,
+        "maxAbsoluteOffsetMs": 0.020833333333328596,
+        "maxAbsoluteDriftMs": 8.117950756059145e-13,
+        "outsideTolerance": 0,
+        "physicalOutput": false
+      },
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 0.0208333333332682,
+        "maxAbsoluteOffsetMs": 0.0208333333332682,
+        "maxAbsoluteDriftMs": 8.668621376273222e-13,
+        "outsideTolerance": 0,
+        "physicalOutput": false
+      },
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 0.02083333333319004,
+        "maxAbsoluteOffsetMs": 5.3541666666665435,
+        "maxAbsoluteDriftMs": 5.3333333333333535,
+        "outsideTolerance": 1,
+        "physicalOutput": false
+      }
+    ],
+    "afterBodyRecheck": [
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 0.0208333333332682,
+        "maxAbsoluteOffsetMs": 0.02083333333328241,
+        "maxAbsoluteDriftMs": 7.407408020299044e-13,
+        "outsideTolerance": 0,
+        "physicalOutput": false
+      },
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 0.0208333333332682,
+        "maxAbsoluteOffsetMs": 5.3541666666660745,
+        "maxAbsoluteDriftMs": 5.333333333332806,
+        "outsideTolerance": 2,
+        "physicalOutput": false
+      },
+      {
+        "measurement": "Web Audio sample to render submission, synthetic cue source",
+        "ordinaryFrames": 55,
+        "retiredFrames": 4,
+        "retiredApplications": 0,
+        "declaredToleranceMs": 5,
+        "firstOffsetMs": 0.0208333333332682,
+        "maxAbsoluteOffsetMs": 0.02083333333328241,
+        "maxAbsoluteDriftMs": 0.020833333333257542,
+        "outsideTolerance": 0,
+        "physicalOutput": false
+      }
+    ]
+  }
+}

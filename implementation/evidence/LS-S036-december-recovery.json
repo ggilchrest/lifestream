@@ -1,0 +1,199 @@
+{
+  "slice": "LS-S036",
+  "caseIds": [
+    "LS-TEST-042",
+    "LS-TEST-043"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "qualificationScope": "W-11/12 and the recovery portion of QA-03. Disposable local application, SQLite and JSON Worlds. Separate temporary APFS volume for Restic. Controlled schedule time, real local encryption, synthetic identities and in-process desktop fixture. Current and earlier application readback under quarantine.",
+  "checks": [
+    {
+      "command": "node scripts/workspace.mjs check && pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{candidate-snapshot,paired-recovery,desktop-session-control,objects-http,canonical-dispatch,canonical-reconciliation,future-conversation-retention-http,reminder-fanout,reminder-freshness,reminder-apns}.test.ts packages/storage-sqlite/test/rehearsal.test.ts",
+      "evidence": "Build, types, lint and registration. Current journal replay, schema selection, nonrepeatable effects, reminder and controller lifetimes, loss of authority, changed snapshots, stale safety, held approval, rollback and privacy.",
+      "logSha256": "b5a0e14bf942b0ec57158dfc4c89d5f429c4cda7eacfed4fa00a61bcb05d9597",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../PWCE && npm run validate && node --test --test-concurrency=2 test/{paired-state,incident-recovery,urgent-conditions,storage-fairness,storage-domain-parity,storage-publication,sqlite-storage,history-query-compatibility}.test.js",
+      "evidence": "Paired input, offline verification, JSON and SQLite isolation, four domains of replay, crash and conversion parity, expiry, old cursors and attempt identity.",
+      "logSha256": "ceec97222112355811592cee70e04e337489508263a410f589b031564091c644",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../orchestration && node --test --test-concurrency=2 integration/{candidate-backup,paired-manifest,backup-*,secret-rebind,gateway-evidence}.test.mjs",
+      "evidence": "Historical candidate refusal, lock ownership, closed manifest, changed pins, extra or missing components and independent binding checks.",
+      "logSha256": "aac61f5f8a13f797a22ab52d84bd910e9cebb51a0d94226ced8da49bb36277d8",
+      "result": "pass"
+    },
+    {
+      "command": "cd ../orchestration && DRILL_MOUNT=\"$DISPOSABLE_VOLUME\" RESTIC_EXECUTABLE=\"$LOCAL_RESTIC\" RECOVERY_READER_ROOT=\"$COMPATIBLE_ROOT\" node --experimental-transform-types --test integration/paired-recovery.test.mjs",
+      "evidence": "Authenticated temporary application and World. Reject a missing key, wrong repository, switched backend, missing owner, corrupt stage, stale safety and overwrite. Lose publication, recover the named older snapshot, preserve one acknowledgment, remove forgotten content, withhold desktop and previous credentials. Controlled daily, weekly, monthly and expiry checks. No scheduled job installed.",
+      "logSha256": "284c9640dc9223ca323425e516dd4f1ef8a59c9742dd0bdb8594892622e474ca",
+      "result": "pass"
+    }
+  ],
+  "priorResults": [
+    "Initial owner test cases had no independent operation record and the optional delivery plus object ledger was unrecognized. The first readback tried an ordinary HTTP preference GET inside quarantine. Corrected the verification to require the locked route and inspect the projected preference under its original owner.",
+    "The ordinary CLI initially treated the paired option as a file path. Verified required selection on both sides. The paired path check initially searched a file as a directory. Fixed the owner path check.",
+    "A separate after-export corruption trial demonstrated that a newly damaged World file could be inventoried before encryption. Bound the approved bytes to the exporter receipts. The same injection was then refused before sealing a generation.",
+    "A previous non-encrypted temporary filesystem lacked default ACL support. Rechecked on a disposable Linux volume with ACLs. Native Windows namespace handling remains platform-specific."
+  ],
+  "exclusions": [
+    "Live primary ownership and operational schedule, off-machine and independent physical key recovery",
+    "Commercial or personal content, undeclared files, activation, networking outside loopback or credential reinstallation",
+    "Physical desktop, microphone, camera, actual provider delivery, storage service level and Human acceptance"
+  ],
+  "predeclared": {
+    "kind": "isolated-cutover-v1",
+    "createdAt": "2026-12-23T17:45:48.135372+00:00",
+    "profile": "assistant-integrated",
+    "primary": "disposable candidate",
+    "owners": {
+      "composition": "2fc65c0041eee4bb6440ab316b54f380dfbd14a6",
+      "lifestream": "e419ab2502b06988370aac69ae20f45e006999ea",
+      "pwce": "10eac1ec4d7997a2f3e254b2480349f9aff139f4",
+      "lifestreamSpecs": "310167c4cd4e803bc4ffec51ba5ee3a1cf4e6e9a",
+      "pwceSpecs": "7b224a390a60d4d80ec4a99f5df8b5f952e43407"
+    },
+    "references": {
+      "lifestream": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "composition": "fb4be75ecfcd1cac2a4abe3538baf3f60e02d431",
+      "pwce": "6a381fd377d59bd193c25bcaa5d32ddb04109187"
+    },
+    "backend": "sqlite",
+    "secondaryCase": "legacy JSON",
+    "compatibility": [
+      "conversation-delivery-objects/1",
+      "message-reactions-combined/1",
+      "World schema 1"
+    ],
+    "preserve": [
+      "prior checkout",
+      "headless image",
+      "current safety",
+      "existing workspace files"
+    ],
+    "activation": false,
+    "automaticDispatch": false,
+    "failure": "retain candidate and stop at private quarantine"
+  },
+  "runs": [
+    {
+      "backend": "sqlite",
+      "plan": "delivery",
+      "generationId": "bb154b87-c8cb-45c9-be63-5107ae012f05",
+      "snapshotId": "1401d9a9db243a7f471e5f00ec3e297d0c2b383ad56b384b31f5a8f534a5f633",
+      "verified": {
+        "application": {
+          "forgotten": true,
+          "reminder": "acknowledged",
+          "results": 1,
+          "saving": false,
+          "quarantined": true,
+          "freshSignIn": true,
+          "initialAudience": "protected",
+          "deliveries": 0,
+          "objectHeld": true,
+          "desktopHeld": true
+        },
+        "producer": {
+          "attemptIdentity": "same",
+          "initialCalls": 1,
+          "additionalCalls": 0,
+          "incident": "expired",
+          "backend": "sqlite",
+          "quarantined": true
+        }
+      },
+      "ageMs": 86400000,
+      "elapsedMs": 7456,
+      "pending": 2,
+      "objectives": {
+        "maxSnapshotAgeMs": 172800000,
+        "maxRestoreMs": 180000,
+        "ageWithinObjective": true,
+        "restoreWithinObjective": true
+      },
+      "backupMs": 17571,
+      "fullCheck": "full-data-and-owner-readback",
+      "isolatedDrill": true,
+      "physicalCustody": false
+    },
+    {
+      "previousReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "consistency": "same",
+      "generationId": "bb154b87-c8cb-45c9-be63-5107ae012f05",
+      "elapsedMs": 6710,
+      "recoveredReminder": "acknowledged",
+      "desktopHeld": true,
+      "automaticCalls": 0
+    },
+    {
+      "backend": "json",
+      "plan": "combined",
+      "generationId": "b4fcd966-1596-4faa-a484-b312e01d7752",
+      "snapshotId": "2569fcb442c910eb3f87611bf9e3e44a68cba01a76874f33db398013a977fd79",
+      "verified": {
+        "application": {
+          "forgotten": true,
+          "reminder": "acknowledged",
+          "results": 1,
+          "saving": false,
+          "quarantined": true,
+          "freshSignIn": true,
+          "initialAudience": "protected",
+          "deliveries": 0,
+          "objectHeld": false,
+          "desktopHeld": false
+        },
+        "producer": {
+          "attemptIdentity": "same",
+          "initialCalls": 1,
+          "additionalCalls": 0,
+          "incident": "expired",
+          "backend": "json",
+          "quarantined": true
+        }
+      },
+      "ageMs": 0,
+      "elapsedMs": 6379,
+      "pending": 1,
+      "objectives": {
+        "maxSnapshotAgeMs": 172800000,
+        "maxRestoreMs": 180000,
+        "ageWithinObjective": true,
+        "restoreWithinObjective": true
+      },
+      "backupMs": 6677,
+      "fullCheck": "full-data-and-owner-readback",
+      "isolatedDrill": true,
+      "physicalCustody": false
+    }
+  ],
+  "environmentOfDrill": {
+    "image": "temporary APFS sparse volume 384 MiB",
+    "repository": "Restic 0.20.0 arm64",
+    "bottleSha256": "06f0efa7880f0985036e2ae22b3f307475a822ee1b90ea2d7502eab2cf246ed1",
+    "realSchedule": false,
+    "clock": "controlled daily, weekly and monthly deadlines. Measured elapsed durations use a monotonic clock",
+    "limits": "Two days age and three minutes restore are synthetic drill objectives only."
+  },
+  "receiptScope": "The verified test generations and keys were disposable. The generation IDs identify test evidence. No operational backup was created.",
+  "recordedAt": "2026-12-23T17:48:53+00:00",
+  "runId": "LS-S036-recovery-2026-12-23T17:48:53+00:00",
+  "revision": "e419ab2502b06988370aac69ae20f45e006999ea",
+  "specificationRevision": "310167c4cd4e803bc4ffec51ba5ee3a1cf4e6e9a",
+  "producer": "10eac1ec4d7997a2f3e254b2480349f9aff139f4",
+  "producerSpecification": "7b224a390a60d4d80ec4a99f5df8b5f952e43407",
+  "composition": "2fc65c0041eee4bb6440ab316b54f380dfbd14a6",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "Darwin arm64",
+    "chromium": "159.0.8154.113"
+  },
+  "testRegistration": {
+    "rosterLines": 381,
+    "digest": "c289e40a871c2f010b0c08a3624295efd9c38b5cd46ea4bdec1920bf6982c07a"
+  }
+}

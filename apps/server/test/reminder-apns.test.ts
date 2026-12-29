@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
-import { createApns } from '../src/composition/reminder-apns.ts';
+import { apnsNotification,createApns } from '../src/composition/reminder-apns.ts';
 
 test('APNs v1 signs HTTP/2 requests, sends the native action category and retries transient failures', async t => {
   const dir=mkdtempSync(join(tmpdir(),'push-test-'));
@@ -42,6 +42,11 @@ test('APNs v1 signs HTTP/2 requests, sends the native action category and retrie
   assert.deepEqual(second!.body,{aps:{'content-available':1},lifestream:resolved});
   assert.equal(first!.headers[':path'],'/3/device/'+token);
   assert.equal(first!.headers['apns-topic'],config.topic);
+  for(const notice of [first!,second!]){
+    const expiration=Number(notice.headers['apns-expiration']);
+    assert.ok(Number.isSafeInteger(expiration)&&expiration>Math.floor(Date.now()/1000));
+    assert.ok(expiration<=Math.floor(Date.now()/1000)+86400);
+  }
   assert.equal(first!.headers['apns-push-type'],'alert');
   assert.equal(second!.headers['apns-push-type'],'background');
   assert.equal(first!.headers['apns-collapse-id'],second!.headers['apns-collapse-id']);
@@ -52,4 +57,17 @@ test('APNs v1 signs HTTP/2 requests, sends the native action category and retrie
   status=429;assert.equal(await push.send(token,alert,signal),'retry');
   status=410;assert.equal(await push.send(token,alert,signal),'unregistered');
   chmodSync(signingKeyPath,0o644);assert.throws(()=>createApns(config),/Private APNs signing key/);
+});
+
+test('push serialization rejects noncanonical occurrences and never copies extra fields into the operating system alert',()=>{
+  const packet={version:1 as const,kind:'reminder' as const,key:randomUUID()+'/1'};
+  for(const key of ['personal text',randomUUID()+'/0',randomUUID()+'/1/2',randomUUID()+'/01',randomUUID()+'/9007199254740992','AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA/1']){
+    assert.throws(()=>apnsNotification({...packet,key}),/invalid_reminder_push/);
+  }
+  for(const extra of [{title:'private test text'},{deviceToken:'not-a-token'},{owner:randomUUID()},{toJSON:()=>({text:'hidden'})}]){
+    assert.throws(()=>apnsNotification({...packet,...extra}),/invalid_reminder_push/);
+  }
+  const inherited=Object.assign(Object.create({toJSON(){return {text:'not a reminder'};}}),packet);
+  const sent=apnsNotification(inherited);
+  assert.deepEqual(JSON.parse(sent.body).lifestream,packet);
 });

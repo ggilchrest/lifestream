@@ -1,0 +1,1000 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lifestream.dev/contracts/desktop-activity/1.0.0",
+  "title": "Scoped desktop and browser operation admission and current observations",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ActivityRequest"
+    },
+    {
+      "$ref": "#/$defs/ActivityResult"
+    }
+  ],
+  "$defs": {
+    "Target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targetId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "link",
+            "field",
+            "transfer",
+            "submit",
+            "control"
+          ]
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "focused": {
+          "type": "boolean"
+        },
+        "rect": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -10000000,
+            "maximum": 10000000
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "targetId",
+        "kind",
+        "disabled",
+        "label",
+        "focused",
+        "rect"
+      ]
+    },
+    "Page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tabId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "scroll": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "viewport": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Target"
+          },
+          "minItems": 0,
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "tabId",
+        "title",
+        "text",
+        "url",
+        "scroll",
+        "viewport",
+        "targets"
+      ]
+    },
+    "Window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "documentRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "focused": {
+          "type": "boolean"
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "modal": {
+          "type": "boolean"
+        },
+        "geometry": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -10000000,
+            "maximum": 10000000
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "documentRevision",
+        "focused",
+        "dirty",
+        "modal",
+        "geometry",
+        "length",
+        "text"
+      ]
+    },
+    "BrowserObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "capturedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "application": {
+          "const": "browser"
+        },
+        "trust": {
+          "const": "untrustedPageData"
+        },
+        "notice": {
+          "anyOf": [
+            {
+              "enum": [
+                "authenticationNeedsHuman",
+                "dialogNeedsHuman",
+                "popupDenied",
+                "transferDisabled",
+                "sourceUnavailable"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tabId": {
+                "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+              },
+              "selected": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 240
+              }
+            },
+            "required": [
+              "tabId",
+              "selected",
+              "url"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "revision",
+        "capturedAt",
+        "width",
+        "height",
+        "application",
+        "trust",
+        "notice",
+        "page",
+        "tabs"
+      ]
+    },
+    "ComputerObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "capturedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "application": {
+          "const": "editor"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "revision",
+        "capturedAt",
+        "width",
+        "height",
+        "application",
+        "window"
+      ]
+    },
+    "Observation": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BrowserObservation"
+        },
+        {
+          "$ref": "#/$defs/ComputerObservation"
+        }
+      ]
+    },
+    "Confirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effectId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "method": {
+          "const": "POST"
+        }
+      },
+      "required": [
+        "effectId",
+        "revision",
+        "label",
+        "url",
+        "method"
+      ]
+    },
+    "Effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effectId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "status": {
+          "enum": [
+            "committed",
+            "denied",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "effectId",
+        "status"
+      ]
+    },
+    "ActivityRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "begin"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "humanConfirmed": {
+                  "const": true
+                },
+                "surfaceId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 512
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "humanConfirmed",
+                "surfaceId",
+                "origin"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "inspect"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "resolve"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "targetOperationId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                }
+              },
+              "required": [
+                "targetOperationId"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "step"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "taskId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                },
+                "expectedRevision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "action": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Action"
+                }
+              },
+              "required": [
+                "taskId",
+                "expectedRevision",
+                "action"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "approve"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "taskId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                },
+                "effectId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                },
+                "expectedRevision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "humanConfirmed": {
+                  "const": true
+                }
+              },
+              "required": [
+                "taskId",
+                "effectId",
+                "expectedRevision",
+                "humanConfirmed"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "deny"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "taskId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                },
+                "effectId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                },
+                "expectedRevision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "taskId",
+                "effectId",
+                "expectedRevision"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schemaVersion": {
+              "const": "1.0.0"
+            },
+            "operationId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "clientInstanceId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "sessionId": {
+              "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+            },
+            "expectedSessionEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "expectedOwnershipRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "operation": {
+              "const": "stop"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "taskId": {
+                  "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+                }
+              },
+              "required": [
+                "taskId"
+              ]
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "operationId",
+            "clientInstanceId",
+            "sessionId",
+            "expectedSessionEpoch",
+            "expectedOwnershipRevision",
+            "operation",
+            "payload"
+          ]
+        }
+      ]
+    },
+    "Activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "surfaceId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "sourceBindingId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "runId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "processInstanceId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "controlEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mode": {
+          "enum": [
+            "browser",
+            "desktop"
+          ]
+        },
+        "state": {
+          "enum": [
+            "active",
+            "awaitingApproval",
+            "paused",
+            "recoveryRequired",
+            "ended"
+          ]
+        },
+        "stepsRemaining": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirmation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Effect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "taskId",
+        "surfaceId",
+        "sourceBindingId",
+        "sourceRevision",
+        "runId",
+        "processInstanceId",
+        "sessionEpoch",
+        "controlEpoch",
+        "mode",
+        "state",
+        "stepsRemaining",
+        "expiresAt",
+        "observation",
+        "confirmation",
+        "effect"
+      ]
+    },
+    "ActivityResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "operationId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "sessionId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "assistantId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+        },
+        "sessionEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ownershipRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "accepted",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "origins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "offeredSurfaceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "https://lifestream.dev/contracts/desktop-workspace/1.0.0#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 2
+        },
+        "activity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Activity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "operationId",
+        "sessionId",
+        "assistantId",
+        "conversationId",
+        "workspaceId",
+        "sessionEpoch",
+        "ownershipRevision",
+        "status",
+        "origins",
+        "offeredSurfaceIds",
+        "activity",
+        "reason"
+      ]
+    }
+  }
+}

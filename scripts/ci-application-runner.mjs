@@ -27,6 +27,7 @@ async function runFile(file, i, cwd, scratch, timeoutMs, active, typeMode) {
       const env = { ...process.env };
       delete env.NODE_TEST_CONTEXT;
       const child = spawn(process.execPath, ['--test', '--experimental-' + typeMode + '-types',
+        ...(file.endsWith('.test.mjs')?['--experimental-vm-modules']:[]),
         '--test-reporter=spec', '--test-reporter-destination=stdout',
         `--test-reporter=${reporter}`, `--test-reporter-destination=${cases}`, file],
         { cwd, env, detached: process.platform !== 'win32', stdio: ['ignore', fd, fd] });

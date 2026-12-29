@@ -720,11 +720,25 @@ export function createGroundedResearchPort(ports:GroundedResearchPorts):Grounded
       const authority=scoped&&(avoid||priorAvoid&&!ending)?{...scoped,spoilerBoundary:'premise' as const}:scoped;
       if(!authority||!still(input,authority)||authority.mode==='off')return null;
       const issuedVerifierIds=new Set<string>();
-      const historical=!temporal&&!topic.fixedEdition?explicitHistorical(input.userText):undefined;
+      // Invalid or conflicting historical selectors must never be silently
+      // reinterpreted as a request for today's sources.
+      const rawDates=[...input.userText.matchAll(/\b(?:as of|on|at|in|dated)\s+(\d{4}-\d{1,2}-\d{1,2}(?:T[0-9:.Z+-]+)?)/giu)]
+        .map(m=>m[1]!.replace(/\.$/u,''));
+      const selectedDates=rawDates.map(value=>parseResearchHistoricalAt(value));
+      const at=input.historicalAt;
+      if((!topic.fixedEdition && selectedDates.some(time=>time===undefined)) ||
+        at!==undefined&&(!Number.isSafeInteger(at)||at<0||at>Date.now()||selectedDates.some(value=>value!==at)) ||
+        !topic.fixedEdition&&/\bas of\b/iu.test(input.userText)&&new Set(selectedDates).size>1)
+        return {clauses:[],complete:false,gap:'Choose one valid historical date that is not in the future.',
+          isCurrent:()=>still(input,authority),admits:()=>false};
+      const historical:ReturnType<typeof explicitHistorical>=at!==undefined?
+        {at,label:new Date(at).toISOString()}:!temporal&&!topic.fixedEdition?explicitHistorical(input.userText):undefined;
       const savedInput=historical?{...input,historicalAt:historical.at}:input;
       const saved=await ports.readSaved?.(topic,authority,savedInput);
       const historicalBroadYear=historical?.from!==undefined&&/\b(?:history|events|timeline|chronology|what happened|overview|summary|rundown|recap)\b/iu.test(input.userText);
-      const historicalIntervalCovered=!historicalBroadYear||saved?.checkedIntervals?.some(range=>range.from<=historical!.from!&&range.through>=historical!.through!);
+      const checkedIntervals=(saved?.checkedIntervals??[]).filter(range=>Number.isSafeInteger(range.from)&&
+        Number.isSafeInteger(range.through)&&range.from>=0&&range.through>range.from&&range.through<=Date.now());
+      const historicalIntervalCovered=!historicalBroadYear||checkedIntervals.some(range=>range.from<=historical!.from!&&range.through>=historical!.through!);
       if(saved?.isCurrent()&&saved.clauses.every(c=>!c.sourceLineage||semantic?.current())&&saved.clauses.length&&!temporal&&(topic.fixedEdition||historical)&&historicalIntervalCovered){
         const current=()=>still(input,authority)&&saved.isCurrent()&&saved.clauses.every(c=>!c.sourceLineage||semantic?.current());
         const gap=(text:string)=>({clauses:[],complete:false,gap:text,isCurrent:current,admits:()=>false});
@@ -752,7 +766,7 @@ export function createGroundedResearchPort(ports:GroundedResearchPorts):Grounded
       if(temporal&&topic.jurisdiction){
         const through=Date.now(),from=Date.UTC(new Date(through).getUTCFullYear(),0,1);
         let covered=from;
-        for(const range of [...(saved?.checkedIntervals??[])].sort((a,b)=>a.from-b.from)){
+        for(const range of checkedIntervals.sort((a,b)=>a.from-b.from)){
           if(range.from>covered)break;if(range.through>covered&&range.through<=through)covered=range.through;
         }
         const overlap=Number.isSafeInteger(topic.correctionOverlapMs)&&topic.correctionOverlapMs!>=0?Math.min(topic.correctionOverlapMs!,7*86400000):86400000;
@@ -780,7 +794,10 @@ export function createGroundedResearchPort(ports:GroundedResearchPorts):Grounded
       if(!claims.length)return {clauses:[],complete:false,gap:[temporalGap??facetGap??(bounded.length?uncheckedGap:'The admitted or retained evidence does not establish the requested detail.'),renderingGap??'',temporal&&!renderingMissing?(datedEligible?'The eligible dated events were not reached within the bounded verification plan.':'No eligible explicitly dated event was available in the admitted material.'):'',comparison?comparisonGap:''].filter(Boolean).join(' '),isCurrent:()=>still(input,authority),admits:()=>false};
       let savedCurrent:(()=>boolean)|void,finished=false,complete=false,attestedInterval=false,unreliable=false,budgetExpired=false,semanticComplete=false,rejected=false,finalVerdictComplete=false,datedChecked=0;
       const interval=acquisitionInput.interval,providerCoverage=result.coverage,providerIncomplete=sourceIncomplete;
-      const coveredInterval=!!interval&&providerCoverage?.complete===true&&providerCoverage.from===interval.from&&providerCoverage.through===interval.through&&providerCoverage.checkedThrough===interval.through&&providerCoverage.sourceRevisions.length>0&&providerCoverage.sourceRevisions.every(ref=>bounded.some(p=>p.sourceRevisionId===ref));
+      const coveredInterval=!!interval&&providerCoverage?.complete===true&&providerCoverage.from===interval.from&&providerCoverage.through===interval.through&&providerCoverage.checkedThrough===interval.through&&
+        Array.isArray(providerCoverage.sourceRevisions)&&providerCoverage.sourceRevisions.length>0&&
+        new Set(providerCoverage.sourceRevisions).size===providerCoverage.sourceRevisions.length&&
+        providerCoverage.sourceRevisions.every(ref=>bounded.some(p=>p.sourceRevisionId===ref));
       const verified=new Set<string>();
       const data=bounded.map((p,i)=>({index:i,title:p.title,edition:p.edition,locator:p.locator,sourceFamily:p.sourceFamily,text:p.text}));
       const derived=bounded.some(p=>p.rights.render!=='exactFixture');

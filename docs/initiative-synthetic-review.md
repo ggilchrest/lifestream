@@ -55,3 +55,13 @@ One comparison runs at a time. Completed results remain available for ten minute
 Timing adaptation is off by default. In a reviewed Initiative draft, enabling **Adaptation** with a maximum deferral of 1–60 seconds permits one delay after you explicitly dismiss an opening. The next fresh, otherwise eligible opportunity waits before preparation or generation; cooldown, consent, source expiry and budgets still apply. An event that would expire during the delay is discarded. Silence alone creates no timing hint.
 
 Conversation shows the pending adjustment under **Output for this session** after dismissal or refresh. An ordinary reply, **Quiet for this session**, or **Clear temporary mode** removes it. The hint is used once, expires within the existing metadata horizon, and does not survive host restart. Outcome inspection labels its timing plan separately from the observed delivery stage. The adjustment does not change your relationship settings or infer a lasting preference.
+
+## Verify interruptions and linked sessions
+
+A foreground turn preempts optional speech immediately. Sending audio, losing recognition or issuing a privacy control does not establish a reply. An admitted ordinary turn can update the latest observed opening in its own conversation. A failed observation leaves the topic protected and shows a generic warning in session inspection. Ordinary conversation can continue.
+
+The same occurrence remains spent across a handoff, even when a source restamps it. A linked conversation also retains its unanswered topic. A reply to an earlier occurrence cannot clear a later reservation. The ledger checks prior session-based occurrence digests during the retention period. It never stores a second utterance for duplicate checking.
+
+The level-five reference profile allows two openings per rolling hour and eight per rolling day with a twenty-minute gap. More restrictive configured limits still apply. The host reserves capacity before output, checks other reservations again at first emission, then charges from that point. Delayed synthesis cannot use up part of the gap. An unknown result consumes its charge and is never resent.
+
+Run `node --experimental-transform-types --test --test-concurrency=2 apps/server/test/initiative-host.test.ts packages/storage-sqlite/test/initiative-delivery.test.ts` after the build. Use only the synthetic profile. The tests use real local session and storage owners, simulated speech and an injected clock for the rolling windows.

@@ -1,0 +1,734 @@
+{
+  "schemaVersion": "1.0.0",
+  "status": "implementationCompleteVerificationPending",
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-222",
+    "LS-TEST-223",
+    "LS-TEST-224"
+  ],
+  "application": "912ab697b14863c917800985aa58c5dbc6595a56",
+  "typedRevision": "b2830ca2399662ab4e9548520108369ef5c665ea",
+  "widerRun": "912ab697b14863c917800985aa58c5dbc6595a56",
+  "dailyRevision": "912ab697b14863c917800985aa58c5dbc6595a56",
+  "contracts": {
+    "conversation-history": {
+      "schemaId": "https://lifestream.dev/contracts/conversation-history/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "3e999ba50f5181e02322a068bad9d6a66ffdb01263c50e1df284f6d3360cbdd2"
+    },
+    "shell-preferences": {
+      "schemaId": "https://lifestream.dev/contracts/shell-preferences/1.1.0",
+      "schemaVersion": "1.1.0",
+      "digest": "44fae5b9831a1818a9b9e7ff5786b31dcd445ab097d5e036e904314be862b3e3"
+    },
+    "effective-subject": {
+      "schemaId": "https://lifestream.dev/contracts/effective-subject/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "ed098cad970a310a807881ea7a833b96f1c980e8377ee3cfcbdffd68f2bd0cf9"
+    },
+    "desktop-session": {
+      "schemaId": "https://lifestream.dev/contracts/desktop-session/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "5abf1713a62b6402d08b4a4faba9c0e83bf199e13bf55f672421b6b20ccf6ac3"
+    },
+    "conversation-delivery": {
+      "schemaId": "https://lifestream.dev/contracts/conversation-delivery/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "046797a5526b18edd050d80c6d0ad8baa6cb46643bd7e2142249e1f04a406afe"
+    },
+    "desktop-workspace": {
+      "schemaId": "https://lifestream.dev/contracts/desktop-workspace/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "82b20225126359d3c673680149552cdebaec91b2778dfe5df1a9e18052522dbc"
+    },
+    "desktop-activity": {
+      "schemaId": "https://lifestream.dev/contracts/desktop-activity/1.0.0",
+      "schemaVersion": "1.0.0",
+      "digest": "17a0d391fc3a07e44057048805f65b853924623eddec1bf0ecd7c8af5a679b40"
+    }
+  },
+  "documentRetirement": null,
+  "composition": {
+    "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+    "profile": {
+      "profileId": "ubuntu-desktop",
+      "platform": "linux/amd64",
+      "operatingSystem": "Ubuntu 26.04.1",
+      "libc": "glibc 2.43",
+      "baseImage": "lscr.io/linuxserver/webtop@sha256:7ed9d03e0811e81c121b83707ccaf0382b82d617518d276423b7b4dbd016f895",
+      "nodeImage": "mcr.microsoft.com/playwright@sha256:eac9b0a5312cdab40ee8c2429df5bf19bffdccf8f3bf3c42268e173f97541645",
+      "nodeExecutableSha256": "bf9112eb83a827dc9f9c8d19bb7bddcbf00f7b2fedae18fdcaee05406981f20a",
+      "versions": {
+        "webtop": "e3522475-ls18",
+        "selkies": "2.3.1",
+        "pixelFlux": "2.3.1",
+        "pcmFlux": "2.3.1",
+        "xfwm": "4.20.0",
+        "pulseAudio": "17.0",
+        "chromium": "156.0.8078.159",
+        "playwright": "1.59.1",
+        "gtk": "3.24.52",
+        "node": "24.14.1",
+        "guard": "1.0.0",
+        "editor": "1.0.0"
+      },
+      "display": {
+        "backend": "Xvfb",
+        "width": 1024,
+        "height": 720,
+        "framesPerSecond": 30,
+        "isolatedPerSurface": true
+      },
+      "stream": {
+        "transport": "wss",
+        "upstream": "privateUnixSocket",
+        "codec": "h264enc",
+        "nativeClient": "selkies-core.js",
+        "input": "guardOnly",
+        "nativeInput": false,
+        "recording": false,
+        "clipboard": false,
+        "fileTransfer": false
+      }
+    },
+    "pins": {
+      "desktop-session": {
+        "schemaId": "https://lifestream.dev/contracts/desktop-session/1.0.0",
+        "schemaVersion": "1.0.0",
+        "digest": "5abf1713a62b6402d08b4a4faba9c0e83bf199e13bf55f672421b6b20ccf6ac3"
+      },
+      "desktop-workspace": {
+        "schemaId": "https://lifestream.dev/contracts/desktop-workspace/1.0.0",
+        "schemaVersion": "1.0.0",
+        "digest": "82b20225126359d3c673680149552cdebaec91b2778dfe5df1a9e18052522dbc"
+      }
+    },
+    "sha256": {
+      "Dockerfile": "8011a40b0f0524dec34baa73e58e176d3af909157ec63f94220d13567600f8cb",
+      "host/main.mjs": "9d8088838fcc6e064fedb2ae50300a4fa7c22840ba171a62cab90eb234d5c652",
+      "host/driver.mjs": "b14e06bbd9c4d1cce62829fc113fae7986312627c4e93eef5601bd724edd0252",
+      "host/guard.mjs": "ced1a53d576c7c484bb1340b5e1dfb1cfa88987a0fe13e064d1fabb243fc064e",
+      "host/editor.py": "7c4ebce336bd20cc45e0b62ba634ded0dd219a4f3154c6696901afcc3ee30295",
+      "host/browser.mjs": "1aef6a43813533ef307fe2efdb2ef63c3accb3440035293cf5c63f2b9db97f7e",
+      "host/tunnel.mjs": "b610d511de5ab3090f075cfdcbde57ff5dc70fc10ba30d0c6a143b63c297235f",
+      "edge.mjs": "8d479bb6f4e47d07cc6206767b43b632269fff45c3445bf3bb8381ef7e410dfd",
+      "contract-lock.json": "8eb5aa911b8de3d9062f445cfe02420241f57b550c246b855620ec1a7369ed7d"
+    },
+    "startedAt": "2026-12-24T00:23:19.669318+00:00",
+    "hostInputs": {
+      "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+      "lifestream": "3d4baa1b61dde773aaeda17393579cc754866a17",
+      "lifestreamSpecs": "4ef6412e1fcdae67d5b99328257fb067c7d6c0f8",
+      "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "hostReadback": {
+      "container": "ready",
+      "display": "ready",
+      "source": "ready",
+      "stream": "ready",
+      "guard": "ready",
+      "audio": "ready",
+      "saveStorage": "ready",
+      "bridge": "ready",
+      "reasonCodes": []
+    },
+    "startupInputs": {
+      "at": "2026-12-24T14:00:37.885671+00:00",
+      "revisions": {
+        "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "lifestream": "912ab697b14863c917800985aa58c5dbc6595a56",
+        "lifestreamSpecs": "0f865050e771b1dc53e239a4238de8e393c256aa",
+        "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      }
+    },
+    "joinedInputs": {
+      "at": "2026-12-24T13:56:52.181203+00:00",
+      "revisions": {
+        "composition": "8e2377224e0c78b77393ce054264b008ed6f6ed8",
+        "lifestream": "912ab697b14863c917800985aa58c5dbc6595a56",
+        "lifestreamSpecs": "0f865050e771b1dc53e239a4238de8e393c256aa",
+        "pwce": "de7be6ac3c8bd613f0b5170484003a028c987dff",
+        "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+      }
+    },
+    "checks": {
+      "q11-joined": {
+        "tests": 8,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 1,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "f4903502abb2a2090b4a73be48ecd46c1734c532ee626e7930e84e7c5ce70b86"
+      },
+      "q3-desktop-final-b": {
+        "tests": 22,
+        "pass": 21,
+        "fail": 0,
+        "skipped": 1,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "965f300d674db0a39e20d4797624935adbb38adf7e4a473b4e011ba318ac00c4"
+      },
+      "q11-launch": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "sha256": "87a6f8c046843ea2c4792ab25db56313f785108cb833e228b1f32d9494800f9a"
+      }
+    },
+    "scope": "One isolated synthetic site and one managed local editor. Software decoding and CPU emulation on loopback. Control requires a separate grant. No clipboard, file transfer, remote sites or deployment.",
+    "commands": [
+      "npm test",
+      "node qualify.mjs IMAGE",
+      "node qualify-editor.mjs IMAGE",
+      "node qualify-failures.mjs IMAGE",
+      "node --experimental-transform-types --test deployment/desktop/test/launcher.test.mjs",
+      "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/desktop-session-browser.test.mjs"
+    ],
+    "optIns": "Explicit local image, separate fixture volume, reviewed test host module and installed Chrome. The launcher runs separately. Motion and narration have independent workloads."
+  },
+  "journeys": [
+    {
+      "number": 1,
+      "name": "Ordinary member and saved chat",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q11-full-daily": [
+          {
+            "check": "ordinary member sends, deliberately starts and stops voice, finds an older message and resumes the restored chat",
+            "durationMs": 28345.021
+          },
+          {
+            "check": "narrow chat search stays usable outside its hidden drawer and hides matches on protection",
+            "durationMs": 17720.629
+          },
+          {
+            "check": "a stalled playback clock leaves the microphone off and text chat usable",
+            "durationMs": 17585.735
+          },
+          {
+            "check": "Stop before the first word shows one interruption in the original chat and the next reply once",
+            "durationMs": 21356.969
+          }
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "name": "Activity tabs, narrow layouts and actual fullscreen",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q11-full-daily": [
+          {
+            "check": "native activity tabs keep one renderer, preserve drafts and have a distinct expanded fallback if fullscreen is denied",
+            "durationMs": 15568.605
+          },
+          {
+            "check": "real fullscreen keeps both account labels and a keyboard route back, then restores the original geometry and focus",
+            "durationMs": 13964.675
+          },
+          {
+            "check": "ending an activity keeps following the latest reply as chat fills the visible pane",
+            "durationMs": 17765.295
+          }
+        ]
+      }
+    },
+    {
+      "number": 3,
+      "name": "One controller, handback, edits and late work",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q11-joined": [
+          {
+            "check": "real native viewer over a private TLS edge supports scoped takeover, independent renewal, transfer and display withdrawal",
+            "durationMs": 37649.657
+          },
+          {
+            "check": "an explicit browser task follows a link, re-observes a human edit and requires a fresh submission approval",
+            "durationMs": 27769.487
+          },
+          {
+            "check": "Daily chat controls the visible browser with the admitted tool and checks its result",
+            "durationMs": 26383.788
+          },
+          {
+            "check": "Daily chat controls the visible desktop with the admitted tool and checks its result",
+            "durationMs": 31679.97
+          }
+        ],
+        "q12-typed": [
+          {
+            "check": "two signed-in observers cannot inject native controls, approved transfer fences the old route and disconnect pauses",
+            "durationMs": 1462.621
+          }
+        ]
+      }
+    },
+    {
+      "number": 4,
+      "name": "Acting account, review, correction and return",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q11-joined": [
+          {
+            "check": "an administrator uses the account holder’s running Desktop, withholds both old views and returns to the original chat",
+            "durationMs": 31449.394
+          }
+        ],
+        "q11-full-daily": [
+          {
+            "check": "two tabs bind the same effective user, the other sign-in remains separate and Return restores the exact chat",
+            "durationMs": 16100.681
+          }
+        ],
+        "q12-typed": [
+          {
+            "check": "acting setup, candidate review, conflict, correction, suppression and forgetting are attributed and revision guarded",
+            "durationMs": 1630.131
+          },
+          {
+            "check": "message and memory evidence contains only opaque references and the authenticated acting pair",
+            "durationMs": 1762.067
+          }
+        ]
+      }
+    },
+    {
+      "number": 5,
+      "name": "Restricted administration and revocation",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q12-typed": [
+          {
+            "check": "installation roles are distinct from Assistant management and survive reopening the same authority owner",
+            "durationMs": 1662.738
+          },
+          {
+            "check": "target disable retires the session context and invalidates the prior generation before any further private read",
+            "durationMs": 911.973
+          },
+          {
+            "check": "a role-scoped acting viewer blanks on return and cannot use the former operation receipt",
+            "durationMs": 1033.633
+          },
+          {
+            "check": "leaving the acting generation makes a prior approval unusable even when the same target is selected again",
+            "durationMs": 1020.968
+          }
+        ]
+      }
+    },
+    {
+      "number": 6,
+      "name": "Revision conflict, lost result and route restoration",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q11-full-daily": [
+          {
+            "check": "a concurrent edit cannot be overwritten and a lost response to a draft write does not repeat it",
+            "durationMs": 8328.253
+          },
+          {
+            "check": "carry a populated older installation through the delivery migration and route rollback, preserving newer decisions",
+            "durationMs": 20753.608
+          },
+          {
+            "check": "browser navigation never asks for fresh workspace data after pagehide",
+            "durationMs": 15567.919
+          },
+          {
+            "check": "retiring Daily prevents new owner requests and discards the last pending response",
+            "durationMs": 5820.358
+          }
+        ]
+      }
+    },
+    {
+      "number": 7,
+      "name": "Recreation, owner loss, audio interruption and degraded display",
+      "scope": "Controlled software and public routes",
+      "coverage": {
+        "q11-joined": [
+          {
+            "check": "real viewer handles blocked sound, decoder loss and a cut media proxy without a stuck owner",
+            "durationMs": 26167.047
+          },
+          {
+            "check": "an interrupted desktop sound owner leaves the picture and control current and reconnects only on request",
+            "durationMs": 34528.787
+          }
+        ],
+        "q3-desktop-final-b": [
+          {
+            "check": "isolatedDisplayAndGuard"
+          },
+          {
+            "check": "singleWriter"
+          },
+          {
+            "check": "boundedBrowserAndPendingSubmission"
+          },
+          {
+            "check": "handoffAndOneCommittedSubmission"
+          },
+          {
+            "check": "heldKeyReleasedAndExpiredOwnerFenced"
+          },
+          {
+            "check": "differentOwnerIsolation"
+          },
+          {
+            "check": "recreated"
+          },
+          {
+            "check": "rollbackCopy"
+          },
+          {
+            "check": "pointerScrollKeySelectionAndReopenedFile"
+          },
+          {
+            "check": "changedFocusNoInput"
+          },
+          {
+            "check": "unexpectedModalNoInput"
+          },
+          {
+            "check": "sameExtentPreservesController"
+          },
+          {
+            "check": "resizedSourceRetiredAndFreshGrantRequired"
+          },
+          {
+            "check": "rapidResizeReleasesModifierAndRejectsOldKeyboard"
+          },
+          {
+            "check": "audioLossSeparateFromDisplay"
+          },
+          {
+            "check": "boundedStorageExhaustion"
+          },
+          {
+            "check": "missingGuardRequiresRecovery"
+          },
+          {
+            "check": "missingDisplayRequiresRecovery"
+          }
+        ]
+      }
+    }
+  ],
+  "settings": {
+    "families": 31,
+    "targets": [
+      {
+        "row": 1,
+        "owner": "profile",
+        "destination": "profile",
+        "renderMs": 123.693667
+      },
+      {
+        "row": 2,
+        "owner": "voiceCandidates",
+        "destination": "voice",
+        "renderMs": 732.108084
+      },
+      {
+        "row": 3,
+        "owner": "cues",
+        "destination": "voice",
+        "renderMs": 134.905625
+      },
+      {
+        "row": 4,
+        "owner": "personalProfile",
+        "destination": "person",
+        "renderMs": 107.193792
+      },
+      {
+        "row": 5,
+        "owner": "relationshipSetup",
+        "destination": "relationship",
+        "renderMs": 125.920666
+      },
+      {
+        "row": 6,
+        "owner": "intake",
+        "destination": "intake",
+        "renderMs": 114.932583
+      },
+      {
+        "row": 7,
+        "owner": "records",
+        "destination": "records",
+        "renderMs": 125.2485
+      },
+      {
+        "row": 8,
+        "owner": "replyPreferences",
+        "destination": "settings",
+        "renderMs": 522.036417
+      },
+      {
+        "row": 9,
+        "owner": "inspection",
+        "destination": "settings",
+        "renderMs": 100.902375
+      },
+      {
+        "row": 10,
+        "owner": "initiativePolicy",
+        "destination": "initiative",
+        "renderMs": 173.656625
+      },
+      {
+        "row": 11,
+        "owner": "discoveryPolicy",
+        "destination": "discovery",
+        "renderMs": 558.896333
+      },
+      {
+        "row": 12,
+        "owner": "learning",
+        "destination": "discovery",
+        "renderMs": 187.5405
+      },
+      {
+        "row": 13,
+        "owner": "insights",
+        "destination": "insights",
+        "renderMs": 190.949708
+      },
+      {
+        "row": 14,
+        "owner": "experiments",
+        "destination": "lab",
+        "renderMs": 129.591125
+      },
+      {
+        "row": 15,
+        "owner": "datasets",
+        "destination": "readiness",
+        "renderMs": 123.411042
+      },
+      {
+        "row": 16,
+        "owner": "recovery",
+        "destination": "privacy",
+        "renderMs": 166.951541
+      },
+      {
+        "row": 17,
+        "owner": "session",
+        "destination": "session",
+        "renderMs": 603.807708
+      },
+      {
+        "row": 18,
+        "owner": "device",
+        "destination": "session",
+        "renderMs": 133.312625
+      },
+      {
+        "row": 19,
+        "owner": "sessionDefinition",
+        "destination": "session",
+        "renderMs": 127.326792
+      },
+      {
+        "row": 20,
+        "owner": "handoff",
+        "destination": "session",
+        "renderMs": 389.977625
+      },
+      {
+        "row": 21,
+        "owner": "account",
+        "destination": "account",
+        "renderMs": 536.957125
+      },
+      {
+        "row": 22,
+        "owner": "memoryHistory",
+        "destination": "memory",
+        "renderMs": 173.00325
+      },
+      {
+        "row": 22,
+        "owner": "adaptations",
+        "destination": "adaptations",
+        "renderMs": 139.233333
+      },
+      {
+        "row": 23,
+        "owner": "memory",
+        "destination": "conversation",
+        "renderMs": 154.5555
+      },
+      {
+        "row": 24,
+        "owner": "conversation",
+        "destination": "conversation",
+        "renderMs": 497.810542
+      },
+      {
+        "row": 25,
+        "owner": "initiative",
+        "destination": "conversation",
+        "renderMs": 141.647542
+      },
+      {
+        "row": 26,
+        "owner": "camera",
+        "destination": "conversation",
+        "renderMs": 507.286625
+      },
+      {
+        "row": 27,
+        "owner": "notifications",
+        "destination": "conversation",
+        "renderMs": 127.97775
+      },
+      {
+        "row": 28,
+        "owner": "connections",
+        "destination": "conversation",
+        "renderMs": 136.255125
+      },
+      {
+        "row": 29,
+        "owner": "capabilities",
+        "destination": "capabilities",
+        "renderMs": 136.718375
+      },
+      {
+        "row": 30,
+        "owner": "people",
+        "destination": "people",
+        "renderMs": 143.737583
+      },
+      {
+        "row": 30,
+        "owner": "skills",
+        "destination": "skills",
+        "renderMs": 110.37775
+      },
+      {
+        "row": 30,
+        "owner": "proposals",
+        "destination": "proposals",
+        "renderMs": 114.579625
+      },
+      {
+        "row": 31,
+        "owner": "memoryJobRetry",
+        "destination": "discovery",
+        "renderMs": 100.687416
+      }
+    ],
+    "links": [
+      {
+        "destination": "profile",
+        "renderMs": 424.425375
+      },
+      {
+        "destination": "voice",
+        "renderMs": 413.3265
+      },
+      {
+        "destination": "person",
+        "renderMs": 440.396958
+      },
+      {
+        "destination": "relationship",
+        "renderMs": 420.881708
+      },
+      {
+        "destination": "intake",
+        "renderMs": 725.672667
+      },
+      {
+        "destination": "records",
+        "renderMs": 615.281583
+      },
+      {
+        "destination": "settings",
+        "renderMs": 433.676833
+      },
+      {
+        "destination": "initiative",
+        "renderMs": 512.762667
+      },
+      {
+        "destination": "discovery",
+        "renderMs": 455.584583
+      },
+      {
+        "destination": "insights",
+        "renderMs": 522.251083
+      },
+      {
+        "destination": "lab",
+        "renderMs": 703.1415
+      },
+      {
+        "destination": "readiness",
+        "renderMs": 830.322542
+      },
+      {
+        "destination": "privacy",
+        "renderMs": 493.155166
+      },
+      {
+        "destination": "session",
+        "renderMs": 439.084208
+      },
+      {
+        "destination": "account",
+        "renderMs": 451.747375
+      },
+      {
+        "destination": "memory",
+        "renderMs": 414.729708
+      },
+      {
+        "destination": "adaptations",
+        "renderMs": 413.8905
+      },
+      {
+        "destination": "conversation",
+        "renderMs": 407.582875
+      },
+      {
+        "destination": "capabilities",
+        "renderMs": 407.52875
+      },
+      {
+        "destination": "people",
+        "renderMs": 405.796459
+      },
+      {
+        "destination": "skills",
+        "renderMs": 413.917834
+      },
+      {
+        "destination": "proposals",
+        "renderMs": 752.603167
+      }
+    ]
+  },
+  "limits": [
+    "The seven journeys combine relevant browser, API and host observations. Each component keeps its own revision and scope. No one result establishes acceptance of all layers.",
+    "Only synthetic cases and public interfaces. No claim for a stable LAN, production environment, external effects, assistive technology, real microphone, human listening or field hardware.",
+    "Previous client and device decisions are preserved. No new acceptance or change to the default entry point."
+  ],
+  "humanAcceptance": false,
+  "deployment": false
+}

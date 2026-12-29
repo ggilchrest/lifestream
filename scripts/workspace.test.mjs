@@ -298,3 +298,30 @@ test("prospective receipt qualification binds to the preserved legacy bytes", ()
   assert.equal(validQualification({ ...good, supersedesSha256: "0".repeat(64) }, "LS-S052", legacy), false);
   assert.equal(validQualification({ ...good, sourceRepository: "ggilchrest/lifestream-specs" }, "LS-S052", legacy), false);
 });
+
+test("batched proof retains binary equality, large inputs and index-only changes across groups",t=>{
+  const f=repositories(t);
+  const paths=Array.from({length:70},(_,i)=>"fixtures/part-"+i+".bin");
+  for(const [i,path] of paths.entries())put(f.root,path,"part "+i+"\n");
+  const chosen=paths.at(-1);
+  const bytes=Buffer.alloc(1_100_000,10);
+  bytes[1]=0;bytes[2]=255;
+  writeFileSync(join(f.root,chosen),bytes);
+  f.publicSource=save(f.root,"synthetic binary and large source");
+  const {requirement}=qualify(f,"LS-S052",{change:receipt=>{
+    receipt.qualification.sourceArtifacts=paths.map(path=>artifact(f.root,path));
+  }});
+  const verify=()=>prerequisiteErrors(f.root,"LS-S052",requirement);
+  put(f.root,"unrelated.txt","preserve unrelated changes\n");
+  assert.deepEqual(verify(),[]);
+  put(f.root,chosen,"changed in index");
+  runGit(f.root,"add","--",chosen);
+  writeFileSync(join(f.root,chosen),bytes);
+  assert.match(verify().join("\n"),/uncommitted or modified/);
+  runGit(f.root,"restore","--staged","--",chosen);
+  assert.deepEqual(verify(),[]);
+  bytes[bytes.length-1]=0;
+  writeFileSync(join(f.root,chosen),bytes);
+  save(f.root,"different final byte");
+  assert.match(verify().join("\n"),/effective input changed/);
+});

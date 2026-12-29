@@ -1,0 +1,58 @@
+{
+  "claim": "personal phone chat choices and access on an isolated test service",
+  "status": "implementationCompleteVerificationPending",
+  "owner": "LS-S062",
+  "caseIds": [
+    "LS-TEST-080",
+    "LS-TEST-086"
+  ],
+  "testedAt": "2026-12-25T07:54:29.854316+00:00",
+  "current": "2bd8d19244a42a8785b669d8028fc8f5cf99c2db",
+  "matchedServer": "068d9029348697b61bd4890f236623659e7d8966",
+  "previous": "fc0a8eec6dc294a3b2005e842ea33ef33df43b59",
+  "specification": "e983f31507aaf93ef0169c2a6d971cf225836494",
+  "platform": "macOS arm64, Xcode 27.0, iOS 27 simulator, Node 24.14.1, isolated Chrome, generated nonpersonal appearance fixtures",
+  "evidenceClass": "Local software. Disposable test account with independent sign-ins.",
+  "observed": [
+    "The unsigned app could not read saved credentials in the simulator. A build signed only for simulator execution reached sign-in. An initial missing generated project file was supplied from the matching staged package before building.",
+    "Before the fix, the phone requested audio on sign-in and a text-only host refused it. An explicit Start is now the only phone action that requests audio mode. Stop and authority changes during admission did not start capture in the test double.",
+    "The renderer gate previously accepted a mismatched declaration on an experimental build. Excluded before installation. The updated checker refused that exact input and passed all 16 asset tests.",
+    "An ordinary member could open a chat on desktop but saw no Assistant in the administrative list. Private phone chat selection now returns only active permitted names and identifiers. Locked, stale and revoked requests were refused. The administrator directory stayed empty for this member.",
+    "An earlier unselected headless Chromium binary was absent. The installed browser passed the email case, and the complete chosen mobile group passed 12/12. The Swift suite passed 436/436. The final focused startup and integration suites passed 8/8.",
+    "The independently authenticated desktop sent one question. The simulator reopened it on the same private account and sent the next question. After a fresh read, the desktop showed two questions and exactly two replies. The first render after reload was empty while the read was pending. The draft was absent from the saved transcript.",
+    "Earlier simulator test operations needed corrections to the field clearing, picker selection and accessibility snapshot. The full control returned after a late initial appearance, and a default saved title is now distinct from starting a new chat. The simulator restored both messages after replacing the app in place without first removing it."
+  ],
+  "outstanding": [
+    "A foreground return lost the unsent draft in the simulator. Both initial and delayed read checks failed. Follow-up belongs to the native lifecycle.",
+    "No physical installation, real account, live capture, real push, external service, perceptual approval, hardware timing, release or new Human acceptance."
+  ],
+  "commands": [
+    "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/ios/test/{chat-startup,integration}.test.mjs",
+    "swift test --package-path apps/ios/native --jobs 3",
+    "node --experimental-transform-types --test apps/ios/test/release-assets.test.mjs",
+    "Build and inspect the sample catalog with docs/ios-build-checklist.md. Only use a disposable simulator for this test.",
+    "See docs/ios-current-project.md for the two-session steps."
+  ],
+  "logHashes": {
+    "member-dir-red": "77042e10b82e1b989e631c115d66156514b8931e146cd8e1842431c3e7b3943b",
+    "member-swift-red": "1160738a774cf950a4e197656186ab39fd050d20affee7455a3a94f379833856",
+    "member-revoke-red": "753eba42002b8ab17ab7841045ae7cd772400bc5f5b05b1adac497cb78ed3fad",
+    "text-start-red": "e9859fae963a14df46207a814f933517e86d9740d3dd4974392e8a3ef68b7953",
+    "assets-gate-negative": "0ae4448b9d101b66e58617adbe018d90b12901ed58b3867c075b3dbe174d15b9",
+    "reject-wrong-manifest": "f09ce10936e11a21245049ffce0052c845baf131e9bb8e3bf6bb11a38d6350f2",
+    "assets-gate-positive": "bc2415cfd21cb8f80a71d663287a89bc96756b3e2c9367a15b721ebed650755f",
+    "phone-first-pass": "c8dfef29ffea52019caaf7f3410731283fcd51a3cef09ab369aacda416f39089",
+    "member-swift-1": "2a390d9c18dbb4d3ecc18fdbe249bd7e53e1a4477a7a27a65d8c208a4814aacd",
+    "member-all-2": "8b39026fff3de683875a70499e8e92d5ebad9ade9f1205d3b1a01eb48f73914b",
+    "picker-return-red": "fb21d92a739633f06904d26f8840d2b50c1db4ff7b55b8854fdc49470fb143c0",
+    "picker-return-after": "43eb5766a03e1880da5a3f5c7353606ab8ce309542b965bfbe35f7746cf9f405",
+    "five-integration": "9deaa788914a78dd35820f9abe1d40601e8dcb25bbe6012f48cf6a0c83a7cab8",
+    "reopen-three3": "219e77a5012098dde5f06a2321387e3583eae2fcbcc668c8c9ae1ef67b9f6f77",
+    "reply-three": "896fa4c3031a9bf1d717e5597e594270ab3796a0146d526b1245159866619d0b",
+    "reopen-update-5": "5b35eaa2e803ff573666c30187fb5844e4f20948260b9eeb0d13a3d84a9297c5",
+    "draft-five": "f36b32bc81fedf3c2699273bd04d333081f6fd35d42a6f317ec963de85a414ab",
+    "return-five": "118254a6f13870e052b0efe51b1fc8fd67d18aa673549e0402732d64a6c70422"
+  },
+  "signing": "Simulator local execution only. No device signing claim.",
+  "humanAcceptance": false
+}

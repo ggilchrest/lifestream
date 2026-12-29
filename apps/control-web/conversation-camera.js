@@ -10,6 +10,9 @@ const reasons = {
   provider_unavailable: 'Visual interpretation is unavailable.',
   capture_unconfigured: 'A browser camera source and capture broker are not configured.'
 };
+const failureMessage = error => error?.code==='clock_uncertain'||error?.code==='clock_challenge_invalid'
+  ? 'Camera off. Could not confirm camera timing. Check again, then choose whether to enable the camera.'
+  : error?.message || 'Camera off. Check availability again.';
 const finite = value => Number.isFinite(value) && value >= 0;
 const revision = value => Number.isSafeInteger(value) && value >= 0;
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value);
@@ -39,7 +42,7 @@ export class ConversationCamera {
     Object.assign(this, {api, scope, visible, capture, onState, now, newId, schedule, cancel});
     this.generation = 0;
     this.clockId = newId();
-    this.snapshot = {phase:'off', message:'Camera off. Check availability before enabling it.', source:'No camera source configured', purpose:PURPOSE, captureActive:false, currentObservationUsable:false, available:false};
+    this.snapshot = {phase:'off', message:'Camera off. Check availability before enabling it.', source:'No camera source configured', purpose:PURPOSE, captureActive:false, interpreting:false, currentObservationUsable:false, available:false};
     this.emit();
   }
 
@@ -54,14 +57,18 @@ export class ConversationCamera {
   }
   async negotiate(scope) {
     const sent = this.now();
-    const value = await this.post(scope, 'capabilities', {supportedVersions:[VERSION]});
+    const browser=this.capture?.browserSource===true;
+    const reply=await this.post(scope,browser?'browser-source':'capabilities',{supportedVersions:[VERSION]});
+    const value=browser?reply?.capabilities:reply;
     const received = this.now(), n = value?.negotiation;
     if (!supportedEnvelope(value) || !revision(value?.camera?.revision)) throw Error('The service returned an unsupported camera response. Text and audio remain available.');
     const valid = value.available === true && n?.profile === PROFILE && n.selectedVersion === VERSION &&
       n.implemented === true && n.configured === true && n.providerConnected === true && n.sourceConnected === true &&
       n.mediaTypes?.some(type => ['image/jpeg','image/png'].includes(type)) && uuid(n.challenge?.id) &&
       finite(n.challenge.hostSentMonotonicMs) && finite(n.bounds?.leaseTtlMs) && n.bounds.leaseTtlMs > 0 && n.bounds.leaseTtlMs <= 60000;
-    return {value, sent, received, valid};
+    if(!finite(sent)||!finite(received)||received<sent)throw Error('Camera clock changed. Check availability again.');
+    const source=valid&&browser?this.capture.inspect(reply.source,scope):null;
+    return {value,sent,received,valid,source};
   }
   unavailable(result) {
     const reason = !result.valid ? result.value.reason ?? 'unsupported' : 'capture_unconfigured';
@@ -81,9 +88,11 @@ export class ConversationCamera {
       const result = await this.negotiate(scope);
       if (!this.current(scope, generation)) return;
       if (!result.valid || !this.capture) return this.unavailable(result);
-      this.emit({phase:'off', available:true, negotiated:VERSION, source:this.capture.sourceLabel,
+      this.reviewed=result.source;
+      this.emit({phase:'off', available:true, negotiated:VERSION, source:result.source?.label??this.capture.sourceLabel,
+        interpretation:result.source?.interpretation,
         message:'Camera off. Enable camera to request permission for this session.'});
-    } catch (error) { if (generation === this.generation) this.emit({phase:'unavailable', available:false, message:error.message}); }
+    } catch (error) { if (generation === this.generation) this.emit({phase:'unavailable', available:false, message:failureMessage(error)}); }
     finally { if (generation === this.generation) { this.operation = null; this.emit(); } }
   }
   async enable() {
@@ -101,7 +110,8 @@ export class ConversationCamera {
       const probe = await this.negotiate(scope);
       if (!this.current(scope, generation)) return;
       if (!probe.valid || !this.capture) return this.unavailable(probe);
-      prepared = await this.capture.prepare({scope, negotiation:probe.value.negotiation, signal:this.abort.signal});
+      if(this.capture.browserSource&&(!this.reviewed||!this.capture.matches(this.reviewed,probe.source)))throw Error('Camera source changed. Review it again.');
+      prepared = await this.capture.prepare({scope,source:probe.source,negotiation:probe.value.negotiation,signal:this.abort.signal});
       if (!this.current(scope, generation)) return;
       if (!prepared || typeof prepared.start !== 'function' || typeof prepared.release !== 'function') throw Error('Camera source preparation is unavailable.');
       this.prepared = prepared;
@@ -110,25 +120,33 @@ export class ConversationCamera {
       const ready = await this.negotiate(scope);
       if (!this.current(scope, generation)) return;
       if (!ready.valid) throw Error(reasons[ready.value.reason] ?? 'Camera became unavailable.');
+      if(this.capture.browserSource&&!this.capture.matches(this.reviewed,ready.source))throw Error('Camera source changed. Review it again.');
       granted = (await this.command(scope, 'enable', ready)).camera;
       if (!this.current(scope, generation)) return;
       this.acceptLease(scope, granted, ready, generation);
       const running = await prepared.start({scope, lease:granted, negotiation:ready.value.negotiation,
         endpointClockId:this.clockId, signal:this.abort.signal,api:this.api,localExpiresMonotonicMs:this.lease.expires,
-        isCurrent:() => this.current(scope,generation),
+        isCurrent:() => this.current(scope,generation)&&this.live(this.lease),
+        onInterpretation:active=>{
+          if(this.current(scope,generation)&&this.live(this.lease))this.emit({interpreting:active===true});
+        },
         onObservation:value => {
-          if (!this.current(scope,generation) || !this.lease) return;
+          if (!this.current(scope,generation) || !this.live(this.lease)) return;
           const usable = value.currentObservationUsable === true;
           this.emit({currentObservationUsable:usable,message:usable ? 'Camera capturing. A current visual observation is available.' : 'Camera capturing. No current visual observation has been confirmed.'});
         },
         onEnded:message => { if (this.current(scope, generation)) void this.stop(message || 'Camera source disconnected. Enable it again to retry.'); }});
-      if (!this.current(scope, generation) || !this.lease) { stopHandle(running); return; }
+      if (!this.current(scope, generation) || !this.live(this.lease)) {
+        stopHandle(running);
+        if(generation===this.generation)await this.stop('Camera authorization expired while starting. Enable again to retry.');
+        return;
+      }
       if (!running || typeof running.stop !== 'function') throw Error('Camera source did not start.');
       this.running = running;
       this.emit({phase:'capturing', source:prepared.sourceLabel ?? this.capture.sourceLabel,
         captureActive:true, currentObservationUsable:false, message:'Camera capturing. No current visual observation has been confirmed.'});
     } catch (error) {
-      if (generation === this.generation) await this.stop(error.message);
+      if (generation === this.generation) await this.stop(failureMessage(error));
     } finally {
       if (generation !== this.generation || !this.lease) {
         if (this.prepared === prepared) this.prepared = null;
@@ -162,15 +180,19 @@ export class ConversationCamera {
     this.cancel(this.timer);
     this.timer = this.schedule(() => this.tick(), Math.min(250, expires - this.now()));
   }
+  live(lease) {
+    const now=this.now();
+    return !!lease&&lease===this.lease&&lease.generation===this.generation&&finite(now)&&now>=this.lastTick&&now<lease.expires;
+  }
   tick() {
     const lease = this.lease;
     if (!lease) return;
     const now = this.now();
     if (!this.current(lease.scope, lease.generation)) return void this.stop('Camera stopped because the session or foreground changed.');
-    if (now < this.lastTick || now >= lease.expires) return void this.stop('Camera lease expired. Enable camera again to continue.');
+    if (!finite(now) || now < this.lastTick || now >= lease.expires) return void this.stop('Camera lease expired. Enable camera again to continue.');
     this.lastTick = now;
     if (this.running?.tracks?.some(track => track.readyState === 'ended')) return void this.stop('Camera permission or source was lost. Enable it again to retry.');
-    if (now >= lease.renewAt && !this.renewing) void this.renew(lease);
+    if (this.running && now >= lease.renewAt && !this.renewing) void this.renew(lease);
     this.timer = this.schedule(() => this.tick(), Math.min(250, lease.expires - now));
   }
   async renew(lease) {
@@ -181,14 +203,21 @@ export class ConversationCamera {
       this.running?.suspend?.();
       this.emit({currentObservationUsable:false,message:'Camera capturing. Refreshing session authorization…'});
       const ready = await this.negotiate(lease.scope);
-      if (this.lease !== lease || !this.current(lease.scope, lease.generation)) return;
+      if(this.lease!==lease)return;
+      if(!this.current(lease.scope,lease.generation)||!this.live(lease))throw Error('Camera authorization expired before renewal.');
+      if(this.capture.browserSource&&!this.capture.matches(this.reviewed,ready.source))throw Error('Camera source changed. Review it again.');
       if (!ready.valid || ready.value.camera.leaseId !== lease.camera.leaseId) throw Error('Camera authorization is no longer current.');
       const camera = (await this.command(lease.scope, 'renew', ready, lease.camera)).camera;
       if (this.lease !== lease || !this.current(lease.scope, lease.generation)) { void this.withdraw(lease.scope, camera); return; }
-      this.acceptLease(lease.scope, camera, ready, lease.generation);
-      await this.running?.renew?.({lease:camera, negotiation:ready.value.negotiation,localExpiresMonotonicMs:this.lease.expires});
+      if(!this.live(lease)||camera.leaseId!==lease.camera.leaseId||camera.clockMappingId===lease.camera.clockMappingId||camera.revision<=lease.camera.revision)
+        throw Error('Camera renewal is no longer current.');
+      this.acceptLease(lease.scope,camera,ready,lease.generation);
+      const renewed=this.lease;
+      await this.running?.renew?.({lease:camera,negotiation:ready.value.negotiation,localExpiresMonotonicMs:renewed.expires});
+      if(renewed!==this.lease)return;
+      if(!this.live(renewed)||!this.current(renewed.scope,renewed.generation))return void this.stop('Camera authorization expired while renewing.');
       this.emit({currentObservationUsable:false,message:'Camera capturing. No current visual observation has been confirmed.'});
-    } catch (error) { if (this.lease === lease || this.current(lease.scope, lease.generation)) await this.stop(error.message); }
+    } catch (error) { if (this.generation===lease.generation) await this.stop(failureMessage(error)); }
     finally { if (this.renewing === lease) this.renewing = false; }
   }
   async withdraw(scope, camera) {
@@ -204,11 +233,12 @@ export class ConversationCamera {
     this.lease = null;
     this.operation = null;
     this.renewing = false;
+    this.reviewed=null;
     this.abort?.abort();
     this.cancel(this.timer);
     stopHandle(this.running); this.running = null;
     stopHandle(this.prepared); this.prepared = null;
-    this.emit({phase:'off', available:false, captureActive:false, currentObservationUsable:false, message});
+    this.emit({phase:'off', available:false, captureActive:false, interpreting:false, currentObservationUsable:false, message,source:'Camera off',interpretation:undefined});
     if (lease) await this.withdraw(lease.scope, lease.camera);
   }
 }

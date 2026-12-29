@@ -128,3 +128,27 @@ test('a new search cancels an original pending dirty-form decision before it can
  const query=f.anchor.querySelectorAll('input')[0];query.focus();query.value='audience';query.oninput();f.waiting.proceed();f.waiting.resolve(true);await pending;
  assert.deepEqual(f.opened,[]);assert.equal(f.dialog.open,true);assert.equal(f.doc.activeElement,query);assert.equal(f.nav.search.snapshot().query,'audience');assert.doesNotMatch(f.anchor.textContent,/This destination is unavailable|could not be opened/);
 });
+
+import {settingsMigrations} from '../owners/settings-migration.js';
+for(const route of settingsMigrations)test('navigation guards · '+route.family+' '+route.destination,async t=>{
+ const f=fixture();t.after(()=>f.nav.dispose());
+ await f.nav.open({refresh:false});
+ let grants=false;
+ f.owners[route.name]={available:()=>grants,open:({route:chosen,isCurrent})=>{
+   assert.equal(chosen,route);assert.equal(isCurrent(),true);f.opened.push(chosen.name);
+ }};
+ const destination=()=>f.nav.destination(route.destination,route.family);
+ assert.equal(destination().state,'unavailable');
+ grants=true;
+ const intent={isCurrent:()=>true};
+ assert.ok(await destination().open(intent));assert.deepEqual(f.opened,[route.name]);
+ f.opened=[];f.deferNavigation=true;
+ const cancel=destination().open(intent);await tick();f.waiting.resolve(false);
+ assert.equal(await cancel,false);assert.deepEqual(f.opened,[]);
+ for(const changed of [()=>f.scope.profileRevision=(f.scope.profileRevision??0)+1,()=>f.scope.endpointRevision=(f.scope.endpointRevision??0)+1,
+   ()=>f.scope.userContext.context.authorityRevision++,()=>grants=false]){
+  const pending=destination().open(intent);await tick();changed();
+  f.waiting.proceed();f.waiting.resolve(true);assert.equal(await pending,false);
+  assert.deepEqual(f.opened,[]);
+ }
+});

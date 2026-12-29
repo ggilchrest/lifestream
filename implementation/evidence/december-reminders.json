@@ -1,0 +1,51 @@
+{
+  "claim": "Scoped location, wall and phone delivery with controlled fixture sources",
+  "status": "implementationCompleteVerificationPending",
+  "revisions": {
+    "lifestream": "4095720bb494baf3f1f7ff985d91cf21ac69e2e2",
+    "pwce": "2a0f31986a01150b75a9d8efdbe1ecb311a13cbd",
+    "composition": "6772f4f86309adbd6d86b0665219cc64b305bf0e"
+  },
+  "environment": "macOS arm64, Node v24.14.1, local Chrome, isolated SQLite, approved synthetic loopback endpoints only",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{reminder-freshness,personal-lists,personal-lists-http,reminder-fanout,reminder-apns,reminder-wall-http}.test.ts packages/providers-pwce/test/{cache,context-session}.test.ts",
+      "at": "5dadb7b",
+      "pass": 34,
+      "skipped": 0,
+      "fail": 0
+    },
+    {
+      "command": "node --test integration/shop-reminder.test.mjs",
+      "cwd": "composition/orchestration",
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm test",
+      "cwd": "composition/orchestration",
+      "pass": 230,
+      "skipped": 1,
+      "fail": 0,
+      "excluded": "Windows PowerShell 7 launcher"
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/control-web/test/{assistant-selection,initiative-review-host,initiative-conversation}.test.mjs",
+      "at": "db88a55ba1a7e0655da11bb7243f0e0be437b0d9",
+      "pass": 16,
+      "skipped": 0,
+      "fail": 0
+    }
+  ],
+  "notes": [
+    "Prior room routing tests failed to cap leases and reevaluate existing targets. Both direct and polled paths now require a fresh decision. These scenarios cover expiry, conflict, outages, audience change, holder races and paired restart.",
+    "The new tests check source identity, distinct issuer and recipient scope, delivery on a selected wall, repeated commands, a counted generic phone push fixture, and task read-back after restart. Real HTTP with a separate authenticated Gateway and actual Chrome Daily rendering used a simulated shop, synthetic Home Assistant frames and no physical effects.",
+    "The earlier 219/224 Control run reported five failures. The corrected coverage follows the visible editor state, binds the test endpoint, and emits the selected voice response format. The 16 cases above cover the affected files."
+  ],
+  "exclusions": [
+    "Physical Windows client, installed phones, signed notifications, real room, camera, live action, listening and human acceptance",
+    "The rendered scenario and specific fault scenarios are separate tests. The composition total includes them.",
+    "Earlier S066 renderer acceptance remains outstanding."
+  ]
+}

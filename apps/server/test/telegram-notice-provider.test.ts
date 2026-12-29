@@ -1,3 +1,4 @@
+import {confirmCondition} from './fixtures/urgent-source.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {randomUUID} from 'node:crypto';
@@ -32,7 +33,44 @@ test('real capability resolver denies missing authority and admits a separately 
 });
 test('qualified condition joins existing urgent policy, durable away journal, authority and Telegram redaction',async t=>{
  const f=fixture(),scope={principalId:f.principal,assistantId:f.assistant,endpointId:f.scope.endpointId},now=()=>new Date().toISOString(),sourceBinding={sourceRef:'source',eventClass:'critical-condition',worldRef:'world',siteRef:'site',zoneRef:'zone',label:'Private zone'},policy=new UrgentAttentionRuntime(f.db,{bindings:[sourceBinding],allowSynthetic:true});let events:PwceCondition[]=[],cursor=0;
- const source:UrgentAwaySource={snapshot:async()=>({profileId:'synthetic',profileVersion:'1.0.0',operation:'snapshot',status:'ok',evaluatedAt:now(),conditions:[],nextCursor:cursor,hasMore:false,resyncReason:null,acknowledgment:null,replay:true}),changes:async()=>{const conditions=events;events=[];cursor+=conditions.length;return {profileId:'synthetic',profileVersion:'1.0.0',operation:'changes',status:'ok',evaluatedAt:now(),conditions,nextCursor:cursor,hasMore:false,resyncReason:null,acknowledgment:null,replay:true};}};
+ const source:UrgentAwaySource={acknowledge:confirmCondition,snapshot:async()=>({profileId:'synthetic',profileVersion:'1.0.0',operation:'snapshot',status:'ok',evaluatedAt:now(),conditions:[],nextCursor:cursor,hasMore:false,resyncReason:null,acknowledgment:null,replay:true}),changes:async()=>{const conditions=events;events=[];cursor+=conditions.length;return {profileId:'synthetic',profileVersion:'1.0.0',operation:'changes',status:'ok',evaluatedAt:now(),conditions,nextCursor:cursor,hasMore:false,resyncReason:null,acknowledgment:null,replay:true};}};
  const runtime=new UrgentAwayRuntime(f.db,{runtime:policy,source,pollIntervalMs:30000,destinations:[{destinationRef:f.sub.id,revision:f.binding.revision,scope,identity:{assistantRef:f.assistant,endpointRef:f.scope.endpointId,participantRefs:[f.principal],audienceRef:'redacted-recipient'},capabilityScope:f.scope,capabilityId:telegramNoticeCapability.id,capabilityVersion:telegramNoticeCapability.version,capabilityRoute:telegramNoticeCapability.route,provider:f.provider,dispatch:async r=>({invocationId:r.invocationId,status:'admitted',grantRevision:1}),current:()=>f.pairs.current(f.binding),facts:()=>({scope,sessionId:f.scope.sessionId,sessionRevision:1,audienceRevision:1,authorizationRevision:1,authorized:true,privateAudience:true,attentionSuitable:true,outputReady:true})}]});t.after(()=>{runtime.close();f.db.close();});policy.configure(scope,{expectedRevision:policy.settings(scope).revision,rules:[{sourceRef:'source',eventClass:'critical-condition',enabled:true,bypassQuietHours:false}],quietHours:null,modality:'text',snoozedUntil:null});runtime.start();for(let i=0;i<100&&!runtime.inspect(scope).destinations[0]!.connected;i++)await new Promise(r=>setTimeout(r,5));assert.equal(runtime.inspect(scope).destinations[0]!.connected,true);
  events=[{sourceRef:sourceBinding.sourceRef,eventClass:sourceBinding.eventClass,worldRef:sourceBinding.worldRef,siteRef:sourceBinding.siteRef,zoneRef:sourceBinding.zoneRef,conditionRef:'condition',revision:1,sourceRevision:1,status:'open',transition:'open',severity:'critical',summary:'PRIVATE_EVENT_DETAIL',occurredAt:now(),receivedAt:now(),updatedAt:now(),freshUntil:new Date(Date.now()+60000).toISOString(),expiresAt:new Date(Date.now()+120000).toISOString(),freshness:'fresh',basis:'synthetic',qualification:{state:'qualified',confidence:1,limitations:[],evidenceRefs:['private:incident']}}];await runtime.tick();for(let i=0;i<100&&!f.sent.length;i++)await new Promise(r=>setTimeout(r,5));assert.deepEqual(f.sent,[{chat:'1234',text:URGENT_AWAY_SIMULATION_NOTICE}],JSON.stringify(runtime.inspect(scope)));for(let i=0;i<100&&runtime.inspect(scope).deliveries[0]?.state!=='accepted';i++)await new Promise(r=>setTimeout(r,5));const row=runtime.inspect(scope).deliveries[0]!;assert.equal(row.state,'accepted');assert.equal(row.acknowledgedAt,null);
+});
+
+test('a late alert receipt cannot overwrite recovery or cause a second send',async t=>{
+ const f=fixture();t.after(()=>f.db.close());
+ const entered=Promise.withResolvers<void>(),release=Promise.withResolvers<void>();
+ let sends=0;
+ const blocked=new TelegramNoticeProvider({...f.options,api:{send:async()=>{
+   sends++;entered.resolve();await release.promise;return {status:'accepted',messageId:24};
+ }}});
+ const invocation=f.invocation(),pending=blocked.invoke(invocation,telegramNoticeCapability,f.call());
+ await entered.promise;
+ const record=()=>f.db.connection.prepare('SELECT state,message_id FROM telegram_notice_deliveries WHERE invocation_id=?').get(invocation.invocationId)!;
+ assert.equal(record().state,'sending');
+ const restarted=new TelegramNoticeProvider(f.options);
+ assert.equal(record().state,'unknown');
+ release.resolve();
+ assert.equal((await pending).lifecycle,'outcomeUnknown');
+ assert.equal((await restarted.invoke(invocation,telegramNoticeCapability,f.call())).lifecycle,'outcomeUnknown');
+ assert.equal(sends,1);
+ assert.deepEqual(f.sent,[]);
+ assert.equal(record().message_id,null);
+});
+
+test('an ignored transport abort settles as unknown without waiting for a late provider',async t=>{
+ const f=fixture();t.after(()=>f.db.close());
+ const entered=Promise.withResolvers<void>(),release=Promise.withResolvers<void>();
+ const provider=new TelegramNoticeProvider({...f.options,api:{send:async()=>{
+   entered.resolve();await release.promise;return {status:'accepted',messageId:25};
+ }}});
+ const controller=new AbortController(),invocation=f.invocation();
+ const work=provider.invoke(invocation,telegramNoticeCapability,{...f.call(),signal:controller.signal});
+ await entered.promise;controller.abort();
+ try{
+   const result=await Promise.race([work,new Promise<null>(resolve=>setTimeout(()=>resolve(null),500))]);
+   assert.equal(result?.lifecycle,'outcomeUnknown');
+ }finally{release.resolve();await work;}
+ assert.equal(f.db.connection.prepare('SELECT state FROM telegram_notice_deliveries').get()!.state,'unknown');
 });

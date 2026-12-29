@@ -69,10 +69,18 @@ export async function browserWallCheck({
       !(await area.innerText()).includes('check the glue-up')
     )
       throw Error('Expected one displayed reminder');
+    const draft='Leave this unsent while I finish the reminder.';
+    await display.locator('#room-message').fill(draft);
+    const submitted=display.waitForRequest(r=>r.url().endsWith('/api/runtime/v1/messages'));
     await done.click();
+    const body=(await submitted).postDataJSON();
+    if(!body.listSurfaceId?.startsWith('reminder-')||!body.reminderClientId||body.userInput===draft)
+      throw Error('Missing current reminder renderer binding');
     await display.waitForFunction(
       () => !document.querySelector('section[aria-label="Reminders"] article'),
     );
+    if(await display.locator('#room-message').inputValue()!==draft)
+      throw Error('A wall action replaced the unrelated draft.');
     await newWindows();
     const fresh = await openRoom(windows);
     await say(fresh, "What's left?");

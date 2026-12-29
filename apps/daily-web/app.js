@@ -1,12 +1,14 @@
+import {installDailyActivities} from '/daily/owners/daily-activities.js';
 import {installVoiceDebug} from '/daily/owners/voice-debug.js';
 import {installDialogBackdropDismiss} from '/daily/owners/daily-shell-controls.js';
 import {installAutonomySettings} from '/daily/owners/autonomy.js';
 // The accepted Daily presentation, composed with canonical native owners.
 // Existing canonical owners retain authentication, history, media and consent.
+import {installDailyCamera} from '/daily/owners/conversation-camera.js';
 import {installConversationRoom} from '/daily/owners/conversation-room.js';
 import {installAccountSaving} from '/daily/owners/conversation-saving.js';
 import {installDailyShell,installDailyNavigationDrawer,shellPaneGeometry,shellPaneResizeWidth,normalizeShellPreferences,defaultShellPreferences,focusVisibleShellControl} from '/daily/owners/shell.js';
-import {createUserContextController,readNativeUserContextDraftContinuity,refuseNativeUserContextOwnerProof} from '/daily/owners/user-context.js';
+import {installUserContext,createUserContextController,readNativeUserContextDraftContinuity,refuseNativeUserContextOwnerProof} from '/daily/owners/user-context.js';
 import {createContextBoundApi,createOwnerAuthenticationRequest} from '/daily/owners/workspace-context.js';
 import {installAssistantPreview} from './owners/assistant-preview.js';
 import {installIcons} from './icons.js';
@@ -17,10 +19,11 @@ import {installDailyReplyPreferences} from '/daily/owners/reply-preferences.js';
 import {installDailyDiscoveryPolicy} from '/daily/owners/discovery-policy.js';
 import {emailRequest,mountEmailSignals} from '/daily/owners/email-signal.js';
 import {mountDiscoveryReview} from '/daily/owners/discovery-review.js';
+import {installAdministratorWorkspace,mountRoles} from './owners/administrator-workspace.js';
+import {createSettingsWorkflows} from './owners/settings-workflows.js';
+import {installSettingsLinks,settingsMigrations} from './owners/settings-migration.js';
 import {getSettingsDraftCoordinator} from '/daily/owners/settings-draft.js';
 import {installDailyPaneLayout} from '/daily/owners/pane-layout.js';
-import {installCtGameControlOwner} from '/control/ct-game-control-owner.js';
-import {installDailyCtActivity} from '/daily/owners/ct-activity.js';
 import {installDailySetupChecklist} from '/daily/owners/setup-checklist.js';
 import {installDailyFirstUse} from '/daily/owners/first-use.js';
 import {createDailySetupFactsReader} from '/daily/owners/setup-owner-facts.js';
@@ -41,13 +44,22 @@ import {projectDailyAssistantContext,sameDailyAssistantContext} from '/daily/own
 const $=id=>document.getElementById(id),auth=window.lifestreamAuth;
 const memoryProjectionReady=window.lifestreamShellScopeReady,learningProjectionReady=memoryProjectionReady;
 if(!auth||!document.body.hasAttribute('data-native-daily-product'))throw Error('The native Daily document is unavailable.');
-let current=null,assistants=[],relationship=null,epoch=0,closed=false,activeTab='assistant',room,shell,contextOwner,navigationDrawer,settingsNavigation,paneLayout,ctActivity,setupChecklist,firstUse,presenceBridge,relationshipSetup,memoryPolicy,learningPolicy,initiativeControls,memoryJobRetry;
+let current=null,assistants=[],relationship=null,epoch=0,closed=false,activeTab='assistant',activities,room,shell,contextOwner,navigationDrawer,settingsNavigation,paneLayout,setupChecklist,firstUse,presenceBridge,relationshipSetup,memoryPolicy,learningPolicy,initiativeControls,memoryJobRetry;
 let researchView=null,discoveryReviewView=null,chatAccess=null;
-let settingsTabRevision=0;
+let settingsTabRevision=0,workflow=null,settingsLinks=null;
 let libraryIntent=null,autonomyReview=null,learningOutcomes=null,memoryControls=null,libraryNavigationGeneration=0,assistantAccessOwners=[],voiceCandidateOwners=new Map();
 const report=text=>{$('conversation-status')?.replaceChildren(document.createTextNode(text));const native=$('room-status');if(native)native.textContent=text;};
 const context=()=>{const profiles=current?.profiles,active=profiles?.filter(p=>p.status==='active');if(!current||active?.length!==1)return null;const profile=active[0];return {assistantId:current.assistantId,displayName:profile.displayName,profileId:profile.profileId,profileRevision:profile.revision,userContextOwner:contextOwner,relationship};};
-const api=createContextBoundApi({authentication:()=>auth,context:()=>contextOwner?.read()??null,contextRequired:()=>true,onExpired:error=>auth.expired(error),onScopeRejected:()=>void contextOwner?.protect('Account access changed. Check your account to continue.')});
+// Some browsers dispatch pagehide at the window in registration order.
+// Register before installing the conversation and history listeners so
+// their cleanup can never start a read on the outgoing document.
+let disposeWorkspace;
+window.addEventListener('pagehide',()=>{
+ closed=true;
+ if(firstUse)firstUse.dispose();
+ disposeWorkspace?.();
+},{capture:true,once:true});
+const api=createContextBoundApi({authentication:()=>closed?null:auth,context:()=>contextOwner?.read()??null,contextRequired:()=>true,onExpired:error=>auth.expired(error),onScopeRejected:()=>void contextOwner?.protect('Account access changed. Check your account to continue.')});
 const originalAuthenticationRequest=auth.request;auth.request=createOwnerAuthenticationRequest({api,nativeRequest:originalAuthenticationRequest});
 const run=fn=>async event=>{event?.preventDefault();try{await fn(event);}catch(error){report(error?.status===401?'Sign in to continue.':error?.status===403?'This action is unavailable for the current account.':error?.status===409?'The session changed. Check again before continuing.':'The action could not be completed. Try again.');}};
 function closeNavigation(){navigationDrawer?.close();}
@@ -99,6 +111,7 @@ function mountAssistantAccess(anchor,item,binding,onSaved){
  return {dispose(){profile.dispose();preview.dispose();candidates.dispose();voiceCandidateOwners.delete(item.assistantId);}};
 }
 function openDialog(title){
+ workflow?.retire();
  retireDiscoveryReview();retireResearch();retireAssistantAccess();closeNavigation();retireLibraryOwners();
  if(title!=='Library')retireLibraryIntent();
  const dialog=$('workspace-dialog');
@@ -113,6 +126,7 @@ function openDialog(title){
  return $('dialog-content');
 }
 function closeDialog(preserveLibraryIntent=false,changingTab=false){
+ workflow?.retire();
  retireDiscoveryReview();retireResearch();retireAssistantAccess();retireLibraryOwners();
  if(!preserveLibraryIntent)retireLibraryIntent();
  const dialog=$('workspace-dialog'),settings=dialog.closest('#native-settings-dialog');
@@ -132,12 +146,12 @@ function privateDisplayBinding(){
 }
 function privateDisplaySame(binding){const next=privateDisplayBinding();return !!binding&&!!next&&['controller','session','envelope','epoch'].every(key=>next[key]===binding[key]);}
 function button(label,action){const node=document.createElement('button');node.type='button';node.textContent=label;node.onclick=run(action);return node;}
-function protect(){room?.clearVoiceDebug?.();window.dispatchEvent(new Event('lifestream-email-withdraw'));memoryJobRetry?.invalidate();memoryPolicy?.invalidate();learningPolicy?.invalidate();initiativeControls?.invalidate();const transient=readNativeUserContextDraftContinuity(contextOwner)?.kind==='transient';closeNavigation();settingsNavigation?.invalidate();paneLayout?.invalidate();ctActivity?.invalidate();setupChecklist?.invalidate();presenceBridge?.invalidate();relationshipSetup?.invalidate();epoch++;if(!transient)publishedAssistantKey=null;current=null;assistants=[];relationship=null;if(!transient||!room?.protectTemporaryScope()){room?.protectScope();shell?.history.invalidate();}room?.presentation.clear();$('assistant-name').textContent='Assistant';$('conversation-title').textContent='Your conversation';$('appearance-name').textContent='Your Assistant';$('appearance-initial').textContent='A';$('account-name').textContent='Your account';$('acting-context').hidden=true;closeDialog();}
+function protect(){room?.clearVoiceDebug?.();window.dispatchEvent(new Event('lifestream-email-withdraw'));memoryJobRetry?.invalidate();memoryPolicy?.invalidate();learningPolicy?.invalidate();initiativeControls?.invalidate();const transient=readNativeUserContextDraftContinuity(contextOwner)?.kind==='transient';closeNavigation();settingsNavigation?.invalidate();paneLayout?.invalidate();setupChecklist?.invalidate();presenceBridge?.invalidate();relationshipSetup?.invalidate();epoch++;if(!transient)publishedAssistantKey=null;current=null;assistants=[];relationship=null;if(!transient||!room?.protectTemporaryScope()){room?.protectScope();shell?.history.invalidate();}room?.presentation.clear();$('assistant-name').textContent='Assistant';$('conversation-title').textContent='Your conversation';$('appearance-name').textContent='Your Assistant';$('appearance-initial').textContent='A';$('account-name').textContent='Your account';$('acting-context').hidden=true;closeDialog();}
 function renderIdentity(){
  const state=contextOwner?.readScopeState(),envelope=contextOwner?.read(),c=context(),allowed=!!auth.session&&state?.phase==='ready'&&state.busy===false&&!!envelope&&document.documentElement.dataset.audienceProtected!=='true';
  $('assistant-name').textContent=allowed&&c?c.displayName:'Assistant';$('assistant-initial').textContent=allowed&&c?c.displayName.slice(0,1):'A';$('appearance-name').textContent=allowed&&c?c.displayName:'Your Assistant';$('appearance-initial').textContent=allowed&&c?c.displayName.slice(0,1):'A';
  renderChatAccess(allowed?envelope:null);
- if(!allowed){$('conversation-title').textContent='Your conversation';$('acting-context').hidden=true;}else if(envelope.impersonating){$('acting-context').hidden=false;$('acting-label').textContent=envelope.actor.username+' · Acting as '+envelope.effectiveUser.username;}
+ if(!allowed){$('conversation-title').textContent='Your conversation';$('acting-context').hidden=!$('acting-context').hasAttribute('data-covered')||!envelope?.impersonating;}else if(envelope.impersonating){$('acting-context').removeAttribute('data-covered');$('acting-context').hidden=false;$('acting-label').textContent=envelope.actor.username+' · Acting as '+envelope.effectiveUser.username;}
 }
 // Only an admitted startup response can distinguish a missing Assistant
 // from a private or reconnecting session. Never infer it from disabled input.
@@ -177,7 +191,9 @@ async function loadWorkspace(envelope,{isCurrent}){
  chatAccess=value.privateAllowed&&!value.assistant?{envelope,session:authentication,status:value.selection.status}:null;
  if(!value.assistant&&current){room.protectScope();current=null;relationship=null;assistants=[];}
  if(value.assistant){current=value.assistant;assistants=[current];const owned=value.relationships.filter(r=>r.assistantId===current.assistantId&&r.userId===envelope.context.effectiveUserId&&r.status==='active'&&uuid(r.relationshipId)&&Number.isSafeInteger(r.revision)&&r.revision>0);relationship=owned.length===1?owned[0]:null;}
- $('account-name').textContent=envelope.effectiveUser.username;$('account-initial').textContent=envelope.effectiveUser.username.slice(0,1);$('account-detail').textContent=envelope.impersonating?'Acting as':'You';$('acting-context').hidden=!value.privateAllowed||!envelope.impersonating;$('acting-label').textContent=envelope.impersonating?envelope.actor.username+' · Acting as '+envelope.effectiveUser.username:'';
+ // Account chrome subscribes to the admitted scope and audience separately.
+ // A workspace load runs before that admission and cannot render a new identity.
+ if(!envelope.impersonating){$('acting-context').hidden=true;$('acting-label').textContent='';}
  renderIdentity();
 }
 // Read-only startup metadata is not a session mutation. Announce only a changed
@@ -196,7 +212,9 @@ function hydrateCurrentStartup(){
  const isCurrent=()=>!closed&&ticket===epoch&&auth.session===authentication&&contextOwner.read()===envelope&&contextOwner.readScopeState().phase==='ready'&&contextOwner.readScopeState().busy===false;
  startupRead=loadWorkspace(envelope,{isCurrent}).then(()=>{if(isCurrent()){publishAssistantChange();tab(activeTab);}}).catch(()=>{if(isCurrent())report('Your current workspace could not be restored. Check the connection and try again.');}).finally(()=>{startupRead=null;if(startupAgain){startupAgain=false;void hydrateCurrentStartup();}});return startupRead;
 }
-contextOwner=createUserContextController({watch:callbacks=>window.lifestreamAuthorityTransport.watchUserContext(callbacks),authentication:()=>auth,api:(path,options={})=>auth.request(path,options.body?JSON.parse(options.body):undefined,options.method==='POST',options),protect,apply:loadWorkspace});
+contextOwner=createUserContextController({watch:callbacks=>window.lifestreamAuthorityTransport.watchUserContext(callbacks),authentication:()=>auth,api:(path,options={})=>auth.request(path,options.body?JSON.parse(options.body):undefined,options.method==='POST',options),
+ resolveDirty:async()=>getSettingsDraftCoordinator().requestNavigation({from:'conversation',to:'user-switch',proceed:()=>{}}),
+ protect,apply:loadWorkspace});
 window.lifestreamUserContext=contextOwner;
 const voiceDebug=installVoiceDebug({root:$('voice-debug'),scope:()=>{
  const binding=privateDisplayBinding(),chosen=context();
@@ -206,7 +224,9 @@ const voiceDebug=installVoiceDebug({root:$('voice-debug'),scope:()=>{
  return JSON.stringify([binding.session.sessionId,binding.envelope.contextRef,binding.epoch,chosen.assistantId,
   chosen.profileRevision,shell?.history.readSelection()?.conversationId]);
 }});
-room=installConversationRoom({anchor:$('native-daily-room'),api,context,dailyView:true,voiceDebug});window.lifestreamConversation=room;
+room=installConversationRoom({anchor:$('native-daily-room'),api,context,dailyView:true,voiceDebug,
+ cameraCapture:{install:options=>installDailyCamera({...options,anchor:$('conversation-camera'),admitted:privateDisplayBinding})}
+});window.lifestreamConversation=room;
 const emailRoot=document.createElement('section');
 emailRoot.className='email-signal-surface';
 room.timelineAnchor.before(emailRoot);
@@ -231,17 +251,51 @@ shell.history.subscribeBinding(refreshEmail);
 shell.history.subscribeBinding(voiceDebug.check);
 navigationDrawer=installDailyNavigationDrawer({navigation:$('navigation'),opener:$('open-nav'),closer:$('close-nav'),backdrop:$('nav-backdrop'),isNarrow:()=>paneLayout?paneLayout.read().mode!=='split':matchMedia('(max-width:1023px)').matches,fallback:()=>[$('choose-assistant'),$('room-message')]});
 function readPaneScope(){const b=privateDisplayBinding(),owner=window.lifestreamShellScope,meta=owner?.readBindingMetadata();if(!b||!meta||meta.principalId!==b.session.principalId||meta.effectiveUserId!==b.envelope.context.effectiveUserId)return null;return {authOwner:auth,authSession:b.session,contextOwner:b.controller,envelope:b.envelope,projectionOwner:owner,actorId:meta.principalId,effectiveUserId:meta.effectiveUserId,sessionId:b.session.sessionId,contextRef:b.envelope.contextRef,contextGeneration:b.envelope.context.generation,authorityRevision:b.envelope.context.authorityRevision,endpointId:meta.endpointId,endpointRevision:meta.endpointRevision,sessionRevision:meta.sessionRevision,epoch:b.epoch};}
-paneLayout=installDailyPaneLayout({preferences:shell.preferences,scope:readPaneScope,geometry:shellPaneGeometry,resizeWidth:shellPaneResizeWidth,normalize:normalizeShellPreferences,defaults:defaultShellPreferences,focusVisible:focusVisibleShellControl,onModeChange:()=>closeNavigation(),onViewChange:view=>{$('show-activity').hidden=view.mode!=='single'&&view.activityExpanded;ctActivity?.refresh();}});
-function readCtActivityScope(){const b=privateDisplayBinding(),c=context(),projection=window.lifestreamShellScope?.readBindingMetadata(),layout=document.querySelector('.daily-shell'),view=paneLayout.read(),selected=shell.history.readSelection();if(activeTab!=='bizhawk'||!b||!c||!projection||b.envelope.impersonating!==false||b.envelope.context.actorId!==b.envelope.context.effectiveUserId||!view.activityExpanded||view.mode==='single'&&!layout.classList.contains('show-activity')&&!layout.classList.contains('activity-expanded'))return null;return {authOwner:auth,authSession:b.session,contextOwner:b.controller,envelope:b.envelope,epoch:b.epoch,assistantId:c.assistantId,profileId:c.profileId,profileRevision:c.profileRevision,endpointId:projection.endpointId,endpointRevision:projection.endpointRevision,sessionRevision:projection.sessionRevision,conversationId:selected?.conversationId??null,contextRef:b.envelope.contextRef,contextGeneration:b.envelope.context.generation,authorityRevision:b.envelope.context.authorityRevision,relationshipId:c.relationship?.relationshipId??null,relationshipRevision:c.relationship?.revision??null};}
-ctActivity=installDailyCtActivity({anchor:$('daily-ct-activity'),scope:readCtActivityScope,request:(...args)=>auth.request(...args),installOwner:installCtGameControlOwner,onChange:mounted=>{if(activeTab==='bizhawk'&&mounted)$('appearance-fallback').hidden=true;}});
+paneLayout=installDailyPaneLayout({preferences:shell.preferences,scope:readPaneScope,geometry:shellPaneGeometry,resizeWidth:shellPaneResizeWidth,normalize:normalizeShellPreferences,defaults:defaultShellPreferences,focusVisible:focusVisibleShellControl,onModeChange:()=>closeNavigation(),onViewChange:view=>{$('show-activity').hidden=view.mode!=='single'&&view.activityExpanded;activities?.onView();}});
 $('hide-activity').onclick=()=>paneLayout.hideActivity();$('reset-layout').onclick=()=>paneLayout.reset();
 
 room.presentation.mountDisplay($('native-daily-display'));
 const nativeNew=document.querySelector('#native-daily-history [data-history="new"]');
 // Move the actual native New chat button into the accepted navigation position.
 const oldNew=$('new-chat');nativeNew.id='new-chat';nativeNew.dataset.icon='new';oldNew.replaceWith(nativeNew);nativeNew.addEventListener('click',()=>{closeNavigation();retireLibraryIntent();});
-const nativeSearch=document.querySelector('#native-daily-history [data-history="search-form"]'),searchDialog=document.createElement('dialog');searchDialog.setAttribute('aria-label','Search chats');searchDialog.className='daily-search-dialog';const searchHeader=document.createElement('div');searchHeader.className='dialog-header';const searchTitle=document.createElement('h2');searchTitle.textContent='Search chats';const searchClose=button('Close',()=>searchDialog.close());searchHeader.append(searchTitle,searchClose);searchDialog.append(searchHeader,nativeSearch);$('native-daily-history').append(searchDialog);
-$('open-search').onclick=()=>{closeNavigation();retireLibraryIntent();if(!searchDialog.open)searchDialog.showModal();};
+const nativeSearch=document.querySelector('#native-daily-history [data-history="search-form"]');
+const searchResults=document.querySelector('#native-daily-history [data-history="search"]');
+const searchDialog=document.createElement('dialog'),searchHeader=document.createElement('div');
+searchDialog.setAttribute('aria-label','Search chats');
+searchDialog.className='daily-search-dialog';
+searchHeader.className='dialog-header';
+const searchTitle=document.createElement('h2');
+searchTitle.textContent='Search chats';
+searchHeader.append(searchTitle,button('Close',()=>searchDialog.close()));
+searchResults.setAttribute('aria-live','polite');
+searchDialog.append(searchHeader,nativeSearch,searchResults);
+// On a narrow screen the drawer is hidden once dismissed. The modal needs
+// to remain visible, including its native History results and pagination.
+document.body.append(searchDialog);
+$('open-search').onclick=()=>{
+ if(!privateDisplayBinding())return;
+ closeNavigation();retireLibraryIntent();
+ if(!searchDialog.open)searchDialog.showModal();
+ nativeSearch.querySelector('input').focus();
+};
+searchDialog.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
+ event.preventDefault();event.stopPropagation();searchDialog.close();
+});
+searchResults.addEventListener('lifestream-chat-found',()=>{
+ if(!searchDialog.open||!privateDisplayBinding())return;
+ searchDialog.close();showConversation();
+ const match=shell.history.snapshot().matchEntryId;
+ const entry=match&&Array.from(document.querySelectorAll('#room-saved-timeline [data-entry-id]')).find(node=>node.dataset.entryId===match);
+ if(entry){entry.focus();entry.scrollIntoView({block:'nearest'});}
+});
+const dismissSearch=()=>{
+ if(searchDialog.open)searchDialog.close();
+ nativeSearch.reset();searchResults.replaceChildren();
+};
+window.addEventListener('lifestream-audience',event=>{if(!event.detail?.privateAllowed)dismissSearch();});
+window.addEventListener('lifestream-effective-subject',dismissSearch);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)dismissSearch();});
 function showConversation(){document.querySelector('.daily-shell').classList.remove('show-activity','activity-expanded');closeNavigation();paneLayout?.refresh();$('room-message').focus();}
 $('show-chats').onclick=showConversation;
 $('open-assistants').onclick=run(async()=>{
@@ -332,6 +386,7 @@ async function mountLibraryMemoryControls(panel,initialLibrary,intent,onInspecti
 }
 async function requestLibraryRefresh(){let work;const accepted=await getSettingsDraftCoordinator().requestNavigation({from:'library',to:'library-refresh',proceed:()=>{work=showLibrary();}});if(accepted)await work;return accepted;}
 async function requestCloseWorkspace(){
+ if(workflow?.active())return workflow.requestClose();
  const title=$('dialog-title').textContent,from=['Your Assistants','Reply preferences','Discovery policy'].includes(title)?'assistants':title==='Library'?'library':title==='Appearance'?'appearance':null;
  if(!from){closeDialog();return true;}
  const accepted=await getSettingsDraftCoordinator().discardAndNavigate({from,proceed:()=>closeDialog()});
@@ -558,6 +613,39 @@ async function openDiscoveryPolicySettings(intent){const captured=captureDailySe
 
 async function openVoiceCandidateSettings(intent){const binding=privateDisplayBinding(),chosen=context();if(!binding||!chosen||intent?.isCurrent?.()!==true)return false;await $('open-assistants').onclick();if(!privateDisplaySame(binding)||context()?.assistantId!==chosen.assistantId||context()?.profileId!==chosen.profileId||context()?.profileRevision!==chosen.profileRevision||intent.isCurrent()!==true)return false;const owner=voiceCandidateOwners.get(chosen.assistantId);if(!owner||!await owner.open(intent)||!privateDisplaySame(binding)||context()?.assistantId!==chosen.assistantId||context()?.profileId!==chosen.profileId||context()?.profileRevision!==chosen.profileRevision||intent.isCurrent()!==true||voiceCandidateOwners.get(chosen.assistantId)!==owner)return false;owner.focus();return true;}
 
+const quickSettings={
+ initiative:()=>initiativeControls,initiativePolicy:()=>initiativeControls?.policy,memoryJobRetry:()=>memoryJobRetry,
+ learning:()=>learningPolicy,memory:()=>memoryPolicy
+};
+const openRelated=async name=>{
+ const actual=quickSettings[name]?.();
+ const route=settingsMigrations.find(item=>item.name===name),before=readDailySettingsScope();
+ if(!route||!before||!await requestCloseWorkspace())return false;
+ const same=()=>!!privateDisplayBinding()&&readDailySettingsScope()?.userContext===before.userContext&&
+   readDailySettingsScope()?.assistantId===before.assistantId&&settingsDialog.open;
+ if(!same())return false;
+ if(actual){
+  $('settings-advanced').open=true;
+  return actual.open({isCurrent:same});
+ }
+ if(!settingsNavigation.search.snapshot().authenticated&&!await settingsNavigation.search.refresh())return false;
+ return same()&&settingsNavigation.search.openFamily(route.family,route.destination);
+};
+workflow=createSettingsWorkflows({read:readDailySettingsScope,api,context,openDialog,closeDialog,
+ coordinator:getSettingsDraftCoordinator(),refreshWorkspace:async()=>{closeDialog();await hydrateCurrentStartup();},
+ actions:{open:openRelated,skipSetup:()=>{setupChecklist.skip('relationship');closeDialog();},
+  identity:(anchor,id,owner)=>{
+   const selected=privateDisplayBinding();
+   const profile=installDailyAssistantProfileEditor({anchor,targetAssistantId:id,api:owner.api,
+    capture:privateDisplayBinding,isCurrentOwner:captured=>owner.current()&&privateDisplaySame(selected)&&privateDisplaySame(captured),
+    authentication:auth,controller:contextOwner,dialog:$('workspace-dialog'),draftCoordinator:getSettingsDraftCoordinator(),
+    captureActivation:()=>captureSelectedProfileActivation(id,selected),onSaved:()=>owner.done('Saved.')});
+   return ()=>profile.dispose();
+  },
+  roles:owner=>mountRoles(owner,contextOwner),
+  notifications:()=>({output:null,alertAnchor:null}),
+  stopOpenings:signal=>room.suspendInitiativeForScope(captureDailySetupOwner(),signal)
+ }});
 settingsNavigation=installDailySettingsNavigation({dialog:settingsDialog,anchor:document.querySelector('[data-daily-settings-host]'),api,scope:readDailySettingsScope,
  prepareOpen:()=>{const viewer=privateDisplayBinding()?.envelope;settingsDialog.querySelector('.settings-admin').hidden=viewer?.impersonating!==false||viewer.actor?.systemAdministrator!==true;memoryJobRetry?.invalidate();memoryPolicy?.invalidate();learningPolicy?.invalidate();initiativeControls?.invalidate();closeNavigation();retireLibraryIntent();themeSelect.value=shell.preferences.snapshot().values.theme;},
  requestNavigation:request=>getSettingsDraftCoordinator().requestNavigation(request),
@@ -565,7 +653,7 @@ settingsNavigation=installDailySettingsNavigation({dialog:settingsDialog,anchor:
  owners:{
   replyPreferences:{label:'Reply preferences',state:'supported',available:()=>{const o=captureDailySetupOwner();return !!o?.relationship&&o.relationship.status==='active'&&o.relationship.userId===o.effectiveUserId;},open:openReplyPreferencesSettings},
   discoveryPolicy:{label:'Discovery policy',state:'supported',available:()=>{const o=captureDailySetupOwner();return !!o?.relationship&&o.relationship.status==='active'&&o.relationship.userId===o.effectiveUserId;},open:openDiscoveryPolicySettings},
-  voiceCandidates:{label:'Inactive voice candidates',state:'limited',available:()=>!!privateDisplayBinding()&&!!context(),open:openVoiceCandidateSettings},
+  voiceCandidates:{label:'Voice candidates and activation',state:'supported',available:()=>!!privateDisplayBinding()&&!!context(),open:openVoiceCandidateSettings},
   memoryJobRetry:{label:'Memory processing recovery',state:'limited',available:()=>memoryJobRetry?.available()===true,open:intent=>memoryJobRetry?.open(intent)??false},
   initiativePolicy:{label:'Initiative preferences',state:'limited',available:()=>initiativeControls?.policy?.available()===true,open:intent=>initiativeControls?.policy?.open(intent)??false},
   initiative:{label:'Session Initiative & attention',state:'limited',available:()=>initiativeControls?.available()===true,open:intent=>initiativeControls?.open(intent)??false},
@@ -573,8 +661,27 @@ settingsNavigation=installDailySettingsNavigation({dialog:settingsDialog,anchor:
   memory:{label:'Automatic memory mode',state:'limited',available:()=>memoryPolicy?.available()===true,open:intent=>memoryPolicy?.open(intent)??false},
   account:{available:()=>!!privateDisplayBinding()&&!!document.querySelector('[data-daily-auth-host]')?.isConnected,open:()=>{settingsDialog.close();$('open-account').onclick();}},
   session:{available:()=>!!privateDisplayBinding()&&!!window.lifestreamShellScope?.readBindingMetadata()&&$('session-context-panel')?.isConnected===true&&!$('session-context-panel').hidden&&!$('session-audience').disabled,open:()=>{$('session-context-panel').scrollIntoView({block:'nearest'});$('session-audience').focus();}},
-  camera:{label:'Camera presence setup',available:()=>presenceBridge?.available()===true,open:intent=>presenceBridge?.open(intent)??false},
-  conversation:{available:()=>!!privateDisplayBinding()&&!!context()&&$('room-message')?.isConnected===true&&!$('room-message').disabled,open:()=>{settingsDialog.close();showConversation();}}
+  camera:{label:'Appearance and camera',available:()=>!!privateDisplayBinding()&&!!context(),open:intent=>{
+   if(!intent.isCurrent())return false;
+   $('appearance-settings').onclick();
+   const destination=$('dialog-content');
+   if(!$('workspace-dialog').open||$('dialog-title').textContent!=='Appearance'){
+    openDialog('Appearance and camera').append(document.createTextNode('Appearance choices require a compatible presentation package.'));
+   }
+   const controls=button('Review camera consent',async()=>{
+    if(!presenceBridge?.available()||!privateDisplayBinding())return;
+    closeDialog();$('settings-advanced').open=true;
+    await presenceBridge.open({isCurrent:()=>settingsDialog.open&&!!privateDisplayBinding()});
+   });
+   controls.disabled=!presenceBridge?.available();
+   const note=document.createElement('p');
+   note.textContent=controls.disabled?'This endpoint has no eligible camera setup. Appearance choices require no camera.':
+    'Camera consent is separate. Reviewing it does not start capture.';
+   destination.append(note,controls);
+   return true;
+  }},
+  conversation:{available:()=>!!privateDisplayBinding()&&!!context()&&$('room-message')?.isConnected===true&&!$('room-message').disabled,open:()=>{settingsDialog.close();showConversation();}},
+  ...workflow.owners
  }});
 function captureDailySetupOwner(){
  const binding=privateDisplayBinding(),c=context(),projection=window.lifestreamShellScope,metadata=projection?.readBindingMetadata();
@@ -638,9 +745,48 @@ const learningPolicyReady=Promise.resolve(learningProjectionReady).then(projecti
 settingsDialog.addEventListener('close',()=>{if(!settingsDialog.open)learningPolicy?.invalidate();});
 async function requestCloseSettings(){if(settingsDialog.contains($('workspace-dialog'))&&$('workspace-dialog').open)return requestCloseWorkspace();const accepted=await getSettingsDraftCoordinator().discardAndNavigate({from:'settings',proceed:()=>settingsDialog.close()});if(!accepted&&settingsDialog.open){let status=settingsDialog.querySelector('[data-dismiss-status]');if(!status){status=document.createElement('p');status.dataset.dismissStatus='';status.setAttribute('role','status');settingsDialog.append(status);}status.textContent='These edits cannot be discarded while a change is pending or unconfirmed. Review the current form.';}return accepted;}
 settingsDialog.addEventListener('cancel',event=>{event.preventDefault();void requestCloseSettings();});
+// A non-modal workspace embedded in Settings may consume the browser's
+// close request. Route Escape through the same scoped draft guard once.
+settingsDialog.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
+ if(event.target?.closest?.('[role=listbox],[aria-expanded="true"][role=combobox]'))return;
+ event.preventDefault();event.stopPropagation();
+ void requestCloseSettings();
+});
 async function readCheckedSetupFacts(intent){const result=await setupFacts.readFacts(intent);if(!intent.isCurrent())return result;const account=result.facts.find(fact=>fact.id==='account'&&['complete','completed'].includes(fact.state));const camera=account?await presenceBridge.readFact(intent):{id:'camera',state:'unavailable',basis:'unavailable'};if(!intent.isCurrent())return {scopeKey:intent.scopeKey,facts:[]};return {scopeKey:result.scopeKey,facts:[...result.facts,camera]};}
 setupChecklist=installDailySetupChecklist({anchor:document.querySelector('[data-daily-settings-host]'),scope:readDailySetupScope,readFacts:readCheckedSetupFacts,resolveDestination:id=>{if(id==='camera')return presenceBridge.destination('camera');if(id==='relationship')return relationshipSetup.destination(id);const route={account:['account','family-21'],device:['session','family-17'],privacy:['session','family-17'],conversation:['conversation','family-24']}[id];return route?settingsNavigation.destination(...route):null;}});
 $('open-settings').onclick=()=>void settingsNavigation.open({refresh:false});
+settingsDialog.querySelector('.settings-admin').onclick=run(async event=>{
+ event.preventDefault();
+ const original=readDailySettingsScope();
+ if(!original?.userContext?.actor.systemAdministrator||original.userContext.impersonating)return;
+ if(!settingsNavigation.search.snapshot().authenticated&&!await settingsNavigation.search.refresh())return;
+ if(readDailySettingsScope()?.userContext!==original.userContext)return;
+ await settingsNavigation.search.openFamily('family-30','people');
+});
+// Navigation shortcuts reuse the same draft and Settings owners as the dialog.
+for(const destination of ['assistants','library']){
+ $('nav-'+destination).onclick=run(async()=>{
+  const envelope=contextOwner.read();
+  if(!envelope)return;
+  await settingsNavigation.open({refresh:false});
+  if(!closed&&settingsDialog.open&&contextOwner.read()===envelope)await changeSettingsTab(destination);
+ });
+}
+$('skip-navigation').onclick=event=>{
+ event.preventDefault();
+ if(paneLayout.read().mode!=='split')showNavigation();
+ else if(!paneLayout.read().navigationExpanded)paneLayout.toggleNavigation();
+ focusVisibleShellControl([$('new-chat'),$('close-nav'),$('open-nav')]);
+};
+$('skip-conversation').onclick=event=>{
+ event.preventDefault();showConversation();
+ focusVisibleShellControl([$('room-message'),$('show-activity'),$('open-nav'),$('choose-assistant')]);
+};
+$('skip-activity').onclick=event=>{
+ event.preventDefault();closeNavigation();paneLayout.showActivity();
+ focusVisibleShellControl([document.querySelector('[data-tab][aria-selected="true"]'),$('show-activity')]);
+};
 $('settings-advanced').addEventListener('toggle',()=>{
  if(!settingsDialog.open||!$('settings-advanced').open)return;
  void settingsNavigation.search.refresh();
@@ -656,17 +802,54 @@ async function openSessionSetupSettings(){
 }
 window.addEventListener('lifestream-open-session-settings',()=>void openSessionSetupSettings());
 firstUse=installDailyFirstUse({anchor:$('daily-session-setup-prompt'),authentication:auth,controller:contextOwner,sessionSetup:window.lifestreamDailySessionSetup,isAdmitted:()=>!!captureDailySetupOwner(),openAccount:()=>$('open-account').onclick()});
-$('appearance-settings').onclick=()=>{if(!privateDisplayBinding())return;const panel=openDialog('Appearance');if(!room.presentation.mountChoices(panel)){closeDialog();return;}const navigation=document.createElement('p');navigation.textContent='Drag to rotate · Shift-drag to pan · Scroll to zoom';panel.append(navigation,button('Reset view',()=>room.presentation.resetDisplay()));};
-$('conversation-menu').onclick=()=>{if(!privateDisplayBinding())return;const selected=shell.history.readSelection(),panel=openDialog('Conversation');if(!selected){panel.textContent='No saved conversation is selected.';return;}panel.append(button(selected.pinned?'Unpin chat':'Pin chat',async()=>{await shell.history.mutate(selected.pinned?'unpin':'pin',selected.conversationId,undefined,selected.revision);closeDialog();}),button('Archive chat',async()=>{await shell.history.mutate('archive',selected.conversationId,undefined,selected.revision);closeDialog();}));};
+$('appearance-settings').onclick=()=>{if(!privateDisplayBinding())return;const panel=openDialog('Appearance');if(!room.presentation.mountChoices(panel)){closeDialog();return;}const navigation=document.createElement('p');navigation.textContent='Drag to rotate · Shift-drag to pan · Scroll to zoom';panel.append(navigation,button('Reset view',()=>room.presentation.resetDisplay()),button('Camera for this chat',()=>{closeDialog();return room.openCamera();}));};
+$('conversation-menu').onclick=()=>{if(!privateDisplayBinding())return;const selected=shell.history.readSelection(),panel=openDialog('Conversation');
+ panel.append(button('Camera for this chat',()=>{closeDialog();return room.openCamera();}));
+ panel.append(button('Find or remember an item',async()=>{
+  const binding=privateDisplayBinding();
+  if(!binding||binding.envelope.impersonating!==false){report('Return to your own private account to review items.');return;}
+  const panel=openDialog('Find or remember an item');
+  const holder=document.createElement('section');panel.append(holder);
+  const active=()=>holder.isConnected&&$('workspace-dialog').open&&privateDisplaySame(binding);
+  holder.textContent='Checking item access…';
+  try{
+   const {openObjectPanel}=await import('/control/objects.js');
+   if(active())openObjectPanel({holder,api,context,active});
+  }catch{if(active())holder.textContent='Item controls are unavailable. Close this window and try again.';}
+ }));
+ if(!selected){const tip=document.createElement('p');tip.textContent='No saved conversation is selected.';panel.append(tip);return;}
+ panel.append(button(selected.pinned?'Unpin chat':'Pin chat',async()=>{await shell.history.mutate(selected.pinned?'unpin':'pin',selected.conversationId,undefined,selected.revision);closeDialog();}),button('Archive chat',async()=>{await shell.history.mutate('archive',selected.conversationId,undefined,selected.revision);closeDialog();}));};
 $('open-account').onclick=()=>{closeNavigation();retireLibraryIntent();const dialog=$('native-account-dialog');if(!dialog.open)dialog.showModal();};
 $('return-account').onclick=run(()=>contextOwner.returnToSelf());
+const administration=installAdministratorWorkspace({controller:contextOwner,authentication:auth,installUserContext,
+ accountDialog:$('native-account-dialog'),settingsDialog,root:$('workspace-accounts'),returnBar:$('acting-context'),
+ returnLabel:$('acting-label'),returnButton:$('return-account'),openDirectory:async()=>{
+  await settingsNavigation.open({refresh:false});
+  settingsDialog.querySelector('.settings-admin').click();
+ }});
+window.addEventListener('pagehide',()=>administration.dispose(),{once:true});
 $('open-nav').onclick=showNavigation;$('close-nav').onclick=()=>{if(paneLayout.read().mode==='split')paneLayout.toggleNavigation();else if($('navigation').classList.contains('open'))closeNavigation();else showNavigation();};$('nav-backdrop').onclick=closeNavigation;
 installDialogBackdropDismiss($('workspace-dialog'),requestCloseWorkspace);installDialogBackdropDismiss(settingsDialog,requestCloseSettings);installDialogBackdropDismiss($('native-account-dialog'),()=>$('native-account-dialog').close());installDialogBackdropDismiss(searchDialog,()=>searchDialog.close());
 $('close-dialog').onclick=()=>void requestCloseWorkspace();$('workspace-dialog').addEventListener('cancel',event=>{event.preventDefault();void requestCloseWorkspace();});$('workspace-dialog').addEventListener('close',()=>{if(!$('workspace-dialog').open){retireLibraryOwners();if(libraryIntent&&!libraryIntent.covered)retireLibraryIntent();}});document.querySelector('[data-close-account]').onclick=()=>$('native-account-dialog').close();document.querySelector('[data-close-settings]').onclick=()=>void requestCloseSettings();
 function tab(next){const changed=next!==activeTab;if(changed)retireLibraryIntent();activeTab=next;if(changed)refreshEmail();for(const node of document.querySelectorAll('[data-tab]')){const selected=node.dataset.tab===next;node.setAttribute('aria-selected',String(selected));node.tabIndex=selected?0:-1;}$('activity-panel').setAttribute('aria-labelledby','tab-'+next);const assistant=next==='assistant',state=contextOwner.readScopeState(),displayAllowed=!!auth.session&&state.phase==='ready'&&state.busy===false&&!!context()&&document.documentElement.dataset.audienceProtected!=='true';$('native-daily-display').hidden=!assistant||!displayAllowed;$('session-menu').hidden=!assistant;room.presentation.setDisplayVisible(assistant&&displayAllowed&&!document.hidden);$('appearance-settings').hidden=!assistant;
- ctActivity.refresh();if(!assistant){$('appearance-fallback').hidden=next==='bizhawk'&&ctActivity.mounted;$('appearance-name').textContent=next==='bizhawk'?'BizHawk':next[0].toUpperCase()+next.slice(1);$('appearance-initial').textContent='';$('appearance-description').textContent='This Daily view has not connected '+next+' activity.';}else{const c=context();$('appearance-name').textContent=displayAllowed?(c?.displayName??'Your Assistant'):'Your Assistant';$('appearance-initial').textContent=displayAllowed?(c?.displayName?.slice(0,1)??'A'):'A';const state=room.presentation.readDisplayState();$('appearance-fallback').hidden=displayAllowed&&state.initialized&&!state.contextLost&&state.state!=='failed';$('appearance-description').textContent=!displayAllowed?'':state.state==='failed'?'Graphics are unavailable. Text conversation remains available.':state.message||'The existing saved appearance is unavailable. Text conversation remains available.';}}
+ if(!assistant){$('appearance-fallback').hidden=true;$('appearance-name').textContent='';$('appearance-initial').textContent='';$('appearance-description').textContent='';}else{const c=context();$('appearance-name').textContent=displayAllowed?(c?.displayName??'Your Assistant'):'Your Assistant';$('appearance-initial').textContent=displayAllowed?(c?.displayName?.slice(0,1)??'A'):'A';const state=room.presentation.readDisplayState();$('appearance-fallback').hidden=displayAllowed&&state.initialized&&!state.contextLost&&state.state!=='failed';$('appearance-description').textContent=!displayAllowed?'':contextOwner.read()?.impersonating&&state.message?.includes('http_403')?
+  'This appearance is private. Chat and approved activities are available.':state.state==='failed'?'Graphics are unavailable. Text conversation remains available.':state.message||'The existing saved appearance is unavailable. Text conversation remains available.';}
+ activities?.update();}
 const tabs=[...document.querySelectorAll('[data-tab]')];for(const node of tabs){node.onclick=()=>tab(node.dataset.tab);node.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();let i=tabs.indexOf(node);i=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[i].focus();tab(tabs[i].dataset.tab);};}
-$('show-activity').onclick=()=>paneLayout.showActivity();$('back-conversation').onclick=showConversation;$('expand-activity').onclick=()=>{document.querySelector('.daily-shell').classList.toggle('activity-expanded');paneLayout.refresh();};
+$('show-activity').onclick=()=>paneLayout.showActivity();
+function dailyActivityScope(){
+ const subject=readPaneScope(),value=room?.readActivityScope?.(),session=auth.session;
+ if(closed||!subject||!value||value.ended||!session||session.sessionId!==value.sessionId||
+  value.principalId!==subject.actorId||value.effectiveUserId!==subject.effectiveUserId||
+  value.contextGeneration!==subject.contextGeneration||subject.sessionId!==value.sessionId||
+  value.assistantId!==context()?.assistantId||!uuid(subject.endpointId)||document.documentElement.dataset.audienceProtected!=='false')return null;
+ return {actorId:subject.actorId,effectiveUserId:subject.effectiveUserId,authenticatedSessionId:subject.sessionId,
+  generation:subject.contextGeneration,authorityRevision:subject.authorityRevision,contextRef:subject.contextRef,
+  endpointId:subject.endpointId,assistantId:value.assistantId,conversationId:value.conversationId,privateAllowed:true};
+}
+activities=installDailyActivities({api,scope:dailyActivityScope,history:shell.history,presentation:room.presentation,
+ user:()=>contextOwner.read(),layout:paneLayout,selected:()=>activeTab,changeTab:tab,
+ returnAccount:()=>contextOwner.returnToSelf(),showConversation});
 shell.history.subscribe(state=>{if(state.selected)$('conversation-title').textContent=state.selected.title;else $('conversation-title').textContent='Your conversation';});
 room.presentation.subscribe(()=>{if(activeTab==='assistant')tab('assistant');});
 const accountProjection=installDailyAccountSessionProjection({authentication:auth,controller:contextOwner,dialog:$('native-account-dialog'),name:$('account-name'),initial:$('account-initial'),detail:$('account-detail'),status:$('auth-status')});
@@ -675,6 +858,19 @@ contextOwner.subscribeScope(ready);
 window.addEventListener('lifestream-audience',event=>{observeLibraryAudience(event.detail);const allowed=event.detail?.privateAllowed===true;if(!allowed){closeDialog(!!libraryIntent?.covered);$('assistant-name').textContent='Assistant';$('assistant-initial').textContent='A';$('conversation-title').textContent='Your conversation';$('appearance-name').textContent='Your Assistant';$('appearance-initial').textContent='A';$('acting-context').hidden=true;}$('presence').textContent=allowed?'Private session':event.detail?.classification==='shared'?'Private chats paused':'Privacy';tab(activeTab);renderIdentity();if(allowed&&!lastAudienceAllowed)void hydrateCurrentStartup();lastAudienceAllowed=allowed;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)retireLibraryIntent();tab(activeTab);});
 window.addEventListener('hashchange',()=>retireLibraryIntent());
-window.addEventListener('pagehide',()=>{retireLibraryOwners();retireLibraryIntent();closed=true;firstUse.dispose();accountProjection.dispose();memoryJobRetry?.dispose();memoryPolicy?.dispose();learningPolicy?.dispose();initiativeControls?.dispose();presenceBridge.dispose();relationshipSetup.dispose();setupChecklist.dispose();ctActivity.dispose();paneLayout.dispose();settingsNavigation.dispose();navigationDrawer.dispose();shell.dispose();contextOwner.dispose();});
+disposeWorkspace=()=>{
+ retireLibraryOwners();retireLibraryIntent();activities?.dispose();
+ accountProjection.dispose();memoryJobRetry?.dispose();memoryPolicy?.dispose();
+ learningPolicy?.dispose();initiativeControls?.dispose();presenceBridge.dispose();
+ relationshipSetup.dispose();setupChecklist.dispose();paneLayout.dispose();
+ settingsNavigation.dispose();navigationDrawer.dispose();shell.dispose();contextOwner.dispose();
+};
 installAssistantPreview();
+settingsLinks=installSettingsLinks({navigation:settingsNavigation,
+ ready:()=>!!readDailySetupScope()&&!!shell.history.readBindingState()&&shell.history.savedNavigationReady(),
+ current:()=>{const s=readDailySettingsScope();return s&&JSON.stringify([s.sessionId,s.userContext.context.generation,
+  s.userContext.context.effectiveUserId,s.assistantId,s.profileRevision,s.endpointRef]);},
+ report:message=>{const result=$('settings-tab-status');result.hidden=false;result.textContent=message;}});
+shell.history.subscribeBinding(()=>{if(settingsLinks)void settingsLinks.resume();});
+window.addEventListener('pagehide',()=>settingsLinks?.dispose(),{once:true});
 installIcons();void auth.ready.then(()=>contextOwner.ready).then(ready).catch(()=>report('The account could not be restored. Open your account to sign in.'));

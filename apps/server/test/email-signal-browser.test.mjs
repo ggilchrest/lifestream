@@ -53,7 +53,7 @@ test('real Control and Daily Email Signal flow uses a TLS mailbox and preserves 
     assert.equal(await view.getByLabel('Mailbox password').inputValue(), '');
     await view.getByRole('button', { name: 'Save mailbox' }).click();
     await view.getByRole('button', { name: 'Run dry preview' }).click();
-    await view.getByText('1 of 4 actionable messages missed').waitFor();
+    await view.getByText('0 of 4 actionable messages missed').waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll('.email-settings button')]
       .some(button => button.textContent === 'Turn briefing on' && !button.disabled));
     const reviewed = page.waitForResponse(response => response.url() === base + '/api/runtime/v1/email/preview' &&
@@ -61,7 +61,38 @@ test('real Control and Daily Email Signal flow uses a TLS mailbox and preserves 
     await view.getByRole('button', { name: 'Review preview' }).click();
     const proof = await reviewed;
     assert.equal(proof.status(), 200);
-    assert.equal((await proof.json()).scanned, 6);
+    const review=await proof.json();
+    assert.equal(review.scanned,6);
+    assert.equal(review.partial,1);
+    assert.equal(originals,0);
+    const volunteer=view.locator('[data-email-signal]').filter({hasText:'Volunteer schedule'});
+    await volunteer.getByText(/Partial review/).waitFor();
+    const open=volunteer.getByRole('button',{name:'Review original'});
+    await open.click();
+    const original=page.getByRole('dialog',{name:'Original email'});
+    const match=original.locator('mark');
+    await match.waitFor();
+    assert.equal(await match.innerText(),'Please send the volunteer schedule.');
+    assert.equal(await original.locator('img,a,iframe,object').count(),0);
+    const validLayout=()=>original.evaluate(dialog=>{
+      const action=dialog.querySelector('mark').getBoundingClientRect();
+      const button=dialog.querySelector('button').getBoundingClientRect();
+      const area=dialog.querySelector('.email-original-text').getBoundingClientRect();
+      return action.top>=area.top-1 && action.bottom<=area.bottom+1 &&
+        button.bottom<=area.top && dialog.scrollWidth<=dialog.clientWidth+1;
+    });
+    assert.ok(await validLayout());
+    assert.equal(originals,1);
+    assert.ok(fixture.flags().every(item=>item.flags.length===0));
+    if(process.env.LIFESTREAM_UI_EVIDENCE_DIR)await page.screenshot({path:join(process.env.LIFESTREAM_UI_EVIDENCE_DIR,'partial-original.png')});
+    await page.setViewportSize({width:375,height:700});
+    await match.scrollIntoViewIfNeeded();
+    assert.ok(await validLayout());
+    if(process.env.LIFESTREAM_UI_EVIDENCE_DIR)await page.screenshot({path:join(process.env.LIFESTREAM_UI_EVIDENCE_DIR,'partial-original-mobile.png')});
+    await page.setViewportSize({width:1440,height:1000});
+    await page.keyboard.press('Escape');
+    await original.waitFor({state:'detached'});
+    assert.equal(await open.evaluate(b=>b===document.activeElement),true);
     const evidence = process.env.LIFESTREAM_UI_EVIDENCE_DIR;
     if (evidence) await view.screenshot({ path: join(evidence, 'email-composed-control.png') });
     await view.getByRole('button', { name: 'Turn briefing on' }).click();
@@ -106,13 +137,13 @@ test('real Control and Daily Email Signal flow uses a TLS mailbox and preserves 
     await cards.locator('article').first().waitFor();
     if (!await card.isVisible()) await cards.getByRole('button', { name: 'Show more signals' }).click();
     await card.waitFor();
-    assert.equal(originals, 0);
+    assert.equal(originals, 1);
     await page.locator('#room-message').fill('Unsent synthetic draft');
     await card.getByRole('button', { name: 'Show original' }).click();
     const detail = page.getByRole('dialog', { name: 'Original email' });
     await detail.getByText(/Please confirm by 4 PM today/).waitFor();
     assert.equal(await detail.locator('img,a').count(), 0);
-    assert.equal(originals, 1);
+    assert.equal(originals, 2);
     if (evidence) await page.screenshot({ path: join(evidence, 'email-composed-daily.png') });
     await page.keyboard.press('Escape');
     await detail.waitFor({ state: 'hidden' });

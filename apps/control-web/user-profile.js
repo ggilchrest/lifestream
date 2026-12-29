@@ -1,4 +1,4 @@
-export function installUserProfile({ anchor, api: transport, context, show }) {
+export function installUserProfile({listen=(node,...args)=>node.addEventListener(...args), anchor, api: transport, context, show }) {
  const api=async(...args)=>{const ticket=epoch;const result=await transport(...args);if(ticket!==epoch)throw new Error('Administration scope changed; refresh the current selection.');return result;};
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const section=document.createElement('section');section.className='memory-tools';section.id='user-profile';anchor.before(section);
@@ -22,7 +22,7 @@ export function installUserProfile({ anchor, api: transport, context, show }) {
    if(window.lifestreamAuth?.mode==='local-password'&&!window.lifestreamAuth.session)return;
    void guard(refresh)();
  };
- for(const event of ['lifestream-control-view','lifestream-audience'])window.addEventListener(event,loadIfVisible);
+ for(const event of ['lifestream-control-view','lifestream-audience'])listen(window,event,loadIfVisible);
  get('person-refresh').onclick=guard(refresh);get('person-add').onclick=()=>{if(!loaded||loading)return show('Wait for your profile to load.',true);const key=get('person-key').value.trim(),value=get('person-value').value.trim();if(!key||!value)return show('Enter a preference name and value.',true);declarations=declarations.filter(item=>item.key!==key);declarations.push({key,value,sensitivity:get('person-sensitivity').value});draft=null;get('person-key').value='';get('person-value').value='';renderDraft();};
  get('person-declarations').onclick=event=>{const button=event.target.closest('[data-remove]');if(button){const [removed]=declarations.splice(Number(button.dataset.remove),1);scopes=scopes.map(scope=>({...scope,allowedKeys:scope.allowedKeys.filter(key=>key!==removed.key)}));draft=null;renderDraft();}};
  get('person-scope').onclick=()=>{const assistantId=context()?.assistantId;if(!assistantId)return show('Select an Assistant first.',true);scopes=scopes.filter(scope=>scope.assistantId!==assistantId);scopes.push({assistantId,allowedKeys:[...get('person-keys').selectedOptions].map(item=>item.value),purposes:['conversation','personalization','mention'],audiences:['authenticatedSession']});draft=null;renderDraft();};
@@ -32,6 +32,6 @@ export function installUserProfile({ anchor, api: transport, context, show }) {
  get('person-revoke').onclick=guard(async()=>{if(!active)return;await api(path+'/revoke',{method:'POST',body:JSON.stringify({profileId:active.profileId,expectedRevision:active.revision,expectedActiveRevision:active.revision})});await refresh();get('person-preview-result').textContent='Active profile revoked; its subsets are withheld.';});
  get('person-rollback').onclick=guard(async()=>{const body=await api(path+'/rollback',{method:'POST',body:JSON.stringify({profileId:get('person-history').value,expectedActiveRevision:active?.revision??null})});declarations=structuredClone(body.profile.declarations);scopes=structuredClone(body.profile.assistantScopes);preview(body);});
  get('person-export').onclick=guard(async()=>{const body=await api(path+'/export');const selected=body.profiles.find(item=>item.profileId===get('person-history').value)||body.profiles.find(item=>item.status==='active');if(!selected)throw new Error('Select a retained profile revision to export.');const link=document.createElement('a');link.download='user-profile.json';link.href=URL.createObjectURL(new Blob([JSON.stringify(selected,null,2)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);});
- window.addEventListener('lifestream-auth',()=>{epoch++;readNumber++;loaded=false;loading=false;get('person-key').value='';get('person-value').value='';declarations=[];scopes=[];profiles=[];active=null;draft=null;get('person-identity').textContent='Your preferences will appear here.';get('person-preview-result').textContent='';get('person-history').replaceChildren();renderDraft();loadIfVisible();});
+ listen(window,'lifestream-auth',()=>{epoch++;readNumber++;loaded=false;loading=false;get('person-key').value='';get('person-value').value='';declarations=[];scopes=[];profiles=[];active=null;draft=null;get('person-identity').textContent='Your preferences will appear here.';get('person-preview-result').textContent='';get('person-history').replaceChildren();renderDraft();loadIfVisible();});
  return {refresh};
 }

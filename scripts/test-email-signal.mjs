@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 const suites = {
   server: [
     'apps/server/test/email-signal-components.test.ts',
+    'apps/server/test/email-coverage.test.mjs',
     'apps/server/test/email-signal-http.test.ts',
     'apps/server/test/email-imap-provider.test.ts',
     'apps/server/test/email-oauth-provider.test.ts',

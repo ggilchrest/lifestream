@@ -36,3 +36,16 @@ test('prepared experiential continuation reaches canonical prompt and completion
  const reply=await converse(binding,message,new AbortController().signal);assert.ok(reply);assert.equal(inspected,1);assert.equal(completed,0);reply.accepted!();assert.equal(completed,1);
  const stale=await converse(binding,message,new AbortController().signal);current=false;stale!.accepted!();assert.equal(completed,1);
 });
+
+test('a list or desktop tool result mixed with prose cannot leak a partial Telegram answer',async()=>{
+  for(const kind of ['personalListRequest','assistantUiRequest'] as const){
+    const prepared=input();
+    const provider:InferenceProvider={tokenize:async()=>({count:1,identity:'fixture'}),async *generate(){
+      yield {kind:'text',text:'Do not send'};
+      yield {kind};
+      yield {kind:'done'};
+    }};
+    const run=telegramConversation({provider:()=>provider,prepare:()=>({sessionId:'synthetic',input:prepared})});
+    assert.equal(await run(binding,message,new AbortController().signal),undefined);
+  }
+});

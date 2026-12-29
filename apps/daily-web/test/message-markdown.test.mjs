@@ -44,3 +44,11 @@ test('table streaming converges to saved rendering and malformed/oversized rows 
  renderMessageContent(stream,text+'\n| extra | invalid | cell |');assert.match(stream.textContent,/extra/);
  const wide='|'+Array(18).fill('Header').join('|')+'|\n|'+Array(18).fill('---').join('|')+'|';renderMessageContent(stream,wide);assert.equal(all(stream,'table').length,0);assert.match(stream.textContent,/Header/);
 });
+
+test('embedded underscores preserve identifiers while ordinary emphasis still renders',()=>{
+ const r=root();
+ renderMessageContent(r,'NEW_TURN_TEXT keeps field__name__here and _emphasis_ with **bold**');
+ assert.equal(r.textContent,'NEW_TURN_TEXT keeps field__name__here and emphasis with bold');
+ assert.equal(all(r,'em').length,1);
+ assert.equal(all(r,'strong').length,1);
+});

@@ -6,6 +6,26 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+// Daily, Control, mobile and packaged desktop have their own suites.
+// Keep historical activity-only tests available on their original paths.
+const archivedActivities=new Set([
+  'apps/server/test/ct-first-cause-diagnostics.test.mjs',
+  'apps/server/test/host-cause-retention.test.mjs',
+  'apps/server/test/host-custody-refresh.test.mjs',
+  'apps/server/test/initial-custody-admission.test.mjs',
+  'apps/server/test/pending-cancellation-origin.test.mjs',
+  'apps/server/test/retired-host-cancellation.test.mjs',
+  'apps/server/test/terminal-supervisor-catch.test.mjs',
+  'scripts/build-server-compiled.test.mjs',
+  'scripts/qualify-local-game-performance.test.mjs',
+  'scripts/qualify-local-game.test.mjs',
+  'scripts/supervised-game-runtime.test.mjs',
+]);
+export function serviceFiles(directory){
+  const candidates=['apps/server/test/*.test.mjs','packages/storage-sqlite/test/*.test.mjs','scripts/*.test.mjs'];
+  return candidates.flatMap(pattern=>globSync(pattern,{cwd:directory}))
+    .map(file=>file.replaceAll('\\','/')).filter(file=>!archivedActivities.has(file)).sort();
+}
 export const patterns = ['tests/**/*.test.ts', 'packages/**/*.test.ts', 'apps/**/*.test.ts'];
 const digest = (s) => createHash('sha256').update(s).digest('hex');
 // Only the measured expanded Health fixture has a larger bounded file budget.
@@ -90,13 +110,16 @@ async function main() {
     console.log(JSON.stringify({ proposed: classify(diff), executed: 'full' }));
     return;
   }
-  if (mode !== 'verify' && mode !== 'test') throw new Error('Expected verify, verify-assets, cache-key, test or shadow');
+  if (mode !== 'verify' && mode !== 'test' && mode !== 'test-js') throw new Error('Expected verify, verify-assets, cache-key, test, test-js or shadow');
+  const serviceOrder=readFileSync(new URL('../.github/application-js-files.txt',import.meta.url),'utf8').trim().split(/\r?\n/).filter(Boolean);
+  const js=verifySelection(serviceOrder,serviceFiles(root));
   const expected = readFileSync(new URL('../.github/application-ts-files.txt', import.meta.url), 'utf8').trim().split(/\r?\n/).filter(Boolean);
   const files = verifySelection(expected, patterns.flatMap(pattern => globSync(pattern, { cwd: root })).map(f => f.replaceAll('\\', '/')));
-  console.log(JSON.stringify({ files: files.length, sha256: digest(files.join('\n') + '\n'), scheduleSha256: digest(expected.join('\n') + '\n') }));
-  if (mode === 'test') {
+  console.log(JSON.stringify({ jsFiles:js.length, jsSha256:digest(js.join('\n')+'\n'), files: files.length, sha256: digest(files.join('\n') + '\n'), scheduleSha256: digest(expected.join('\n') + '\n') }));
+  if (mode === 'test'||mode === 'test-js') {
     // The fixed roster order is a measured scheduling hint, never a coverage filter.
-    const results = await runFiles(expected, { cwd: root, fileTimeouts:applicationFileTimeouts });
+    const results = mode==='test-js' ? await runFiles(serviceOrder,{cwd:root,concurrency:2})
+      : await runFiles(expected, { cwd: root, fileTimeouts:applicationFileTimeouts });
     const manifest = [...results].sort((a,b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0).map(({ file, status, counts, cases }) => ({ file, status, counts, cases }));
     console.log(JSON.stringify({ files: results.length, failedFiles: results.filter(row => row.status !== 'pass').length,
       caseManifestSha256: digest(JSON.stringify(manifest)) }));

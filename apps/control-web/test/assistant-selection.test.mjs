@@ -39,7 +39,16 @@ test('late automatic selection and earlier clicks cannot replace the latest chos
       release(); await Promise.race([completed, new Promise((_, reject) => setTimeout(() => reject(new Error('Delayed selection response not fulfilled: '+automatic)), 5000))]);
       await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
       assert.equal(await page.locator('#editor-title').textContent(), second.name);
-      await page.locator('#relationship-create').click();
+      if (automatic) {
+        await page.locator('#relationship-create').click();
+      } else {
+        // The first case has already created this relationship. A returning
+        // user gets Refresh instead of a second create button.
+        const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/v1/assistants/'+second.id+'/relationships'&&r.request().method()==='GET');
+        await page.locator('#relationship-refresh').click();
+        assert.equal((await refreshed).status(),200);
+        assert.equal(await page.locator('#relationship-create').isHidden(),true);
+      }
       await page.waitForFunction(() => document.querySelector('#relationship-results').textContent.includes('revision 1'));
       const counts = await page.evaluate(async ids => Promise.all(ids.map(async id => (await (await fetch(`/api/admin/v1/assistants/${id}/relationships`)).json()).relationships.length)), ids.map(item=>item.id));
       assert.deepEqual(counts, [0, 1], 'The next operation targets the explicitly selected Assistant');

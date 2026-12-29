@@ -36,6 +36,11 @@ function sourceNotes(candidate:UnderstandingRecord,parent:UnderstandingRecord):s
   return `Source notes: ${claim.qualifier}; version: ${claim.versionScope}; declared reliability: ${sources.map(source=>`${source!.sourceRef}=${source!.reliability}`).join(', ')}; contradictions: ${contradictions.length?contradictions.join(', '):'none recorded'}.`;
 }
 const pending = "('queued','admitted','running','paused','staged')";
+// Revisions and content digests, including the configured analysis provider,
+// belong to the dependency snapshot. Retry keys and list ordering do not.
+const dependencyIdentity=(work:UnderstandingRecord)=>understandingDigest([
+  work.topicRef,work.purpose,[...work.dependencyRefs as string[]].sort()
+]);
 const candidateLabel=(kind:unknown):string=>kind==='discovery'?'Attributed source detail':kind==='connection'?'Tentative connection':kind==='interpretation'?'Tentative interpretation':'Optional tentative question';
 const numericScore=(scores:Record<string,unknown>,name:string):number|undefined=>typeof scores[name]==='number'&&Number.isFinite(scores[name])?Number(scores[name]):undefined;
 
@@ -96,7 +101,7 @@ export class UnderstandingRepository {
       }
     });
   }
-  admit(scope:UnderstandingScope, work:UnderstandingRecord, requestDigest:string, snapshotKey:string, boundary:string, current:(tx:Transaction)=>boolean, exploration?:{share:number;approvedTopicRefs:readonly string[]}): {record:UnderstandingRecord; replay:boolean} {
+  admit(scope:UnderstandingScope, work:UnderstandingRecord, requestDigest:string, snapshotKey:string, boundary:string, current:(tx:Transaction)=>boolean, exploration?:{share:number;approvedTopicRefs:readonly string[]},identity:"provided"|"dependencies"="provided"): {record:UnderstandingRecord; replay:boolean} {
     valid(work,"UnderstandingWork",scope);
     if(work.state!=="queued"||work.revision!==1||!(/^[a-f0-9]{64}$/u.test(boundary)))throw new Error("Invalid initial work state");
     return this.database.transaction(tx=>{
@@ -104,7 +109,19 @@ export class UnderstandingRepository {
       const now=this.now(),key=scopeKey(scope),retry=understandingDigest(work.idempotencyKey);
       const existing=tx.get<{digest:string;payload:string|null}>("SELECT request_digest AS digest,payload_json AS payload FROM understanding_work WHERE scope_key=? AND retry_hash=?",key,retry);
       if(existing){if(existing.digest!==requestDigest||!existing.payload)throw new Error("Discovery retry conflict or expired receipt");return {record:JSON.parse(existing.payload),replay:true};}
-      if(tx.get("SELECT 1 FROM understanding_work WHERE scope_key=? AND snapshot_key=?",key,snapshotKey))throw new Error("This topic and snapshot were already admitted");
+      const stableKey=identity==="dependencies"?dependencyIdentity(work):snapshotKey;
+      if(tx.get("SELECT 1 FROM understanding_work WHERE scope_key=? AND snapshot_key IN (?,?)",key,stableKey,snapshotKey))
+        throw new Error("This topic and snapshot were already admitted");
+      // Older receipts used request order. Compare the retained dependency
+      // metadata inside the writer, bounded by the maximum 32 jobs per day.
+      // Expired or erased payloads stay erased. Exact older keys still apply.
+      if(identity==="dependencies"){
+        const prior=tx.all<{payload:string}>(`SELECT payload_json AS payload FROM understanding_work
+          WHERE scope_key=? AND boundary=? AND created_ms>? AND payload_json IS NOT NULL
+          ORDER BY created_ms DESC LIMIT 32`,key,boundary,now-86_400_000);
+        if(prior.some(row=>dependencyIdentity(JSON.parse(row.payload))===stableKey))
+          throw new Error("This topic and snapshot were already admitted");
+      }
       const budget=work.budget as Record<string,number>,created=Date.parse(String(work.createdAt)),deadline=Date.parse(String(work.deadlineAt)),expires=Date.parse(String(work.expiresAt));
       if(!Number.isFinite(now)||created>now||now-created>1000||deadline<=now||deadline>created+budget.jobDeadlineSeconds!*1000||expires<deadline||expires>created+budget.pendingJobTtlSeconds!*1000)throw new Error("Invalid work clock or deadline");
       const jobs=tx.get<{n:number}>("SELECT count(*) AS n FROM understanding_work WHERE scope_key=? AND created_ms>?",key,now-86400000)!.n;
@@ -127,7 +144,7 @@ export class UnderstandingRepository {
           if(count===undefined||count>Math.min(...counts.values()))throw new Error("Remaining Discovery jobs are reserved for less-covered approved topics");
         }
       }
-      tx.run("INSERT INTO understanding_work VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",work.workId,key,scope.relationshipId,retry,requestDigest,snapshotKey,boundary,"queued",created,deadline,expires,JSON.stringify(work));
+      tx.run("INSERT INTO understanding_work VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",work.workId,key,scope.relationshipId,retry,requestDigest,stableKey,boundary,"queued",created,deadline,expires,JSON.stringify(work));
       return {record:structuredClone(work),replay:false};
     });
   }
@@ -262,17 +279,31 @@ export class UnderstandingRepository {
     if(!/^[a-f0-9]{64}$/u.test(boundary))return [];
     const owner=scopeKey(scope),time=this.now();
     const match=(operator:'AND'|'OR')=>`scope_key:"${owner}" AND boundary:"${boundary}" AND content:(${terms.map(term=>`"${term}"`).join(` ${operator} `)})`;
-    const query=this.database.connection.prepare("SELECT a.artifact_id AS id,a.payload_json AS payload,p.content,p.fresh_until_ms AS freshUntil FROM understanding_projection_fts JOIN understanding_projection p ON p.projection_id=understanding_projection_fts.rowid JOIN understanding_artifacts a ON a.artifact_id=p.artifact_id WHERE understanding_projection_fts MATCH ? AND p.scope_key=? AND p.boundary=? AND p.fresh_until_ms>? AND p.qualification_revision=1 AND a.kind='candidate' AND json_extract(a.payload_json,'$.status')='proposed' LIMIT 32");
-    type SelectionRow={id:string;payload:string;content:string;freshUntil:number};
+    type SelectionRow={id:string;revision:number;payload:string;content:string;freshUntil:number};
+    // Reuse the prepared statement only. Each turn re-reads both the
+    // qualified projection and its original scoped, unexpired artifact.
+    const query=(operator:'AND'|'OR')=>this.database.readAll<SelectionRow>(`SELECT a.artifact_id AS id,
+      a.revision,a.payload_json AS payload,p.content,p.fresh_until_ms AS freshUntil
+      FROM understanding_projection_fts
+      JOIN understanding_projection p ON p.projection_id=understanding_projection_fts.rowid
+      JOIN understanding_artifacts a ON a.artifact_id=p.artifact_id
+      WHERE understanding_projection_fts MATCH ? AND p.scope_key=? AND p.boundary=?
+        AND p.fresh_until_ms>? AND p.qualification_revision=1 AND a.kind='candidate'
+        AND a.scope_key=p.scope_key AND a.boundary=p.boundary AND a.relationship_id=?
+        AND a.fresh_until_ms>=p.fresh_until_ms AND json_extract(a.payload_json,'$.status')='proposed'
+      LIMIT 32`,match(operator),owner,boundary,time,scope.relationshipId);
     // Retrieve the bounded, more specific intersection before a broad union can
     // fill every slot with common-word matches. Keep the existing union fallback
     // when optional wording prevents a complete lexical match; never scan/rank
     // an unbounded corpus or relax the scope, expiry or suppression checks.
-    let rows=query.all(match('AND'),owner,boundary,time) as SelectionRow[];
-    if(!rows.length&&terms.length>1)rows=query.all(match('OR'),owner,boundary,time) as SelectionRow[];
+    let rows=query('AND');
+    if(!rows.length&&terms.length>1)rows=query('OR');
     const words=(text:string):string[]=>text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
     const inputWords=new Set(words(input)),domain=/\b(?:in|from)\s+(?:the\s+)?([\p{L}\p{N}][\p{L}\p{N} '\-]{1,60}?)(?=\s+(?:universe|franchise|series|context)\b|[,?!.]|$)/iu.exec(input)?.[1];
-    const ranked=rows.flatMap((row,index)=>{const candidate=JSON.parse(row.payload) as UnderstandingRecord;if(this.candidateSuppressed(scope,candidate))return [];
+    const ranked=rows.flatMap((row,index)=>{const candidate=JSON.parse(row.payload) as UnderstandingRecord;
+      if(candidate.candidateId!==row.id||candidate.revision!==row.revision||candidate.assistantId!==scope.assistantId||
+        candidate.userId!==scope.userId||candidate.relationshipId!==scope.relationshipId||candidate.deploymentId!==scope.deploymentId||
+        this.candidateSuppressed(scope,candidate))return [];
       const topics=(candidate.topicRefs as string[]).map(ref=>words(ref.replace(/^topic:/u,''))),direct=topics.some(topic=>topic.length>0&&topic.every(word=>inputWords.has(word)));
       if(domain&&!topics.some(topic=>{const required=words(domain);return required.length>0&&required.every(word=>topic.includes(word));}))return [];
       const scores=(candidate.scores??{}) as Record<string,unknown>;
@@ -286,7 +317,7 @@ export class UnderstandingRepository {
 
   }
   candidateSuppressed(scope:UnderstandingScope,record:UnderstandingRecord):boolean {
-    return !!this.database.connection.prepare('SELECT 1 FROM understanding_candidate_suppressions WHERE scope_key=? AND (artifact_id=? OR fingerprint=?) LIMIT 1').get(scopeKey(scope),String(record.candidateId),candidateFingerprint(record));
+    return !!this.database.readGet('SELECT 1 FROM understanding_candidate_suppressions WHERE scope_key=? AND (artifact_id=? OR fingerprint=?) LIMIT 1',scopeKey(scope),String(record.candidateId),candidateFingerprint(record));
   }
   assertCandidateRetry(scope:UnderstandingScope,key:string,digest:string):void {
     const known=this.database.connection.prepare('SELECT request_digest AS digest FROM understanding_candidate_suppressions WHERE scope_key=? AND retry_hash=?').get(scopeKey(scope),understandingDigest(key));if(known&&known.digest!==digest)throw new Error('Candidate suppression retry conflict');

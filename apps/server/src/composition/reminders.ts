@@ -47,7 +47,12 @@ export function configureReminders(
   const people = new Map<string, PersonBinding>();
   for (const person of bindings.people) {
     if (
-      Object.values(person.homeStates ?? {}).some((v) => v !== 'home' && v !== 'away') ||
+      !person.zones || typeof person.zones!=='object' || Array.isArray(person.zones) ||
+      !Object.keys(person.zones).length || Object.keys(person.zones).length>1024 ||
+      Object.keys(person.zones).some(key=>!key.trim() || key.length>256) ||
+      (person.homeStates!==undefined && (!person.homeStates || typeof person.homeStates!=='object' || Array.isArray(person.homeStates))) ||
+      Object.entries(person.homeStates ?? {}).some(([key,v]) =>
+        !Object.hasOwn(person.zones,key) || (v !== 'home' && v !== 'away')) ||
       !profile?.siteRefs.includes(person.site) ||
       ![
         person.person,
@@ -56,13 +61,14 @@ export function configureReminders(
         person.identity?.assistantRef,
         person.identity?.audienceRef,
         person.identity?.endpointRef,
-      ].every((v) => typeof v === 'string' && v.length > 0) ||
-      person.identity.participantRefs.length !== 1 ||
-      typeof person.identity.participantRefs[0] !== 'string' ||
+      ].every((v) => typeof v === 'string' && !!v.trim() && v.length<=256) ||
+      !Array.isArray(person.identity.participantRefs) || person.identity.participantRefs.length !== 1 ||
+      typeof person.identity.participantRefs[0] !== 'string' || !person.identity.participantRefs[0].trim() ||
+      person.identity.participantRefs[0].length>256 ||
       !Number.isInteger(person.maxAgeMs) ||
       person.maxAgeMs <= 0 ||
       person.maxAgeMs > 86400000 ||
-      !Object.values(person.zones).every((x) => typeof x === 'string' && x.length > 0)
+      !Object.values(person.zones).every((x) => typeof x === 'string' && !!x.trim() && x.length<=100)
     )
       throw Error('Invalid person presence binding.');
     people.set(person.owner, structuredClone(person));
@@ -81,30 +87,34 @@ export function configureReminders(
         })
       : undefined;
   const sessions = new Map<string, { session: PwceContextSession; expires: number }>();
+  let closed=false;
   const reminderHost = {
     now,
     phonePush:options.phonePush??(bindings.apns?createApns(bindings.apns):undefined),
     close: () => {
+      closed=true;
       for (const entry of sessions.values()) entry.session.close();
       sessions.clear();
     },
     endpoints: (owner: string) => reminderDisplays.endpoints(owner),
     presence: async (owner: string, signal: AbortSignal) => {
       const binding = people.get(owner);
-      if (!binding || !client || !profile) return;
+      if (closed || signal.aborted || !binding || !client || !profile) return;
       let entry = sessions.get(owner);
-      if (!entry || Date.now() >= entry.expires) {
+      if (!entry || now() >= entry.expires) {
         entry?.session.close();
         sessions.delete(owner);
         const authority = await client.authority([binding.site], signal, binding.identity);
         if (
-          typeof authority.authorityContextRef !== 'string' ||
-          typeof authority.expiresAt !== 'string' ||
+          signal.aborted || closed || sessions.has(owner) ||
+          typeof authority.authorityContextRef !== 'string' || !authority.authorityContextRef ||
+          typeof authority.expiresAt !== 'string' || !(Date.parse(authority.expiresAt)>now()) ||
           !Array.isArray(authority.siteRefs) ||
           authority.siteRefs.length !== 1 ||
           authority.siteRefs[0] !== binding.site
         )
           return;
+        const validThrough=Date.parse(authority.expiresAt);
         const session = new PwceContextSession(
           client,
           {
@@ -118,9 +128,9 @@ export function configureReminders(
             sessionId: authority.authorityContextRef,
             environmentId: profile.lifestreamEnvironmentId,
           },
-          { isCurrent: () => !signal.aborted, timeoutMs: profile.timeoutMs },
+          { isCurrent: () => !closed && !signal.aborted && now()<validThrough, timeoutMs: profile.timeoutMs, maximumAgeMs: Math.min(binding.maxAgeMs, 6000) },
         );
-        entry = { session, expires: Date.parse(authority.expiresAt) };
+        entry = { session, expires:validThrough };
         sessions.set(owner, entry);
       }
       try {
@@ -137,7 +147,7 @@ export function configureReminders(
         );
       } catch (error) {
         entry.session.close();
-        sessions.delete(owner);
+        if(sessions.get(owner)===entry)sessions.delete(owner);
         throw error;
       }
     },

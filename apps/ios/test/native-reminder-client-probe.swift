@@ -9,6 +9,7 @@ final class NativeTransport {
     var endpoint = URL(string:"https://synthetic.invalid")
     var phone = UUID(), keys: [String] = [], offered: [String] = []
     var offline = false, invalid = false, registered = false
+    var afterRegistration:(()->Void)?,loseDismiss=false,expireDisplay=false
     var operations = [String](), revision = 0, provider = "configured"
     func request(_ path:String, method:String, body:String?,internalReminder:Bool, maxBytes:Int, done:@escaping(Result<(Data,HTTPURLResponse),Error>)->Void) {
         precondition(internalReminder)
@@ -26,10 +27,17 @@ final class NativeTransport {
             precondition(method=="POST" && input["clientId"]==nil)
             let op = input["operation"] as! String; operations.append(op)
             if op != "status" { registered = op=="register"; revision += 1 }
+            if op=="register"{afterRegistration?()}
             reply=["version":1,"registered":registered,"revision":revision,"provider":provider]
         } else {
             precondition(method=="POST" && path.hasSuffix("reminder-display") && input["clientId"] != nil)
-            if let key=input["dismiss"] as? String {operations.append("dismiss");keys.removeAll{$0==key};offered.removeAll{$0==key}}
+            if expireDisplay {
+                done(.success((Data(),HTTPURLResponse(url:endpoint!,statusCode:401,httpVersion:nil,headerFields:nil)!)));return
+            }
+            if let key=input["dismiss"] as? String {
+                operations.append("dismiss");keys.removeAll{$0==key};offered.removeAll{$0==key}
+                if loseDismiss {loseDismiss=false;done(.failure(ReminderFailure.unavailable));return}
+            }
             else {operations.append(input["shown"]==nil ? "poll":"shown")}
             let cards:[[String:Any]] = offered.map { ["key":$0,"delivered":input["shown"] as? String==$0,"disclosure":"generic",
               "surface":[["surfaceUpdate":["surfaceId":"s","components":[["id":"n"]]]],["beginRendering":["surfaceId":"s","root":"n"]]]] }
@@ -76,9 +84,15 @@ final class NativeReminderNotifications {
         _ = try await run();precondition(os.prompts==0 && t.operations==["poll"])
         _ = try await run("shown",key);precondition(t.operations.last=="shown" && t.keys==[key])
         _ = try await run("enable");precondition(os.prompts==1 && os.enrollRequests==1 && !t.registered)
-        os.deviceToken=Data([1,2]);_ = try await run();precondition(t.registered && !os.lastFallback)
-        os.deviceToken=Data([9]);t.provider="unavailable";_ = try await run()
+        os.deviceToken=Data(repeating:1,count:32);_ = try await run();precondition(t.registered && !os.lastFallback)
+        os.deviceToken=Data(repeating:9,count:32);t.provider="unavailable";_ = try await run()
         precondition(os.lastFallback && t.operations.filter{$0=="register"}.count==2)
+        t.provider="configured";os.deviceToken=Data(repeating:2,count:32)
+        t.afterRegistration={os.deviceToken=Data(repeating:3,count:32);t.afterRegistration=nil}
+        let rotated=try await run()
+        precondition(rotated["pushReady"] as? Bool == false && os.lastFallback,"old token response cannot announce push readiness")
+        let fresh=try await run()
+        precondition(fresh["pushReady"] as? Bool == true && !os.lastFallback)
         t.offered=[];_ = try await run();precondition(os.inventory==[key])
         t.invalid=true;await rejects("poll");precondition(os.removed.isEmpty);t.invalid=false
         t.offline=true;await rejects("dismiss",key);precondition(os.fake.partitions.values.contains{$0.pendingDismiss.contains(key)})
@@ -88,6 +102,14 @@ final class NativeReminderNotifications {
         t.currentEffectiveOwner=(old.principal,UUID().uuidString);t.phone=phone;t.keys=[key]
         _ = try await run();precondition(t.operations.filter{$0=="dismiss"}.count==previousSends+1)
         precondition(os.fake.partitions.values.allSatisfy{$0.pendingDismiss.isEmpty})
+        let otherKey=String(key.dropLast())+"2";t.keys=[otherKey];t.offered=[otherKey]
+        _=try await run();os.inventory=[otherKey]
+        t.loseDismiss=true;await rejects("dismiss",otherKey)
+        let afterLoss=t.operations.filter{$0=="dismiss"}.count
+        t.expireDisplay=true;await rejects("poll")
+        precondition(os.inventory.contains(otherKey) && os.fake.partitions.values.contains{$0.pendingDismiss.contains(otherKey)})
+        t.expireDisplay=false;_=try await run()
+        precondition(t.operations.filter{$0=="dismiss"}.count==afterLoss && os.removed.contains(otherKey))
         os.authorization="denied";_ = try await run();precondition(!t.registered && os.prompts==1)
         let bound = scopeFor(t,assistant)
         t.keys=[key];try os.change { try $0.dismiss(key,scope:bound) }

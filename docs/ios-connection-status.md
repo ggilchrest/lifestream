@@ -47,3 +47,22 @@ actual main controller with synthetic Native events, block outbound network, and
 cover narrow/light/dark/enlarged layouts. These checks do not establish physical
 iPhone, current backend, signed-package or voice-quality acceptance; follow the
 native build checklist and coordinate those delivery steps separately.
+
+## Reproducing the connection lifecycle check
+
+On an arm64 Mac with the selected Xcode toolchain, `npm --prefix apps/ios test`
+prepares a fresh SwiftPM debug target in a private temporary directory. The
+consumer verifies 68 source files including the playback timeline, two bundled
+schema resources, their processed copies, the generated resource accessor and
+69 distinct compiler
+objects against the source list, output map and linker list. It links the
+verified member objects once. It also checks the tested native transport,
+connection store and client probe revisions.
+
+For a retained local run, give `node apps/ios/scripts/prepare-connection-receipt.mjs`
+a new absolute output folder outside Git. Set `ASSISTANT_CORE_BUILD_RECEIPT`
+to its `build.json` and `ASSISTANT_CORE_SCRATCH_ROOT` to its `products`
+folder, then run `node --test apps/ios/test/native-connection-status.test.mjs`.
+Never combine products or receipts from different source trees. A passing
+Foundation probe verifies the synthetic loopback connection lifecycle only.
+Keep device pairing, signing and physical recovery separate.

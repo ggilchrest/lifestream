@@ -1,0 +1,46 @@
+{
+  "slice": "LS-S097",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-191",
+    "LS-TEST-192",
+    "LS-TEST-193"
+  ],
+  "revision": "6bd35814ce7be9222fa77e2157b9d45bfa58b32a",
+  "specificationRevision": "09935087b6c61323fd5732d58401059c25368250",
+  "qualificationScope": "Authenticated companion delivery, bounded change pages and live browser recovery under the selected local profile. Two disposable sign-ins and separate generation/playback evidence. Original history 1.0 and non-selected hosts preserved.",
+  "checks": [
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node scripts/workspace.mjs check",
+      "result": "pass",
+      "evidence": "Passed on macOS arm64 with Node 24.14.1. The independently selected 100 migration preserves original plan bytes."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{canonical-audio-history-http,audio-history-lifecycle}.test.mjs apps/server/test/{canonical-history-http,conversation-delivery-http,personal-lists-http}.test.ts packages/{contracts,storage-sqlite}/test/conversation-delivery.test.ts",
+      "result": "pass",
+      "evidence": "106 passed, zero skipped. Includes duplicate and restart, partial answer, changed payload, exact list write, stale auth, storage rollback, both transcript paths, two provisional revisions, erasure and playback qualification. Providers and audio samples controlled."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test apps/daily-web/test/{conversation-delivery-browser,conversation-delivery}.test.mjs",
+      "result": "pass",
+      "evidence": "Eight passed, zero skipped. Real Chrome, two separate sign-ins, lost response, explicit same-ID retry, pre-commit disconnect, scoped draft, cross-client redaction, second deletion during actual browser offline state and restored snapshot."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-name-pattern=\"revising transcript\" apps/daily-web/test/daily-voice-history.test.mjs",
+      "result": "pass",
+      "evidence": "One joined Room and transport fixture. A late revision cannot overwrite the single committed contribution."
+    },
+    {
+      "command": "From composition 6772f4f, node --test integration/shop-reminder.test.mjs",
+      "result": "pass",
+      "evidence": "Six passed including the selected Calendar and delivery migrations together, isolated owner processes and a rendered browser reminder. The original startup inventory mismatch reproduced on all six before the shared validation fix."
+    }
+  ],
+  "exclusions": [
+    "Physical microphone, sound, independent OS/device qualification and deployment remain separate. Legacy clients have no automatic resumability guarantee. Persistent profile selection and rollback instructions in docs/conversation-delivery.md.",
+    "Only explicitly admitted list/application effects produce receipts. An outstanding operation without its owner outcome remains unresolved. Automatic retry is intentionally unavailable.",
+    "The broader shell, mixed activity handoff, administration, joined migration and Human reviews belong to S098, S100, S102 and S103."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending"
+}

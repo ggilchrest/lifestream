@@ -1,0 +1,101 @@
+{
+  "slice": "LS-S070",
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "local-integrated-software",
+  "revision": "24dac7ceb9d52a9721990854165e9689971fc134",
+  "specificationRevision": "96e7be7aeda943b05aa35ffcda17cbafb3a523de",
+  "collectedAt": "2026-12-23T08:43:05.310Z",
+  "caseIds": [
+    "LS-TEST-088"
+  ],
+  "qualificationScope": "Two neutral Assistant definitions in one application. Structured authoring, inert import, scoped multi-profile review and explicit activation, adaptation reversal, corrected retrieval, linked conversation, one-use simulated tool grant and refusal, separate principal, restart, export, isolated reimport, subsequent forgetting on restore, quarantined bindings and rollback. Separate component outages and browser voice observations with exact revision limits.",
+  "checks": [
+    {
+      "command": "pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify",
+      "result": "pass",
+      "evidence": "All passed on an isolated checkout of the named source revision. Tested revision 335b2bd0026c45ca8d32738881cf313b527c7e24 for these broad suites."
+    },
+    {
+      "command": "pnpm test",
+      "result": "pass",
+      "evidence": "3740/3753 passed, 13 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> pnpm test:browser-surface",
+      "result": "pass",
+      "evidence": "235/235 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{presentation-self-context,inference,server,session-definition,endpoint-configuration,personal-audience-http,session-handoff,audio,voice-response}.test.ts apps/server/test/{audio-continuation-context,conversation-reopen-context,session-context-noop,assistant-response-budgets,assistant-continuity}.test.mjs",
+      "result": "pass",
+      "evidence": "137/137 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Current integrated source at 24dac7ceb9d52a9721990854165e9689971fc134."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{relationship-acceptance,relationship-administration,relationship-extensions,relationship-insights,relationship-isolation-continuation,relationship-joined,relationship-lab,relationship-readiness,relationship-record-refresh,relationship-recovery,relationship-tuning,profile-builder-downloaded-file}.test.mjs",
+      "result": "pass",
+      "evidence": "17/17 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Current integrated source at 24dac7ceb9d52a9721990854165e9689971fc134."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{conversation-capture,conversation-playback,conversation-ui,presentation-library,presentation-playback,presentation-preview,presentation-reduced-motion,presentation-speech,presentation-state,presentation-transfer,presentation-trusted-adapter,saved-voices,assistant-journey}.test.mjs",
+      "result": "pass",
+      "evidence": "48/48 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Current integrated source at 24dac7ceb9d52a9721990854165e9689971fc134."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{approval-ui,personalization,automatic-memory,relationship-administration,canonical-permissions,admin-journey}.test.mjs",
+      "result": "pass",
+      "evidence": "13/13 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim. Current integrated source at 24dac7ceb9d52a9721990854165e9689971fc134."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/assistant-response-budgets.test.mjs scripts/qualify-assistant-experience.test.mjs packages/performance/test/*.test.ts",
+      "result": "pass",
+      "evidence": "48 passed at the application inputs in 59ba0c7e97d82eedb0ab8b45b6dc9b03e6f8f0c6. Earlier 3/17 failed on confusing control tokens and samples with actual spoken answers. All 17 voice tests passed after correction."
+    },
+    {
+      "command": "node --test scripts/voice-evidence.test.mjs",
+      "result": "pass",
+      "evidence": "2 passed. The initial browser recording was independently rejected for its one unmatched input, then the second run accounted for every start."
+    }
+  ],
+  "measurements": "implementation/evidence/assistant-journey-december.json",
+  "earlierInputs": [
+    {
+      "path": "implementation/evidence/LS-S056.json",
+      "sha256": "937806c3b1b2b763fa555772ba8ac6c0eb2afe5479d487d9e2031c5d71131e39",
+      "revision": "72d429f459d4daa36ef5af9ffabedb903f29acf4",
+      "claimClass": "real-provider-development-smoke"
+    },
+    {
+      "path": "implementation/evidence/LS-S064.json",
+      "sha256": "4f88bfeb969405c6b1a5708ac7d07f774dfb7300634e1ad64540abcdf25a7d8c",
+      "revision": "4aaf86c75e8582b1bd28439249641fbb99715c3d",
+      "claimClass": "technical-core"
+    },
+    {
+      "path": "implementation/evidence/LS-S066.json",
+      "sha256": "c314446f196cc72f55e496d41f9c575333530febad81c045bf9731c69ffd403d",
+      "revision": "0fa4f578ee385d19036d7f9cf69460e4c4976685",
+      "claimClass": "technical-core"
+    },
+    {
+      "path": "implementation/evidence/LS-S067.json",
+      "sha256": "e73580899aac7181ebfb519024c84fac3e7eddf12a6be1181ba1dde5d8e375b0",
+      "revision": "b651000e24e3a8fcb529c96d964c9b9fa97dfc9f",
+      "claimClass": "technical-core"
+    },
+    {
+      "path": "implementation/evidence/LS-S068.json",
+      "sha256": "9a9c31dcd9996fd6246baee811963275c383dbdd0eab00b766028626a2bc813f",
+      "revision": "8401cfc7522698dd2f7e540558cbc7d21f81162b",
+      "claimClass": "technical-core"
+    }
+  ],
+  "initialResults": [
+    "At 062f456, the browser suite passed 232 of 233. The audio-only first sign-in race was reproduced with delayed status and delayed workspace placement separately. Both were fixed. The delay harness itself needed a real reload to trigger a second session lookup. Six consecutive audio-only reruns then passed.",
+    "The joined journey initially supplied a malformed revision, reused a stale relationship revision, then tried to install a custom provider on a quarantined copy. Each refusal is now asserted separately. A subsequent test exposed generated metadata reported as user changes. File review was missing and the initial rendered test timed out. Both were fixed and the complete browser rerun passed.",
+    "The context diagnostic fixture lacked an authorization owner. The first local inference group passed 115 of 133. All 133 passed against corrected scoped authority."
+  ],
+  "exclusions": [
+    "Suites overlap. Broad-suite results at 335b2bd exclude 13 skips. The first real-provider browser smoke at LS-S056 is historical. The newer voice runs used synthetic input and scripted services.",
+    "No personal profile, real selected inference or speech run, verified physical playback, production latency decision, complete LS-TEST-084, new listener assessment, physical device, live tool effect, deployment or release. Perceptual rubric and thresholds require calibration with actual listeners."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "slice": "LS-S098",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-194",
+    "LS-TEST-195",
+    "LS-TEST-196"
+  ],
+  "revision": "9d898f3210ed98c5573551feaf111d765d64900d",
+  "specificationRevision": "5f26451c55c07176f117de4425a6cd052c01304a",
+  "qualificationScope": "Daily native tabs on one host with scoped controls, display suspension, responsive fallback and fullscreen in private profiles.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --experimental-vm-modules --test apps/daily-web/test/desktop-session-browser.test.mjs with the opt-in local host",
+      "result": "pass",
+      "evidence": "3/3 on a real isolated x86 Ubuntu container, native Selkies over WSS via private TLS loopback in Chromium 159.0.8154.113 on macOS arm64. Transfer, lease, task steps, form change, explicit approval, privacy and administrator return."
+    },
+    {
+      "command": "pnpm typecheck && pnpm lint && node scripts/workspace.mjs check and selected Daily activity, shell, preview, administrator and viewer tests",
+      "result": "pass",
+      "evidence": "15/15 including axe 4.14.0 and manual-value contrast assertions. 5/5 focused viewer tests after adding transfer recovery."
+    },
+    {
+      "command": "node --experimental-vm-modules --experimental-transform-types --test --test-name-pattern=\"native activity tabs|Daily layout, keyboard controls\" apps/daily-web/test/{desktop-shell-browser,desktop-activity-browser}.test.mjs",
+      "result": "pass",
+      "evidence": "Two rendered layout checks in each of WebKit 26.4 macOS arm64 and Firefox 148.0.2 Linux arm64."
+    }
+  ],
+  "exclusions": [
+    "Synthetic accounts and tasks only. The WebKit run does not establish Safari or device acceptance.",
+    "Independent Windows, assistive technology, performance, physical device and Human qualification remain open."
+  ],
+  "releaseStatus": "implementationCompleteVerificationPending",
+  "compositionRevision": "21d3890fc1c92d08c668d83d50df5f4a8edbacf7",
+  "candidateImage": "sha256:84ba144248e608cc87f2aa5a9ecc6d51f45978a183c301153a5c8267e59ffe26"
+}

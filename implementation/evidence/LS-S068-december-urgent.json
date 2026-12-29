@@ -1,0 +1,62 @@
+{
+  "slice": "LS-S068",
+  "caseIds": [
+    "LS-TEST-020",
+    "LS-TEST-021",
+    "LS-TEST-086",
+    "PV1-ACC-016",
+    "PV1-ACC-017",
+    "PV1-ACC-018",
+    "PV1-ACC-019",
+    "PV1-ACC-020",
+    "SCN-008"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "softwareIntegration",
+  "revision": "d0a7599986f5ca6e527a425461918493c8e6630f",
+  "specificationRevision": "9253bfece20fe8b8ef11df0ce73fdd6fc353e68c",
+  "producer": "02666890aa30828f9dc18f246629211706d7ca74",
+  "producerSpecification": "3c4318f490234bb618ecca56edded4622c217403",
+  "composition": "214c7a7522940d1dab402db2c9d63d89d9fb8f35",
+  "testRegistration": "bd7a0f00a7be39f4393e21cda62fe10134607f1a",
+  "environment": {
+    "os": "darwin",
+    "arch": "arm64",
+    "node": "v24.14.1"
+  },
+  "qualificationScope": "Synthetic sources and authenticated loopback HTTP and event streams. Real SQLite and policy. No live source, recipient, microphone, speaker, perceptual or human acceptance.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/urgent-*.test.ts apps/server/test/telegram-{alerts,alerts-http,notice-provider}.test.ts packages/providers-pwce/test/conditions.test.ts packages/storage-sqlite/test/urgent-*.test.ts",
+      "result": "pass",
+      "evidence": "151/151 passed, 0 skips before adding the four standalone condition-batch cases. Includes synthetic messaging, away destinations and technical receipt checks."
+    },
+    {
+      "command": "node --experimental-transform-types --test apps/server/test/urgent-condition-batch.test.ts",
+      "result": "pass",
+      "evidence": "4/4 passed. Narrow complete snapshot, common cursor, cross-page ordering, changed identity and receipt checks."
+    },
+    {
+      "command": "pnpm build && pnpm typecheck && pnpm lint && node scripts/ci-application.mjs verify && node scripts/workspace.mjs check && git diff --check",
+      "result": "pass",
+      "evidence": "The runtime and tests at da17ed1 built cleanly. The roster has 371 TypeScript test files."
+    },
+    {
+      "command": "node --test integration/urgent-conditions.test.mjs",
+      "result": "pass",
+      "evidence": "Run from composition orchestration. No skips. On the registered identical source content, the five profiles each matched the full declared selection. A and B refused an unconfigured source. C verified producer status, duplicate, expiration, restart and resolution independently. D and E each accepted exactly two of eight episodes in the controlled run with the same outcome on repeated isolated stores. No human acknowledgment was inferred."
+    },
+    {
+      "command": "node scripts/check-urgent-studio-browser.mjs",
+      "result": "pass",
+      "evidence": "PWCE control account and source, Chromium 159.0.8154.113. Offline, connected, capacity, content exclusion and logout. The 109-case producer regression passed 108 with one Windows path skip."
+    }
+  ],
+  "priorResults": [
+    "All five new host, revoked-revision and pagination regressions failed on the old implementation. They passed on the changes above.",
+    "The producer initially failed on missing compaction, ordering, connection and queued shutdown behavior. Separate tests exposed disclosure after withdrawal and early source startup before dispatcher validation. Both were corrected."
+  ],
+  "exclusions": [
+    "Isolated restore is a separate recovery claim. No change to active enrolled destinations or approvals. No native Windows storage-path verification on this run."
+  ]
+}

@@ -18,3 +18,25 @@ test('offline page has a same-endpoint retry and safely renders a hostile fragme
  assert.match(html,/href="http:\/\/localhost:43182\/control\/#/);
  assert.equal((html.match(/<a /g)||[]).length,1);
 });
+
+test('unsubscribing and a newer lock override an earlier pending unlocked read',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {runInNewContext}=await import('node:vm');
+ const {EventEmitter}=await import('node:events');
+ const ipcRenderer=new EventEmitter(),waiters=[];
+ ipcRenderer.invoke=name=>new Promise(resolve=>{assert.equal(name,'privacy-lock-state');waiters.push(resolve);});
+ let surface;
+ const contextBridge={exposeInMainWorld(name,value){assert.equal(name,'lifestreamDesktop');surface=value;}};
+ runInNewContext(await readFile(new URL('../preload.cjs',import.meta.url),'utf8'),{
+  require(name){assert.equal(name,'electron');return {contextBridge,ipcRenderer};}
+ });
+ const observed=[];
+ const end=surface.onPrivacyLock(value=>observed.push(value));
+ surface.onPrivacyLock(value=>observed.push(value))();
+ ipcRenderer.emit('privacy-lock',{},true);
+ for(const resolve of waiters)resolve(false);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(observed,[true]);
+ end();
+ assert.equal(ipcRenderer.listenerCount('privacy-lock'),0);
+});

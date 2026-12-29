@@ -2,19 +2,19 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {Database} from '@lifestream/storage-sqlite';
 
 type Scope={principalId:string;assistantId:string};
-type Reference={id:string;label:string;sha256:string;sampleRateHz:16000;durationMs:number};
+type Reference={id:string;label:string;sha256:string;sampleRateHz:16000;durationMs:number;hasTranscript:boolean};
 /** Host-owned custody. Only explicit import tooling may call ingest; route
  * responses must use list, never getPrivate or the ingestion arguments. */
 export class VoiceReferenceLibrary {
  constructor(private readonly database:Database){}
  list(scope:Scope):Reference[]{
-  const rows=this.database.connection.prepare('SELECT reference_id AS id,label,sha256,length(pcm) AS bytes FROM voice_reference_library WHERE principal_id=? AND assistant_id=? ORDER BY label,reference_id').all(scope.principalId,scope.assistantId) as {id:string;label:string;sha256:string;bytes:number}[];
-  return rows.map(r=>({id:r.id,label:r.label,sha256:r.sha256,sampleRateHz:16000,durationMs:r.bytes/32}));
+  const rows=this.database.connection.prepare('SELECT reference_id AS id,label,sha256,length(pcm) AS bytes,length(trim(transcript)) AS transcriptLength FROM voice_reference_library WHERE principal_id=? AND assistant_id=? ORDER BY label,reference_id').all(scope.principalId,scope.assistantId) as {id:string;label:string;sha256:string;bytes:number;transcriptLength:number}[];
+  return rows.map(r=>({id:r.id,label:r.label,sha256:r.sha256,sampleRateHz:16000,durationMs:r.bytes/32,hasTranscript:r.transcriptLength>0}));
  }
  getPrivate(scope:Scope,id:string){
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return undefined;
-  const row=this.database.connection.prepare('SELECT pcm,transcript FROM voice_reference_library WHERE principal_id=? AND assistant_id=? AND reference_id=?').get(scope.principalId,scope.assistantId,id) as {pcm:Uint8Array;transcript:string}|undefined;
-  return row?{dataBase64:Buffer.from(row.pcm).toString('base64'),sampleRateHz:16000 as const,transcript:row.transcript,consent:true as const}:undefined;
+  const row=this.database.connection.prepare('SELECT pcm,transcript,sha256 FROM voice_reference_library WHERE principal_id=? AND assistant_id=? AND reference_id=?').get(scope.principalId,scope.assistantId,id) as {pcm:Uint8Array;transcript:string;sha256:string}|undefined;
+  return row&&createHash('sha256').update(row.pcm).digest('hex')===row.sha256?{dataBase64:Buffer.from(row.pcm).toString('base64'),sampleRateHz:16000 as const,transcript:row.transcript,consent:true as const}:undefined;
  }
  select(scope:Scope,id:string){
   const reference=this.getPrivate(scope,id);if(!reference)return undefined;

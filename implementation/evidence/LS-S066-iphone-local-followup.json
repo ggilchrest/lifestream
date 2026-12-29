@@ -1,0 +1,303 @@
+{
+  "workItems": [
+    "AS-02",
+    "AS-18",
+    "AS-19",
+    "AS-20",
+    "UI-04"
+  ],
+  "slice": "LS-S066",
+  "status": "implementationCompleteVerificationPending",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "claimClass": "Isolated native app, served desktop, historical fixture and recovery reads",
+  "revision": "970c6411ff1ec5c2a3817e25e698c986c75a462c",
+  "collectedAt": "2026-12-25T08:17:42.659800+00:00",
+  "simulator": "iPhone 17 Pro, iOS 27.0, Xcode 27.0. Dedicated, local simulator only. Synthetic accounts and generic samples. No physical device, live media or external accounts.",
+  "appBuilds": {
+    "4": {
+      "source": "068d9029348697b61bd4890f236623659e7d8966",
+      "buildLog": "98864bb01e888c0a1c5521d24fa92867d796ebd119987d891232cb077e0382e8",
+      "webBundle": "e64a47c79a8782fa3d391a8f4fa058c04c5262b484b181bac87f675bee16631c",
+      "catalog": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+      "resourceReadback": "b4bb0d0c2971ebe38e38d6de933fb61c66b5335ecd16fa87c9d31aaf2bda72ad"
+    },
+    "5": {
+      "source": "2bd8d19244a42a8785b669d8028fc8f5cf99c2db",
+      "buildLog": "e1a58a6e4a7cf3f214606a8431ae89efc4a36f1099048c261708e8afb0bb22f2",
+      "webBundle": "33fe38e517339d3a7ff193f535c82b45487aa6faa157080369d6fd2d414d5525",
+      "catalog": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+      "resourceReadback": "1fa0fea9f6a71751bc3d3ed862fde66b033c0bcfa38485f09b0ec1f55fc94ee2"
+    },
+    "6": {
+      "source": "5a687e8e1146d7a4663c5230359031cb4b53b658",
+      "buildLog": "7ea5b4a11f7e19647b3da7a85f1e46dab8468942b225520f6b8de8932fc93eb2",
+      "webBundle": "a1653cb39a251416ee5056731b586d90fe572047d973edd88f9ae662a3d55a10",
+      "catalog": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+      "resourceReadback": "672495053382bef7780fd833d77c7ee2f5056433eae5007ffc225175f0323cb3"
+    },
+    "7": {
+      "source": "970c6411ff1ec5c2a3817e25e698c986c75a462c",
+      "buildLog": "831d78660eeec45ad3c60bab8d56ff9f301b9f141e00830a446a9504636fbc0c",
+      "webBundle": "192630078923a360ff12223073f2eb29ab992d0dbcd287d7d37b641d105cbc37",
+      "catalog": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+      "resourceReadback": "6c67316f61396001d7e139856bfe6dfa45c64efb29fd6fe1af0b05f680e67d78"
+    }
+  },
+  "chatOnlyServer": "068d9029348697b61bd4890f236623659e7d8966",
+  "listServer": "50c859e9596d49d685660964912eb94fbeddbf40",
+  "earlier": "implementation/evidence/LS-S062-phone-directory.json",
+  "journeys": [
+    {
+      "method": "After replacing the app in place, open the saved chat and check the picker before typing.",
+      "result": "pass",
+      "observation": "On build 5, the member saw both saved exchanges and the default saved title was distinct from creating a new conversation. The picker was ready without typing.",
+      "records": {
+        "reopen-update-5": "5b35eaa2e803ff573666c30187fb5844e4f20948260b9eeb0d13a3d84a9297c5"
+      }
+    },
+    {
+      "method": "Type without sending. Return from the home screen and compare the result after an explicit Lock.",
+      "result": "pass",
+      "observation": "On build 6 the draft survived ordinary suspension. Lock hid the chat, disabled sending and discarded the draft. Unlock restored only the saved messages.",
+      "records": {
+        "draft-six": "63e2eb700c05890689987e6f3de88d5451919e54bae01a2035eeefb7a982a98c",
+        "sim-lock-after-six": "aae0cfb1c4cb3ba0c1c01ee559b67f76a6c68bfced0172e742edd6fd1bada5fb",
+        "sim-unlock-after-six": "8b89774ea376ba6c6f2acc93c24a8c7684e0b25a3de341bc0d7b15f7b81fb723"
+      }
+    },
+    {
+      "method": "Disconnect by shutting down the temporary service, restart it and confirm whether fresh authorization is required.",
+      "result": "pass",
+      "observation": "Build 6 withheld old messages and disabled sending. The connection recovered without revealing the messages. Explicit Unlock restored both turns. Desktop read-back had four entries and no unsent note.",
+      "records": {
+        "before-disconnect-2": "94963916de5e1618ae1a4418bca7682026bc1b9edafb93c4af267959314432bd",
+        "on-disconnect-1": "1dce574e4857056a8e7dc40136c3bc6ed8667840ea67f1ca758087c5b28bbba1",
+        "return-host": "a3f86c5a7adcdfbfae37bb60779663ccf8372dc26d7d67624a727371de13c11f",
+        "confirm-after-restart": "54ff29f93c2884d5ddf29633a0ffbcbb005d297370d301132e7a5b4099965c01"
+      }
+    },
+    {
+      "method": "Cut only the local test connection, keeping the original host and session. Switch away and return while offline. Restore the connection, switch again and recheck.",
+      "result": "pass",
+      "observation": "Build 7 hid private content and disabled sending during loss. The draft returned after live verification. The separately signed-in desktop found no copy of it.",
+      "records": {
+        "owner-before-v7": "c14b31dbbf4b3bddccb2f40b7c838b34436f0f365f39ab25a4f4002143bc3631",
+        "offline7b-during": "b1a3499c98a2dd5bdd0ba7a9c58a389301ca4da8e0695fa2a68f90a7618ead3b",
+        "offline7b-return": "b04ff3e64d34060b4122029efb3695a601c9fad98c288717cbb32ec2e21272f3"
+      }
+    },
+    {
+      "method": "Complete one visible item on the desktop then use a stale control on the phone.",
+      "result": "pass",
+      "observation": "Build 6 conflict read-back returned the current item without a second write. The desktop read the same revision after reconnect. A duplicate older control remained on another earlier card. That presentation issue is open separately.",
+      "records": {
+        "saved-picker-v6": "29ed075f8ace3b5183e8faf59585196cf42b3682123fc43b208e019dec501c69",
+        "held-card-1": "0634f6856af2277b1e24e67eaf763225d8993e84452e5e7f4ba4481a7c18f18b"
+      }
+    }
+  ],
+  "scopedTests": {
+    "full-mobile-a": "5cdadbfb5bc47ee873a42f1a5858a85cbc5e4304ba1c70882df6b820c23faec0",
+    "original-7-post": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+    "background-green1": "aa635de4f478e20b8fa19a11c8866d65692b90c9b7c91ae48d4d5419a25c6547",
+    "offline-twice-green": "e3d59b0e73f1d8a68c99b322d7ac2556ffb178682f8d07aeb8f7c120ff8186f3",
+    "read-calendar-selections": "0f659570f4524c5e1bae5c391251bc79d9176948050f192258646fa9defda879",
+    "health-prior-v2": "ad076312c26988b0f564cb7b97858d5f7e5f57975a16db4b23e6894a3ebd8651",
+    "calendar-prior-3": "2168a7ec0d166b7cc8e17a2196f3b16f3f158f7c2e14104c0d10db8190ddf3cd",
+    "reader-group-1": "ad7d41e4482c84a3a94237c0f75ac388a04c4b099bff9379ebb64ef9035ad6e7"
+  },
+  "testNotes": [
+    "The separate 2bd8d19 mobile checkout passed 436 native tests and 275 of 297 current integration tests with 22 excluded historical inputs. No failures. The follow-up ran the original inputs separately. Do not add these counts together.",
+    "The first simulator app switch lost a draft. The double-return test then reproduced loss after an offline return without server revocation. The focused test covers both event orders, denial and no automatic submission.",
+    "Five of the first seven replays initially failed to compile incomplete source subsets. The package-based rerun passed seven of seven, twice. Ten pinned inputs and all 25 copies matched.",
+    "The initial Health consent replay used the wrong coordinator generation. The verified older coordinator matches the historical sources. The first Calendar attempt lacked the contract root. The following older revision mismatched the protocol. The matching 97ef contract passed 25 wire cases. Neither compilation nor a wire check establishes a connected producer run."
+  ],
+  "retained": [
+    {
+      "title": "Draft producer canonical vectors match native Foundation on macOS",
+      "file": "mobile-control-canonical.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Current Swift consumer replays pinned synthetic control capture without clearing",
+      "file": "mobile-control-captured-current.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Injected host assesses previously captured backend responses without clearing",
+      "file": "mobile-control-captured-host.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Injected source-only host keeps restrictions and unresolved originals",
+      "file": "mobile-control-host-fixture.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Sealed contract original requests and protected custody",
+      "file": "mobile-control-original.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Captured backend owner inventory exposes inconsistent bound lifecycle",
+      "file": "mobile-health-inventory-captured.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Captured Swift-to-server-to-Swift replay preserves scoped durable outcomes",
+      "file": "mobile-health-joined.test.mjs",
+      "status": "passed",
+      "logSHA256": "868b00fd3a17f5a1103b489da6e44a6e08ad1333ce2c7d9903a7be816b923114",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Captured synthetic Health and control data with the package-backed Swift reader."
+    },
+    {
+      "title": "Actual normal and compiled disabled launch composition with fake lowest ports",
+      "file": "native-calendar-launch.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Calendar source bootstrap, metadata, bounded settings, composition and concrete custody with fake ports",
+      "file": "native-calendar-selection.test.mjs",
+      "status": "passed",
+      "scope": "Calendar settings with synthetic SDK and protected local storage. No device permission changes.",
+      "observed": "All 79 setup, storage and lifecycle scenarios passed. The original reader refused the new state without writing.",
+      "logSHA256": "0f659570f4524c5e1bae5c391251bc79d9176948050f192258646fa9defda879",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40"
+    },
+    {
+      "title": "Native source consent uses one original store and survives actual Native process exits against frozen production",
+      "file": "native-calendar-source-consent.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Actual prior readers refuse new consent semantics and latest compiled disabled recovery reads them without writes",
+      "file": "native-calendar-source-consent.test.mjs",
+      "status": "passed",
+      "scope": "Calendar consent with earlier and current recovery readers. Compiling the new reader alone does not count as a live producer test.",
+      "observed": "Both prior readers refused all 101 new records before any write. The disabled current reader opened them unchanged.",
+      "logSHA256": "2168a7ec0d166b7cc8e17a2196f3b16f3f158f7c2e14104c0d10db8190ddf3cd",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "originalSnapshots": 101,
+      "writes": 0,
+      "resultSHA256": "cf2d8b02792b206df51efd5be60134bfc211d7d42940793209dfbb778e692221"
+    },
+    {
+      "title": "Configured Health settings actual original local→server edit→explicit local return uses one Root/store/SDK",
+      "file": "native-health-configured-settings.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Configured settings retain the existing codec for genuine prior1cb0 and current disabled readers",
+      "file": "native-health-configured-settings.test.mjs",
+      "status": "passed",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Previous source and current disabled-recovery reader with original synthetic states.",
+      "originalSnapshots": 306,
+      "writes": 0,
+      "logSHA256": "06ccda562693a38b45612fc7808a03f05c2662eea052df92f70aa47cbfdcfafd",
+      "resultSHA256": "4e86081de28748f79d1217e3db36a8aca0141d4d4a8d52e510d5b44a336d6996"
+    },
+    {
+      "title": "Existing remote Health setup uses original app owners with actual producer and fake device ports",
+      "file": "native-health-existing-source.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Typed in-process observations use original local commit and separately eligible actual delivery",
+      "file": "native-health-observation.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Observation uses the unchanged codec with genuine priorf98b and current disabled readers",
+      "file": "native-health-observation.test.mjs",
+      "status": "passed",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Previous source and current disabled-recovery reader with original synthetic states.",
+      "originalSnapshots": 103,
+      "writes": 0,
+      "logSHA256": "722a196200d4a5f740694132710b78cc62812ff454114c9c5319b2c614a4c08a",
+      "resultSHA256": "64fad38a05a08f94c8b45b0ba86bc7ac8c168d972967ea20a2ae5edbfa8712e4"
+    },
+    {
+      "title": "First remote Health settings use exact durable original on actual non-listening producer",
+      "file": "native-health-remote-control.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Prior real codecs refuse /4 before saving and latest disabled codec reads all new snapshots",
+      "file": "native-health-remote-control.test.mjs",
+      "status": "passed",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Previous source and current disabled-recovery reader with original synthetic states.",
+      "originalSnapshots": 31,
+      "writes": 0,
+      "logSHA256": "5093c7649874f21250cb9dc5de12e61a3aa8d598c68826eba9840a45b02ecd7c",
+      "resultSHA256": "1db7f9927d8bbbffc0dcfbbc61892ab87f34b236a42c7ff1b1e5b7d8c3dbe512"
+    },
+    {
+      "title": "Saved selections recover only after original-owner retirement and fresh actual authority",
+      "file": "native-health-saved-recovery.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Genuine prior codecs refuse version5 before writing while current disabled codec reads it",
+      "file": "native-health-saved-recovery.test.mjs",
+      "status": "passed",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "scope": "Previous source and current disabled-recovery reader with original synthetic states.",
+      "originalSnapshots": 121,
+      "writes": 0,
+      "logSHA256": "7bc6ad0cc5b880223b6073b2716ce980cd52a886c0c54c76d2f2c9d446884a1b",
+      "resultSHA256": "71d04d00d69d3cd31786b89675a5c6274138326ff3ff33aa6af0a4ead0a0b97d"
+    },
+    {
+      "title": "Native Health source consent preserves original custody through actual handler and Native process exits",
+      "file": "native-health-source-consent.test.mjs",
+      "status": "open"
+    },
+    {
+      "title": "Prior actual readers refuse Health extension before writes and latest disabled recovery reads it inertly",
+      "file": "native-health-source-consent.test.mjs",
+      "status": "passed",
+      "scope": "Health consent compatibility. Rebuilt readers from the original coordinator and pinned historical storage code. No device or real record access.",
+      "originalSnapshots": 87,
+      "writes": 0,
+      "logSHA256": "da8b52cdcb0d993dc2e0327e5a389aef4db8fbc3ff3469e63d82750aaae60e0c",
+      "sourceRevision": "50c859e9596d49d685660964912eb94fbeddbf40",
+      "resultSHA256": "0a377c59fb104497e8df2132ba5ac80c115f62759f671b1f020b405c264818e6"
+    }
+  ],
+  "retainedPassed": 14,
+  "retainedOutstanding": 8,
+  "reproduce": [
+    "Use docs/ios-current-project.md with the generic catalog, a fresh simulated phone and non-personal data. Run apps/ios/test/integration.test.mjs against an isolated browser. Recheck the initial picker before doing anything that could refresh its controls.",
+    "Use the original retained inputs for each named test. Test files have their own expected digests and runtime conditions. Never run connected tests against installed data."
+  ],
+  "exclusions": [
+    "The eight earlier producer tests need their original matching server runtimes. Native source snapshots and manifests alone are insufficient. Two prior server-journal reader checks remain separate.",
+    "Full LS-TEST-084, signing and upgrade on the installed phone, key custody, physical graphics and listening, camera, sensor authorization, APNs delivery and production operations remain unverified."
+  ],
+  "humanAcceptance": false,
+  "deployment": false
+}
