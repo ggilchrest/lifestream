@@ -228,3 +228,39 @@ canvas[data-constellation-visible="false"]{opacity:0;}
 .email-signal-card .email-coverage{font-weight:600}
 .email-original .email-original-text[tabindex]{max-block-size:46dvh;overflow:auto;scroll-padding-block:1rem;overflow-wrap:anywhere}
 .email-original mark{background:#ffe291;color:#382700;border-radius:3px;padding-inline:.1em}
+
+/* The handle shares the existing heading row, including on short screens. */
+.chat-heading{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);flex:none}
+.chat-heading #new-chat{grid-column:3;justify-self:end}
+#toggle-conversation-top,#exit-avatar-fullscreen{
+ display:grid;place-items:center;width:44px;height:44px;min-height:44px;
+ padding:0;border:0;border-radius:50%;color:var(--text);background:transparent;
+}
+#toggle-conversation-top{grid-column:2;grid-row:1}
+#toggle-conversation-top svg,#exit-avatar-fullscreen svg{
+ width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.25;
+ stroke-linecap:round;stroke-linejoin:round;
+}
+#toggle-conversation-top svg{width:36px;background:var(--panel);border-radius:12px}
+#toggle-conversation-top[aria-expanded=false] svg{transform:rotate(180deg)}
+#toggle-conversation-top:active svg{background:var(--line)}
+
+/* Fill the WebView without moving the canvas or resizing the chat underneath. */
+#avatar-viewport{position:absolute;inset:0}
+body.avatar-fullscreen{visibility:hidden;overflow:hidden}
+.avatar-fullscreen #avatar-viewport{position:fixed;z-index:30;visibility:visible;background:inherit}
+.avatar-fullscreen #exit-avatar-fullscreen{
+ position:absolute;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));
+ background:#101923b8;color:white;
+}
+.avatar-fullscreen #audit-indicator{
+ position:fixed;visibility:visible;z-index:31;top:max(8px,env(safe-area-inset-top));margin:0;
+ left:max(12px,env(safe-area-inset-left));right:calc(64px + env(safe-area-inset-right));
+ background:var(--bg);padding:6px 10px;border-radius:10px;font-size:13px;
+}
+.avatar-fullscreen #main-pane #text-chat{z-index:auto;transform:none}
+.avatar-fullscreen #text-chat :is(#stop,#finish-speech){
+ position:fixed;visibility:visible;z-index:31;bottom:max(12px,env(safe-area-inset-bottom));
+ right:max(12px,env(safe-area-inset-right));
+}
+.avatar-fullscreen #text-chat #finish-speech{right:calc(54px + max(12px,env(safe-area-inset-right)))}

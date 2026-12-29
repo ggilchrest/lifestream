@@ -12,6 +12,7 @@ import {bundledAppearances,bundledResource} from './bundled-appearances.js';
 import {animationKey,animationChoices,adapterAnimationChoices,resolveAppearance} from './animation-preferences.js';
 import {renderActivity} from './activity.js';
 import {assertMobilePresentation} from './presentation-limits.js';
+import {installConversationViewport} from './conversation-viewport.js';
 import {MobilePresentationRuntime} from './mobile-presentation-runtime.js';
 import {acknowledgmentMapping} from './acknowledgment-mapping.js';
 import {createVoiceSettings} from './voice-settings.js';
@@ -86,7 +87,10 @@ const settingsNavigation=createSettingsNavigation();
    ? JSON.stringify([session.principalId,session.sessionId,epoch,$('assistant').value,context.revision,textAudienceKey(personalSnapshot),historyConversation])
    : null;
  }
- const pane=(settings,account=false)=>{if(settings)withdrawAcknowledgmentMapping();if(settings)log('settings_opened');$(settings?'status-settings':'status-home').append($('status'));$('settings-pane').hidden=!settings;$('main-pane').hidden=settings;$('open-settings').hidden=settings;$('open-settings').setAttribute('aria-expanded',String(settings));if(settings){$('sign-in-options').open=account||!session;settingsNavigation.home();if(account||!session)settingsNavigation.account();healthSharing.refresh();}else{healthSharing.invalidate();$('open-settings').focus();}showHealthProgress();updateEmail();window.scrollTo({top:0,behavior:'instant'});};
+ const viewport=installConversationViewport({getRenderer:()=>renderer,onHide:()=>withdrawAcknowledgmentMapping()});
+ const pane=(settings,account=false)=>{
+  if(settings){viewport.suspend();log('settings_opened');}
+  $(settings?'status-settings':'status-home').append($('status'));$('settings-pane').hidden=!settings;$('main-pane').hidden=settings;$('open-settings').hidden=settings;$('open-settings').setAttribute('aria-expanded',String(settings));if(settings){$('sign-in-options').open=account||!session;settingsNavigation.home();if(account||!session)settingsNavigation.account();healthSharing.refresh();}else{healthSharing.invalidate();$('open-settings').focus();}showHealthProgress();updateEmail();window.scrollTo({top:0,behavior:'instant'});};
  const saveSettings=()=>native.saveSettings({settings:JSON.stringify({assistantId:$('assistant').value,selections:Object.fromEntries(selections),disabledAnimations,physicsPreferences,forceServerTranscription:$('force-server-transcription').checked})}).then(value=>{log('settings_saved');return value;},error=>{log('settings_failed');throw error;});
  const loadSettings=raw=>{selections.clear();disabledAnimations={};physicsPreferences={};rememberedAssistant='';$('force-server-transcription').checked=false;try{const value=JSON.parse(raw??'{}');$('force-server-transcription').checked=value.forceServerTranscription===true;if(typeof value.assistantId==='string')rememberedAssistant=value.assistantId;for(const [id,item] of Object.entries(value.selections??{}).slice(0,100))if(typeof item?.id==='string'&&typeof item?.digest==='string')selections.set(id,{id:item.id,digest:item.digest});for(const [id,off] of Object.entries(value.disabledAnimations??{}).slice(0,200))if(off===true)disabledAnimations[id]=true;for(const [key,p] of Object.entries(value.physicsPreferences??{}).slice(0,100))if(p&&['hair','soft','collision'].every(k=>typeof p[k]==='boolean'))physicsPreferences[key]={hair:p.hair,soft:p.soft,collision:p.collision};}catch{/* Invalid old preferences use safe defaults. */}};
  const animations=item=>{
@@ -180,13 +184,13 @@ const settingsNavigation=createSettingsNavigation();
  const withdrawAcknowledgmentMapping=()=>{const id=acknowledgmentMouthMappingId;acknowledgmentMouthMappingId=undefined;acknowledgmentRenderer=null;acknowledgmentCapability=null;acknowledgmentGeneration=null;acknowledgmentScope=null;if(id)void native.withdrawAcknowledgmentMapping?.({id}).catch(()=>{});};
  document.addEventListener('visibilitychange',()=>{if(document.hidden)withdrawAcknowledgmentMapping();});
  window.addEventListener('pagehide',withdrawAcknowledgmentMapping);
- const currentAcknowledgmentMapping=()=>acknowledgmentMapping(renderer,{visible:!document.hidden,privateAllowed,selectedId:$("appearance").value,loading:!!appearanceLoad});
+ const currentAcknowledgmentMapping=()=>acknowledgmentMapping(renderer,{visible:!document.hidden&&viewport.visible,privateAllowed,selectedId:$("appearance").value,loading:!!appearanceLoad});
  const currentAcknowledgmentScope=()=>JSON.stringify([session?.sessionId,$("assistant").value,context?.endpoint?.endpointId,context?.revision]);
  function checkAcknowledgmentMapping(){
   if(acknowledgmentMouthMappingId&&(acknowledgmentRenderer!==renderer?.current||acknowledgmentGeneration!==epoch||acknowledgmentScope!==currentAcknowledgmentScope()||JSON.stringify(currentAcknowledgmentMapping())!==acknowledgmentCapability))withdrawAcknowledgmentMapping();
  }
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',checkAcknowledgmentMapping);
- const clearDisplay=()=>{withdrawAcknowledgmentMapping();epoch++;appearanceLoad?.abort();appearanceLoad=null;renderer?.dispose();renderer=null;mouthSettings=undefined;const canvas=$('avatar');canvas.replaceWith(canvas.cloneNode(false));$('transcript').replaceChildren();$('intro').hidden=false;};
+ const clearDisplay=()=>{withdrawAcknowledgmentMapping();epoch++;appearanceLoad?.abort();appearanceLoad=null;renderer?.dispose();renderer=null;mouthSettings=undefined;viewport.replaceCanvas();$('transcript').replaceChildren();$('intro').hidden=false;};
  const protect=(background=false)=>{personalGeneration++;email.retire();emailScopeKey=null;if(!background){backgroundDraft=null;drafts.clear();}clearChatChoice();clearTypedTurn(true);reminderView.clear();healthSharing.invalidate();healthOwnerKey=null;healthProgress.setView(null);invalidateConnectionViews();personalAppConfirmed=false;voiceSettings.invalidate();log('privacy_protected');history?.invalidate();needsChatResolution=false;historyBusy=false;historyCursor=null;historyConversation=null;newChat=true;chatsLoaded=false;$('history-list').replaceChildren(new Option('New chat',''));$('history-older').hidden=true;$('history-status').textContent='';if(textState.busy)void native.cancelText().catch(()=>{});textGeneration++;textState={};$('text-input').value='';privateAllowed=false;expires=0;clearDisplay();catalog=null;$('animation-options').replaceChildren();$('physics-options').hidden=true;$('animation-selector-controls').hidden=true;$('animation-selector').replaceChildren();$('physics-status').textContent='Available for appearances with a supported physics profile.';$('animation-status').textContent='Only me activates when you open the app, start listening or send a message.';$('appearance').replaceChildren(new Option('Constellation','neutral'));for(let i=1;i<$('assistant').options.length;i++)$('assistant').options[i].textContent=`Assistant ${i}`;$('privacy').textContent='Unknown/shared · private context withheld';};
  let automaticAppearance=null;
  const controls=()=>{
@@ -234,7 +238,7 @@ const settingsNavigation=createSettingsNavigation();
 
  async function render(item){
   if(!privateAllowed||document.hidden)return;assertMobilePresentation(item);const ticket=epoch;
-  log('avatar_load');renderer??=new MobilePresentationRuntime($('avatar'),{onViewChanged:cameraLog,onViewReset:()=>log('camera_reset'),playback:()=>nativeState,identity:()=>({assistantId:$('assistant').value,endpointId:context?.endpoint?.endpointId}),onFailure:message=>{status(message);if(renderer?.contextLost)withdrawAcknowledgmentMapping();},retrieveResource:bundledResource,randomAnimations:true,animationEnabled:clip=>!disabledAnimations[animationKey(renderer?.currentItem??{id:'neutral',digest:'neutral-v1'},clip)]});
+  log('avatar_load');renderer??=new MobilePresentationRuntime($('avatar'),{cancelGestures:viewport.cancelGestures,onViewChanged:cameraLog,onViewReset:()=>log('camera_reset'),playback:()=>nativeState,identity:()=>({assistantId:$('assistant').value,endpointId:context?.endpoint?.endpointId}),onFailure:message=>{status(message);if(renderer?.contextLost){viewport.exitFullscreen();withdrawAcknowledgmentMapping();}},retrieveResource:bundledResource,randomAnimations:true,animationEnabled:clip=>!disabledAnimations[animationKey(renderer?.currentItem??{id:'neutral',digest:'neutral-v1'},clip)]});
   renderer.setMouthSettings(mouthSettings);
   const target=renderer,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
   automaticAppearance=appearanceLoad=controller;

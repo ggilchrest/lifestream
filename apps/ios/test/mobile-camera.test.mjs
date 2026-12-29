@@ -12,14 +12,86 @@ for(const aspect of [.55,1,2])test(`waist crop and authored framing remain finit
 test('orbit, pan and zoom are bounded, reject invalid input and do not move model bones',()=>{
  const {value,camera,mesh}=fixture(.7),view=defaultView(),before=value.root.position.clone();assert.equal(adjustMobileView(view,{yaw:20,pitch:10,zoom:100,panX:9,panY:-9}),true);assert.equal(view.pitch,.8);assert.equal(view.zoom,3);assert.equal(view.panX,1);assert.equal(view.panY,-1);frameMobileCamera(camera,value,view);assert.ok(camera.position.toArray().every(Number.isFinite));assert.ok(value.root.position.equals(before));assert.equal(adjustMobileView(view,{zoom:NaN}),false);assert.equal(adjustMobileView(view,{zoom:0}),false);mesh.geometry.dispose();mesh.material.dispose();
 });
+function gestureFixture(options={}){
+ const handlers=new Map(),calls=[],canvas={clientWidth:400,clientHeight:300,addEventListener:(n,f)=>handlers.set(n,f),removeEventListener:n=>handlers.delete(n),setPointerCapture(){}};
+ const c=installMobileGestures(canvas,{adjust:v=>calls.push(v),reset:()=>calls.push('reset'),toggleFullscreen:()=>calls.push('toggle'),exitFullscreen:()=>calls.push('exit'),...options});
+ const emit=(name,id,x,y,extra={})=>handlers.get(name)?.({pointerId:id,pointerType:'touch',clientX:x,clientY:y,timeStamp:0,button:0,preventDefault(){},...extra});
+ const tap=(time,x=80,y=90,duration=50)=>{
+  emit('pointerdown',1,x,y,{timeStamp:time});
+  emit('pointermove',1,x+2,y-3,{timeStamp:time+10});
+  emit('pointerup',1,x+1,y-1,{timeStamp:time+duration});
+  emit('lostpointercapture',1,x+1,y-1,{timeStamp:time+duration});
+ };
+ return {c,emit,tap,calls,handlers};
+}
 test('one finger peeks, two fingers pinch and pan; cancellation and disposal retire input',()=>{
- const handlers=new Map(),calls=[],canvas={clientWidth:400,clientHeight:300,addEventListener:(n,f)=>handlers.set(n,f),removeEventListener:n=>handlers.delete(n),setPointerCapture(){}};const c=installMobileGestures(canvas,{adjust:v=>calls.push(v),reset:()=>calls.push('reset')});
- const emit=(name,id,x,y,extra={})=>handlers.get(name)?.({pointerId:id,clientX:x,clientY:y,button:0,preventDefault(){},...extra});
+ const {c,emit,calls,handlers}=gestureFixture();
  emit('pointerdown',1,100,100);emit('pointermove',1,140,120);assert.ok(calls[0].yaw<0&&calls[0].pitch>0);
  emit('pointerdown',2,200,100);emit('pointermove',2,240,130);assert.ok(calls[1].zoom<1);assert.ok(Number.isFinite(calls[1].panX));
  emit('pointercancel',1,0,0);const n=calls.length;emit('pointermove',2,250,140);assert.equal(calls.length,n);emit('pointerdown',3,10,10);c.cancel();emit('pointermove',3,30,30);assert.equal(calls.length,n);emit('keydown',0,0,0,{key:'Home'});assert.equal(calls.at(-1),'reset');c.dispose();assert.equal(handlers.size,0);
 });
 
+test('three nearby taps toggle once, then three more restore without camera jitter',()=>{
+ const {tap,calls}=gestureFixture();
+ tap(0);tap(160,88,94);assert.deepEqual(calls,[]);
+ tap(320,75,89);assert.deepEqual(calls,['toggle']);
+ tap(480);tap(625);assert.deepEqual(calls,['toggle']);
+ tap(780);assert.deepEqual(calls,['toggle','toggle']);
+});
+
+test('late, distant, held, cancelled or interrupted touches break a triple tap',()=>{
+ for(const [name,interrupt,next=330] of [
+  ['late',({tap})=>tap(620),730],
+  ['distant',({tap})=>tap(240,170,170)],
+  ['held',({tap})=>tap(240,80,90,310),590],
+  ['cancelled',({emit})=>{emit('pointerdown',1,80,90,{timeStamp:240});emit('pointercancel',1,80,90);}],
+  ['capture lost',({emit})=>{emit('pointerdown',1,80,90,{timeStamp:240});emit('lostpointercapture',1,80,90);}],
+  ['moved on lift',({emit})=>{emit('pointerdown',1,80,90,{timeStamp:240});emit('pointerup',1,140,130,{timeStamp:280});}],
+  ['non-primary contact',({emit})=>{emit('pointerdown',2,80,90,{timeStamp:240,isPrimary:false});emit('pointerup',2,80,90,{timeStamp:280});}],
+  ['suspended',({c})=>c.cancel()]
+ ]){
+  const f=gestureFixture();
+  f.tap(0);f.tap(120);interrupt(f);f.tap(next);
+  assert.deepEqual(f.calls,[],name);
+ }
+});
+
+test('orbit starts from the press, stays a drag on return, and breaks pending taps',()=>{
+ const {emit,tap,calls}=gestureFixture();
+ tap(0);tap(120);
+ emit('pointerdown',1,80,90,{timeStamp:240});
+ emit('pointermove',1,84,91,{timeStamp:250});
+ emit('pointermove',1,92,94,{timeStamp:270});
+ emit('pointermove',1,80,90,{timeStamp:300});
+ emit('pointerup',1,80,90,{timeStamp:320});
+ tap(400);tap(550);
+ assert.deepEqual(calls,[{yaw:-.06,pitch:.02},{yaw:.06,pitch:-.02}]);
+});
+
+test('two fingers pan and pinch without toggling or rotating as the last finger lifts',()=>{
+ const {emit,tap,calls}=gestureFixture();
+ tap(0);tap(120);
+ emit('pointerdown',1,80,90,{timeStamp:240});
+ emit('pointerdown',2,180,90,{timeStamp:250,isPrimary:false});
+ emit('pointermove',2,205,90,{timeStamp:260});
+ emit('pointerup',2,205,90,{timeStamp:280});
+ emit('lostpointercapture',2,205,90,{timeStamp:280});
+ emit('pointermove',1,112,97,{timeStamp:290});
+ emit('pointerup',1,112,97,{timeStamp:310});
+ tap(360);tap(510);
+ assert.deepEqual(calls,[{panX:-12.5/400,panY:0,zoom:.8}]);
+});
+
+test('inactive input clears pending taps and keyboard fullscreen actions ignore auto-repeat',()=>{
+ let active=true;
+ const {emit,tap,calls}=gestureFixture({active:()=>active});
+ const key=(key,repeat=false)=>emit('keydown',0,0,0,{key,repeat});
+ tap(0);tap(120);emit('pointerdown',1,80,90,{timeStamp:240});
+ active=false;emit('pointerup',1,80,90,{timeStamp:290});key('Enter');key('Escape');
+ active=true;tap(360);assert.deepEqual(calls,[]);
+ key('Enter');key('Enter',true);key('Escape');key('Escape',true);
+ assert.deepEqual(calls,['toggle','exit']);
+});
 
 test('generic body anchor follows a central joint without changing a model rig',()=>{
  const {value,mesh}=fixture(1),hip=new THREE.Bone(),other=new THREE.Bone();hip.name='Pelvis';hip.position.y=.1;other.name='HipHelper';other.position.x=.4;value.root.add(hip,other);assert.equal(findBodyAnchor(value),hip);assert.equal(hip.position.y,.1);mesh.geometry.dispose();mesh.material.dispose();

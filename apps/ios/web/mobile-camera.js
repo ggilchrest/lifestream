@@ -51,16 +51,79 @@ export function frameMobileCamera(camera,value,view,authored=false){
 
 // Pointer capture is confined to the canvas. Cancellation, replacement, a third
 // finger and lost capture end the gesture instead of reusing stale positions.
-export function installMobileGestures(canvas,{adjust,reset,active=()=>true}){
- let points=new Map(),model=null;const cancel=()=>{points.clear();model=null;};
- const geometry=()=>{const p=[...points.values()];if(p.length!==2)return null;return {x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2,d:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)};};
+export function installMobileGestures(canvas,{adjust,reset,active=()=>true,toggleFullscreen,exitFullscreen}){
+ const points=new Map(),tapSlop=8,tapRadius=32,maxPressMs=250,maxIntervalMs=350;
+ let single=null,taps=null;
+ const cancel=()=>{points.clear();single=taps=null;};
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const geometry=()=>{
+  if(points.size!==2)return null;
+  const [a,b]=points.values();
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:distance(a,b)};
+ };
  const handlers={
-  pointerdown:e=>{if(!active()||e.button!==0)return;if(points.size>=2){cancel();return;}points.set(e.pointerId,{x:e.clientX,y:e.clientY});model=true;try{canvas.setPointerCapture?.(e.pointerId);}catch{}e.preventDefault();},
-  pointermove:e=>{if(!model||!active()||!points.has(e.pointerId))return;const before=geometry(),old=points.get(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});const after=geometry();
+  pointerdown:e=>{
+   if(!active()||e.button!==0||points.size>=2||(!points.size&&e.isPrimary===false))return cancel();
+   const point={x:e.clientX,y:e.clientY};
+   // A pinch stays a pinch until both contacts lift, even if one trails off.
+   if(points.size)single=taps=null;
+   else single={...point,start:e.timeStamp,type:e.pointerType,dragging:false};
+   points.set(e.pointerId,point);
+   try{canvas.setPointerCapture?.(e.pointerId);}catch{}
+   e.preventDefault();
+  },
+  pointermove:e=>{
+   if(!active())return cancel();
+   if(!points.has(e.pointerId))return;
+   e.preventDefault();
+   const before=geometry(),old=points.get(e.pointerId),next={x:e.clientX,y:e.clientY};
+   points.set(e.pointerId,next);
+   const after=geometry();
    if(before&&after&&before.d>1&&after.d>1)adjust({panX:-(after.x-before.x)/Math.max(canvas.clientWidth,1),panY:(after.y-before.y)/Math.max(canvas.clientHeight,1),zoom:before.d/after.d});
-   else if(points.size===1)adjust({yaw:-(e.clientX-old.x)/200,pitch:(e.clientY-old.y)/200});e.preventDefault();},
-  pointerup:e=>{points.delete(e.pointerId);if(!points.size)model=null;},pointercancel:cancel,lostpointercapture:cancel,
-  keydown:e=>{let change;if(e.key==='Home'){reset();e.preventDefault();return;}if(['+','=','-'].includes(e.key))change={zoom:e.key==='-'?1.12:1/1.12};else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){const x=e.key==='ArrowLeft'?-.1:e.key==='ArrowRight'?.1:0,y=e.key==='ArrowUp'?-.1:e.key==='ArrowDown'?.1:0;change=e.shiftKey?{panX:-x,panY:y}:{yaw:x,pitch:y};}else return;if(active()){adjust(change);e.preventDefault();}}
+   else if(single){
+    // Ignore tap jitter but apply the whole displacement once a drag begins.
+    const from=single.dragging?old:single;
+    if(!single.dragging&&distance(single,next)<=tapSlop)return;
+    single.dragging=true;taps=null;
+    adjust({yaw:-(next.x-from.x)/200,pitch:(next.y-from.y)/200});
+   }
+  },
+  pointerup:e=>{
+   if(!active())return cancel();
+   if(!points.delete(e.pointerId)||!single)return;
+   const press=single,now=e.timeStamp;
+   single=null;
+   if(press.dragging||now-press.start>maxPressMs||distance(press,{x:e.clientX,y:e.clientY})>tapSlop){
+    taps=null;return;
+   }
+   if(!taps||now-taps.last>maxIntervalMs||taps.type!==press.type||distance(taps,press)>tapRadius){
+    taps={x:press.x,y:press.y,type:press.type,count:0};
+   }
+   taps.last=now;
+   if(++taps.count===3){taps=null;toggleFullscreen?.();}
+  },
+  // A fullscreen change on pointerup can retarget the synthetic click to a
+  // newly uncovered chat control. Only consume touches that began on canvas.
+  touchend:e=>{if(e.cancelable)e.preventDefault();},
+  pointercancel:cancel,
+  // Normal implicit release also emits lostpointercapture after pointerup.
+  lostpointercapture:e=>{if(points.has(e.pointerId))cancel();},
+  keydown:e=>{
+   if(!active())return cancel();
+   if(e.key==='Enter'||e.key==='Escape'){
+    const action=e.key==='Enter'?toggleFullscreen:exitFullscreen;
+    if(action){e.preventDefault();cancel();if(!e.repeat)action();}
+    return;
+   }
+   let change;
+   if(e.key==='Home'){cancel();reset();e.preventDefault();return;}
+   if(['+','=','-'].includes(e.key))change={zoom:e.key==='-'?1.12:1/1.12};
+   else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+    const x=e.key==='ArrowLeft'?-.1:e.key==='ArrowRight'?.1:0,y=e.key==='ArrowUp'?-.1:e.key==='ArrowDown'?.1:0;
+    change=e.shiftKey?{panX:-x,panY:y}:{yaw:x,pitch:y};
+   }else return;
+   cancel();adjust(change);e.preventDefault();
+  }
  };
  for(const [name,handler] of Object.entries(handlers))canvas.addEventListener(name,handler);
  return {cancel,dispose(){cancel();for(const [name,handler] of Object.entries(handlers))canvas.removeEventListener(name,handler);}};

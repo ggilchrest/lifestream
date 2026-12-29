@@ -68,7 +68,9 @@ export class PresentationRuntime {
   if(this.disposed||this.contextLost||this.current!==value)return;
   const recheckPlayback=()=>this.disposed||this.contextLost||this.current!==value?null:BehaviorController.playback(this.playback(),this.identity());
   const prepareView=()=>{if(!this.disposed&&!this.contextLost&&this.current===value)this.followMotionAnchor(value);};
-  applyPresentationFrame(value,{sample,recheckPlayback,prepareView,delta,speechClock:this.speechClock,bodyMotion:!this.reducedMotion.matches||!!this.previewState,face});
+  const bodyMotion=!this.reducedMotion.matches||!!this.previewState;
+  const applyBody=value?.adapter&&this.updateAdapter?()=>this.updateAdapter(value,delta,bodyMotion):undefined;
+  applyPresentationFrame(value,{sample,recheckPlayback,prepareView,delta,speechClock:this.speechClock,bodyMotion,applyBody,face});
   if(this.disposed||this.contextLost||this.current!==value)return;
   this.renderer.render(this.scene,this.camera);this.frames.push(Math.max(0,now-(this.renderedAt??now)));this.renderedAt=now;if(this.frames.length>600)this.frames.shift();}
  pause(){retireConstellation(this);this.endPreview(false);this.current?.adapter?.suspend();this.current?.faceMotion?.reset();this.current?.speechMotion?.reset();cancelAnimationFrame(this.animation);this.current?.mixer?.stopAllAction();if(this.current?.mouth?.node)this.current.mouth.node.morphTargetInfluences[this.current.mouth.index]=0;this.state='failure';}
