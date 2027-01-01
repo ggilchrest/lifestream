@@ -65,3 +65,30 @@ test('only the enrolled account, installation and activated Assistant can provis
  try{await next.app.start();assert.equal(next.describe().profile,'test');}
  finally{await next.app.shutdown();}
 });
+
+test('indexed history requires an exact recoverable selection and does not opt anyone in',async t=>{
+ const {dir,args,desktop}=await setup(t);
+ const objects=['--objects','storage-only'];
+ const delivery=['--delivery','conversation-delivery/1'];
+ const history=['--experience-history','experience-history/1'];
+ for(const flags of [history,[...history,...delivery],[...history,...objects],
+    [...delivery,...objects,'--experience-history','other'],[...history,...delivery,...objects,...history]]){
+  await assert.rejects(prepareCandidate([...args,...flags],{desktop}));
+  assert.deepEqual(await readdir(dir),[]);
+ }
+ const flags=[...args,...delivery,...objects];
+ const start=async indexed=>{
+  const {app,describe}=await prepareCandidate(indexed?[...flags,...history]:flags,{desktop});
+  try{
+   await app.start();
+   const db=app.database;
+   assert.equal(!!db.readGet('SELECT 1 FROM schema_migrations WHERE id=103'),indexed);
+   assert.equal(db.readGet('SELECT count(*) n FROM experience_state').n,0);
+   assert.equal(db.readGet('SELECT count(*) n FROM object_action_receipts').n,0);
+   assert.equal(describe().restorePlan,indexed?'conversation-delivery-objects/2':undefined);
+  }finally{await app.shutdown();}
+ };
+ await start(false);
+ await start(true);
+ await start(true);
+});

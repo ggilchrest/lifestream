@@ -61,6 +61,16 @@ node scripts/candidate-recovery.mjs restore --paired true --snapshot "$NEW_SNAPS
 
 A selected optional plan requires the identical `--restore-plan` value for snapshot and restore. The paired export drops phone registration tokens and display leases from the detached copy. The primary stays unchanged. The paired restore checks both the prior and current chat safety histories. It accepts newer valid preferences, applies current erasures and refuses a missing or rolled-back journal. A reminder completed after the snapshot retains its single result and request history. Unresolved occurrences keep their identity but stay inactive. Review them before rescheduling. No caller can claim a later item’s content from an older generation. The receipt counts newer items absent from that generation. If a reminder changed its text, take a newer backup to recover that item.
 
+When the application includes both conversation delivery and object
+receipts, use `conversation-delivery-objects/1` for the original inventory.
+Select `conversation-delivery-objects/2` only for that same inventory with
+the optional history indexes in migration 103. Both versions require
+`--paired true`. A mismatch must stop the operation. Keep a version 2
+reader available for any indexed backup. A successful isolated restore
+must preserve the indexes, freeze learning, keep automatic delivery off
+and leave unresolved objects on hold. The older reader remains available
+for version 1 snapshots.
+
 Refresh the independent safety export before using this reader. Its `lifestream.delivery-currency.v2` record includes a digest of action identities and outcomes. An earlier independent export cannot prove the current action history. The encrypted snapshot retains the 1.2 manifest. New snapshots identify the expanded dispatch check with `dispatchVersion` 2. The owner can still verify the original snapshot check on older generations and always compares the independent current action history.
 
 A later approval, a new action, a different reconciliation or a changed chat effect can make an older generation unsafe to restore. Keep the original, resolve any uncertain request by its existing identifier, refresh independent safety and make a new backup before proceeding. No request body or identifier is added to the independent action digest. An unresolved attempt stays unresolved through quarantine. The comparison does not recover text typed after the snapshot or unmanaged files.

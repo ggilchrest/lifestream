@@ -188,8 +188,15 @@ default:source.healthResumeConfiguredReturn(input:input,completion:done)}}}
   "fakeSDKAndFilePortsOnly":true,"noRawAuthBodiesOrCredentialsRetained":true,"noInstalledOrPhysicalDeviceAcceptance":true
  ]}
 
+ // The observer can already be armed on the turn between writing a
+ // local batch and delivering it. Only inspect the final queue after
+ // pending sync work for this exact runtime has drained.
+ func catchupSettled(_ owner:NativeHealthRuntime)->Bool{
+  connection.host.runtime === owner && owner.observationState=="armed" && owner.syncProgress==nil
+ }
  func proveFiniteCatchup(_ label:String)async{
-  await waitUntil{connection.host.runtime?.observationState=="armed"}
+  guard let owner=connection.host.runtime else{check(false,"missing catch-up owner");return}
+  await waitUntil{catchupSettled(owner)}
   let bytes=files.handles.last!.data!,raw=try! JSONSerialization.jsonObject(with:bytes) as! [String:Any],row=try! JSONSerialization.jsonObject(with:healthRows(raw)[UUID(uuidString:selected["enrollmentId"] as! String)!.uuidString]!) as! [String:Any]
   let anchors=row["anchors"] as! [String:String]
   check((row["queue"] as! [Any]).isEmpty && anchors.values.contains(Data([UInt8(sdk.queries)]).base64EncodedString()),"\(label): finite catch-up commits actual next anchor and separately ACKs original queue")

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workspaceBrowser} from './fixtures/workspace-browser.mjs';
-import {message,active,mount,task,displayedDesktop,connected,owned,stateIs,status} from './fixtures/private-viewer.mjs';
+import {workspaceBrowser, clickActivityFullscreen} from './fixtures/workspace-browser.mjs';
+import {message,active,mount,preparePrivateViewer,task,displayedDesktop,connected,owned,stateIs,status} from './fixtures/private-viewer.mjs';
 
 const modulePath=process.env.DESKTOP_QUALIFICATION_MODULE;
 const live={skip:!process.env.PLAYWRIGHT_MODULE||!modulePath||!process.env.DESKTOP_QUALIFICATION_IMAGE,timeout:300000};
@@ -9,7 +9,7 @@ const live={skip:!process.env.PLAYWRIGHT_MODULE||!modulePath||!process.env.DESKT
 test('real native viewer over a private TLS edge supports scoped takeover, independent renewal, transfer and display withdrawal',live,async t=>{
  const {createBrowserQualification}=await import(modulePath);
  const run=await createBrowserQualification(t);
- const f=await workspaceBrowser(t,{edge:run.edge,server:{desktop:run.desktop,conversationDeliverySchemaPlan:'conversation-delivery/1'}});
+ const f=await workspaceBrowser(t,{nativeFullscreen:true,edge:run.edge,server:{desktop:run.desktop,conversationDeliverySchemaPlan:'conversation-delivery/1'}});
  const {page,assistantId}=f,errors=[],wire=[];
  function trace(p){
   p.on('console',m=>{if(['error','warning'].includes(m.type())&&m.text().match(/viewer|socket|selkies|blocked|content.security/i))
@@ -20,6 +20,7 @@ test('real native viewer over a private TLS edge supports scoped takeover, indep
  trace(page);
  await f.enter();await message(page,'Testing my workspace');
  const context=await page.evaluate(()=>window.lifestreamUserContext.read().context);
+ const conversationId=await page.evaluate(()=>window.lifestreamShell.history.readSelection().conversationId);
  const {host}=await run.provision({...context,assistantId});
  const timing=[];
  for(const name of ['renew','input','grant','fence']){
@@ -35,6 +36,7 @@ test('real native viewer over a private TLS edge supports scoped takeover, indep
  await second.route('**/*',r=>r.request().url().startsWith(f.origin+'/')?r.continue():r.abort());
  trace(second);
  try{
+  await preparePrivateViewer(page,{context,conversationId});
   const ready=await mount(page,assistantId,'desktop');assert.ok(ready.attached,ready.reason);
   await connected(page);
   assert.equal((await status(page)).input,false);assert.equal((await host.status()).leaseId,null);
@@ -53,7 +55,7 @@ test('real native viewer over a private TLS edge supports scoped takeover, indep
   await confirm();
   await page.bringToFront();
   await page.locator('#expand-activity').click();await confirm();
-  await page.locator('#fullscreen-activity').click();
+  await clickActivityFullscreen(page);
   await page.waitForFunction(()=>document.fullscreenElement&&document.getElementById('fullscreen-identity').hidden===false||
     !document.getElementById('activity-layout-status').hidden);
   assert.equal(await page.evaluate(()=>document.fullscreenElement?.id),'activity');
@@ -185,7 +187,7 @@ test('an explicit browser task follows a link, re-observes a human edit and requ
 test('an administrator uses the account holder’s running Desktop, withholds both old views and returns to the original chat',live,async t=>{
  const {createBrowserQualification}=await import(modulePath);
  const run=await createBrowserQualification(t);
- const f=await workspaceBrowser(t,{edge:run.edge,server:{desktop:run.desktop,conversationDeliverySchemaPlan:'conversation-delivery/1'}});
+ const f=await workspaceBrowser(t,{nativeFullscreen:true,edge:run.edge,server:{desktop:run.desktop,conversationDeliverySchemaPlan:'conversation-delivery/1'}});
  const {page,assistantId}=f;
  await f.enter();await message(page,'Original owner chat');
  const member=await f.open();await f.enter(member,f.member);
@@ -237,7 +239,7 @@ test('an administrator uses the account holder’s running Desktop, withholds bo
   await connected(page);
   assert.equal(active.get(page).sessionId,active.get(member).sessionId);
   await page.locator('#expand-activity').click();
-  await page.locator('#fullscreen-activity').click();
+  await clickActivityFullscreen(page);
   await page.locator('#fullscreen-return:visible').waitFor();
   await page.locator('[data-desktop-action=takeOver]:visible:enabled').click();await owned(page);
   await connected(member);
@@ -268,7 +270,7 @@ test('displayed motion, typed inputs and decoded sound under an explicitly selec
  assert.ok(Number.isInteger(duration)&&duration>=5&&duration<=750);
  assert.ok(Number.isInteger(inputCount)&&inputCount>=1&&inputCount<=500);
  const {createBrowserQualification,meter}=await import(modulePath);
- const {instrumentViewer,samples,partialProgress,visibleCounter,collectMeasurement,initialPlaybackClock,outputMode,selectViewerOutput}=await import('./fixtures/desktop-measurement.mjs');
+ const {instrumentViewer,samples,partialProgress,visibleCounter,collectMeasurement,initialPlaybackClock,outputMode,selectViewerOutput,packetIntervals,deliveryTimeline}=await import('./fixtures/desktop-measurement.mjs');
  const {pressurePlan,signalReport,speechTrial,observeChallenge}=await import('./fixtures/desktop-pressure.mjs');
  const plan=pressurePlan(process.env.DESKTOP_LOAD_PROFILE);
  const run=await createBrowserQualification(t);
@@ -300,9 +302,23 @@ test('displayed motion, typed inputs and decoded sound under an explicitly selec
  const selectedOutput=outputMode(process.env.DESKTOP_QUALIFICATION_OUTPUT);
  await page.addInitScript(selectViewerOutput,selectedOutput);
  await page.addInitScript(instrumentViewer,playbackProbe);
+ const tracePackets=process.env.DESKTOP_TIMING_DIAGNOSTICS==='1';
+ const arrivals=tracePackets?packetIntervals():null;
+ const challenges=[];
+ if(tracePackets)await page.addInitScript(packetIntervals,true);
  const context=await page.evaluate(()=>window.lifestreamUserContext.read().context);
  const {host}=await run.provision({...context,assistantId},false,true);
  const timing=await meter(host);
+ if(arrivals){
+  const media=host.media.bind(host);
+  t.mock.method(host,'media',async(surface,role)=>{
+   const stream=await media(surface,role);
+   if(role==='primary')stream.on('message',(data,binary)=>{
+    if(binary&&Buffer.isBuffer(data))arrivals.recordBinary(data,Date.now());
+   });
+   return stream;
+  });
+ }
  const load=[];
  let bytes=0,recording=false,packets={};
  const calls=[];
@@ -421,7 +437,11 @@ test('displayed motion, typed inputs and decoded sound under an explicitly selec
     challenged++;
     // The viewer must remain independent of each competing action.
     // Propagate every failure even if the action finishes between inputs.
-    concurrent.push(observeChallenge(n+1,challenge));
+    if(tracePackets){
+     const entry={input:n+1,begin:Date.now()};
+     challenges.push(entry);
+     concurrent.push(observeChallenge(n+1,challenge).finally(()=>{entry.end=Date.now();}));
+    }else concurrent.push(observeChallenge(n+1,challenge));
    }
    if(n%5===1)load.push(await timing.sample());
    if(n%10===0)assert.ok(await input.isVisible(),'The original control lease must remain current.');
@@ -452,6 +472,8 @@ test('displayed motion, typed inputs and decoded sound under an explicitly selec
   load.push(await timing.sample());
   const after=await timing.calibrate();
   const decoded={...samples(raw,calibration,started,ended),visibleStart,visibleEnd};
+  const timeline=arrivals?deliveryTimeline({started,ended,source:arrivals.report,
+   viewer:raw.arrivals,keys:raw.keys,challenges,stalls,blocks:raw.blocks,gaps:decoded.gapWindows}):null;
   decoded.clockDiagnostics.readyBeforeWindow=calibrated;
   decoded.clockDiagnostics.initialWaitMs=waitedMs;
   if(!calibrated)decoded.clockErrors++;
@@ -467,11 +489,18 @@ test('displayed motion, typed inputs and decoded sound under an explicitly selec
   if(process.env.DESKTOP_MEASUREMENT_OUTPUT){
    const {writeFile}=await import('node:fs/promises');
    await writeFile(process.env.DESKTOP_MEASUREMENT_OUTPUT,JSON.stringify({started,ended,bytes,packets,calibration,after,
+     ...(timeline?{deliveryTimeline:timeline}:{}),
      profile:plan.name,selectedOutput,condition,stalls,recordingDigest:speech?process.env.DESKTOP_SPEECH_DIGEST:null,platform:process.platform,architecture:process.arch,
      version:page.context().browser().version(),inputTarget:inputCount,
      image:process.env.DESKTOP_QUALIFICATION_IMAGE,capabilities:session.capabilities,load,decoded}),{mode:0o600,flag:'wx'});
   }
   if(pressureErrors.length)throw Error('Concurrent attempts failed for '+JSON.stringify(pressureErrors));
+  if(tracePackets){
+   for(const leg of [timeline.source,timeline.viewer]){
+    assert.ok(leg?.audio.packets>0&&leg?.video.packets>0,'Missing native audio or video packet observations');
+    assert.equal(leg.invalidTimes,0,'Packet observation clock was not monotonic');
+   }
+  }
   assert.equal(visibleEnd,inputCount+1,'The final optical counter must be visible in the actual viewer.');
   assert.deepEqual(condition.issues,[]);
   assert.equal(condition.control.atWindowEnd,true,'The original input lease was lost during the measurement.');

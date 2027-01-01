@@ -87,7 +87,10 @@ export class LocalAuthentication {
   // Every use still reads the file and checks the current database owner set.
   private enrollmentProof:{source:string;principalId:string}|undefined;
   private busy = 0; private readonly pendingMfa = new Map<string, { secret: string; until: number; principalId: string }>();
-  constructor(database: Database, options: LocalAuthOptions) {
+  // Hosts that trace statement preparation must be able to opt out on each read.
+  private readonly reuseReadStatements: () => boolean;
+  constructor(database: Database, options: LocalAuthOptions, reuseReadStatements: () => boolean = () => false) {
+    this.reuseReadStatements = reuseReadStatements;
     this.database = database; this.options = options; this.now = options.now ?? Date.now;
     const policy=options.personalSessionPolicy??INACTIVE_PERSONAL_DAILY_SESSION_POLICY;
     if(!policy||Object.getPrototypeOf(policy)!==Object.prototype||Reflect.ownKeys(policy).length!==4||Object.keys(policy).sort().join(',')!=='enabled,expiration,scope,windowFocusRequired'||!Object.values(Object.getOwnPropertyDescriptors(policy)).every(d=>Object.hasOwn(d,'value'))||typeof policy.enabled!=='boolean'||policy.scope!=='installationOwner'||policy.expiration!=='untilRevoked'||policy.windowFocusRequired!==false)throw new AuthenticationError(422,'personal_session_policy_invalid');
@@ -356,8 +359,27 @@ export class LocalAuthentication {
       WHERE c.principal_id=? AND c.assistant_id=?`, context.principalId, assistantId);
   }
   permitCreator(context: LocalContext, assistantId: string): void { this.assertCurrent(context); if (!this.isSystemAdministrator(context)) throw new AuthenticationError(403, "system_administrator_required");invalidateCanonicalAuthenticationCustody(this.database); this.database.connection.prepare("INSERT INTO local_assistant_permissions VALUES (?,?,1)").run(context.principalId, assistantId); }
-  canAdminister(context: LocalContext, assistantId: string): boolean { this.assertCurrent(context); return !!this.database.connection.prepare("SELECT 1 FROM assistant_profiles WHERE assistant_id=?").get(assistantId) && (this.isSystemAdministrator(context)||!!this.database.connection.prepare("SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1").get(this.effectiveUser(context), assistantId)); }
-  canUseAssistant(context:LocalContext,assistantId:string):boolean {this.assertCurrent(context,false);return !!this.database.connection.prepare('SELECT 1 FROM assistant_profiles WHERE assistant_id=?').get(assistantId)&&(this.administrators.has(context.principalId)||!!this.database.connection.prepare('SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1').get(this.effectiveUser(context),assistantId));}
+  private assistantRowExists(sql: string, ...parameters: string[]): boolean {
+    // Only the query plan is reusable. The same database and parameters
+    // are checked again even on consecutive packets of the same turn.
+    return this.reuseReadStatements()
+      ? !!this.database.readGet(sql, ...parameters)
+      : !!this.database.connection.prepare(sql).get(...parameters);
+  }
+  canAdminister(context: LocalContext, assistantId: string): boolean {
+    this.assertCurrent(context);
+    return this.assistantRowExists("SELECT 1 FROM assistant_profiles WHERE assistant_id=?", assistantId) &&
+      (this.isSystemAdministrator(context) || this.assistantRowExists(
+        "SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1",
+        this.effectiveUser(context), assistantId));
+  }
+  canUseAssistant(context: LocalContext, assistantId: string): boolean {
+    this.assertCurrent(context, false);
+    return this.assistantRowExists("SELECT 1 FROM assistant_profiles WHERE assistant_id=?", assistantId) &&
+      (this.administrators.has(context.principalId) || this.assistantRowExists(
+        "SELECT 1 FROM local_assistant_permissions WHERE principal_id=? AND assistant_id=? AND administer=1",
+        this.effectiveUser(context), assistantId));
+  }
   async beginMfa(context: LocalContext, password: string): Promise<{ secret: string; uri: string }> { this.assertCurrent(context); this.rate(`mfa:${context.principalId}`); const account = this.account(context.principalId)!; if (account.totp_secret || !await this.bounded(() => verifyPassword(password, account.password_verifier))) throw new AuthenticationError(403, "mfa_enrollment_denied"); this.assertCurrent(context); const secret = encodeBase32(randomBytes(20)); this.pendingMfa.set(context.sessionId, { secret, principalId: context.principalId, until: this.now() + 300_000 }); this.touch(context); return { secret, uri: `otpauth://totp/Lifestream:${encodeURIComponent(account.username)}?secret=${secret}&issuer=Lifestream&algorithm=SHA1&digits=6&period=30` }; }
   confirmMfa(context: LocalContext, code: string): void { this.assertCurrent(context); this.rate(`mfa-confirm:${context.principalId}`); const pending = this.pendingMfa.get(context.sessionId), account = this.account(context.principalId)!; const step = pending && pending.until > this.now() && pending.principalId === context.principalId ? validStep(pending.secret, code, this.now(), -1) : undefined; if (step === undefined || !pending || account.totp_secret) throw new AuthenticationError(403, "mfa_enrollment_denied"); this.changeCredentials({ ...account, totp_secret: this.seal(pending.secret, account.principal_id), totp_last_step: step, epoch: account.epoch + 1 }, this.activeRecoveryHashes(account.principal_id)); this.pendingMfa.delete(context.sessionId); this.event(context.principalId, "mfa_enrolled_sessions_revoked"); }
   async recover(username: string, code: string, newPassword: string, remote: string): Promise<{ recoveryCodes: string[]; signInRequired: true }> {

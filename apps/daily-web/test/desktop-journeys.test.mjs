@@ -106,6 +106,224 @@ test('ordinary member sends, deliberately starts and stops voice, finds an older
  assert.deepEqual(f.errors,[]);
 });
 
+test('the first keyboard message returns focus to the composer after creating its saved chat',options,async t=>{
+ const f=await workspaceBrowser(t,{server}),page=await f.open();
+ await f.enter(page,f.member);
+ const input=page.locator('#room-message'),timeline=page.locator('#room-saved-timeline');
+ await input.fill('Green notebook');
+ await input.press('Enter');
+ await timeline.getByText('Fixture response: Green notebook',{exact:true}).waitFor();
+ await page.locator('#room-send:enabled').waitFor();
+ assert.ok(await input.evaluate(node=>document.activeElement===node),'first keyboard send lost typing focus');
+ await page.keyboard.type('Still drafting');
+ assert.equal(await input.inputValue(),'Still drafting');
+ await page.keyboard.press('Shift+Enter');
+ await page.keyboard.type('Another line');
+ assert.equal(await input.inputValue(),'Still drafting\nAnother line');
+ assert.equal(await timeline.locator('[data-entry-id]').count(),2);
+ assert.deepEqual(f.errors,[]);
+});
+
+test('changing focus during the first chat selection cancels the keyboard return',options,async t=>{
+ const f=await workspaceBrowser(t,{server}),page=await f.open();
+ await f.enter(page,f.member);
+ const input=page.locator('#room-message');
+ await input.fill('Autumn note');
+ let release;
+ const held=new Promise(resolve=>{release=resolve;});
+ const create=request=>request.url().endsWith('/api/runtime/v1/conversations')&&
+  request.method()==='POST'&&request.postDataJSON()?.request?.operation==='create';
+ await page.route('**/api/runtime/v1/conversations',async route=>{
+  if(create(route.request()))await held;
+  await route.continue();
+ });
+ try{
+  const requested=page.waitForRequest(create);
+  await input.press('Enter');await requested;
+  const other=page.locator('#open-search');
+  await other.focus();
+  assert.ok(await other.evaluate(node=>node===document.activeElement));
+  // Losing the new target later still does not invite the composer to
+  // reclaim focus. Checking only activeElement at completion misses this.
+  await other.blur();
+ }finally{release();}
+ await page.locator('#room-saved-timeline').getByText('Fixture response: Autumn note',{exact:true}).waitFor();
+ await page.locator('#room-send:enabled').waitFor();
+ assert.ok(await input.evaluate(node=>document.activeElement!==node));
+ assert.deepEqual(f.errors,[]);
+});
+
+
+test('Reconnect restores the selected chat with an empty composer without another send or online event',options,async t=>{
+ const f=await workspaceBrowser(t,{server}),page=await f.open();
+ await f.enter(page,f.member);
+ let writes=0;
+ page.on('request',req=>{if(req.method()==='POST'&&req.url()===f.origin+'/api/runtime/v1/messages')writes++;});
+ await message(page,'First notebook');
+ const selected=()=>page.evaluate(()=>window.lifestreamShell.history.readSelection()?.conversationId);
+ const before=await selected(),input=page.locator('#room-message'),timeline=page.locator('#room-saved-timeline');
+ assert.ok(before);
+ assert.equal(await input.inputValue(),'');
+ assert.equal(writes,1);
+ await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+ const retry=page.getByRole('button',{name:'Reconnect',exact:true});
+ await retry.waitFor();
+ assert.equal(await input.isDisabled(),true);
+ assert.equal(await timeline.locator('[data-entry-id]').count(),0);
+ await retry.click();
+ await f.ready(page);
+ await timeline.getByText('Fixture response: First notebook',{exact:true}).waitFor();
+ assert.equal(await selected(),before);
+ assert.equal(await input.inputValue(),'');
+ assert.equal(await retry.count(),0);
+ assert.equal(writes,1);
+ await message(page,'Second notebook');
+ assert.equal(writes,2);
+ assert.equal(await selected(),before);
+ assert.equal(await timeline.locator('[data-entry-id]').count(),4);
+ assert.deepEqual(f.errors,[]);
+});
+
+for(const reconnect of [false,true])test(reconnect?
+ 'a kept draft in another conversation stays separate through an empty chat reconnect':
+ 'returning to a saved chat shows its kept draft after the selection check',options,async t=>{
+ const f=await workspaceBrowser(t,{server}),page=await f.open();
+ await f.enter(page,f.member);
+ const note='Private unsent bookmark',name='Other notebook';
+ const input=page.locator('#room-message:enabled');
+ const selected=()=>page.evaluate(()=>window.lifestreamShell.history.readSelection()?.conversationId);
+ await message(page,'Another saved conversation');
+ const first=await selected();
+ await action(page.locator('[data-history=recent] .chat-row-native').first(),'Rename',name);
+ const other=rowFor(page,'recent',name).getByRole('button',{name,exact:true});
+ await other.waitFor();
+ await input.fill(note);
+ await page.locator('#new-chat:enabled').click();
+ await page.getByRole('button',{name:'Keep draft in this session',exact:true}).click();
+ await page.waitForFunction(id=>{
+  const next=window.lifestreamShell.history.readSelection()?.conversationId;
+  return !!next&&next!==id&&document.querySelector('#room-message:enabled');
+ },first);
+ assert.equal(await input.inputValue(),'');
+ await message(page,'Current chat');
+ const second=await selected();
+ assert.notEqual(first,second);
+ if(reconnect){
+  await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+  await page.getByRole('button',{name:'Reconnect',exact:true}).click();
+  await f.ready(page);
+ }
+ assert.equal(await selected(),second);
+ assert.equal(await input.inputValue(),'');
+ assert.doesNotMatch(await page.locator('body').innerText(),/Private unsent bookmark/);
+ await other.click();
+ await page.waitForFunction(id=>window.lifestreamShell.history.readSelection()?.conversationId===id,first);
+ await page.waitForFunction(expected=>document.querySelector('#room-message:enabled')?.value===expected,note);
+ assert.doesNotMatch(await page.locator('#room-saved-timeline').innerText(),/Private unsent bookmark/);
+ assert.deepEqual(f.errors,[]);
+});
+
+test('an interrupted chat offers a visible reconnect and restores only its verified unsent draft',options,async t=>{
+ const f=await workspaceBrowser(t,{server}),page=await f.open();
+ await f.enter(page,f.member);
+ const text='Winter notes',draft='Keep this note unsent',input=page.locator('#room-message');
+ await message(page,text);
+ await input.fill(draft);
+ const retry=page.getByRole('button',{name:'Reconnect',exact:true});
+ assert.equal(await retry.count(),0);
+ // A browser can remain online when its service goes away. Exercise the
+ // synchronous cover independently of any broker timer or automatic retry.
+ await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+ await page.waitForFunction(()=>window.lifestreamUserContext.readScopeState().phase==='protected');
+ const identity=page.locator('#choose-assistant');
+ const covered=async()=>{
+  assert.equal(await identity.isVisible(),false,'protected identity left an unnamed button');
+  assert.equal(await identity.evaluate(el=>{el.focus();return document.activeElement===el;}),false);
+  assert.equal(await page.locator('#open-session-privacy').isVisible(),true);
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await input.isDisabled(),true);
+  assert.equal(await page.locator('#room-send').isDisabled(),true);
+  assert.equal(await page.locator('#room-mic-start').isDisabled(),true);
+  assert.equal(await page.locator('#room-saved-timeline [data-entry-id]').count(),0);
+  assert.doesNotMatch(await page.locator('body').innerText(),/Winter notes|Keep this note|Choose an Assistant|Check access/);
+ };
+ await covered();
+ await retry.waitFor({timeout:3500});
+ for(const width of [1440,320]){
+  await page.setViewportSize({width,height:740});
+  const bounds=await retry.boundingBox();
+  assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=width&&bounds.y>=0&&bounds.y+bounds.height<=740);
+ }
+ let reads=0,release,started;
+ const held=new Promise(resolve=>{release=resolve;}),requested=new Promise(resolve=>{started=resolve;});
+ const block=async route=>{reads++;started();await held;await route.fulfill({status:503,json:{error:'Service unavailable'}});};
+ await page.route('**/api/auth/v1/user-context',block);
+ try{
+  await retry.focus();await page.keyboard.press('Enter');
+  await requested;
+  assert.equal(await retry.isDisabled(),true);
+  await page.keyboard.press('Enter');
+  await covered();
+ }finally{release();}
+ await page.waitForFunction(()=>window.lifestreamUserContext.readScopeState().phase==='protected');
+ await page.unroute('**/api/auth/v1/user-context',block);
+ assert.equal(reads,1);
+ await covered();
+ await retry.focus();await page.keyboard.press('Enter');
+ await f.ready(page);
+ await page.waitForFunction(expected=>document.querySelector('#room-message').value===expected,draft);
+ assert.equal(await identity.isVisible(),true);
+ assert.match(await identity.innerText(),/Sample Assistant/);
+ assert.equal(await retry.count(),0);
+ const timeline=page.locator('#room-saved-timeline');
+ await timeline.getByText('Fixture response: '+text,{exact:true}).waitFor();
+ assert.equal(await timeline.locator('[data-entry-id]').count(),2);
+ assert.doesNotMatch(await timeline.innerText(),/Keep this note/);
+ // Manual protection and untrusted broadcast events cannot offer a way
+ // past the user's privacy choice or expose the previous draft.
+ await page.evaluate(async()=>{
+  await window.lifestreamUserContext.protect('Manual protection');
+  window.dispatchEvent(new CustomEvent('lifestream-audience',{detail:{privateAllowed:false,cause:'temporaryUnavailable'}}));
+ });
+ await covered();
+ assert.equal(await retry.count(),0);
+ assert.deepEqual(f.errors,[]);
+});
+
+
+test('dismissing chat search returns focus to visible navigation even after a layout change',options,async t=>{
+ const f=await workspaceBrowser(t,{server}),page=await f.open();
+ await f.enter(page,f.member);
+ const search=page.getByRole('dialog',{name:'Search chats'});
+ const resize=async width=>{
+  await page.setViewportSize({width,height:820});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ };
+ for(const [initial,next] of [[1440,1440],[320,320],[1440,320],[320,1440]]){
+  for(const how of ['Escape','Close','Backdrop','Cancel']){
+   await resize(initial);
+   if(initial===320)await page.locator('#open-nav').click();
+   await page.locator('#open-search').click();
+   await search.waitFor({state:'visible'});
+   const box=search.getByRole('searchbox');
+   assert.ok(await box.evaluate(el=>el===document.activeElement));
+   if(initial!==next)await resize(next);
+   if(how==='Escape')await page.keyboard.press('Escape');
+   else if(how==='Close')await search.getByRole('button',{name:'Close',exact:true}).click();
+   else if(how==='Backdrop'){
+    const box=await search.boundingBox();
+    assert.ok(box.x>2||box.y>2);
+    await page.mouse.click(1,1);
+   }else await search.evaluate(dialog=>dialog.requestClose());
+   await search.waitFor({state:'hidden'});
+   const destination=page.locator(next===320?'#open-nav':'#open-search');
+   assert.ok(await destination.isVisible());
+   assert.ok(await destination.evaluate(el=>el===document.activeElement),how+' at '+initial+' → '+next+' must return focus to the visible navigation control');
+  }
+ }
+ assert.deepEqual(f.errors,[]);
+});
+
 test('narrow chat search stays usable outside its hidden drawer and hides matches on protection',options,async t=>{
  const f=await workspaceBrowser(t,{server}),{page}=f;
  await f.enter();

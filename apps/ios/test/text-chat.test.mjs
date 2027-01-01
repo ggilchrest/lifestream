@@ -105,6 +105,37 @@ test('native text rejects incomplete, mismatched, failed and oversized replies a
  const denied=await run(input);assert.equal(denied.ok,false);assert.match(denied.message,/keep chatting/);
 });
 
+test('native text preserves the selected chat, delivery offer and explicit retry identity',{timeout:120000},async t=>{
+ const {run}=await probe(t),assistantId=randomUUID(),conversationId=randomUUID(),posts=[];
+ const {unifiedDesktopConsumerPins}=await import('../../daily-web/owners/unified-desktop-contracts.js');
+ const deliveryPin=unifiedDesktopConsumerPins['conversation-delivery'];
+ const server=createServer(async(req,res)=>{
+  if(req.url==='/api/auth/v1/sign-in'){
+   res.writeHead(200,{'content-type':'application/json','set-cookie':'lifestream_123=syntheticCookie; Path=/; HttpOnly'});
+   res.end(JSON.stringify({session:{csrfToken:'synthetic-csrf'}}));return;
+  }
+  assert.equal(req.url,'/api/runtime/v1/messages');
+  let raw='';for await(const chunk of req)raw+=chunk;posts.push(JSON.parse(raw));
+  res.writeHead(503,{'content-type':'application/json'});res.end('{}');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const source={assistantId,endpoint:'http://127.0.0.1:'+server.address().port,password:randomUUID()};
+ const request={...source,conversationId,deliveryPin:JSON.stringify(deliveryPin)};
+ for(const input of [request,{...request,retryRevision:'3'}])assert.equal((await run(input)).ok,false);
+ assert.equal(posts.length,2);
+ const [original,retry]=posts;
+ assert.equal(original.conversationId,conversationId);assert.deepEqual(original.deliveryPin,deliveryPin);
+ assert.equal(original.requestId,'b392061b-0300-46b9-ab89-aad7f611093c');assert.equal(original.retryRevision,undefined);
+ assert.deepEqual(retry,{...original,retryRevision:3});
+ for(const patch of [{conversationId:'wrong'},{deliveryPin:'{}'},{retryRevision:'true'},{retryRevision:'0'},
+  {retryRevision:'1.5'},{retryRevision:'"3"'},{listSurfaceId:randomUUID()}]){
+  assert.equal((await run({...request,...patch})).ok,false);
+ }
+ assert.equal((await run({...source,retryRevision:'1'})).ok,false);
+ assert.equal(posts.length,2,'a malformed retry must not become another message');
+});
+
 test('progressive text survives 45s, split UTF-8, idle comments, interrupted EOF and stale scope',{timeout:240000},async t=>{
  const {run}=await probe(t),assistantId=randomUUID(),posts=new Map();
  const event=(name,data)=>Buffer.from('event: '+name+'\r\ndata: '+JSON.stringify(data)+'\r\n\r\n');

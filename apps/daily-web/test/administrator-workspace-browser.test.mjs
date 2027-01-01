@@ -69,25 +69,80 @@ test('two tabs bind the same effective user, the other sign-in remains separate 
   throw error;
  }
 });
-test('role grant requires an exact human review and survives a fresh sign-in',opt,async t=>{
+for(const loseReply of [false,true])test(loseReply?
+ 'a committed role change survives a dropped reply without repeating the grant':
+ 'role grant requires an exact human review and survives a fresh sign-in',opt,async t=>{
  const f=await workspaceBrowser(t),{page}=f;
+ const base='/api/auth/v1/user-context/',endpoint=f.origin+base+'roles';
+ const read=(view,path)=>view.evaluate(url=>window.lifestreamAuth.request(url,undefined,false,{
+  headers:{'x-lifestream-user-context':window.lifestreamUserContext.read().contextRef}}),base+path);
+ const writes=[],finished=[];
+ const watch=(request,response)=>{
+  if(request.method==='POST'&&request.url===base+'roles')
+   response.once('finish',()=>finished.push(response.statusCode));
+ };
+ // Committing a role broadcasts the new authority before the client
+ // necessarily receives headers. Observe the unmodified HTTP result at
+ // the server even when the old settings scope aborts its own fetch.
+ f.app.server.on('request',watch);
+ t.after(()=>f.app.server.off('request',watch));
+ const isChange=r=>r.url()===endpoint&&r.method()==='POST';
+ page.on('request',r=>{if(isChange(r))writes.push(r.postDataJSON());});
  await f.enter();
  await page.goto(f.origin+'/daily/?settings=people');
  const panel=page.locator('#workspace-dialog [data-destination=people]');
  await panel.getByText('System administrators',{exact:true}).click();
  const grant=panel.getByRole('button',{name:'Grant administrator for '+f.member.username});
  await grant.click();await panel.getByRole('button',{name:'Cancel role change'}).click();
- const role=()=>page.evaluate(async()=>window.lifestreamAuth.request('/api/auth/v1/user-context/roles',undefined,false,{
-  headers:{'x-lifestream-user-context':window.lifestreamUserContext.read().contextRef}}));
- assert.ok(!(await role()).members.includes(f.principalId));
+ const before=await read(page,'roles');
+ assert.equal(before.members.includes(f.principalId),false);
+ assert.equal(writes.length,0);
+ const actor=await page.evaluate(()=>{
+  const {actorId,generation}=window.lifestreamUserContext.read().context;
+  return {actorId,generation};
+ });
  await grant.click();
- const result=page.waitForResponse(r=>r.url().endsWith('/user-context/roles')&&r.request().method()==='POST');
+ const review=panel.getByText('Reviewed revision '+before.revision+'.',{exact:false});
+ await review.waitFor();
+ assert.ok((await review.innerText()).includes('Give '+f.member.username+' system-wide administration'));
+ if(loseReply)await page.route(endpoint,async route=>{
+  if(!isChange(route.request()))return route.fallback();
+  // Submit exactly once to the real test host. Withhold only its reply.
+  const reply=await route.fetch({maxRedirects:0,maxRetries:0});
+  try{await route.abort('failed');}finally{await reply.dispose();}
+ });
+ const submitted=page.waitForRequest(isChange);
  await panel.getByRole('button',{name:'Confirm role change'}).click();
- const response=await result;assert.equal(response.status(),200);
+ const request=await submitted,response=await request.response();
+ if(response)assert.equal(response.status(),200);
+ else assert.ok(request.failure(),'only an interrupted browser request can lack headers');
+ if(loseReply)assert.equal(response,null);
+ const [intent]=writes;
+ assert.equal(intent.targetUserId,f.principalId);
+ assert.equal(intent.humanConfirmed,true);
+ assert.equal(intent.enabled,true);
+ assert.equal(intent.expectedRevision,before.revision);
+ assert.equal(intent.expectedGeneration,actor.generation);
+ await page.waitForFunction(revision=>window.lifestreamUserContext.read()?.context.authorityRevision===revision,before.revision+1);
  const other=await f.open();await f.enter(other,f.member);
  const state=await other.evaluate(()=>window.lifestreamUserContext.read().actor);
  assert.equal(state.owner,false);assert.equal(state.systemAdministrator,true);
  await other.locator('#open-account').click();await other.getByText('Switch user',{exact:true}).waitFor();
+ const after=await read(other,'roles');
+ assert.equal(after.revision,before.revision+1);
+ assert.ok(after.members.includes(f.principalId));
+ const {events}=await read(other,'audit?correlationId='+intent.operationId);
+ assert.deepEqual(events.map(e=>e.outcome).sort(),['admitted','succeeded']);
+ for(const event of events){
+  assert.equal(event.operation,'systemAdministrator.change');
+  assert.equal(event.actorId,actor.actorId);
+  assert.equal(event.generation,actor.generation);
+  assert.equal(event.targetRef,f.principalId);
+  assert.equal(event.correlationId,intent.operationId);
+  assert.equal(event.authorityRevision,before.revision);
+ }
+ assert.equal(writes.length,1);
+ assert.deepEqual(finished,[200]);
  assert.deepEqual(f.errors,[]);
 });
 

@@ -1,6 +1,30 @@
 import XCTest
 @testable import AssistantCore
 final class VoiceProtocolTests: XCTestCase {
+    func testOnlyReadOnlyConversationOperationsAvoidSessionRetirement() throws {
+        let path="/api/runtime/v1/conversations"
+        func encoded(_ operation:String,extra:Bool=false) throws -> String {
+            let pin=["schemaId":"example","schemaVersion":"1.0.0","digest":"test"]
+            var request:[String:Any]=["operation":operation,"operationId":UUID().uuidString,"schemaVersion":"1.0.0","payload":[String:String]()]
+            if extra{request["idempotencyKey"]=UUID().uuidString}
+            let data=try JSONSerialization.data(withJSONObject:["producerPin":pin,"request":request])
+            return String(decoding:data,as:UTF8.self)
+        }
+        for operation in ["list","page","getOperation","lookupSubmission","unsettledSubmissions"] {
+            let body=try encoded(operation)
+            XCTAssertTrue(EndpointPolicy.isConversationRead(path,method:"POST",body:body))
+            XCTAssertFalse(EndpointPolicy.isConversationRead(path,method:"GET",body:body))
+            XCTAssertFalse(EndpointPolicy.isConversationRead(path+"/select",method:"POST",body:body))
+            XCTAssertFalse(EndpointPolicy.isConversationRead(path,method:"POST",body:try encoded(operation,extra:true)))
+        }
+        for operation in ["create","pin","unpin","rename","archive","restore","erase","select","unknown","PAGE"] {
+            XCTAssertFalse(EndpointPolicy.isConversationRead(path,method:"POST",body:try encoded(operation)))
+        }
+        for invalid:String? in [nil,"","{}","{","[]",String(repeating:" ",count:16_384)+(try encoded("page"))] {
+            XCTAssertFalse(EndpointPolicy.isConversationRead(path,method:"POST",body:invalid))
+        }
+    }
+
     func testChatChoicesAreAnExactReadOnlyPhoneRoute() {
         let path = "/api/runtime/v1/phone/assistants"
         XCTAssertTrue(EndpointPolicy.permits(path, method: "GET"))

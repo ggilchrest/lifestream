@@ -272,3 +272,28 @@ test('an independent SQLite writer cannot occupy the conversation path for its g
  assert.ok(app.select(scope,'What should we work on next?',true).id);
  assert.equal(db.connection.prepare('PRAGMA busy_timeout').get()?.timeout,250);
 });
+
+test('indexing retained experience history requires explicit local selection and never enables learning',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'experience-history-host-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const config=loadProfile('test');
+ config.storage={databasePath:join(root,'db.sqlite'),artifactDirectory:join(root,'artifacts')};
+ const plan={experienceHistorySchemaPlan:'experience-history/1' as const};
+ assert.throws(()=>createLifestreamServer({config,...plan}),/experience_history_requires_authenticated_host/);
+ config.authority.authentication='local-password';
+ const localAuth={stateDirectory:join(root,'safety'),installerToken:randomBytes(32).toString('hex')};
+ assert.throws(()=>createLifestreamServer({config,localAuth,experienceHistorySchemaPlan:'other' as never}),
+  /experience_history_requires_authenticated_host/);
+ const run=async(indexed:boolean)=>{
+  const app=createLifestreamServer({config,localAuth,...(indexed?plan:{})});
+  try{
+   await app.start();
+   assert.equal(!!app.database.readGet("SELECT 1 FROM schema_migrations WHERE id=103"),indexed);
+   assert.equal(!!app.database.readGet("SELECT 1 FROM sqlite_schema WHERE name='experience_retained_summary'"),indexed);
+   assert.equal(app.database.readGet('SELECT count(*) AS n FROM experience_state')?.n,0);
+  }finally{await app.shutdown();}
+ };
+ await run(false);
+ await run(true);
+ await run(true);
+});

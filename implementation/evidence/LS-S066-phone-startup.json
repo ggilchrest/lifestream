@@ -1,0 +1,275 @@
+{
+  "slice": "LS-S066",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "workItems": [
+    "AS-19",
+    "R-14",
+    "R-15",
+    "R-38",
+    "REL-01"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "technical-component",
+  "revision": "562bbb77894ae74c1f0a6293e262522b71d4858c",
+  "specificationRevision": "e65e22aebd4f37d23ffcb8bf8b1783d97147c89e",
+  "runId": "LS-S066-20261230-ios-startup",
+  "collectedAt": "2026-12-30T11:07:16Z",
+  "scope": "Native startup status during initial page loading, the privacy cover and regression checks on the same viewport and message delivery code. Local synthetic data, offline dependency resolution, isolated accounts and loopback only.",
+  "source": {
+    "incoming": "1aaf0c9ce3127f6269f679d9bd98c8affaa865a9",
+    "integrated": "466c6af320ec450f33fc786494b604c88219d812",
+    "otherViewportCheckpoint": "6f7f6edd34705e4a9da761f655a5cc69fd7f9482",
+    "matchingIncomingFiles": 12,
+    "previousBuild": "bf612badaabf4df43794d8f9919a861083982fbc",
+    "firstIndicator": "cb0a629cbed00d5ad52335eccfe3fadf83f6f6a2",
+    "webContentUnchanged": true,
+    "dependencies": {
+      "apps/ios/ios/App/Lifestream.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "f0b056febe4fa4176fce0e9364b9699e1f3867f04ee07649131243bc91af3698",
+      "apps/ios/package-lock.json": "b126d9fc666fa6381e9c7b75f7beca237587b078118f7d77abb25dc58cf9db65",
+      "pnpm-lock.yaml": "114c4af6cd8bf97659a2db1c1e54af85a52b5b4fce76b3964809c739d18df670",
+      "apps/ios/capacitor.config.json": "715e68a53a6adee1dfdeb9faeab20d71d4f93707d2ac70a6055302e902cdc499"
+    },
+    "swiftPackages": [
+      {
+        "name": "capacitor-swift-pm",
+        "revision": "0b6882e9a3288342aacf36348e5a94e4f1dd7b13",
+        "version": "8.5.2"
+      }
+    ],
+    "earlierReceipt": "implementation/evidence/LS-S066-phone-delivery.json"
+  },
+  "build": {
+    "version": "0.1.0",
+    "build": "1",
+    "tools": "Xcode 27.0\nBuild version 27A266a\nApple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)\nTarget: arm64-apple-macosx27.2.0",
+    "device": "Release unsigned",
+    "simulator": "Debug arm64, ad hoc, signature verified",
+    "nativeFiles": 184,
+    "webResources": 18,
+    "publicSHA256": "65d892e080b3385021b9b4685186cb32f78b63acf4b279b8a53d0269d38d8a6f",
+    "nativeBinarySHA256": "4e20de186ac23d2e79545d482f065273a23c0a25b3453e120e4909f02344a249",
+    "catalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+    "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+    "stages": {
+      "package": {
+        "reportSHA256": "403514fcdd7814021161f73eeeba0252073883404a4dbb17fee53618aa57e215",
+        "at": "2026-12-30T10:38:01.026Z",
+        "browser": "159.0.8154.113"
+      },
+      "device": {
+        "reportSHA256": "ea156c73a6add786e3e0b8c02defcc33a3a626c3266dbe516ea6072fc7cfd59c",
+        "at": "2026-12-30T10:39:41.986Z",
+        "browser": "159.0.8154.113",
+        "buildLogSHA256": "f6ee6c85a6dabc024027b5cb837f233d509e121a34d1c16a0f7c3f7ccf0ae229"
+      },
+      "sim": {
+        "reportSHA256": "f273ae5138a879eb4a70f2d4d2e72369906e0b8dadb6caa86f731e75256e9fc9",
+        "at": "2026-12-30T10:40:28.611Z",
+        "browser": "159.0.8154.113",
+        "buildLogSHA256": "c7fed9ae5b7e310927961d021b16789f5e3b58d726abd9e52df399b150fb989e"
+      }
+    }
+  },
+  "checks": [
+    {
+      "command": "IOS_TEST_STARTUP_SIMULATOR=<disposable UUID> node --test apps/ios/test/native-startup-view.test.mjs",
+      "result": "pass",
+      "evidence": "Two separate successful runs of all three XCTest cases. Real UIKit and an opaque simulated scrolling surface. The visible message changes after a delay, the privacy cover fully hides it and the app reappears on completion. Portrait and landscape at the largest test type size. Quick completion leaves a later background untouched.",
+      "runSHA256": [
+        "bf4348394c58fef5f6701b2d5fff8c46c74c8766b868d9126679cb1472058e61",
+        "3428bcc7a62a54b96d0ddc1ce17e861f3ed12ad510971d6033cf28cf00613bac"
+      ]
+    },
+    {
+      "command": "xcodebuild -project apps/ios/ios/App/Lifestream.xcodeproj -scheme Lifestream -configuration <Release or Debug> -destination <generic/platform=iOS or generic/platform=iOS Simulator> -derivedDataPath <fresh> -clonedSourcePackagesDirPath <offline copy> -disableAutomaticPackageResolution -skipPackageUpdates -jobs 2 <signing> COMPILER_INDEX_STORE_ENABLE=NO build",
+      "result": "pass",
+      "evidence": "Both builds succeeded with the same Release and simulator options as the preceding receipt. Only simulator packages were installed."
+    },
+    {
+      "command": "npm --offline --prefix apps/ios run verify:release-assets -- --source <clean source> --public <stage> --expected-catalog <test catalog> --expected-audio <probe> --dependencies <pinned modules> --browser <installed Chrome> --output <fresh directory>",
+      "result": "pass",
+      "evidence": "Four synthetic appearances and three animations, six switches with release before retrieval and context recovery at each stage. No live microphone or server action. Earlier build and current one have identical web resources."
+    },
+    {
+      "command": "xcrun simctl launch <fresh simulator> org.lifestream.assistant and three separate process restarts",
+      "result": "pass",
+      "evidence": "Seven screens checked including three while loading. All four reached home. One exceeded the earlier 15-second check. The finding is limited to visible feedback and eventual readiness.",
+      "observation": {
+        "scope": "Generated iPhone 17 Pro simulator only. The same synthetic app with no service connection was opened once, then restarted three times on one new device.",
+        "observedSeconds": [
+          36.83,
+          2.0,
+          2.1,
+          1.65
+        ],
+        "systemReplyMs": [
+          34679,
+          1,
+          1,
+          0
+        ],
+        "earlierWaitMisses": 1,
+        "clock": "From launch to native web load completion by a monotonic probe sampling every 350 ms. The OS service interval measures the paired request and response on the OS clock. This does not measure first interaction, physical hardware or a speedup.",
+        "visibility": "The initial message was visible at 3 seconds. The longer wait was visible at 12 and 30 seconds. All four starts showed chat and Settings with neither waiting label. Confirmed by local text recognition and a pixel scan. No image or identity is included.",
+        "traceSHA256": "e6acef8004c3db47545c46d5a18c53f2dc1ddbf529c09364848df3c90ea1808c",
+        "recordSHA256": "36362035d95113225254bd76ad7b23d6c2f90c4cb4e390a21c895bcaa7672efc",
+        "screenSHA256": {
+          "try1-at12": "02a6844739220c22401658f44c33deb2a32cd4bd69e13d0b48821b0a981c0324",
+          "try1-at3": "4fe98332fe1e275b7f978c52120470157b7f5e7757b4edaab0c23dcdcf5db209",
+          "try1-at30": "7e997317591b570993c161899ee70fb1230f4c3ef1dacfeeb03ef2af36749a87",
+          "try1-end": "5ea371f5ffa225db9d3221ab944d54674f2e11c3dd2c244bda50de03db57738f",
+          "try2-end": "f6570d6c88d28aa0eb7c35818642f01ca13a95ccef011883a4f7616e475a4ea8",
+          "try3-end": "f6570d6c88d28aa0eb7c35818642f01ca13a95ccef011883a4f7616e475a4ea8",
+          "try4-end": "f6570d6c88d28aa0eb7c35818642f01ca13a95ccef011883a4f7616e475a4ea8"
+        }
+      }
+    },
+    {
+      "command": "xcodebuild -project Check.xcodeproj -scheme PhoneChecks -destination <separate simulator> -parallel-testing-enabled NO -only-testing:PhoneChecks/Check/<testFirstStart or testRelaunch> test",
+      "result": "pass",
+      "evidence": "Fresh independent simulator. Settings and sign-in fields opened at launch, after restarting and when returning from the background. The earlier 15-second check still missed first readiness. The separate longer observation reached Settings with the status removed. Times include UI testing overhead after detecting the WebView.",
+      "afterWebViewMs": {
+        "first": 45485,
+        "cold": 6578,
+        "return": 1286
+      },
+      "driverSHA256": "6b2b9d3a4985f4c154ee12d67cc0fe8822a515cb6bc807f3f31a2b1abe3ce5c9",
+      "logSHA256": {
+        "first": "edf81d86314cf1f6a5bc18ce2f8cb1aad11beaddc26f41481b69ada8cda96ac8",
+        "cold": "f2a363bdb8dce293cb3df285791dbb4acb6dcfff0d2f5c77a4b8aa022d5aeb17",
+        "return": "f2a363bdb8dce293cb3df285791dbb4acb6dcfff0d2f5c77a4b8aa022d5aeb17"
+      }
+    },
+    {
+      "command": "xcrun simctl install <fresh simulator> <verified simulator bundle> && xcrun simctl launch <same simulator> org.lifestream.assistant",
+      "result": "pass",
+      "evidence": "In-place simulator replacement from the prior delivery build. The path changed and the test file remained byte-identical. Chat and sign-in survived. This is the same generic development build number."
+    },
+    {
+      "command": "xcodebuild -project Check.xcodeproj -scheme PhoneChecks -destination platform=iOS\\ Simulator,id=<isolated simulator> -parallel-testing-enabled NO -only-testing:PhoneChecks/Check/<case> test",
+      "result": "pass",
+      "evidence": "17 of 17 simulator steps passed. Three short exits and a landscape exit returned to chat. Settings opened separately. A lost response and a deliberate retry each resulted in one saved exchange. Unknown delivery never allowed retry. A new draft survived backgrounding but never crossed to a different chat. A second authenticated desktop session checked the same chat after each action. Four messages and four replies after sign-out. The login step waits for Settings. The independent initial 15-second results are above.",
+      "testHarnessSHA256": "0db9bcb21223f10b8207f2318a171a6355e1853dab34a2e4140f07159e457a68",
+      "testLogSHA256": {
+        "login": "833a0dd8c05262d5aa43f85b7cfb20858784703a49e1ae63ecf66db021c3c2da",
+        "reply": "21ad98dcb7bf3d83be78e873ef26ad4f211916cdb4f8baf7f6a5eeb5068d4d41",
+        "reopen": "b2a9e3ac82a75348699fe027b7df708b635497fe5cc8963a77345389837919c9",
+        "tap": "3cffb2f20e1ca905ff9337def175be65c998357b359ea68599d300902ccec3b7",
+        "header": "76083374b1b88449fc7d55ade23a4b583b65e6c7614e5dc3fea509b7b6900d1e",
+        "tapRepeat": "415848d3f969c91056fa8ff593a2b0ca1ad71c74da8488bc88aa97febb32e85e",
+        "tapLast": "c010052c604fcf9b1b3ebf9af7d387277b0503323db5ce809ec1f51ad9633217",
+        "settings": "1bac7e37ed597d2162b731a5e88f15849fa466b361760ca111d26fd89cfb0cdd",
+        "landscape": "59143ac0dcdcf35582bd2bbe4a760097f868ef8af0adb27bd19bd98521d43ec5",
+        "lost": "de34f4610c287afa0a2a70296fd5c8c78050f4d21959bb19a6955f96fd3a9acc",
+        "refusal": "976802e585caa5801603e6524a72d43e623102d93415261db32742cea64de7d4",
+        "retry": "43a8d4e52dc4ffbef2b28c20631b933c31e72ad4b225a4036ccdb422a5dc8155",
+        "unknown": "c103905b3b6cca063583948ace639ad6f167f02483a0ed6f5d73b60f33d87c8e",
+        "draftOnly": "5c13dc544c8de434d68d20e206bfac0ba0d9a2a4e2185ba175cca2fb077b1999",
+        "resume": "984a0fb26486c689f11b3b97b692bad938e0759d10f6ddb374d64971e692df83",
+        "leave": "7835bcbd7e56b0b3a63992b7a0efd5cbb50769e048ed6ecfd01a35842036d584",
+        "signout": "a4b1e1a0de136c9ee231234349b25e24699bcabcf9840bbb57b5810077a1b7c4"
+      },
+      "history": {
+        "after-final-signout-matched": 8,
+        "after-geometry-matched": 4,
+        "after-orange-matched": 6,
+        "after-replace": 4,
+        "after-silver-matched": 8,
+        "before-replace": 4,
+        "confirm-no-write-matched": 6,
+        "missing-at-host-still-matched": 8,
+        "new-chat-safe-matched": 8
+      },
+      "handlerSHA256": "57c2aabc06dc7ec844b1862722a1a3e5ac6bd82c7fe0e960a2cf3c24aa2f3e8b"
+    },
+    {
+      "command": "npm --prefix apps/ios run test:native -- --jobs 2",
+      "result": "pass",
+      "evidence": "438 XCTest cases, zero failures. No additional tests in the separate Swift Testing runner.",
+      "logSHA256": "9b5fbdc8924d353d9dd3556bc7558127c9d0cb3ccbdffe8fec9852a7cc6d52db"
+    },
+    {
+      "command": "IOS_VIEWPORT_WEBKIT=1 npm --prefix apps/ios run test:current",
+      "result": "pass",
+      "evidence": "Clean detached checkout. Current app checks include the simulator XCTest bundle build, viewport and delivery checks, and the 142 controlled Health steps. The separate simulator XCTest runs are recorded above. Seven historical cases passed on preserved inputs. Eight require their original environments.",
+      "counts": {
+        "tests": 330,
+        "pass": 315,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 15,
+        "todo": 0
+      },
+      "groupStages": [
+        {
+          "group": "remote-control",
+          "stages": 36,
+          "requests": 503,
+          "hidden": 2,
+          "storage": true,
+          "wire": true
+        },
+        {
+          "group": "existing-source",
+          "stages": 33,
+          "requests": 517,
+          "hidden": 0,
+          "storage": true,
+          "wire": false
+        },
+        {
+          "group": "configured-settings",
+          "stages": 33,
+          "requests": 3371,
+          "hidden": 31,
+          "storage": true,
+          "wire": false
+        },
+        {
+          "group": "observation",
+          "stages": 40,
+          "requests": 1550,
+          "hidden": 0,
+          "storage": true,
+          "wire": false
+        }
+      ],
+      "fixtureManifestSHA256": "3faf9f3bf7d776337d65da61a0afec63006feef0aefb7c7be6f9586adb0dd8e8",
+      "logSHA256": "7cf6af2597afbe9e53d39e74e1a5e23b6d1adc0b00c2f63f2521f38225dced91",
+      "started": "2026-12-30T10:51:01Z",
+      "ended": "2026-12-30T11:07:16Z"
+    }
+  ],
+  "previousAttempts": [
+    {
+      "revision": "bf612badaabf4df43794d8f9919a861083982fbc",
+      "observed": "Earlier blank launches and attempts are preserved in the preceding receipt. A separate unassisted fresh start completed after 71.11 seconds. The OS safety service responded after 69.07 seconds. Three subsequent launches completed within 2.16 seconds.",
+      "logSHA256": "c4af1bcb6e6f807d5e7ce987708e73b0aff4d6b77e770fee4c48e6617c59307e"
+    },
+    {
+      "revision": "cb0a629cbed00d5ad52335eccfe3fadf83f6f6a2",
+      "observed": "The first implementation passed its two component checks but missed visible feedback on a 121.55-second restart. All 84,700 sampled points in each application interior were white at 3, 12, 30 and 75 seconds. A separate diagnostic copy found the status attached beneath an opaque surface. One diagnostic start exceeded 142 seconds. The revised pixel assertions failed on that first implementation. Diagnostic packages are excluded from the final checks.",
+      "redLogSHA256": "030743f3ab8f7c1879832fdd2b2b20d471bad5da4b1de0caff73b263a2a06941",
+      "diagnosticTraceSHA256": "473f75e50a20ea4870dcebac3778447b670f9bd8856ebd954c6256bd373cff7f"
+    },
+    {
+      "scope": "Harness development",
+      "observed": "An initial build lacked the simulator XCTest support search path. The first wrapper ignored the second output stream after two XCTest passes. A screenshot assertion initially compared encoded files. The final tests require both process success and the actual XCTest summary and compare rendered color bytes. A longer initial draft clipped on the narrow screen."
+    }
+  ],
+  "exclusions": [
+    "The first message makes startup observable. A slow platform safety check remains possible and was not disabled. No speed, live provider, signed hardware upgrade, microphone, output route, physical gesture, spoken accessibility, notification or real-world claim.",
+    "The current suite does not stand in for the original frozen producer checks, the full independent renderer qualification, deployment approval or new Human acceptance. No installed phone, production data, provider or release settings changed."
+  ],
+  "temporaryTestDevicesRemoved": true,
+  "releaseApproved": false,
+  "humanAcceptance": false,
+  "setup": [
+    "pnpm install --offline --ignore-scripts --frozen-lockfile",
+    "pnpm build",
+    "npm --offline --prefix apps/ios ci --ignore-scripts --no-audit --no-fund",
+    "npm --offline --prefix apps/ios run sync"
+  ]
+}

@@ -405,3 +405,108 @@ export function selectViewerOutput(name){
   }
  };
 }
+
+// Optional diagnostic for the synthetic motion test. This function also runs
+// in the viewer through addInitScript, so it has no module dependencies.
+// Read only framing, media kind and length. Never retain a URL, payload or credential.
+export function packetIntervals(install=false){
+ const channel=()=>({packets:0,gaps:[],omitted:0});
+ const pieces={received:0,completed:0,discarded:0,pending:false};
+ const report={audio:channel(),video:channel(),invalidTimes:0,largeVideo:[],largeVideoOmitted:0,splitVideo:[],pieces};
+ const previous={audio:null,video:null};
+ const record=(header,at,bytes,split)=>{
+  const name=header===1?'audio':header===3||header===4?'video':null;
+  if(!name)return;
+  const before=previous[name],row=report[name];
+  if(!Number.isFinite(at)||at<0||before!==null&&at<before){report.invalidTimes++;return;}
+  row.packets++;previous[name]=at;
+  // At 160,000 bytes/s a single 8,000-byte message takes 50 ms
+  // of link capacity. It can arrive without any preceding timer gap.
+  if(name==='video'&&Number.isSafeInteger(bytes)&&bytes>=8000){
+   if(report.largeVideo.length<768){
+    report.largeVideo.push([at,bytes]);
+    if(split)report.splitVideo.push([split.start,at,bytes,split.count]);
+   }
+   else report.largeVideoOmitted++;
+  }
+  if(before===null||at-before<=50)return;
+  const gaps=row.gaps;
+  if(gaps.length<256){gaps.push([before,at]);return;}
+  // Preserve the largest intervals even if a viewer is slow for minutes.
+  row.omitted++;
+  let shortest=0;
+  for(let i=1;i<gaps.length;i++)
+   if(gaps[i][1]-gaps[i][0]<gaps[shortest][1]-gaps[shortest][0])shortest=i;
+  if(at-before>gaps[shortest][1]-gaps[shortest][0])gaps[shortest]=[before,at];
+ };
+ // The pinned transport can split one native message into 0x09 pieces.
+ // Keep just one sequence of counters per socket. Ordinary audio between
+ // pieces is independent. Never assemble a picture or retain any buffer.
+ let pending=null;
+ const discard=()=>{pieces.discarded++;pieces.pending=false;pending=null;};
+ const recordBinary=(data,at)=>{
+  if(data[0]!==9){record(data[0],at,data.byteLength);return;}
+  pieces.received++;
+  if(data.byteLength<3){discard();return;}
+  if(!Number.isFinite(at)||at<0||pending&&at<pending.last){
+   report.invalidTimes++;discard();return;
+  }
+  const flags=data[1];
+  if(flags&2){
+   if(pending)discard();
+   pending={header:data[2],start:at,last:at,bytes:0,count:0};
+   pieces.pending=true;
+  }
+  if(!pending){discard();return;}
+  pending.bytes+=data.byteLength-2;
+  pending.count++;pending.last=at;
+  if(!(flags&1))return;
+  pieces.completed++;pieces.pending=false;
+  record(pending.header,at,pending.bytes,pending);
+  pending=null;
+ };
+ if(install){
+  const match=location.pathname.match(/^(\/api\/runtime\/v1\/desktop-viewers\/[a-f0-9-]+\/)client\/$/);
+  if(!match)return;
+  const expected='wss://'+location.host+match[1]+'stream';
+  window.WebSocket=class extends window.WebSocket{
+   constructor(...args){
+    super(...args);
+    if(this.url!==expected||document.body?.dataset.audio!=='true'||!window.motionMeter)return;
+    window.motionMeter.arrivals=report;
+    this.addEventListener('message',event=>{
+     if(event.data instanceof ArrayBuffer&&event.data.byteLength)
+      recordBinary(new Uint8Array(event.data),Date.now());
+    });
+   }
+  };
+  return;
+ }
+ return {record:(header,at,bytes)=>record(header,at,bytes),recordBinary,report};
+}
+
+// Compact timing evidence for investigation only. Times are offsets from
+// the host window in ms. Packet counts cover the attachment, including
+// startup. Only intervals fully inside the measurement are compared.
+export function deliveryTimeline({started,ended,source,viewer,keys=[],challenges,stalls,blocks,gaps}){
+ if(!Number.isFinite(started)||!Number.isFinite(ended)||ended<=started)throw Error('Invalid delivery window');
+ const inside=(start,end)=>Number.isFinite(start)&&Number.isFinite(end)&&start>=started&&end<=ended&&end>=start;
+ const channel=({packets,omitted,gaps})=>({packets,omitted,
+  gaps:gaps.filter(([a,b])=>inside(a,b)).map(([a,b])=>[a-started,b-started]).sort((a,b)=>a[0]-b[0])});
+ const endpoint=value=>value?{audio:channel(value.audio),video:channel(value.video),invalidTimes:value.invalidTimes,
+  pieces:{received:value.pieces.received,completed:value.pieces.completed,
+   discarded:value.pieces.discarded,pending:value.pieces.pending},
+  splitVideo:value.splitVideo.filter(([start,end])=>inside(start,end))
+   .map(([start,end,size,parts])=>[start-started,end-started,size,parts]),
+  largeVideo:value.largeVideo.filter(([at,size])=>inside(at,at)&&Number.isSafeInteger(size)&&size>=8000)
+   .map(([at,size])=>[at-started,size]),largeVideoOmitted:value.largeVideoOmitted}:null;
+ const count=value=>Number.isFinite(value)&&value>=0?value:null;
+ return {source:endpoint(source),viewer:endpoint(viewer),
+  // Index zero activated the viewer before the measured inputs.
+  inputStarts:keys.slice(1,501).flatMap((at,i)=>inside(at,at)?[[i+1,at-started]]:[]),
+  challenges:challenges.filter(row=>inside(row.begin,row.end)).map(row=>[row.input,row.begin-started,row.end-started]),
+  stalls:stalls.filter(row=>inside(row.at-row.ms,row.at)).map(row=>[row.at-row.ms-started,row.at-started]),
+  queue:blocks.filter(row=>inside(row.wall,row.wall)).map(row=>[
+   row.wall-started,count(row.queued),count(row.skipped),count(row.underrun),count(row.dropped)]),
+  signalGaps:gaps.map(({atMs,durationMs})=>[atMs,atMs+durationMs])};
+}

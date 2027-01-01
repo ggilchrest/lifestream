@@ -1,0 +1,111 @@
+{
+  "slice": "LS-S066",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "workItems": [
+    "R-15",
+    "R-21",
+    "R-38",
+    "REL-01"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "technical-component",
+  "revision": "906988cbd46df4810b63fc644f416acd66077ec3",
+  "specificationRevision": "58fd043c384db124533f4e42fb28f51288d323ed",
+  "runId": "LS-S066-20270101-authored-loops-and-gestures",
+  "collectedAt": "2027-01-01T22:56:18+00:00",
+  "scope": "Local application and renderer checks with synthetic fixtures. The exact installed phone, physical controls and human judgment remain independent.",
+  "behavior": [
+    "The authored loop containing the idle mapping is the default. Selecting another loop retains the member order and stays inside that family. Exact clip previews and asset verification remain independent.",
+    "The selected loop and timeline are scoped to the current appearance revision. Control withdrawal removes the visible choices. Individual library clips retain their older controls.",
+    "Right-drag, Shift-drag and keyboard panning follow the subject. A frame-rate-independent response damps pointer rotation. Daily and mobile share the temporary rig transform during physics only.",
+    "Owned joint transitions blend on screen without feeding the displayed interpolation back into the solver. Zoom, resize and reduced motion remain isolated from gesture impulses."
+  ],
+  "preparation": [
+    "node scripts/workspace.mjs preflight LS-S066",
+    "pnpm install --offline --frozen-lockfile --ignore-scripts",
+    "pnpm build",
+    "pnpm typecheck",
+    "pnpm lint",
+    "node scripts/ci-application.mjs verify",
+    "npm --prefix apps/ios run sync",
+    "npm --prefix .private run validate",
+    "git diff --check"
+  ],
+  "checks": [
+    {
+      "command": "pnpm test",
+      "counts": {
+        "tests": 4020,
+        "pass": 4009,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 11,
+        "todo": 0
+      },
+      "logSHA256": "4ce1de93f82027023c3ef7d9e37357ad59fae43f6f6cf42c293f1181a4821495"
+    },
+    {
+      "command": "LIFESTREAM_TEST_VOXCPM_PYTHON=/usr/local/bin/python3 node --experimental-transform-types --test apps/server/test/voxcpm-priority.test.ts",
+      "counts": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "f6c9c70fe9734840a9042c8b81bfdb16336f5bc355a4b8542dbf47a091c0b43e"
+    },
+    {
+      "command": "pnpm test:browser-surface",
+      "counts": {
+        "tests": 281,
+        "pass": 281,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "3f0236c268b85830124fa7aa75037e8eea499c66f2dcdcbebc75f38dc5292e91"
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/daily-web/test/*appearance*.test.mjs apps/daily-web/test/presentation*.test.mjs",
+      "counts": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "c69b3d7eb7106e37d84e30f87f66d3623a7b32a6d63252764e68dd3ad7d91667"
+    },
+    {
+      "command": "npm --prefix apps/ios run test:current",
+      "counts": {
+        "tests": 330,
+        "pass": 315,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 15,
+        "todo": 0
+      },
+      "logSHA256": "8672c1fdee5421673f4bce5e78f87b08511af1ce40af2b3c64b9ffcc35942040"
+    },
+    {
+      "command": "npm --prefix apps/ios run test:native -- --jobs 2",
+      "passed": 438,
+      "failed": 0,
+      "logSHA256": "a73c22e49938420a67e23306a1017c729b0c354474a668434ad9acbc055d74a8"
+    }
+  ],
+  "limitations": [
+    "The eleven platform-specific application skips are reported separately in the Linux run. The current mobile test command excludes fifteen historical cases and supplies no new result for those cases.",
+    "Control and mobile browser exercises use isolated profiles. They do not establish touch comfort, physical release readiness or full LS-TEST-084 verification. No user-supplied assets or deployment configuration are included."
+  ],
+  "humanAcceptance": false,
+  "releaseApproval": false,
+  "deployed": false
+}

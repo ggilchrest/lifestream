@@ -45,7 +45,9 @@ result before any new action. Disconnection blanks the view.
 
 Use Expand activity to free space inside Daily, or Enter fullscreen for the
 browser's fullscreen surface. Fullscreen retains the acting account and
-Return to my account. Escape restores access to local controls. A denied
+Return to my account. Escape restores access to local controls. If you
+leave fullscreen and enter it again immediately, the current view keeps
+the account labels and the way back to your account. A denied
 fullscreen request leaves the view expanded. The previous pane widths
 remain unchanged. On smaller screens use Back to conversation.
 

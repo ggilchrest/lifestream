@@ -6,7 +6,8 @@ import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {createLifestreamServer} from '../../src/index.ts';
 import {loadProfile} from '../../src/config/loader.ts';
-import {DesktopSessionStore} from '@lifestream/storage-sqlite';
+import {DesktopSessionStore,ExperienceRepository} from '@lifestream/storage-sqlite';
+import {defaultTopics} from '@lifestream/contracts/experience';
 import {binding,mockDesktop} from './desktop-workspace.ts';
 import {DesktopControl} from '../../src/runtime/desktop-control.ts';
 import {executeList} from '../../src/runtime/personal-lists.ts';
@@ -17,7 +18,7 @@ type WorkspaceDrill={
  open(input:{base:string;assistantId:string;owner:string;password:string}):Promise<WorkspaceActivity>;
 };
 
-export async function recoveryFixture(plan:'ordinary'|'combined'|'delivery'='ordinary',workspace?:WorkspaceDrill){
+export async function recoveryFixture(plan:'ordinary'|'combined'|'delivery'|'indexed'='ordinary',workspace?:WorkspaceDrill){
  if(workspace)assert.equal(plan,'delivery');
  const root=await mkdtemp(join(await realpath(tmpdir()),'isolated-lifestream-'));
  const candidate=join(root,'candidate'),packages=join(root,'resources');
@@ -27,13 +28,16 @@ export async function recoveryFixture(plan:'ordinary'|'combined'|'delivery'='ord
  await writeFile(join(packages,'index.json'),'["synthetic"]');await writeFile(join(packages,'synthetic/manifest.json'),JSON.stringify(manifest));await writeFile(join(packages,'synthetic/model.gltf'),model);await writeFile(join(packages,'unrelated-source.txt'),'Do not include undeclared source files');
  const installerToken=randomBytes(32).toString('hex'),password=randomUUID();
  const config=loadProfile('test');config.authority.authentication='local-password';
+ const delivery=plan==='delivery'||plan==='indexed';
  const special=plan==='combined'?{
   mobileSchemaPlan:'calendar-consent/1' as const,personalLists:true,
   groundedResearch:{library:true,topics:[],allowedOrigins:[],rights:{policyRef:'synthetic-only',
    licenseUrl:'https://example.invalid/license',use:'passages' as const,retain:'passages' as const},
    read:async()=>{throw Error('External reads disabled');}},
   messageReactionSchemaPlan:'message-reactions-combined/1' as const
- }:plan==='delivery'?{conversationDeliverySchemaPlan:'conversation-delivery/1' as const,objectAssistanceSchemaPlan:'object-assistance/1' as const}:{};
+ } : delivery ? {
+  ...(plan==='indexed'?{experienceHistorySchemaPlan:'experience-history/1' as const}:{}),
+  conversationDeliverySchemaPlan:'conversation-delivery/1' as const,objectAssistanceSchemaPlan:'object-assistance/1' as const}:{};
  let automaticCalls=0;
  const host=(directory:string,live:boolean,launch=createLifestreamServer)=>launch({...special,
    ...(live&&workspace?{desktop:workspace.desktop,sessionEnvironmentId:randomUUID()}:{}),
@@ -84,7 +88,13 @@ export async function recoveryFixture(plan:'ordinary'|'combined'|'delivery'='ord
     reminder.id,owner,Date.now()+60000);
   });
   const actionRef=randomUUID();
-  if(plan==='delivery'){
+  if(plan==='indexed'){
+   const scope={principalId:owner,assistantId,relationshipId:relationship.relationshipId};
+   const history=new ExperienceRepository(db);
+   history.configure(scope,0,{enabled:true,frozen:false,retention:'sourceBound',topicPolicies:defaultTopics},
+    {allowed:true,revision:1,dimensions:{}});
+  }
+  if(delivery){
    db.connection.prepare("INSERT INTO object_action_receipts(action_ref,scope_key,context_key,site_ref,capability,request_digest,review_ref,expires_at,updated_at,state,approval_ref) VALUES(?,?,?,'home.one','world.searchForObject',?,?,?,?, 'running',?)")
     .run(actionRef,'1'.repeat(64),'2'.repeat(64),'3'.repeat(64),randomUUID(),Date.now()+30000,Date.now(),randomUUID());
   }
@@ -173,7 +183,18 @@ export async function recoveryFixture(plan:'ordinary'|'combined'|'delivery'='ord
     const rows=restored.prepare('SELECT revision,delivery,done FROM personal_list_items WHERE id=?').all(reminder.id);
     assert.deepEqual(rows.map(row=>({...row})),[{revision:2,delivery:'acknowledged',done:1}]);
     assert.equal(restored.prepare('SELECT count(*) n FROM personal_list_commands WHERE owner=? AND request_id=?').get(owner,key)?.n,1);
-    if(plan==='delivery')assert.equal(restored.prepare('SELECT state FROM object_action_receipts WHERE action_ref=?').get(actionRef)?.state,'outcomeUnknown');
+    if(plan==='indexed'){
+     assert.equal(restored.prepare('SELECT name FROM schema_migrations WHERE id=103').get()?.name,'experience_history_indexes');
+     for(const index of ['experience_recent_history','experience_retained_summary']){
+      assert.equal(restored.prepare("SELECT count(*) n FROM sqlite_schema WHERE name=? AND type='index' AND tbl_name='experience_lineage'").get(index)?.n,1);
+     }
+     const states=restored.prepare('SELECT payload_json FROM experience_state').all();
+     assert.equal(states.length,1);
+     const selection=JSON.parse(String(states[0]!.payload_json)).configuration;
+     assert.equal(selection.enabled,false);
+     assert.equal(selection.frozen,true);
+    }
+    if(delivery)assert.equal(restored.prepare('SELECT state FROM object_action_receipts WHERE action_ref=?').get(actionRef)?.state,'outcomeUnknown');
    }finally{restored.close();}
    assert.equal((await readFile(file)).includes(Buffer.from(text)),false);
    const copy=host(directory,false,launch);
@@ -200,7 +221,7 @@ export async function recoveryFixture(plan:'ordinary'|'combined'|'delivery'='ord
     assert.equal((await read('/api/runtime/v1/desktop-sessions')).status,423);
     assert.equal(automaticCalls,0);
     return {forgotten:true,reminder:'acknowledged',results:1,saving:false,quarantined:true,freshSignIn:true,
-     initialAudience:'protected',deliveries:automaticCalls,objectHeld:plan==='delivery',desktopHeld:oldControl!==undefined};
+     initialAudience:'protected',deliveries:automaticCalls,objectHeld:delivery,...(plan==='indexed'?{historyFrozen:true}:{}),desktopHeld:oldControl!==undefined};
    }finally{await copy.shutdown();}
   };
   return {root,candidate,packages,db,owner,actionRef,deviceToken,assistantId,reminder,activity,advance,toggle,stop,close,verify};

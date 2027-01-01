@@ -76,3 +76,61 @@ test('thresholds must be deliberately selected and interpretable',()=>{
  assert.equal(f.observe(sample(1),1000),'awaitingSource','a measured confidence needs an explicit threshold');
  assert.equal(f.observe({...sample(2),confidence:null},1400),'atSource');
 });
+
+test('a delayed location read uses its poll slot once without overlapping reads or stretching the gap limit', async t=>{
+ const {RoomFollowing}=await import('../src/runtime/room-following.ts');
+ const {performance}=await import('node:perf_hooks');
+ const start=10000;
+ t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:start});
+ t.mock.method(performance,'now',()=>Date.now()-start);
+ const advance=async(ms:number)=>{t.mock.timers.tick(ms);await new Promise<void>(resolve=>setImmediate(resolve));};
+ const starts:number[]=[];
+ let finish!:(spaceRef:string,revision:number)=>void,reading=false;
+ const source={principalId:'owner',sessionId:'shop'};
+ const receiver={principalId:'owner',sessionId:'hall'};
+ const binding={revision:1,siteRef:'site',externalEntityId:'person',sourceRef:'sensor',personLabel:'Test user'};
+ const host={
+  deployment:{enabled:true,rules,
+   resolve:({sessionId}:{sessionId:string})=>({...binding,label:sessionId,spaceRef:sessionId}),
+   provider:{kind:'local',replay:true,read:()=>{
+    assert.equal(reading,false);
+    starts.push(Date.now()-start);
+    reading=true;
+    return new Promise(resolve=>{
+     finish=(spaceRef,revision)=>{
+      reading=false;
+      resolve({...binding,spaceRef,revision,state:'qualified',confidence:0.9,observedAt:Date.now(),
+       until:Date.now()+4000,evidenceRef:'observation-'+revision});
+     };
+    });
+   }},
+   reserve(){assert.fail('No move should be attempted');}},
+  handoff:{
+   receive:()=>({readinessId:'ready',expiresAt:new Date(start+30000).toISOString()}),
+   prepare:()=>({reviewId:'review',request:{payload:{contextBoundary:{sha256:'synthetic'}}}}),
+   followingReady:()=>true,followingCurrent:()=>true,mayReceive:()=>true,discardFollowing(){},cancel(){}
+  },
+  scope:(context:typeof source)=>({endpointId:context.sessionId,revision:1,scope:{},current:()=>true}),
+  permit:()=>true,changed(){},audio:{}
+ };
+ const follow=new RoomFollowing(host as any);
+ t.after(()=>follow.close());
+ const stage=()=>follow.perform(source as any,'assistant',undefined,'status').stage;
+ follow.perform(receiver as any,'assistant',undefined,'receive');
+ follow.perform(source as any,'assistant',undefined,'review','ready');
+ follow.perform(source as any,'assistant',undefined,'enable','review');
+ await advance(125);finish('shop',1);await advance(0);
+ assert.equal(stage(),'atSource');
+ await advance(74);assert.deepEqual(starts,[0]);
+ await advance(1);assert.deepEqual(starts,[0,200]);
+ // A 500 ms read is slow but within the 600 ms continuity window.
+ // Sleeping the full 200 ms after the first result would create a 700 ms gap.
+ await advance(500);assert.deepEqual(starts,[0,200]);
+ finish('hall',2);await advance(0);assert.equal(stage(),'dwelling');
+ // No synthetic catch-up samples. A real gap still ends the dwell.
+ await advance(1);assert.deepEqual(starts,[0,200,701]);
+ await advance(601);assert.equal(starts.length,3);
+ finish('hall',3);await advance(0);assert.equal(stage(),'awaitingSource');
+ follow.withdraw(source.sessionId);
+ await advance(1000);assert.equal(starts.length,3);assert.equal(stage(),'off');
+});

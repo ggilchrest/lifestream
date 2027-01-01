@@ -16,7 +16,7 @@ function fixture(){
  const access={
   auth:{canUseAssistant:()=>state.manage,hasConversationGrant:()=>state.chat},
   scope,current,
-  database:{connection:{prepare:()=>({get:(session:string)=>session===actor.sessionId?{conversation_id:state.selected}:null})}},
+  database:{readGet:(_sql:string,session:string)=>session===actor.sessionId?{conversation_id:state.selected}:undefined},
   authorizeSelection(key:string,chat:string){
    return state.admit&&access.repository.assistantForConversation(scope as typeof access.scope,chat)===key&&current();
   },

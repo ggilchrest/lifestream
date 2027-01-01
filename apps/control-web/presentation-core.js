@@ -4,7 +4,7 @@ import {SpeechMotion} from './presentation-speech.js';
 import {defaultMouthSettings} from './presentation-mouth-settings.js';
 import {FaceMotion} from './presentation-motion.js';
 import {validateAnimationClips} from './presentation-state.js';
-import {AnimationPlaylist} from './animation-playlist.js';
+import {AnimationPlaylist,bindAnimationLoops} from './animation-playlist.js';
 import {loadTrustedPresentationAdapter} from './presentation-trusted-adapter.js';
 
 // Cleanup is best effort across independent owners; one failing disposer must
@@ -63,6 +63,7 @@ export async function preparePresentation(item,{retrieveResource,createLoader,re
    if(overlays.some(name=>overwritten.has(name)))throw Error('Physics and speech or face ownership overlap.');
    adapter=create({THREE,targetRoot:parsed.scene,reference,animationSources,worldDelta:recipe,sourceVariant:item.manifest.sourceVariant,physicsProfile,physicsSettings:{hair:true,hairIntensity:1,collision:true,collisionIntensity:1,soft:true,softIntensity:1}});
    for(const method of ['update','setSettings','playCycle','playClip','pause','seek','suspend','dispose'])if(typeof adapter?.[method]!=='function')throw Error('Incomplete motion runtime.');signal?.throwIfAborted();
+   adapter=bindAnimationLoops(adapter,item.manifest,animationSources,parsed.scene,physicsProfile);
   }
   if(resourceFailed)throw Error('A model texture could not be loaded. The previous appearance is retained.');
   const value=createPresentation(parsed,item.manifest,{urls,label:item.label,randomAnimations,animationEnabled,adapter,ownedAssets:[...extras.values()]});value.id=item.id;value.digest=item.digest;finish();return value;
@@ -172,7 +173,7 @@ export function commitPresentation(runtime,value,present) {
  runtime.endPreview();
  const {scene,camera}=runtime,canvas=runtime.renderer.domElement;
  const before={camera:camera.clone(),state:runtime.state,mapping:runtime.mapping,view:runtime.view,
-  background:scene.background?.clone(),visible:canvas.dataset.constellationVisible,anchor:runtime.motionAnchorAt};
+  background:scene.background?.clone(),visible:canvas.dataset.constellationVisible,anchor:runtime.motionAnchorAt,panSpan:runtime.panSpan};
  try{
   if(old)scene.remove(old.root);
   runtime.current=value;
@@ -192,7 +193,7 @@ export function commitPresentation(runtime,value,present) {
   runtime.current=old;
   if(!runtime.disposed&&!runtime.contextLost&&old&&!old.released){
    runtime.state=before.state;runtime.mapping=before.mapping;runtime.view=before.view;
-   runtime.motionAnchorAt=before.anchor;camera.copy(before.camera);
+   runtime.motionAnchorAt=before.anchor;runtime.panSpan=before.panSpan;camera.copy(before.camera);
    if(before.background)scene.background.copy(before.background);
    scene.add(old.root);
    runtime.invalidateFrame?.();

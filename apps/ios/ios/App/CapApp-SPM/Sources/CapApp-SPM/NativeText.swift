@@ -177,6 +177,24 @@ final class NativeText {
               let raw=input["userInput"] as? String,raw.count<=16000 else{done(.failure(NativeTextError.invalidInput));return}
         guard !raw.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{done(.failure(NativeTextError.invalidInput));return}
         var body:[String:Any]=["assistantId":assistant,"userInput":raw,"requestId":trace,"timeZone":TimeZone.current.identifier]
+        // The shared web consumer selects the generated pin. Forward its
+        // fields without translation for the producer's exact digest check.
+        if input["deliveryPin"] != nil || input["retryRevision"] != nil {
+            guard let pin=input["deliveryPin"] as? [String:String],
+                  Set(pin.keys)==["schemaId","schemaVersion","digest"],
+                  pin.values.allSatisfy({!$0.isEmpty && $0.utf8.count<=256}),
+                  let chat=input["conversationId"] as? String,UUID(uuidString:chat) != nil,
+                  input["listSurfaceId"]==nil,input["itemRevision"]==nil,input["refreshListSurface"]==nil
+            else {done(.failure(NativeTextError.invalidInput));return}
+            body["deliveryPin"]=pin
+            body["conversationId"]=chat
+            if let revision=input["retryRevision"] {
+                guard let number=revision as? NSNumber,CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      let value=revision as? Int,value>0,value<=9_007_199_254_740_991
+                else {done(.failure(NativeTextError.invalidInput));return}
+                body["retryRevision"]=value
+            }
+        }
         if let revision=input["itemRevision"] as? Int { body["itemRevision"]=revision }
         if let value=input["listSurfaceId"] {
             guard let id=value as? String,UUID(uuidString:id) != nil else{done(.failure(NativeTextError.invalidInput));return}

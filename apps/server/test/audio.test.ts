@@ -37,6 +37,8 @@ function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{
   onRemember?: () => void;
   onLease?: () => void;
   interactiveInput?:()=>boolean;
+  readyPackets?:number;
+  beforeFrame?:(sequence:number)=>void;
   audienceCurrent?:()=>boolean;
   acknowledgment?: ConstructorParameters<typeof RuntimeAudioSession>[1]['acknowledgment'];
 }={}) {
@@ -53,7 +55,13 @@ function visualAudioHarness(beforeSynthesisTerminal:()=>Promise<void>=async()=>{
   const prepare=():HostRuntimeInput=>({visualTurnEvidence:journal.observer(scope,{view,reason:'selected',considered:1,omissions:[]},preparedTurnBinding,null),assistantId,endpointId,preparedTurnBinding,preparedVisualContext:view,conversation:{read:()=>preparedTurnBinding.conversation,remember(){dispatch.onRemember?.();}},runtimeSelfContext:{sourceRevision:dispatch.refusePrompt?'revoked-source':'synthetic-visual-audio',runtimeStatus:'ready',inputModalities:{text:'active',microphone:'activeForSession',visual:'activeForSession'},outputModalities:{text:'active',speechGeneration:'healthy',speechDelivery:'notObserved',presentation:'notConfigured'},endpointScope:'sessionEndpoint',audienceScope:'authenticatedSession',permissionState:'authenticatedSession',limitations:['Synthetic route verification; no physical audibility proof.']},isCurrent:()=>store.isCurrent(view),onCompleted:trace=>{completed.push(trace);store.markUsed(view);},...options});
   const stt={async *transcribe(){yield {kind:'data',payload:{type:'committed',text:'Explain the next task.'}};yield {kind:'terminal',outcome:'succeeded'};}};
   const inference={async *generate(request:unknown){prompts.push(request);yield {kind:'text',text:'Continue with the next task.'};}};
-  const tts={async *synthesize(request:any){yield {kind:'data',segmentId:request.segmentId,frame:{...frame(100),format:request.format}};await beforeSynthesisTerminal();yield {kind:'terminal',outcome:'succeeded'};}};
+  const tts={async *synthesize(request:any){
+    for(let sequence=0;sequence<(dispatch.readyPackets??1);sequence++){
+      dispatch.beforeFrame?.(sequence);
+      yield {kind:'data',segmentId:request.segmentId,frame:{...frame(100),format:request.format,sequence,sampleOffset:sequence*4800}};
+    }
+    await beforeSynthesisTerminal();yield {kind:'terminal',outcome:'succeeded'};
+  }};
   const socket={readyState:1,send:(raw:string)=>events.push(JSON.parse(raw)),close(){}};
   const session=new AudioSession(socket,{stt:stt as never,inference:inference as never,tts:tts as never,
     ...(dispatch.interactiveInput?{interactiveInput:dispatch.interactiveInput,prepare:async(_input,checkpoint)=>{
@@ -894,3 +902,65 @@ test('voice startup gives a competing controller time to deliver Stop at each pr
   }finally{await f.close();}
  }
 });
+
+test('active desktop control spreads a ready voice burst without changing the reply or rechecking the hint',async()=>{
+ let checks=0;
+ const f=visualAudioHarness(undefined,{},{readyPackets:8,interactiveInput:()=>++checks===3});
+ try{
+  await f.start();
+  const before=performance.now();
+  await f.turn();
+  const elapsed=performance.now()-before;
+  const audio=f.events.filter(e=>e.type==='audio').map(e=>e.chunk.frame);
+  assert.deepEqual(audio.map(x=>x.sequence),[0,1,2,3,4,5,6,7]);
+  assert.deepEqual(audio.map(x=>x.sampleOffset),audio.map((_,i)=>i*4800));
+  assert.equal(f.receipt().samples,38400);
+  assert.equal(checks,3);
+  assert.ok(elapsed>=425,'a 700 ms final packet offset must respect the interactive lookahead');
+  await f.acknowledge();
+  assert.deepEqual(f.completed,[f.receipt().trace]);
+ }finally{await f.close();}
+});
+
+test('withdrawal during a paced voice reply prevents the queued tail reaching the desktop',async()=>{
+ let valid=true,packets=0;
+ const f=visualAudioHarness(undefined,{},{readyPackets:9,interactiveInput:()=>true,leaseCurrent:()=>valid});
+ const send=f.socket.send;
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ f.socket.send=message=>{
+  if(JSON.parse(message).type==='audio'&&++packets===1)timer=setTimeout(()=>{valid=false;},25);
+  send(message);
+ };
+ try{
+  await f.start();await f.turn();
+  assert.equal(valid,false);
+  assert.ok(packets>=1&&packets<9);
+  assert.equal(f.receipt().samples,packets*4800);
+  assert.equal(f.completed.length,0);
+  assert.ok(f.events.some(e=>e.event?.payload.type==='terminal'&&e.event.payload.state!=='completed'));
+ }finally{clearTimeout(timer);await f.close();}
+});
+
+for(const reason of ['stop','audience']as const){
+ test('a pending '+reason+' change at speech synthesis wins before the first ready packet',async()=>{
+  let observed=false,stop:Promise<void>|undefined;
+  const f=visualAudioHarness(undefined,{},{beforeFrame(sequence){
+   assert.equal(sequence,0);
+   // The local edge forwards Stop through a second I/O queue.
+   setImmediate(()=>setImmediate(()=>{
+    observed=true;
+    if(reason==='audience')f.withdraw();
+    else stop=f.session.message(JSON.stringify({type:'interrupt',interactionTraceId:f.receipt().trace}));
+   }));
+  }});
+  try{
+   await f.start();await f.turn();
+   await new Promise<void>(resolve=>setImmediate(()=>setImmediate(resolve)));
+   await stop;
+   assert.ok(observed);
+   assert.equal(f.receipt().samples,0);
+   assert.equal(f.completed.length,0);
+   assert.ok(f.events.some(e=>e.event?.payload.type==='terminal'&&e.event.payload.state!=='completed'));
+  }finally{await f.close();}
+ });
+}

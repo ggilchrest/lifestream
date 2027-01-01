@@ -12,6 +12,10 @@ export function followWorkspace(page) {
           if(await nav.count()&&await nav.getAttribute('aria-current')!=='page'){
             if(!await nav.isVisible()&&await page.locator('.nav-toggle').isVisible())await page.locator('.nav-toggle').click();if(!await nav.isVisible())await page.locator('.advanced-nav > summary').click();
             await nav.click();
+            // The URL updates before hashchange activates the destination.
+            // File inputs accept selections while hidden, so wait for the
+            // workspace itself before operating this or a subsequent control.
+            await page.locator(`[data-destination="${route}"][aria-current="page"]`).waitFor({state:'attached'});
           }
         }
         const pane=await target.first().evaluate(el=>el.closest('.tool-pane,[data-pane].workflow-step')?.dataset.pane);

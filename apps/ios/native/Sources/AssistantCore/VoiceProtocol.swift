@@ -57,6 +57,29 @@ public enum EndpointPolicy {
         default: return false
         }
     }
+    /// History queries use POST. They should not stop a conversation
+    /// or publish a settings change just because a view read its status.
+    /// The host still verifies the pin, identity, selection and audience.
+    public static func isConversationRead(_ path:String, method:String, body:String?) -> Bool {
+        guard method=="POST",path=="/api/runtime/v1/conversations",
+              let body,body.utf8.count<=16_384,
+              let root=(try? JSONSerialization.jsonObject(with:Data(body.utf8))) as? [String:Any],
+              Set(root.keys)==["producerPin","request"],
+              let pin=root["producerPin"] as? [String:String],
+              Set(pin.keys)==["schemaId","schemaVersion","digest"],
+              pin.values.allSatisfy({!$0.isEmpty && $0.utf8.count<=256}),
+              let request=root["request"] as? [String:Any],
+              Set(request.keys)==["schemaVersion","operation","operationId","payload"],
+              request["schemaVersion"] as? String=="1.0.0",
+              let id=request["operationId"] as? String,UUID(uuidString:id) != nil,
+              request["payload"] is [String:Any],
+              let operation=request["operation"] as? String else{return false}
+        switch operation {
+        case "list","page","getOperation","lookupSubmission","unsettledSubmissions":return true
+        default:return false
+        }
+    }
+
     public static func preservesAudience(_ path:String, method:String) -> Bool {
         method == "POST" && (permitsPrivateEmail(path,method:method) || ["/api/runtime/v1/conversations", "/api/runtime/v1/conversations/select", "/api/runtime/v1/conversations/reactions", "/api/runtime/v1/list-surfaces"].contains(path) || voicePath(path) || voicePath(path,activation:true))
     }

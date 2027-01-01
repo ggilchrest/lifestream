@@ -35,6 +35,7 @@ surface and source. Stop this setup process before starting composition.
 | `--profile test` | Explicitly synthetic providers |
 | `--profile ai5090` or `--config PRIVATE_FILE` | The operator's already selected development profile or validated local configuration. Never substitute it for an unavailable provider. |
 | `--delivery conversation-delivery/1` | Selects the versioned interrupted-send reader and its additive migration. Omit only on a compatible profile without it. |
+| `--experience-history experience-history/1` | Adds the optional indexes for long histories. The indexed launcher uses the paired version 2 reader. It leaves each user’s learning choice unchanged. |
 | `--history initializeEmpty` | For first initialization of the independent consent journal on new state. Never use it to replace lost evidence. |
 | `--history requireExisting` | Reopens that journal on restart. Missing or incompatible records prevent startup. |
 | No history selection | Keeps the original disabled policy. The desktop launcher refuses this mode when an existing consent journal needs a reader. |
@@ -44,6 +45,21 @@ migration. For an upgrade, qualify a quiesced synthetic copy with the
 intended reader and an isolated restore before changing the original.
 History settings stay with the user. Provisioning cannot approve a browser
 task, start an audio input, enable cameras or consent to a site submission.
+
+For an isolated indexed rehearsal, select the following three options
+together on a disposable installation. The storage-only object setting
+preserves local receipts without connecting a provider.
+
+```text
+--delivery conversation-delivery/1 --objects storage-only --experience-history experience-history/1
+```
+
+Keep the same selection after an upgrade. The startup description
+identifies `conversation-delivery-objects/2` as the [paired restore
+plan](candidate-recovery.md). An earlier reader will refuse the upgraded
+inventory. Leave the index option out on installations that need the
+original reader. The [history measurement](experience-qualification.md)
+can be run separately without upgrading a working installation.
 
 ## Start and stop
 

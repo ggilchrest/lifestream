@@ -9,6 +9,14 @@ const web=fileURLToPath(new URL('../web/',import.meta.url));
 const shots=process.env.LAYOUT_SCREENSHOTS;
 const paint=page=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 
+test('the native view and the CSS viewport use a single safe area for taps',async()=>{
+ const config=JSON.parse(await readFile(new URL('../capacitor.config.json',import.meta.url),'utf8'));
+ const html=await readFile(join(web,'index.html'),'utf8'),css=await readFile(join(web,'app.css'),'utf8');
+ assert.equal(config.ios.contentInset,'never','automatic native padding adds a second inset to the touch origin');
+ assert.match(html,/viewport-fit=cover/);
+ for(const side of ['top','bottom','left','right'])assert.ok(css.includes('env(safe-area-inset-'+side+')'));
+});
+
 async function fixture(){
  const html=await readFile(join(web,'index.html'),'utf8'),css=await readFile(join(web,'app.css'),'utf8');
  const {outputFiles}=await build({bundle:true,write:false,stdin:{resolveDir:web,contents:`
@@ -65,11 +73,33 @@ for(const engine of process.env.IOS_VIEWPORT_WEBKIT==='1'?['chromium','webkit']:
     assert.equal(await transcript.evaluate(el=>el.scrollTop),120);
     assert.equal(await exit.isVisible(),false);
    };
+   const privacy=page.locator('#privacy');
+   const protectedText='Unknown/shared · private context withheld';
+   const checkPrivacy=async (expected,others)=>{
+    await paint(page);
+    assert.equal(await privacy.count(),1);
+    assert.equal(await privacy.textContent(),expected);
+    assert.ok(await privacy.isVisible(),'the audience status must stay visible');
+    const label=await privacy.boundingBox();
+    assert.ok(label.x>=0&&label.y>=0&&label.x+label.width<=width+1&&label.y+label.height<=height+1);
+    for(const other of others){
+     const box=await page.locator(other).boundingBox();
+     assert.ok(box,other+' must remain visible');
+     assert.ok(label.x+label.width<=box.x||box.x+box.width<=label.x||
+               label.y+label.height<=box.y||box.y+box.height<=label.y,other+' must not cover audience status');
+    }
+   };
+   await checkPrivacy('Personal session open',['#open-settings','#connection-indicator']);
+   const fits=await page.locator('#text-input').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
+   assert.ok(fits,'the empty composer prompt fits beside all three speech and send controls');
    await shot('normal');
    await toggle.tap();await paint(page);
    assert.equal(await avatar.isVisible(),false);
    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
    assert.ok((await transcript.boundingBox()).height>=chat.height+original.height-1);
+   await checkPrivacy('Personal session open',['#open-settings','#toggle-conversation-top']);
+   await privacy.evaluate((el,value)=>{el.textContent=value;},protectedText);
+   await checkPrivacy(protectedText,['#open-settings','#toggle-conversation-top']);
    await shot('collapsed');
    await toggle.tap();await restored();
    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -77,11 +107,78 @@ for(const engine of process.env.IOS_VIEWPORT_WEBKIT==='1'?['chromium','webkit']:
    await tapAvatar(1);await paint(page);
    assert.deepEqual(await avatar.boundingBox(),{x:0,y:0,width,height});
    assert.ok(await exit.isVisible());assert.equal(await transcript.isVisible(),false);
+   const activeControls=['#stop','#finish-speech','#exit-avatar-fullscreen'];
+   await checkPrivacy(protectedText,activeControls);
+   const audit=page.locator('#audit-indicator');
+   await audit.evaluate(el=>{el.hidden=false;});
+   await checkPrivacy(protectedText,[...activeControls,'#audit-indicator']);
+   await privacy.evaluate(el=>{el.textContent='Personal session open';});
+   await checkPrivacy('Personal session open',[...activeControls,'#audit-indicator']);
+   await audit.evaluate(el=>{el.hidden=true;});
    await shot('fullscreen');
    await page.locator('#stop').tap();await page.locator('#stop').waitFor({state:'hidden'});
    // In landscape the center tap lands directly above the collapse button.
    await tapAvatar(3);await restored();
+   await checkPrivacy('Personal session open',['#open-settings','#toggle-conversation-top']);
    await tapAvatar(3);await exit.tap();await restored();
+   // The WebView must be able to hit Close even while the rendering
+   // surface is unavailable for gestures. Check the icon and its padding.
+   await tapAvatar(3);await paint(page);
+   const surface=page.locator('#avatar-viewport');
+   await surface.evaluate(el=>{el.inert=true;});
+   const hits=await exit.evaluate(button=>{
+    const {x,y,width,height}=button.getBoundingClientRect();
+    return [0.16,0.5,0.84].map(dx=>document.elementFromPoint(x+width*dx,y+height/2)===button);
+   });
+   assert.deepEqual(hits,[true,true,true],'full-screen exit must receive touches independently of the renderer');
+   await exit.tap();
+   await surface.evaluate(el=>{el.inert=false;});
+   await restored();
+   // A short WebView touch can arrive without a compatibility click.
+   await tapAvatar(3);await paint(page);
+   const touchExit=mode=>exit.evaluate((button,mode)=>{
+    const rect=button.getBoundingClientRect();
+    const point={identifier:1,clientX:rect.x+22,clientY:rect.y+22};
+    window.exitTouch={clientX:point.clientX,clientY:point.clientY};
+    const dispatch=(name,touches,changedTouches)=>{
+     const event=new Event(name,{bubbles:true,cancelable:true});
+     Object.assign(event,{touches,changedTouches});
+     button.dispatchEvent(event);
+     return event.defaultPrevented;
+    };
+    const second={...point,identifier:2};
+    const start=mode==='multiple'?[point,second]:[point];
+    dispatch('touchstart',start,start);
+    if(mode==='cancel')dispatch('touchcancel',[],[point]);
+    if(mode==='drag')dispatch('touchmove',[{...point,clientX:point.clientX+18}],[point]);
+    return dispatch('touchend',[],mode==='other'?[second]:[point]);
+   },mode);
+   for(const mode of ['cancel','multiple','drag','other']){
+    await touchExit(mode);
+    assert.ok(await exit.isVisible(),mode+' should not close the display');
+   }
+   assert.equal(await touchExit('tap'),true,'consume a single touch without relying on a later click');
+   await restored();
+   // WKWebView can send a legacy click to Settings at the former Close
+   // position. A new tap or keyboard activation still belongs to Settings.
+   const settings=page.locator('#open-settings');
+   await settings.evaluate(el=>{window.settingsTaps=0;el.onclick=()=>{window.settingsTaps++;};});
+   const delayedClick=()=>settings.evaluate(el=>{
+    const point=window.exitTouch;
+    el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,...point}));
+    return window.settingsTaps;
+   });
+   assert.equal(await delayedClick(),0,'closing the avatar must not also open Settings');
+   await settings.tap();
+   assert.equal(await page.evaluate(()=>window.settingsTaps),1);
+   await tapAvatar(3);await paint(page);
+   await touchExit('tap');await restored();
+   await settings.press('Enter');
+   assert.equal(await page.evaluate(()=>window.settingsTaps),2,'keyboard activation stays available');
+   await tapAvatar(3);await paint(page);
+   await touchExit('tap');await restored();
+   await settings.tap();
+   assert.equal(await page.evaluate(()=>window.settingsTaps),3,'a later deliberate tap must work');
    await tapAvatar(3);assert.ok(await exit.isVisible());
    await page.evaluate(()=>window.retire());await restored();
    await tapAvatar(3);assert.ok(await exit.isVisible());

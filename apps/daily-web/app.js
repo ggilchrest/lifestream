@@ -150,8 +150,30 @@ function protect(){room?.clearVoiceDebug?.();window.dispatchEvent(new Event('lif
 function renderIdentity(){
  const state=contextOwner?.readScopeState(),envelope=contextOwner?.read(),c=context(),allowed=!!auth.session&&state?.phase==='ready'&&state.busy===false&&!!envelope&&document.documentElement.dataset.audienceProtected!=='true';
  $('assistant-name').textContent=allowed&&c?c.displayName:'Assistant';$('assistant-initial').textContent=allowed&&c?c.displayName.slice(0,1):'A';$('appearance-name').textContent=allowed&&c?c.displayName:'Your Assistant';$('appearance-initial').textContent=allowed&&c?c.displayName.slice(0,1):'A';
+ renderConnectionAction(state);
  renderChatAccess(allowed?envelope:null);
  if(!allowed){$('conversation-title').textContent='Your conversation';$('acting-context').hidden=!$('acting-context').hasAttribute('data-covered')||!envelope?.impersonating;}else if(envelope.impersonating){$('acting-context').removeAttribute('data-covered');$('acting-context').hidden=false;$('acting-label').textContent=envelope.actor.username+' · Acting as '+envelope.effectiveUser.username;}
+}
+// A service outage can exhaust the broker's bounded retries without
+// triggering a browser online event. Offer the existing account check
+// only during a transient cover. It cannot unlock or resubmit a message.
+function renderConnectionAction(state){
+ const notice=$('connection-action'),retry=$('reconnect-chat'),status=$('connection-status');
+ const continuity=readNativeUserContextDraftContinuity(contextOwner),session=auth.session;
+ const suspended=!!session&&continuity?.stage==='suspended'&&state?.busy===false;
+ const checking=suspended&&state.phase==='checking'&&!notice.hidden;
+ notice.hidden=!checking&&!(suspended&&state.phase==='protected');
+ retry.onclick=null;
+ if(notice.hidden){status.textContent='';return;}
+ const label=checking?'Checking your connection…':'Connection interrupted. Your messages are hidden until access is confirmed.';
+ if(status.textContent!==label)status.textContent=label;
+ retry.setAttribute('aria-disabled',String(checking));
+ if(checking)return;
+ retry.onclick=()=>{
+  if(closed||document.hidden||notice.hidden||auth.session!==session||
+    contextOwner.readScopeState().phase!=='protected'||readNativeUserContextDraftContinuity(contextOwner)!==continuity)return;
+  return contextOwner.refresh();
+ };
 }
 // Only an admitted startup response can distinguish a missing Assistant
 // from a private or reconnecting session. Never infer it from disabled input.
@@ -169,7 +191,7 @@ function renderChatAccess(envelope){
  const stillCurrent=()=>!current&&privateDisplayBinding()?.envelope===envelope&&chatAccess?.envelope===envelope;
  choice.hidden=!select&&!admin;
  choice.textContent=select?'Choose an Assistant':'Manage Assistants';
- choice.onclick=()=>{if(!stillCurrent())return;if(select)$('open-assistants').click();else if(admin)location.assign('/control/#profile');};
+ choice.onclick=event=>{if(!stillCurrent())return;if(select)return showAssistants(event);if(admin)location.assign('/control/#profile');};
  retry.hidden=select||admin;
  retry.textContent='Check access';
  retry.onclick=async()=>{
@@ -266,7 +288,17 @@ searchDialog.className='daily-search-dialog';
 searchHeader.className='dialog-header';
 const searchTitle=document.createElement('h2');
 searchTitle.textContent='Search chats';
-searchHeader.append(searchTitle,button('Close',()=>searchDialog.close()));
+// Pointer activation in WebKit may leave the document as the dialog's
+// return target. A resize can also hide the original Search button.
+// Only a user dismissal should restore focus to navigation. A matched
+// message owns its own focus, and privacy changes retire the whole view.
+function closeChatSearch(){
+ if(!searchDialog.open)return;
+ searchDialog.close();
+ if(!privateDisplayBinding())return;
+ focusVisibleShellControl([$('open-search'),$('open-nav'),$('close-nav'),$('room-message')]);
+}
+searchHeader.append(searchTitle,button('Close',closeChatSearch));
 searchResults.setAttribute('aria-live','polite');
 searchDialog.append(searchHeader,nativeSearch,searchResults);
 // On a narrow screen the drawer is hidden once dismissed. The modal needs
@@ -280,7 +312,11 @@ $('open-search').onclick=()=>{
 };
 searchDialog.addEventListener('keydown',event=>{
  if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
- event.preventDefault();event.stopPropagation();searchDialog.close();
+ event.preventDefault();event.stopPropagation();closeChatSearch();
+});
+searchDialog.addEventListener('cancel',event=>{
+ if(event.defaultPrevented)return;
+ event.preventDefault();closeChatSearch();
 });
 searchResults.addEventListener('lifestream-chat-found',()=>{
  if(!searchDialog.open||!privateDisplayBinding())return;
@@ -298,7 +334,8 @@ window.addEventListener('lifestream-effective-subject',dismissSearch);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)dismissSearch();});
 function showConversation(){document.querySelector('.daily-shell').classList.remove('show-activity','activity-expanded');closeNavigation();paneLayout?.refresh();$('room-message').focus();}
 $('show-chats').onclick=showConversation;
-$('open-assistants').onclick=run(async()=>{
+// The conversation picker can open independently of the Settings tab strip.
+const showAssistants=run(async()=>{
  const binding=privateDisplayBinding(),nav=settingsTabRevision;
  if(!binding)return;
  const list=await readWorkspace('/api/runtime/v1/daily-context');
@@ -329,7 +366,7 @@ $('open-assistants').onclick=run(async()=>{
   })()
  }));
 });
-$('choose-assistant').onclick=$('open-assistants').onclick;
+$('choose-assistant').onclick=showAssistants;
 function libraryOwner(){const binding=privateDisplayBinding(),c=context();return binding&&c&&c.relationship?{binding,assistantId:c.assistantId,profileId:c.profileId,profileRevision:c.profileRevision,relationshipId:c.relationship.relationshipId,relationshipRevision:c.relationship.revision}:null;}
 function libraryOwnerSame(owner){const next=libraryOwner();return !!next&&privateDisplaySame(owner.binding)&&['assistantId','profileId','profileRevision','relationshipId','relationshipRevision'].every(key=>next[key]===owner[key]);}
 // A read intent retains identity only, never a response or display permission.
@@ -541,7 +578,7 @@ for(const event of ['lifestream-auth','lifestream-user-context','lifestream-assi
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&researchView)closeDialog();savedResearchButton.hidden=!researchOwner();});window.addEventListener('pagehide',retireResearch);$('workspace-dialog').addEventListener('close',()=>{if(!$('workspace-dialog').open)retireResearch();});
 
 const settingsTabs=[...settingsDialog.querySelectorAll('[role="tab"]')];
-const openSettingsContent={assistants:$('open-assistants').onclick,library:$('open-library').onclick};
+const openSettingsContent={assistants:showAssistants,library:$('open-library').onclick};
 let settingsTab='general';
 function selectSettingsTab(name){
  settingsTabRevision++;
@@ -829,7 +866,7 @@ const administration=installAdministratorWorkspace({controller:contextOwner,auth
  }});
 window.addEventListener('pagehide',()=>administration.dispose(),{once:true});
 $('open-nav').onclick=showNavigation;$('close-nav').onclick=()=>{if(paneLayout.read().mode==='split')paneLayout.toggleNavigation();else if($('navigation').classList.contains('open'))closeNavigation();else showNavigation();};$('nav-backdrop').onclick=closeNavigation;
-installDialogBackdropDismiss($('workspace-dialog'),requestCloseWorkspace);installDialogBackdropDismiss(settingsDialog,requestCloseSettings);installDialogBackdropDismiss($('native-account-dialog'),()=>$('native-account-dialog').close());installDialogBackdropDismiss(searchDialog,()=>searchDialog.close());
+installDialogBackdropDismiss($('workspace-dialog'),requestCloseWorkspace);installDialogBackdropDismiss(settingsDialog,requestCloseSettings);installDialogBackdropDismiss($('native-account-dialog'),()=>$('native-account-dialog').close());installDialogBackdropDismiss(searchDialog,closeChatSearch);
 $('close-dialog').onclick=()=>void requestCloseWorkspace();$('workspace-dialog').addEventListener('cancel',event=>{event.preventDefault();void requestCloseWorkspace();});$('workspace-dialog').addEventListener('close',()=>{if(!$('workspace-dialog').open){retireLibraryOwners();if(libraryIntent&&!libraryIntent.covered)retireLibraryIntent();}});document.querySelector('[data-close-account]').onclick=()=>$('native-account-dialog').close();document.querySelector('[data-close-settings]').onclick=()=>void requestCloseSettings();
 function tab(next){const changed=next!==activeTab;if(changed)retireLibraryIntent();activeTab=next;if(changed)refreshEmail();for(const node of document.querySelectorAll('[data-tab]')){const selected=node.dataset.tab===next;node.setAttribute('aria-selected',String(selected));node.tabIndex=selected?0:-1;}$('activity-panel').setAttribute('aria-labelledby','tab-'+next);const assistant=next==='assistant',state=contextOwner.readScopeState(),displayAllowed=!!auth.session&&state.phase==='ready'&&state.busy===false&&!!context()&&document.documentElement.dataset.audienceProtected!=='true';$('native-daily-display').hidden=!assistant||!displayAllowed;$('session-menu').hidden=!assistant;room.presentation.setDisplayVisible(assistant&&displayAllowed&&!document.hidden);$('appearance-settings').hidden=!assistant;
  if(!assistant){$('appearance-fallback').hidden=true;$('appearance-name').textContent='';$('appearance-initial').textContent='';$('appearance-description').textContent='';}else{const c=context();$('appearance-name').textContent=displayAllowed?(c?.displayName??'Your Assistant'):'Your Assistant';$('appearance-initial').textContent=displayAllowed?(c?.displayName?.slice(0,1)??'A'):'A';const state=room.presentation.readDisplayState();$('appearance-fallback').hidden=displayAllowed&&state.initialized&&!state.contextLost&&state.state!=='failed';$('appearance-description').textContent=!displayAllowed?'':contextOwner.read()?.impersonating&&state.message?.includes('http_403')?

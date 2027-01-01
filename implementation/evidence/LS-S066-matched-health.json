@@ -1,0 +1,83 @@
+{
+  "slice": "LS-S066",
+  "status": "implementationCompleteVerificationPending",
+  "revision": "c2fede492d728290cd28ac553aeab61ed34a2c06",
+  "specificationRevision": "6d4c89353613a2eba466271927bb0b815a28202e",
+  "collectedAt": "2026-12-29T21:17:35+00:00",
+  "workItems": [
+    "AS-19",
+    "AS-20",
+    "R-38",
+    "R-39"
+  ],
+  "claimClass": "technical-component",
+  "scope": "Swift Foundation probes and current matching handlers. No sockets on the Health fixture. Isolated application storage, synthetic grants and simulated device access.",
+  "environment": "Node 24.14.1, macOS arm64, local test profile and disposable accounts",
+  "fixRevision": "ae0128f44542270f6cf5fac97859cf263484ea54",
+  "checks": [
+    {
+      "command": "swift test --package-path apps/ios/native --scratch-path <private test directory> --jobs 2",
+      "result": "pass",
+      "revision": "ae0128f44542270f6cf5fac97859cf263484ea54",
+      "evidence": "437 XCTest cases, zero failures. The separately reported Swift Testing target contains no tests and adds no evidence.",
+      "logSHA256": "b3cfa433f40489e6051eb76a7d43f190d6afbc30ce1c138d552044ec9bd43f39"
+    },
+    {
+      "command": "LIFESTREAM_CURRENT_PHONE_ONLY=1 IOS_MATCHED_HEALTH_STORAGE=<pinned synthetic legacy share> IOS_MATCHED_HEALTH_WIRE=<pinned synthetic control vectors> node --experimental-transform-types --test --test-concurrency=1 apps/ios/test/current-health-transactions.test.mjs",
+      "result": "pass",
+      "evidence": "5 passed with zero skips, cancellations, failures or pending tests.",
+      "completedAt": "2026-12-29T21:17:06Z",
+      "logSHA256": "dcccf9ec1219021b1daa24e1f096d1c5ecd829128194c0b0793b35b515f6f7b0"
+    }
+  ],
+  "groups": [
+    {
+      "group": "remote-control",
+      "stages": 36,
+      "requests": 503,
+      "hidden": 2,
+      "storage": true,
+      "wire": true
+    },
+    {
+      "group": "existing-source",
+      "stages": 33,
+      "requests": 517,
+      "hidden": 0,
+      "storage": true,
+      "wire": false
+    },
+    {
+      "group": "configured-settings",
+      "stages": 33,
+      "requests": 3371,
+      "hidden": 31,
+      "storage": true,
+      "wire": false
+    },
+    {
+      "group": "observation",
+      "stages": 40,
+      "requests": 1550,
+      "hidden": 0,
+      "storage": true,
+      "wire": false
+    }
+  ],
+  "stages": 142,
+  "requests": 5941,
+  "hiddenReplies": 33,
+  "observations": [
+    "Reads check ownership and the full recorded reply. The six applied and rejected examples all accept an identical receipt without a second save, including when writes are unavailable. A changed policy response must persist before success. Wrong origin and missing reconciliation still fail.",
+    "A lost enrollment response, declined operation, wrong response digest, held publication and repeated recovery cannot dispatch a second change. The compiled disabled configuration remains inactive. Older synthetic controls and unrelated stored entries stay separate.",
+    "A bound source observes policy and local selection separately. Server edits require a distinct local review. Withheld or revoked transmission prevents confirmation while the independent collection decision remains intact.",
+    "The interrupted session check held an anchored, queued change before upload. Revoking transmission in this window prevented dispatch on release and foreground retry. Restart retained revocation and zero imported records. Losing the upload response or holding the following account refresh left one record after restart."
+  ],
+  "earlyFindings": [
+    "The original repeated recovery rewrote the file and a separate unit test failed all six read-only attempts. The revised branch avoids only an identical already-settled response.",
+    "An initial observation assertion confused the post-upload account refresh with the earlier session check. A separate standard test trace showed session and policy checks before the upload and user context after it. A diagnostic launched from standard input returned 503 during ingestion and was excluded. The final suite separately asserts both sides of dispatch."
+  ],
+  "exclusions": [
+    "No archived producer has been substituted. Eight historical joins remain separate. No system Health or Calendar access, physical device, installed update, signing, renderer acceptance, speech, push delivery, deployment or new Human acceptance."
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "slice": "LS-S066",
+  "status": "implementationCompleteVerificationPending",
+  "revision": "c2fede492d728290cd28ac553aeab61ed34a2c06",
+  "specificationRevision": "6d4c89353613a2eba466271927bb0b815a28202e",
+  "collectedAt": "2026-12-29T21:17:34+00:00",
+  "workItems": [
+    "AS-02",
+    "R-12",
+    "R-15",
+    "R-21"
+  ],
+  "claimClass": "technical-component",
+  "scope": "LS-TEST-084 component only. Two separately managed synthetic Assistants and synthetic packages using the same actual authenticated Daily UI, application server, Three.js renderer and resource checks.",
+  "environment": "Node 24.14.1, macOS arm64, local test profile and disposable accounts",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "fixRevision": "e88ce268754264cdc8d48808af260f7a13cd6a7c",
+  "testRevision": "31b45640b5f70efb5db746d25b5f7c536d371f31",
+  "checks": [
+    {
+      "command": "DESKTOP_TEST_ENGINE=webkit PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/appearance-recovery-browser.test.mjs",
+      "result": "pass",
+      "evidence": "5 passed with zero skips, cancellations, failures or pending tests.",
+      "completedAt": "2026-12-29T21:06:51Z",
+      "logSHA256": "07fea655088b609d3624b92cf30a1ecbd974c6e1a76d34e2dc09ae94e5b2fb82",
+      "browser": "webkit 26.4"
+    },
+    {
+      "command": "DESKTOP_TEST_ENGINE=chromium DESKTOP_BROWSER_PATH=<installed Chromium 158> PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/appearance-recovery-browser.test.mjs",
+      "result": "pass",
+      "evidence": "5 passed with zero skips, cancellations, failures or pending tests.",
+      "completedAt": "2026-12-29T21:07:15Z",
+      "logSHA256": "e8a1f6baff2d222b24d87aa39e2f4e437a54934876339c33f4dafc74c3d47d8d",
+      "browser": "chromium 158.0.8127.18"
+    },
+    {
+      "command": "DESKTOP_TEST_ENGINE=chromium DAILY_AXE_SOURCE=<installed axe-core> PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/{appearance-recovery-browser,assistant-settings,chat-access,desktop-shell-browser,voice-debug}.test.mjs",
+      "result": "pass",
+      "evidence": "13 passed with zero skips, cancellations, failures or pending tests.",
+      "completedAt": "2026-12-29T21:08:59Z",
+      "logSHA256": "ad99a47ba2b014e906e33a90fed1bca51d256b1dff8929da60494174a52ebfc8",
+      "browser": "chromium 159.0.8154.113"
+    }
+  ],
+  "verification": [
+    "With two active Assistants and no earlier conversation, the chooser now opens outside Settings. Keyboard selection works for a member with only chat grants. The unassigned Assistant and unshared appearances remain unavailable.",
+    "The first conversation uses a device choice. The second uses a different appearance for this sign-in. The actual rendered canvas shows each colour, then returns to the device choice. All three chat requests name the intended Assistant and omit package and model references. A host restart preserves the device digest and the explicit removal of the temporary override.",
+    "Only the three explicit preference operations wrote. Graphics loss allowed continued chat. Failed replacement retained the authorized prior display. A resource arriving after withdrawal could not publish. Eight preview states, gaze, fallback and reduced motion remained separate from speech and saved settings.",
+    "The five display checks repeat in each browser. The 13-test group includes them plus settings, grants, text entry, navigation, themes, access and private voice inspection."
+  ],
+  "earlyFindings": [
+    "The first test incorrectly waited for a selected conversation before choosing between two Assistants. Two explicit-choice attempts then reproduced an inert action. The shortcut tried to select a tab while its Settings dialog was closed. It now opens the same guarded picker as the conversation header.",
+    "Earlier WebKit attempts stopped at a local in-memory asset blocked by the test router, then sampled the neutral fade before it finished. Only object URLs from the exact test origin are permitted by the updated router. The pixel count and colour thresholds stayed unchanged. The test now waits for the actual animation to finish."
+  ],
+  "exclusions": [
+    "Full LS-TEST-084 remains open for the intended package and target hardware. No personal assets, installed Safari or Windows browser claim, live camera or model, physical checks, new Human sign-off or deployment. WebKit is a test engine.",
+    "Automated accessibility passed the asserted rules with manual contrast review still required on the Daily screen. An automated check cannot qualify a screen reader."
+  ]
+}

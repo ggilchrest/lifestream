@@ -8,12 +8,13 @@ import {realpath} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 export function createRecoveryOwner(workspace){
- let owner,serial=Promise.resolve(),sequence=0,closed=false;
+ let owner,indexed=false,serial=Promise.resolve(),sequence=0,closed=false;
  async function command({op,plan,folder,reader}){
   switch(op){
    case 'start':
-    assert.ok(!owner&&['ordinary','delivery','combined'].includes(plan));
+    assert.ok(!owner&&['ordinary','delivery','combined','indexed'].includes(plan));
     owner=await recoveryFixture(plan,workspace);
+    indexed=plan==='indexed';
     return {candidate:owner.candidate,packages:owner.packages};
    case 'safety':{
     const destination=join(owner.root,'current-'+(++sequence));
@@ -35,6 +36,10 @@ export function createRecoveryOwner(workspace){
     const entry=join(root,'apps/server/dist/index.js');
     assert.equal(await realpath(entry),entry);
     const {createLifestreamServer}=await import(pathToFileURL(entry).href);
+    if(indexed){
+     await assert.rejects(owner.verify(folder,createLifestreamServer),/Migration 103 inventory mismatch/);
+     return {reader:revision,refused:true,reason:'migration_unsupported'};
+    }
     return {...await owner.verify(folder,createLifestreamServer),reader:revision};
    }
    default:throw Error('Unsupported recovery fixture operation');

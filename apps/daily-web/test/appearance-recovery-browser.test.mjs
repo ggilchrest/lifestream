@@ -121,3 +121,133 @@ test('Daily previews the applied animation, gaze, idle fallback and reduced moti
  assert.deepEqual(changes,[]);
  assert.deepEqual(f.errors,[]);
 });
+
+// Read the composed canvas pixels, not the name in Settings. Check broad
+// colour classes to tolerate the browser's lighting and colour management.
+// Both meshes use the same lighting, camera, animation and renderer path.
+async function visibleMesh(page,expected){
+ const canvas=page.locator('#native-daily-display canvas');
+ await canvas.waitFor();
+ assert.equal(await canvas.count(),1);
+ // The first scene fades in from the neutral view. A successful save can
+ // precede the end of that transition, especially when reopening Daily.
+ await page.waitForFunction(()=>{
+  const node=document.querySelector('#native-daily-display canvas');
+  return node?.dataset.constellationVisible==='true'&&getComputedStyle(node).opacity==='1'&&
+   node.getAnimations().every(animation=>animation.playState==='finished');
+ });
+ const encoded=(await canvas.screenshot()).toString('base64');
+ const pixels=await page.evaluate(async source=>{
+  const bytes=Uint8Array.from(atob(source),ch=>ch.charCodeAt(0));
+  const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+  const target=document.createElement('canvas');
+  target.width=bitmap.width;target.height=bitmap.height;
+  const context=target.getContext('2d');
+  context.drawImage(bitmap,0,0);bitmap.close();
+  const {data}=context.getImageData(0,0,target.width,target.height);
+  let blue=0,amber=0;
+  for(let i=0;i<data.length;i+=4){
+   const r=data[i],b=data[i+2];
+   if(b>120&&b>r+25)blue++;
+   if(r>120&&r>b+25)amber++;
+  }
+  return {blue,amber,total:data.length/4};
+ },encoded);
+ const other=expected==='blue'?'amber':'blue';
+ assert.ok(pixels[expected]>pixels.total*.02&&pixels[expected]>pixels[other]*3,
+  'Expected the '+expected+' mesh in the visible canvas, observed '+JSON.stringify(pixels));
+}
+
+test('two Assistants share one Daily renderer path, with explicit override, rollback and restart',options,async t=>{
+ const f=await workspaceBrowser(t,{server:{presentationPackages:await appearances(t)}}),{page}=f;
+ const second=await f.createAssistant('Second Assistant');
+ assert.notEqual(f.assistantId,second);
+ await page.goto(f.origin+'/daily/');
+ const choice=page.locator('#context-action').getByRole('button',{name:'Choose an Assistant'});
+ await choice.waitFor();
+ assert.equal(await page.locator('#room-message').isVisible(),false);
+ async function use(id,name,opener=page.locator('#choose-assistant')){
+  await opener.click();
+  const picker=page.locator('#dialog-content .assistant-picker');
+  await picker.locator('select').selectOption(id);
+  await picker.getByRole('button',{name:'Use for chat',exact:true}).click();
+  await page.locator('#assistant-name').filter({hasText:name}).waitFor();
+  assert.equal(await page.locator('#assistant-name').textContent(),name);
+ }
+ async function message(id,text){
+  const request=page.waitForRequest(r=>r.url().endsWith('/api/runtime/v1/messages')&&r.method()==='POST');
+  await page.locator('#room-message:enabled').fill(text);
+  await page.locator('#room-send:enabled').click();
+  const body=(await request).postDataJSON();
+  assert.equal(body.assistantId,id);
+  assert.doesNotMatch(JSON.stringify(body),/blue-sample|amber-sample|model\.gltf|shape\.bin/);
+  await page.locator('#room-saved-timeline').getByText('Fixture response: '+text,{exact:true}).waitFor();
+ }
+ const writes=[];
+ page.on('request',r=>{if(r.url().endsWith(root)&&r.method()==='POST')writes.push(r.postDataJSON());});
+ await use(f.assistantId,'Sample Assistant',choice);
+ await f.ready(page);
+ await open(page);await select(page,'blue-sample');
+ await applied(page).filter({hasText:/Showing Blue sample/}).waitFor();
+ const initial=(await f.post(root)).selection.default;
+ assert.equal(initial.id,'blue-sample');
+ await page.keyboard.press('Escape');
+ await message(f.assistantId,'First screen');
+ await visibleMesh(page,'blue');
+
+ await use(second,'Second Assistant');
+ await open(page);await select(page,'amber-sample','session');
+ await applied(page).filter({hasText:/Showing Amber sample/}).waitFor();
+ const selected=(await f.post(root)).selection;
+ assert.deepEqual(selected.default,initial);
+ assert.equal(selected.override.id,'amber-sample');
+ assert.notEqual(selected.override.digest,initial.digest);
+ await page.keyboard.press('Escape');
+ await message(second,'Second screen');
+ await visibleMesh(page,'amber');
+
+ await open(page);
+ await choose(page).locator('[data-inherit]:enabled').click();
+ await applied(page).filter({hasText:/Showing Blue sample/}).waitFor();
+ await page.keyboard.press('Escape');
+ await use(f.assistantId,'Sample Assistant');
+ await message(f.assistantId,'Return to the saved view');
+ await visibleMesh(page,'blue');
+ await page.goto('about:blank');
+ await f.restart();
+ await f.enter();
+ await open(page);
+ await applied(page).filter({hasText:/Showing Blue sample/}).waitFor();
+ const restored=(await f.post(root)).selection;
+ assert.deepEqual(restored.default,initial);
+ assert.equal(restored.override,null);
+ await page.keyboard.press('Escape');
+ await visibleMesh(page,'blue');
+ assert.deepEqual(writes.map(w=>w.operation??w.scope),['default','session','clearSessionOverride']);
+ assert.deepEqual(f.errors,[]);
+});
+
+test('a chat-only member can choose either assigned Assistant without seeing other appearances',options,async t=>{
+ const f=await workspaceBrowser(t,{server:{presentationPackages:await appearances(t)}});
+ const second=await f.createAssistant('Another choice');
+ await f.createAssistant('Unassigned Assistant');
+ await f.post('/api/auth/v1/permissions',{principalId:f.principalId,assistantId:second,access:'use'});
+ const page=await f.open();
+ await page.goto(f.origin+'/daily/');
+ await page.locator('#auth-username').fill(f.member.username);
+ await page.locator('#auth-password').fill(f.member.password);
+ await page.locator('#auth-sign-in').click();
+ const choice=page.locator('#context-continue');
+ await choice.filter({hasText:'Choose an Assistant'}).waitFor();
+ await choice.press('Enter');
+ const picker=page.locator('#dialog-content .assistant-picker');
+ await picker.locator('select').waitFor();
+ assert.deepEqual(await picker.locator('option').allTextContents(),['Another choice','Sample Assistant']);
+ await picker.locator('select').selectOption(second);
+ await picker.getByRole('button',{name:'Use for chat',exact:true}).click();
+ await f.ready(page);
+ assert.equal(await page.locator('#assistant-name').textContent(),'Another choice');
+ assert.equal((await f.post(root,undefined,page)).packages.length,0);
+ await chat(page);
+ assert.deepEqual(f.errors,[]);
+});

@@ -67,17 +67,29 @@ export type AudioDependencies = {
 export type SpeechExpressionObservation={speechStage:"providerReported"|"audioEmitted"|"synthesized";mappingRevision:string;disposition:"notObserved"|"fullyApplied"|"partiallyApplied"|"providerFailure"|"cancelled"|"timedOut";degradedDimensions:string[];appliedDelivery:{deliveryMode?:string;pace?:number;energy?:number}};
 export type OutputOnlySpeech={assistantId?:string;urgency?:'low'|'critical';expressionObserved?:(observation:SpeechExpressionObservation)=>void;text:string;interactionId:string;endpointId:string;deadlineAt:string;warmth:number;signal:AbortSignal;current:()=>boolean;beforeEmission:()=>void;emitted:()=>void;synthesized?:(signal:AbortSignal)=>Promise<void>;interrupted?:(reason:"expired"|"cancelled")=>void};
 
-// The HTTPS edge and the authenticated application stream have separate
-// input queues. Give a pending read and its forwarded event a poll cycle
-// apiece before checking whether the original turn is still authorized.
 async function allowPendingIO(interactiveInput?:()=>boolean){
-  await pollTransport();
-  await pollTransport();
+  await pollAudioTransport();
   // An empty poll can finish before the display driver returns its input
   // acknowledgement. During voice startup only, give an active controller
   // one short I/O window before the next synchronous preparation step.
   // The caller must check cancellation and current authority after it.
-  if(interactiveInput?.())await inputTurn(2);
+  const interactive=interactiveInput?.()===true;
+  if(interactive)await inputTurn(2);
+  return interactive;
+}
+
+// Even a provider ready to consume the entire backlog must let the
+// transport process cancellations. Never reuse a decision across a poll.
+async function* recognitionFrames(audioInputId:string, frames:readonly AudioFrame[], current:()=>boolean) {
+  let sampleCount=0;
+  for (const frame of frames) {
+    if (!current()) throw Error('Audio input is no longer current');
+    sampleCount+=frame.sampleCount;
+    yield {type:'frame' as const,audioInputId,frame};
+    await pollTransport();
+  }
+  if (!current()) throw Error('Audio input is no longer current');
+  yield {type:'end' as const,audioInputId,nextSequence:frames.length,sampleCount};
 }
 
 async function waitForPreviousOutput(previous:Promise<void>,signal:AbortSignal):Promise<void>{
@@ -387,7 +399,7 @@ export class AudioSession {
     const current=()=>this.ensureInputCurrent(request);
     audit.bindTrace(traceId);audit.event('asr_begin');for(const frame of frames)audit.pcm('input_audio',frame);
     send(this.socket,{type:'turnStarted',interactionTraceId:traceId,inputSequence});
-    const audio=async function*(){for(const frame of frames){if(expired()||!current())throw Error('Audio input is no longer current');yield {type:'frame' as const,audioInputId:request.audioInputId,frame};}yield {type:'end' as const,audioInputId:request.audioInputId,nextSequence:frames.length,sampleCount:frames.reduce((n,f)=>n+f.sampleCount,0)};};
+    const audio=()=>recognitionFrames(request.audioInputId,frames,()=>!expired()&&current()&&!controller.signal.aborted);
     try{
       let transcriptRevision=0,transcript=localTranscript,succeeded=localTranscript!==undefined;
       if(localTranscript===undefined)for await(const event of failure.stream('recognition',()=>this.deps.stt.transcribe({deadlineAt:new Date(recognitionDeadline).toISOString(),now:()=>new Date().toISOString()},audio(),controller.signal))){
@@ -483,7 +495,7 @@ export class AudioSession {
     const timer = setTimeout(() => { if(activeTurn){if(process.env.LIFESTREAM_TEXT_TIMING_DIAGNOSTICS==='1')console.info(JSON.stringify({event:'audio-turn-target-missed',interactionId:traceId,targetMs:VOICE_TURN_DEADLINE_MS}));return;}timedOut = true; controller.abort(); }, Math.max(1,Date.parse(deadlineAt)-Date.now()));
     if(!admitted)send(this.socket, { type: "turnStarted", interactionTraceId: traceId,...(request.continuationMode?{inputSequence}: {}) });
     const current = () => this.ensureInputCurrent(request);
-    const audio = async function* () { for (const frame of frames) { if (!current()) throw new Error("Audio input scope changed before recognition consumed the frame."); yield { type: "frame" as const, audioInputId: request.audioInputId, frame }; } yield { type: "end" as const, audioInputId: request.audioInputId, nextSequence: frames.length, sampleCount: frames.reduce((total, frame) => total + frame.sampleCount, 0) }; }();
+    const audio=recognitionFrames(request.audioInputId,frames,()=>!controller.signal.aborted&&current()&&!controller.signal.aborted);
     try {
       let transcriptRevision=0,transcript=admitted?.transcript??localTranscript??'',transcriptSeen=!!admitted||localTranscript!==undefined;
       let command=listCommand(transcript);
@@ -560,7 +572,9 @@ export class AudioSession {
         let grounded:GroundedVoiceTurn|null=null;
         let groundedPending:Promise<GroundedVoiceTurn|null>|undefined,lookupSettled=false;
         const baseCurrent=()=>!controller.signal.aborted&&this.interactionTraceId===traceId&&current()&&this.currentInput===prepared&&(!prepared||prepared.isCurrent())&&(!outputLease||outputLease.current());
-        await allowPendingIO(this.deps.interactiveInput);
+        // Reuse only the local scheduling hint from the last preparation
+        // boundary. Every released packet still checks its live owner.
+        const interactive=await allowPendingIO(this.deps.interactiveInput);
         if(!baseCurrent())throw failure.capture(Error('Audio input changed during preparation'),'admission','scope_changed');
         if(!command&&prepared?.groundedTurn){
           const groundedConversation=priorConversation??prepared.conversation?.read();
@@ -607,7 +621,7 @@ export class AudioSession {
         let previousChannel: "speech" | "display" | undefined;
         controller.signal.addEventListener("abort",()=>{producerFramer.cancel();router.cancel();segmenter.cancel();},{once:true});
         const queue = new SpeechQueue(controller.signal,{maximumQueuedCharacters:VOICE_RESPONSE_TEXT_LIMIT});
-        const pacer = new PcmPacer();
+        const pacer = new PcmPacer(interactive?'interactiveDesktop':'ordinary');
         const decisionId = randomUUID();
         const tts = failure.at('synthesis',()=>this.voiceSettings.description || this.voiceSettings.seed !== 0 || this.voiceSettings.reference ? this.deps.tts.withVoiceDesign({ description: this.voiceSettings.description, seed: this.voiceSettings.seed, reference: synthesisReference(this.voiceSettings) }) : this.deps.tts);
         const voiceSettings=this.voiceSettings,voiceProfile=request.voiceSettings!==undefined?{voiceRef:"session-preview",revision:1}:this.voiceBinding?.voiceProfile??{voiceRef:"configured-default",revision:1};
@@ -782,5 +796,5 @@ export class AudioSession {
     return transcriptCommitted;
   }
 }
-import {PcmPacer} from './pcm-pacer.ts';
+import {PcmPacer,pollAudioTransport} from './pcm-pacer.ts';
 import {bufferedStream} from './buffered-stream.ts';

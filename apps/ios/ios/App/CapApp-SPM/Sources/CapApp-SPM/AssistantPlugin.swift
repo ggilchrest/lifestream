@@ -492,8 +492,17 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
         let logging=diagnosticLog.enabled,repetitive=method=="GET" && path=="/api/runtime/v1/audience",started=logging ? ProcessInfo.processInfo.systemUptime:0
         if logging && !repetitive{diagnosticSequence=diagnosticSequence%384_000+1;diagnosticLog.record(kind,value:diagnosticSequence)}
         let correlation=diagnosticSequence
-        if !email,method != "GET",!path.hasSuffix("/messages"),path != "/api/runtime/v1/list-surfaces",path != "/api/runtime/v1/conversations/reactions"{audioProbe.stop();if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session"{withdrawPersonal("Session settings changed",notify:false)};text.stop();voice.stop("Session settings changed")}
         let personalBody=call.getString("body")
+        if !email,method != "GET",!path.hasSuffix("/messages"),
+           path != "/api/runtime/v1/list-surfaces",path != "/api/runtime/v1/conversations/reactions",
+           !EndpointPolicy.isConversationRead(path,method:method,body:personalBody) {
+            audioProbe.stop()
+            if !EndpointPolicy.preservesAudience(path,method:method),path != "/api/runtime/v1/audience/personal-session" {
+                withdrawPersonal("Session settings changed",notify:false)
+            }
+            text.stop()
+            voice.stop("Session settings changed")
+        }
         if method=="POST",path=="/api/runtime/v1/audience/personal-session",let raw=personalBody,let body=(try? JSONSerialization.jsonObject(with:Data(raw.utf8))) as? [String:Any],let operation=body["operation"] as? String {
             if operation == "lock" {
                 if let pending=pendingPersonalLock,pending != raw {call.reject("Retry the pending lock before changing this session.");return}
@@ -563,6 +572,16 @@ public final class AssistantPlugin: CAPPlugin,CAPBridgedPlugin {
               let prompt=call.getString("userInput"), let trace=call.getString("trace") else{call.reject("Open the app and enter a message for the selected Assistant.");return}
         let turn=diagnosticLog.nextTurn();diagnosticLog.record(.textStart,turn:turn);audioProbe.stop();voice.stop("Sending text; microphone is off.")
         var input:[String:Any]=["assistantId":assistant,"userInput":prompt,"trace":trace]
+        // Only the matching native selection may identify the chat.
+        // Refuse partial delivery metadata instead of sending a new legacy turn.
+        if call.options["deliveryPin"] != nil || call.options["retryRevision"] != nil || call.options["requestId"] != nil {
+            guard let pin=call.getObject("deliveryPin"),call.getString("requestId")==trace else {
+                call.reject("The original message cannot be confirmed.");return
+            }
+            input["conversationId"]=selected.conversation
+            input["deliveryPin"]=pin
+            if let retry=call.options["retryRevision"] {input["retryRevision"]=retry}
+        }
         if let revision=call.getInt("itemRevision"){input["itemRevision"]=revision}
         if let id=call.getString("listSurfaceId"){input["listSurfaceId"]=id}
         if call.getBool("refreshListSurface")==true { input["refreshListSurface"]=true }
@@ -685,6 +704,7 @@ public final class AssistantViewController:CAPBridgeViewController {
     public override func capacitorDidLoad(){bridge?.registerPluginInstance(AssistantPlugin(calendarRegistration:NativeCalendarAppComposition.standardApplicationRegistration()))}
     public override func viewDidLoad(){
         super.viewDidLoad()
+        if let webView { NativeStartupView.show(whileLoading: webView) }
         shields.append(NotificationCenter.default.addObserver(forName:UIApplication.willResignActiveNotification,object:nil,queue:.main){[weak self] _ in self?.protectDisplay()})
         shields.append(NotificationCenter.default.addObserver(forName:UIApplication.didBecomeActiveNotification,object:nil,queue:.main){[weak self] _ in self?.bridge?.webView?.evaluateJavaScript("document.dispatchEvent(new Event('lifestream-native-resume'))"){[weak self] _,error in if error==nil{self?.shield?.removeFromSuperview();self?.shield=nil}}})
     }

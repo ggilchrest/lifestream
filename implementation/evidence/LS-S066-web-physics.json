@@ -1,0 +1,73 @@
+{
+  "slice": "LS-S066",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "workItems": [
+    "R-15",
+    "R-21"
+  ],
+  "claimClass": "technical-component",
+  "status": "implementationCompleteVerificationPending",
+  "revision": "18f0b83f16c653272d42151fbfcda1ed07d1747a",
+  "specificationRevision": "9197f416b6f2005296bc9481b291ddbd3c54567b",
+  "collectedAt": "2027-01-01T23:18:40+00:00",
+  "checks": [
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/daily-web/test/presentation-plot-physics.test.mjs",
+      "stats": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "afc067457b5990736b029b41e82784c57220ec89ca51c54670f5cbd81bcc0b7f"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/daily-web/test/{appearance-recovery-browser,shared-appearance,personal-session-presentation,presentation-selection}.test.mjs apps/control-web/test/{acknowledgment-renderer-capability,presentation-playback}.test.mjs",
+      "stats": {
+        "tests": 21,
+        "pass": 21,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "39318cd3ae5df83d0528e5320a5d54c527da9be1b10e355b3b3950d42f6aa62c"
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/control-web/test/{animation-loops,animation-playlist,presentation-motion}.test.mjs apps/ios/test/animation-preferences.test.mjs apps/daily-web/test/presentation-camera.test.mjs",
+      "stats": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "702dcf41e4eabeda64d8f3c9d410d5f7ad85e18850640c8aa5d18882e50adf4e"
+    }
+  ],
+  "solver": {
+    "name": "PlotPhysics PB.Combined",
+    "upstreamRevision": "0948178b16b4d61dc2e09fc5e6586bbfaa299b91",
+    "exactFramesCompared": 5328,
+    "frameRatesHz": [
+      30,
+      60,
+      90,
+      120,
+      144
+    ],
+    "currentDefault": true,
+    "persistentPreference": false
+  },
+  "scope": "Daily only. Two explicitly paired soft joints, one fixed preset and no arm driver. Switching retains independent controls and the current animation clock. Incompatible geometry and failed steps retain or restore the original player.",
+  "limitations": [
+    "No provider, iOS solver, personal asset, device, release, human acceptance or deployment change. The software comparison does not determine which appearance is preferable."
+  ],
+  "release": false,
+  "humanAcceptance": false
+}

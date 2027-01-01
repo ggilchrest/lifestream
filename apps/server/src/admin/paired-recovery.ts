@@ -3,17 +3,23 @@ import {existsSync} from 'node:fs';
 import {lstat,readFile,readdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {ConversationHistoryRepository,loadMigrations,loadConversationDeliveryMigrations,loadObjectAssistanceMigrations,
+import {ConversationHistoryRepository,loadMigrations,loadConversationDeliveryMigrations,loadObjectAssistanceMigrations,loadExperienceHistoryMigrations,
  type Database} from '@lifestream/storage-sqlite';
 import {ConversationRecoveryJournal} from './conversation-recovery-journal.ts';
 import {ConversationRetentionOwner} from '../runtime/conversation-retention-owner.ts';
 import {actionHistory,deliveryCurrency,recoveryDigest,type DeliveryCurrency} from './delivery-recovery.ts';
 
-export const extendedPlans=['conversation-delivery/1','object-assistance/1','conversation-delivery-objects/1'] as const;
+export const extendedPlans=['conversation-delivery/1','object-assistance/1','conversation-delivery-objects/1',
+ 'conversation-delivery-objects/2'] as const;
 export type ExtendedPlan=typeof extendedPlans[number];
 export function extendedMigrations(plan:ExtendedPlan):ReturnType<typeof loadMigrations>{
+ if(!extendedPlans.includes(plan))throw Error('Unregistered candidate restore plan');
  const base=loadMigrations(),selected=plan==='object-assistance/1'?base:loadConversationDeliveryMigrations(base);
- return plan==='conversation-delivery/1'?selected:loadObjectAssistanceMigrations(selected);
+ if(plan==='conversation-delivery/1')return selected;
+ const objects=loadObjectAssistanceMigrations(selected);
+ // The indexed plan is explicit on both sides. Do not strip migration
+ // metadata or upgrade an older snapshot when the wrong reader is used.
+ return plan==='conversation-delivery-objects/2'?loadExperienceHistoryMigrations(objects):objects;
 }
 export function recoveryLedger(db:DatabaseSync){
  const rows=db.prepare('SELECT id,name,digest,applied_at FROM schema_migrations ORDER BY id').all();
@@ -22,9 +28,27 @@ export function recoveryLedger(db:DatabaseSync){
  return {latest,sha256:recoveryDigest(rows),count:rows.length};
 }
 export function exactExtendedLedger(db:DatabaseSync,plan:ExtendedPlan|undefined){
- const expected=(plan?extendedMigrations(plan):loadMigrations()).map(({id,name,digest})=>({id,name,digest}));
+ const migrations=plan?extendedMigrations(plan):loadMigrations();
+ const expected=migrations.map(({id,name,digest})=>({id,name,digest}));
  const actual=db.prepare('SELECT id,name,digest FROM schema_migrations ORDER BY id').all();
  if(JSON.stringify(actual)!==JSON.stringify(expected))throw Error('Explicit matching recovery inventory required');
+ if(plan==='conversation-delivery-objects/2'){
+  // A copied ledger does not establish that either derived index is
+  // still present. Compare SQLite's definitions with the registered DDL
+  // in an empty database, without modifying the source or restored copy.
+  const schema=new DatabaseSync(':memory:');
+  try{
+   schema.exec(migrations.find(row=>row.id===47)!.sql);
+   schema.exec(migrations.find(row=>row.id===103)!.sql);
+   const definitions=(source:DatabaseSync)=>source.prepare(
+    "SELECT name,sql FROM sqlite_schema WHERE type='index' AND tbl_name='experience_lineage' "+
+    "AND name IN ('experience_retained_summary','experience_recent_history') ORDER BY name"
+   ).all();
+   const required=definitions(schema);
+   if(required.length!==2||JSON.stringify(definitions(db))!==JSON.stringify(required))
+    throw Error('Experience history index mismatch');
+  }finally{schema.close();}
+ }
  return recoveryLedger(db).sha256;
 }
 export async function requireOriginalOwner(candidate:string){

@@ -1,0 +1,62 @@
+{
+  "slice": "LS-S024",
+  "caseIds": [
+    "LS-TEST-021",
+    "SCN-007"
+  ],
+  "status": "verified",
+  "qualificationScope": "Synthetic endpoint transfer and polling cadence only. Earlier integration failures are retained separately.",
+  "revision": "71f8090600e4a1fe0cfa8d3679e5a4f8715af204",
+  "specificationRevision": "922f3bb805d5452598414ad45b6127d4295a74dc",
+  "compositionRevision": "31e31847e00e51791ba627c5cf7b2e41604d3745",
+  "worldRevision": "8ba25ac9c62834c1586c743f523465095187f7dc",
+  "baseline": {
+    "source": "70c02ebb678d6b278debc81637c91d7949172f2b",
+    "failure": "The first observation completed 125 ms into a 200 ms polling interval. The second had not even started by the 200 ms mark.",
+    "failedCommand": "node --experimental-transform-types --test apps/server/test/room-policy.test.ts",
+    "logSHA256": "d333eddeca80d593fcada4fd15f2a0cf00a433adee3cce76121f5a8f8a1b1832"
+  },
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/server/test/room-policy.test.ts apps/server/test/room-following-http.test.ts packages/runtime/test/endpoints-handoff.test.ts apps/control-web/test/room-following.test.mjs packages/providers-pwce/test/person-location.test.ts packages/providers-pwce/test/objects.test.ts",
+      "owner": "lifestream",
+      "result": "pass",
+      "counts": {
+        "tests": 35,
+        "pass": 35,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "3b98a8d8014b7847135f12ba3bc6cea400d9332465692b58f76d407b4979e99d",
+      "completedAt": "2026-12-29T19:31:02+00:00"
+    },
+    {
+      "command": "node --test --test-concurrency=1 integration/room-*.test.mjs",
+      "owner": "composition/orchestration",
+      "result": "pass",
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "09b00d29a6cd0fc6d5e53472b0f18e5c3ee08539e228e7fda73e0facf10e79f3",
+      "completedAt": "2026-12-29T19:32:28+00:00"
+    }
+  ],
+  "assertions": [
+    "Count the time spent reading the source inside the period. Never overlap reads. After a slow read start only one new poll.",
+    "One 500 ms read stays within the supported observation window. A gap of 601 ms at a 200 ms period requires a fresh origin, even if the last reading is still individually current.",
+    "Withdrawal cancels pending reads. Requery, authorization, audience, cooldown, dwell and single output ownership remain required."
+  ],
+  "exclusions": [
+    "The clock test establishes a scheduling defect. It does not attribute all previous timeouts or drops to that cause.",
+    "No physical location, activation, device playback, production handoff, profile promotion or human acceptance."
+  ],
+  "humanAcceptance": false,
+  "deployment": false
+}

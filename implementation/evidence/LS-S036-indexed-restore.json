@@ -1,0 +1,139 @@
+{
+  "slice": "LS-S036",
+  "caseIds": [
+    "LS-TEST-042",
+    "LS-TEST-043"
+  ],
+  "status": "verified",
+  "qualificationScope": "Paired encrypted copies and rollback on generated local data, including the optional indexed plan. A compatible reader remains mandatory. Existing human and installation decisions unchanged.",
+  "revision": "bfb7b13fc3091d7b9f5e0c52c64d1b9eb554a039",
+  "compositionRevision": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+  "worldRevision": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+  "specificationRevision": "f1888b240bbe062c25b97ef5ee605bacaeeba9f1",
+  "worldSpecificationRevision": "660ebf579b070abe89d232470fd0d95987594d0f",
+  "rollbackReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+  "at": "2026-12-29T20:37:56+00:00",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 integration/paired-recovery.test.mjs",
+      "owner": "composition/orchestration",
+      "result": "pass",
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "70d79708ee96c883778dd29a1601b464a704b69fc1abecfa776c6b2ebcad1645"
+    },
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 apps/server/test/paired-recovery.test.ts apps/server/test/candidate-snapshot.test.ts packages/storage-sqlite/test/rehearsal.test.ts",
+      "owner": "lifestream",
+      "result": "pass",
+      "counts": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "5091e042c6831f824d513c0309edb7ec6956fd6b698183afadb6ec1e1ea18895"
+    },
+    {
+      "command": "node --test --test-concurrency=1 integration/backup-manifest.test.mjs integration/paired-manifest.test.mjs",
+      "owner": "composition/orchestration",
+      "result": "pass",
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logSHA256": "1dd12255450ce6952878702778474eb942251c3b1ca4d357bc9be9097e2ea0d5"
+    }
+  ],
+  "previousFailures": [
+    "The original inventory rejected the new indexed plan. A new negative test then showed that the right ledger with a missing index could pass. The current reader verifies both index definitions and the exact ledger. The composition manifest accepts the selected version and rejects substitutions."
+  ],
+  "trials": [
+    {
+      "plan": "delivery",
+      "backend": "sqlite",
+      "restoreMs": 6510,
+      "ageMs": 86400000,
+      "acknowledged": 1,
+      "automaticDeliveries": 0,
+      "additionalCalls": 0,
+      "quarantine": true,
+      "protectedAudience": true,
+      "verified": "full-data-and-owner-readback",
+      "testObjectives": {
+        "maxSnapshotAgeMs": 172800000,
+        "maxRestoreMs": 180000,
+        "ageWithinObjective": true,
+        "restoreWithinObjective": true
+      }
+    },
+    {
+      "plan": "combined",
+      "backend": "json",
+      "restoreMs": 6535,
+      "ageMs": 0,
+      "acknowledged": 1,
+      "automaticDeliveries": 0,
+      "additionalCalls": 0,
+      "quarantine": true,
+      "protectedAudience": true,
+      "verified": "full-data-and-owner-readback",
+      "testObjectives": {
+        "maxSnapshotAgeMs": 172800000,
+        "maxRestoreMs": 180000,
+        "ageWithinObjective": true,
+        "restoreWithinObjective": true
+      }
+    },
+    {
+      "plan": "indexed",
+      "backend": "sqlite",
+      "restoreMs": 6755,
+      "ageMs": 86400000,
+      "acknowledged": 1,
+      "automaticDeliveries": 0,
+      "additionalCalls": 0,
+      "quarantine": true,
+      "protectedAudience": true,
+      "verified": "full-data-and-owner-readback",
+      "testObjectives": {
+        "maxSnapshotAgeMs": 172800000,
+        "maxRestoreMs": 180000,
+        "ageWithinObjective": true,
+        "restoreWithinObjective": true
+      }
+    }
+  ],
+  "offline": true,
+  "volumeRemoved": true,
+  "historyFrozen": true,
+  "oldReaderRefusedIndexed": true,
+  "currentReaderReopenedIndexed": true,
+  "legacyRollbackReadback": true,
+  "activeSession": {
+    "heldInputReleased": true,
+    "staleInputRefused": true,
+    "newerEditPreserved": true,
+    "additionalCalls": 0,
+    "automaticDeliveries": 0,
+    "quarantined": true
+  },
+  "delayedAction": "An earlier backup could not override a newer outcome. The updated copy preserved one request with zero retries.",
+  "exclusions": [
+    "Synthetic operations only. No production records, contact, device activation, independent live key holder, operational backup schedule, actual disaster-recovery guarantee or cutover."
+  ],
+  "deployment": false,
+  "humanAcceptance": false
+}

@@ -1,0 +1,326 @@
+{
+  "slice": "LS-S088",
+  "status": "verified",
+  "claimClass": "technical-core",
+  "caseIds": [
+    "LS-TEST-158",
+    "LS-TEST-159",
+    "LS-TEST-160",
+    "LS-TEST-161",
+    "LS-TEST-162",
+    "LS-TEST-163",
+    "LS-TEST-169"
+  ],
+  "revision": "085202e87c8fb070430c7af4f8b86b55b7607e79",
+  "checks": [
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-context,visual-input,visual-lineage,visual-turn-evidence,camera-presence-lifecycle,audience,visual-route-lifecycle}.test.ts apps/server/test/{conversation-vision-binding,visual-routes}.test.mjs packages/runtime/test/{visual-context,perception}.test.ts apps/server/test/{audio,inference}.test.ts",
+      "result": "pass",
+      "evidence": "301/301 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=2 apps/server/test/{visual-input,visual-browser-frames,visual-compatibility,visual-multipart,visual-route-lifecycle,camera-presence-lifecycle}.test.ts packages/{runtime/test/perception,contracts/test/visual-input,providers-sglang/test/perception}.test.ts apps/control-web/test/conversation-camera{,-frames}.test.mjs apps/server/test/{visual-routes,conversation-vision-binding}.test.mjs packages/contracts/test/contract-validation.test.ts",
+      "result": "pass",
+      "evidence": "167/167 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    },
+    {
+      "command": "PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test apps/daily-web/test/conversation-camera-browser.test.mjs",
+      "result": "pass",
+      "evidence": "8/8 passed, 0 skipped, 0 failures, 0 cancellations, 0 todo. macOS arm64, Node 24.14.1. Skips excluded from claim."
+    }
+  ],
+  "collectedAt": "2026-12-29T20:52:21.876Z",
+  "qualificationScope": "AS-12 local software. Tested session-limited visual selection including an unannounced foreground change with scripted appearance evidence, byte and local token limits, freshness, qualified visibility, untrusted text, count changes, session isolation, delivery cancellation and queued speech. These are deterministic technical subsets of the linked scenarios. No claim of pixel recognition, live camera input, unassisted provider judgment or authentic physical stop.",
+  "exclusions": [
+    "Technical subset only. Independent live, physical, release, performance and Human evaluations remain pending. Test groups overlap.",
+    "A controlled count change triggered real audience reduction and software stop requests during synthetic playback. The 40 ms capture-to-count interval was supplied, not measured. Measurements of admission to restriction and the request are separate from unmeasured physical stopping.",
+    "Of the first five new tests, four initially failed. The earlier capture-restart assertion contradicted session-wide repetition suppression. It now checks both same-session suppression and separate-session independence. Two further tests for withdrawal during token accounting and quiet requests initially failed, then passed.",
+    "The selector uses a conservative English description comparison and a synchronous budget counter. Sequenced scene interpretation, visible-human recall, unannounced-event relevance and Human or physical speech acceptance require their own provider and endpoint evidence.",
+    "An earlier isolated camera UI run on a previous revision timed out under concurrent suites. Its rerun remains in the earlier qualification."
+  ],
+  "qualification": {
+    "kind": "prospective-qualification",
+    "sourceRepository": "ggilchrest/lifestream",
+    "testedRevision": "085202e87c8fb070430c7af4f8b86b55b7607e79",
+    "supersedes": "implementation/evidence/LS-S088.json",
+    "supersedesSha256": "a48009f81814a4b1aab4dfa559529ce564603ef93b5bf6957d18a53eea75c688",
+    "sourceArtifacts": [
+      {
+        "path": "apps/control-web/conversation-camera.js",
+        "sha256": "7eda13ca9d1458c3b4173800bb97e8057fc526c88c34c996aba8875f2e5438b0"
+      },
+      {
+        "path": "apps/control-web/conversation-output.js",
+        "sha256": "30a7a54c79e0a9152cc3d52f5a32e60ed63c197a343a71a8a4d52ef8bc111949"
+      },
+      {
+        "path": "apps/control-web/relationship-tuning.js",
+        "sha256": "9891b636e01c14b156c45a7270f1f4d611c2288062e956780fa4900676c217a4"
+      },
+      {
+        "path": "apps/control-web/reminder-wall.js",
+        "sha256": "2c9f457a1fda4c8318df02544311a4f36ff41793096427abadb9fe49de81b59b"
+      },
+      {
+        "path": "apps/control-web/test/conversation-camera.test.mjs",
+        "sha256": "3b836bc12327a2ed87ed9e81ba72242d72ac4d8b330fc4dd5e734d767d0ca410"
+      },
+      {
+        "path": "apps/control-web/test/relationship-tuning.test.mjs",
+        "sha256": "25c89a4db5d2d5268c80bf3d5ae566711c9d6d69d642d84d4eb13e72e6c42d73"
+      },
+      {
+        "path": "apps/control-web/test/reminder-dismiss.test.mjs",
+        "sha256": "e84e4d5e446bfdeba815b632e0ef78be0ba2c2853ccf87c1dda0c3a942cbf8ba"
+      },
+      {
+        "path": "apps/server/src/auth/local-auth.ts",
+        "sha256": "c1a8f65e559bc5ab67f70d667abdee451a24e7f126decceffdcd83889faf5392"
+      },
+      {
+        "path": "apps/server/src/composition/pwce-world.ts",
+        "sha256": "b570f4d2762cf9a7c4b2ace773518b109a0e5fdbb448c9957b1d8bac97a3499e"
+      },
+      {
+        "path": "apps/server/src/index.ts",
+        "sha256": "b0c0b84e02f91ca7e4fccc4daba35745dd32f9fc02f85578e123b1baee95015c"
+      },
+      {
+        "path": "apps/server/src/runtime/audience.ts",
+        "sha256": "d3a8b5c7a0ddd2c396d265c9c05e5bc9fffc17c05db1f908fbdf7366e1094d97"
+      },
+      {
+        "path": "apps/server/src/runtime/audio.ts",
+        "sha256": "8aa07311446c1b1cb94aa3cc31998a66ec3508da8eb40e9518af99f8462431cf"
+      },
+      {
+        "path": "apps/server/src/runtime/camera-presence-lifecycle.ts",
+        "sha256": "de80f754cc85f0ba8c7c2f7346150d5080faaa7ae3c146e36dce4c8398faa9d9"
+      },
+      {
+        "path": "apps/server/src/runtime/conversation-access.ts",
+        "sha256": "4eb6bbdb933d12d725cee8270cf6e4639d69bcf9737f0e9f2c6f4432e400bff2"
+      },
+      {
+        "path": "apps/server/src/runtime/conversation-vision-binding.ts",
+        "sha256": "722ce3bae9b75497efe5ef64f48c71cd3680ba7a60e0753255660e9377560f7f"
+      },
+      {
+        "path": "apps/server/src/runtime/conversation.ts",
+        "sha256": "e1952049547f88c9cddcec259968dd34be3213e816099e5d2cea214c1f6b0752"
+      },
+      {
+        "path": "apps/server/src/runtime/inference.ts",
+        "sha256": "45f4229ddad60586b0641dd17ff58d1ba7a66e362ec5f3983ecb0a8672aff118"
+      },
+      {
+        "path": "apps/server/src/runtime/production-camera-binding.ts",
+        "sha256": "b19cee8356937ea27902dda07887ae28f6ae0d049dd12b0e2ea8f0962dc646ac"
+      },
+      {
+        "path": "apps/server/src/runtime/session-context.ts",
+        "sha256": "7d11cb3862b360062053f02b71044b670a3218408754cbc9e2c9e4e785167e61"
+      },
+      {
+        "path": "apps/server/src/runtime/turn-world.ts",
+        "sha256": "3849a6e2830068f5426bf478f567ee94073d4fbe5cb50502de61f0db647ccbe1"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-attribution.ts",
+        "sha256": "f06c3c670d6ffa516f9ea27875331b4a9413837b142337f20948fa80b876a3af"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-history.ts",
+        "sha256": "deee23e297dddc3fc567ca8e0d097f0b2e57dd2b664746056e5a484b332460ab"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-input.ts",
+        "sha256": "1dd56c890bc1fe6098a25dc07e69e00cdb32d7a41417379eb70d9ee945428598"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-lifecycle-evidence.ts",
+        "sha256": "23bec58a727ba0b4ef30ee9586ef7b270221ae37ad9590cec91a7d7ef47be493"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-lineage.ts",
+        "sha256": "dd1c3529fe7303e937568d16a4eb1ea218c65b2cb9d2b60834cee50e00342a7f"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-memory-intake.ts",
+        "sha256": "2e559ed520af4e7d998f1ca9f8374e6687ca8a6daf58868f81814c25b55b628f"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-routes.ts",
+        "sha256": "1716af81102a7bca87f911c097e86047f2693f87ab9f6aea554a2547b4581a2e"
+      },
+      {
+        "path": "apps/server/src/runtime/visual-turn-evidence.ts",
+        "sha256": "72122c1a610443521f7b3946d0c72428a0d2571a7849089530df5b2e3f92925e"
+      },
+      {
+        "path": "apps/server/test/audience.test.ts",
+        "sha256": "8f1dc7c72314fd11fc3ff8ca4d64cce325e6aae70c8cb037e3d63645de817b36"
+      },
+      {
+        "path": "apps/server/test/audio.test.ts",
+        "sha256": "9070f324cac39b8ad0149e237c5e49f5678dd2c78c2ce5f3923157533665fae3"
+      },
+      {
+        "path": "apps/server/test/camera-presence-lifecycle.test.ts",
+        "sha256": "78eae42b90fbc712cd72e9e492286e7980e0445e64c6b7242cf0a1df21b4508c"
+      },
+      {
+        "path": "apps/server/test/conversation-vision-binding.test.mjs",
+        "sha256": "dcd67a7c7f4ef1cd8f40dd927f23e4c4576261db36ea4bcc07510f8ea0b1b8bb"
+      },
+      {
+        "path": "apps/server/test/fixtures/conversation-vision.mjs",
+        "sha256": "7bb2cb7eb7489ca7f5c78502d7d2b0f640b644f048da9648e1d8c67f31f328c6"
+      },
+      {
+        "path": "apps/server/test/inference.test.ts",
+        "sha256": "b76152a79754615af861d4d934a9cfc2b52340c2679f3c92acd17f27271114f0"
+      },
+      {
+        "path": "apps/server/test/pwce-world.test.ts",
+        "sha256": "2c6a612cf58907aaf7cc538e943922ddfe3fc03f6dfae7feecfef2a407e11d49"
+      },
+      {
+        "path": "apps/server/test/visual-context.test.ts",
+        "sha256": "cc61ef1e93e522ae0e7d6aa4adae53401e412fd3e30830813df1620e697a3914"
+      },
+      {
+        "path": "apps/server/test/visual-input.test.ts",
+        "sha256": "f63059c87301ea9ddb68189e0036817208f163c0f059451e5bde3e5263231263"
+      },
+      {
+        "path": "apps/server/test/visual-lineage.test.ts",
+        "sha256": "1d14cade4a7e05933232f23966c4cda7467decd188be473d4e2621aeb13d2b8a"
+      },
+      {
+        "path": "apps/server/test/visual-route-lifecycle.test.ts",
+        "sha256": "e3b386f3ec3259823e2e2d73bd8c84b696f516a1e5d602c1508270c5d36e3a60"
+      },
+      {
+        "path": "apps/server/test/visual-routes.test.mjs",
+        "sha256": "b8befb71c1483bd783dc469cccccd4adc0fce0b71d5d0e8ace31eec6a189b7cd"
+      },
+      {
+        "path": "apps/server/test/visual-turn-evidence.test.ts",
+        "sha256": "ff86bd853f4e4522a15b8c8dec19bc3b1bf34f0a0fcc9b25e9a9b1c042d85947"
+      },
+      {
+        "path": "packages/contracts/src/visual-input.ts",
+        "sha256": "c1d8b3e18ae5e1c23b2085cdba199924ece8b8d1e611372c96a92b81c4455146"
+      },
+      {
+        "path": "packages/runtime/package.json",
+        "sha256": "143895726ff0ced041cfce676e5046167b9ca94c8481a4d18e44b97870acffeb"
+      },
+      {
+        "path": "packages/runtime/src/context/builder.ts",
+        "sha256": "b9eb88236fd06199df911eca0847a0c4f6efa4a59295a10530fa6e9c3da2507e"
+      },
+      {
+        "path": "packages/runtime/src/context/cache.ts",
+        "sha256": "525f8a316905e256a8049b991c2e6b505425b8f86ad28b7e46ab27ca6eebdc80"
+      },
+      {
+        "path": "packages/runtime/src/context/prepared-view.ts",
+        "sha256": "7110aae66799668ce032269744ea4ea7728e306bcd786c65481340591bd6708f"
+      },
+      {
+        "path": "packages/runtime/src/context/world.ts",
+        "sha256": "fc7e407b1ab895d6b00455f0a559f26d96a8b0d7606ddb8d9a6220bd9ec7c37a"
+      },
+      {
+        "path": "packages/runtime/src/inference/port.ts",
+        "sha256": "9ef237e9d4e5486cc2ff011f4c46a58c725aac6827e8be719688d26a91f96ff1"
+      },
+      {
+        "path": "packages/runtime/src/inference/prompt.ts",
+        "sha256": "ab3c902e9e38069512a64edd3171b73fdb5a6182090010bf542797efb12afcbf"
+      },
+      {
+        "path": "packages/runtime/src/perception/admission.ts",
+        "sha256": "35f4fd96fee06e3b0daa081f1d6bac566e50ad969e9b8eec96c8b52966ea39ea"
+      },
+      {
+        "path": "packages/runtime/src/perception/observation.ts",
+        "sha256": "3e439350756536170920e9b1ba8233483ad1039faeb8cde3137b4e94fc6de1ea"
+      },
+      {
+        "path": "packages/runtime/src/perception/port.ts",
+        "sha256": "4a9fd2acc57f62544b718c2382af601e413beaade8071ae487dd1a5d9a9b1a09"
+      },
+      {
+        "path": "packages/runtime/src/understanding/coordinator.ts",
+        "sha256": "260a90846b94da18b120254d56b770739291fe69b02d1df426d0e2ef4c115e51"
+      },
+      {
+        "path": "packages/runtime/test/context.test.ts",
+        "sha256": "9889bc15f88ea0cb77b6e02a98285f7865642ddf9552f8260dd9c3bc49741e30"
+      },
+      {
+        "path": "packages/runtime/test/observation.test.ts",
+        "sha256": "1eda229474185e549c1c5c078ffc515594c4d0843a98a830f685fb114259c463"
+      },
+      {
+        "path": "packages/runtime/test/perception.test.ts",
+        "sha256": "4d1f904ce3c81b30d04609e36af31b5a4515ac5177b18452181e11aa6e1e770f"
+      },
+      {
+        "path": "packages/runtime/test/prepared-view.test.ts",
+        "sha256": "5bea2bff0db74d17e0003e8e1c4dc81a31960872f372576e46c4d7098e4b3355"
+      },
+      {
+        "path": "packages/runtime/test/visual-context.test.ts",
+        "sha256": "019794a1f244813bbe97bd59898d99c8b32eff83dba50cdbaf538e8086f09e49"
+      },
+      {
+        "path": "packages/storage-sqlite/src/database.ts",
+        "sha256": "8fa08ef0c0e4fdb1810fd509e77f6460a8775436eff5e8946e99cc1dd99ebf66"
+      },
+      {
+        "path": "packages/storage-sqlite/src/migrations/0101_visual_appearance.sql",
+        "sha256": "9c4913869ca3c36f35c2cd1ff41f11096dbeef599de2d8eccd70d6c0e3478325"
+      },
+      {
+        "path": "packages/storage-sqlite/src/visual-appearance.ts",
+        "sha256": "faa201c136d4a4c34aa1bb12fcbc9df87f4e57a366d68cf40c57b385f03db8b3"
+      },
+      {
+        "path": "packages/storage-sqlite/test/session-handoff.test.ts",
+        "sha256": "36841c1483a87b1b280364b985628b9e1a6032b40e90143bfea947e7b54882c2"
+      }
+    ],
+    "effectiveSpecification": {
+      "sourceRepository": "ggilchrest/lifestream-specs",
+      "revision": "b4157a8c19ee8b1671a5e253263519c4447fa966",
+      "artifacts": [
+        {
+          "path": "docs/09-real-time-performance.md",
+          "sha256": "836c1df3a80b9e6d02738edbc4b97c213a26d3fa9ca7e2dd5d8cf302bf6626ba"
+        },
+        {
+          "path": "docs/30-conversational-vision.md",
+          "sha256": "e5302919fdfb4842d713ce4ed344a44a52dcdb11b38185d2dee293406dedd6e8"
+        },
+        {
+          "path": "fixtures/requirement-traceability.json",
+          "sha256": "5c46c594fdf19319ce599e66b6b05066907de195eeed0787c69b5d74b0add22a"
+        },
+        {
+          "path": "roadmap/packets/LS-S088.json",
+          "sha256": "2e87027c4b056bd60495b1ea1c9ad1f174825f7ca22d9903eafc0a029f965f43"
+        }
+      ]
+    }
+  },
+  "priorQualification": {
+    "kind": "current-qualification",
+    "slice": "LS-S088",
+    "path": "implementation/evidence/LS-S088-qualification-december-10.json",
+    "sha256": "7f9d3ba0dbedccf5a4d6f4db84c370366bb8891dc8f5ec07b5540da846cc1346"
+  }
+}

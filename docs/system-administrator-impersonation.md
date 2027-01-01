@@ -8,6 +8,13 @@ system role in Settings → Users & roles → System administrators. Review the
 exact account and revision before confirming. An Assistant's Manage grant
 does not convey this role. A new sign-in always starts as the signed-in person.
 
+After a role change, Daily protects the old screen while it refreshes access.
+If the confirmation disappears, reopen **System administrators** and choose
+**Check current roles** before making another change. The new administrator
+can verify **Switch user** in the account menu after a fresh sign-in.
+**Administration history** identifies the original actor and the account
+whose role changed.
+
 On an already private personal desktop, open the account menu, choose Switch
 user, search, and choose Work privately as the intended person. The button
 confirms the current screen for this switch. It cannot open a locked screen,

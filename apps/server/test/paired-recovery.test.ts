@@ -7,12 +7,19 @@ import {DatabaseSync} from 'node:sqlite';
 import {snapshotCandidate,restoreCandidate} from '../src/admin/candidate-snapshot.ts';
 import {recoveryFixture} from './fixtures/paired-owner.ts';
 
-for(const plan of ['ordinary','delivery','combined'] as const)test('older '+plan+' pair restores with current safety and a single reminder result', {timeout:55000},async t=>{
+for(const plan of ['ordinary','delivery','combined','indexed'] as const)test('older '+plan+' pair restores with current safety and a single reminder result', {timeout:55000},async t=>{
  const f=await recoveryFixture(plan);t.after(()=>f.close());
- const restorePlan=plan==='combined'?{restorePlan:'message-reactions-combined/1' as const}:plan==='delivery'?{restorePlan:'conversation-delivery-objects/1' as const}:{};
+ const restorePlan=plan==='indexed'?{restorePlan:'conversation-delivery-objects/2' as const}:plan==='combined'?{restorePlan:'message-reactions-combined/1' as const}:plan==='delivery'?{restorePlan:'conversation-delivery-objects/1' as const}:{};
  const snapshot=join(f.root,'snapshot'),destination=join(f.root,'restored'),safety=join(f.root,'independent');
  const selection={paired:true,...restorePlan};
- if(plan==='delivery')assert.equal((await f.activity()).authorizedControllers,1);
+ const delivery=plan==='delivery'||plan==='indexed';
+ if(delivery){
+  assert.equal((await f.activity()).authorizedControllers,1);
+  const mismatch=join(f.root,'wrong-version');
+  const wrong=plan==='indexed'?'conversation-delivery-objects/1':'conversation-delivery-objects/2';
+  await assert.rejects(snapshotCandidate({paired:true,restorePlan:wrong,candidate:f.candidate,packages:f.packages,destination:mismatch}),/inventory/);
+  await assert.rejects(access(mismatch));
+ }
  const manifest=await snapshotCandidate({candidate:f.candidate,packages:f.packages,destination:snapshot,...selection});
  assert.ok(manifest.files.some(x=>x.path==='paired-state.json'));
  const original=join(snapshot,'data.sqlite');
@@ -28,10 +35,15 @@ for(const plan of ['ordinary','delivery','combined'] as const)test('older '+plan
   const {restorePlan:omitted,...missing}=recovery;
   await assert.rejects(restoreCandidate(missing));
  }
+ if(delivery){
+  const wrongPlan=plan==='indexed'?'conversation-delivery-objects/1':'conversation-delivery-objects/2';
+  await assert.rejects(restoreCandidate({...recovery,restorePlan:wrongPlan}));
+  await assert.rejects(access(destination));
+ }
  const receipt=await restoreCandidate(recovery);
  assert.equal(receipt.authority,'quarantined');assert.equal(receipt.operations?.reminders.completed,1);
  assert.equal(receipt.operations?.automaticResend,false);
- assert.equal(receipt.operations?.pendingObjects,plan==='delivery'?1:0);
+ assert.equal(receipt.operations?.pendingObjects,delivery?1:0);
  await f.stop();
  const result=await f.verify(destination);
  assert.equal(result.deliveries,0);
@@ -162,4 +174,18 @@ test('chat effects bind the turn owner, operation and terminal outcome, separate
    assert.notEqual(actionHistory(db),confirmed);db.exec('ROLLBACK');
   }
  }finally{db.close();}
+});
+
+test('an indexed backup refuses missing or substituted history indexes despite an intact migration ledger',async t=>{
+ const f=await recoveryFixture('indexed');
+ t.after(()=>f.close());
+ const destination=join(f.root,'damaged-history');
+ const options={paired:true,restorePlan:'conversation-delivery-objects/2' as const,
+  candidate:f.candidate,packages:f.packages,destination};
+ f.db.connection.exec('DROP INDEX experience_retained_summary');
+ await assert.rejects(snapshotCandidate(options),/history index/);
+ await assert.rejects(access(destination));
+ f.db.connection.exec('CREATE INDEX experience_retained_summary ON experience_lineage(scope_key)');
+ await assert.rejects(snapshotCandidate(options),/history index/);
+ await assert.rejects(access(destination));
 });

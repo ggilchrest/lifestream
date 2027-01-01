@@ -189,3 +189,22 @@ test('read-aloud uses one settlement count and a separate sample origin for ever
   assert.equal(chunk.timing.mode,'amplitude');
  }
 });
+
+test('a queued withdrawal before read-aloud starts cannot publish private text or audio',async()=>{
+ const f=fixture();
+ let valid=true;
+ f.tts.synthesize=async function*(request:any){
+  setImmediate(()=>setImmediate(()=>{valid=false;}));
+  yield {kind:'data',segmentId:request.segmentId,frame:f.frame(),mappingRevision:'map'};
+  yield {kind:'terminal',outcome:'succeeded',outputSamples:10,frameCount:1,mappingRevision:'map',degradedDimensions:[]};
+ };
+ try{
+  await assert.rejects(f.session.speakOutputOnly({...f.input,current:()=>valid}),/Audio lease or policy changed before emission/);
+  assert.equal(f.events.at(-1).event.payload.state,'interrupted');
+  await new Promise<void>(resolve=>setImmediate(()=>setImmediate(resolve)));
+  assert.equal(valid,false);
+  assert.equal(f.counts().begins,0);assert.equal(f.counts().emitted,0);
+  assert.equal(f.events.some(e=>e.type==='audio'||e.event?.payload.type==='textDelta'),false);
+  assert.equal(f.service.currentLease(f.sessionId),undefined);
+ }finally{f.session.close();}
+});

@@ -67,3 +67,44 @@ without a preference write. Text stays available. **Preview animations**
 uses the applied model's own state and gaze mappings. It discloses the idle
 fallback and reduced motion and never generates speech or changes a grant.
 A preview is temporary and can be stopped early.
+
+## Moving the avatar and choosing a loop
+
+Drag to turn or tilt the avatar. Use Shift-drag or the right mouse button
+to move it with the pointer. Use Shift and the arrow keys to pan without
+a mouse. Scroll to zoom and press Home to reset the view. A supported
+physics profile responds to how fast you move. Zoom and resizing do not
+create movement in the model.
+
+For an appearance with authored animation families, open **Appearance
+motion**. Choose an **Animation loop** and select **Play loop**. All parts
+play in their declared order and start again from the first part. **Animation
+time** covers the entire loop. **Use default loop** returns to the family
+containing the appearance's idle animation. Daily remembers your selection
+for this exact appearance and account on this device when local storage is
+available. Switching appearances cannot carry a loop into a different model.
+
+## Comparing soft-tissue motion on the web
+
+In Daily, open **Appearance settings** and find **Appearance motion**.
+Choose a named animation loop and start it. In **Physics solver**, switch
+between **Current** and **PlotPhysics (preview)**. The switch takes effect
+immediately and leaves the loop at the same time. Try a gentle pan, a faster
+pan and a turn in each mode.
+
+- **Current** is the default. Select it again to end the comparison.
+  A newly loaded appearance starts on Current. The preview choice is not
+  saved, sent to the server or shared with the iPhone.
+- **PlotPhysics (preview)** is for adult avatars with a compatible pair of
+  soft-tissue joints. The menu is disabled if the pair cannot be identified.
+  Hair and collision use the existing solver in both modes. Enable
+  **Soft-tissue movement** with a nonzero intensity and choose **Apply
+  physics** to see the difference. Reduce Motion still applies.
+- **Reset physics defaults** restores the current solver and default values.
+
+This comparison uses the [PlotPhysics browser implementation](https://github.com/NexRushVr/plotphysics/blob/0948178b16b4d61dc2e09fc5e6586bbfaa299b91/docs/index.html)
+and its default combined preset. It drives the pair from the animated
+torso and view motion. Lifestream caps the offset at 8 cm. The fit is fixed, with no measurement of the
+avatar, automatic garment detection or separate arm input. It does not
+install Unity or change the appearance files. See the [third-party
+notices](../THIRD_PARTY_NOTICES.md) for provenance and licensing.

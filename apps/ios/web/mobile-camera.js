@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {dragRotation} from '../../control-web/presentation-motion.js';
 
 export const defaultView=()=>({yaw:0,pitch:0,zoom:1,panX:0,panY:0});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -51,10 +52,10 @@ export function frameMobileCamera(camera,value,view,authored=false){
 
 // Pointer capture is confined to the canvas. Cancellation, replacement, a third
 // finger and lost capture end the gesture instead of reusing stale positions.
-export function installMobileGestures(canvas,{adjust,reset,active=()=>true,toggleFullscreen,exitFullscreen}){
+export function installMobileGestures(canvas,{adjust,reset,active=()=>true,toggleFullscreen,exitFullscreen,cancelTurn}){
  const points=new Map(),tapSlop=8,tapRadius=32,maxPressMs=250,maxIntervalMs=350;
  let single=null,taps=null;
- const cancel=()=>{points.clear();single=taps=null;};
+ const cancel=()=>{points.clear();single=taps=null;cancelTurn?.();};
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const geometry=()=>{
   if(points.size!==2)return null;
@@ -66,7 +67,7 @@ export function installMobileGestures(canvas,{adjust,reset,active=()=>true,toggl
    if(!active()||e.button!==0||points.size>=2||(!points.size&&e.isPrimary===false))return cancel();
    const point={x:e.clientX,y:e.clientY};
    // A pinch stays a pinch until both contacts lift, even if one trails off.
-   if(points.size)single=taps=null;
+   if(points.size){single=taps=null;cancelTurn?.();}
    else single={...point,start:e.timeStamp,type:e.pointerType,dragging:false};
    points.set(e.pointerId,point);
    try{canvas.setPointerCapture?.(e.pointerId);}catch{}
@@ -85,7 +86,7 @@ export function installMobileGestures(canvas,{adjust,reset,active=()=>true,toggl
     const from=single.dragging?old:single;
     if(!single.dragging&&distance(single,next)<=tapSlop)return;
     single.dragging=true;taps=null;
-    adjust({yaw:-(next.x-from.x)/200,pitch:(next.y-from.y)/200});
+    adjust(dragRotation(next.x-from.x,next.y-from.y,canvas),{drag:true});
    }
   },
   pointerup:e=>{

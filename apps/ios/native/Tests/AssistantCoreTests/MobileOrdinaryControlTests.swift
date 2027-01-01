@@ -44,6 +44,70 @@ final class MobileOrdinaryControlTests: XCTestCase {
             XCTAssertEqual(MobileOrdinaryControl.assessTerminal(response:try bytes(response),original:original),.applied)
         }
     }
+    func testRepeatingAStoredReceiptDoesNotRequireAnotherWriteButAChangedStatusDoes() throws {
+        final class Storage: HealthSnapshotStorage {
+            var data: Data?
+            var writes = 0
+            var locked = false
+            func read() throws -> Data? { data }
+            func replace(_ bytes: Data) throws {
+                writes += 1
+                if locked { throw CocoaError(.fileWriteNoPermission) }
+                data = bytes
+            }
+        }
+        let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try Data(contentsOf: ios.appendingPathComponent("test/mobile-ordinary-control-vectors.json"))
+        let document = try XCTUnwrap(JSONSerialization.jsonObject(with: source) as? [String: Any])
+        let fixtures = try XCTUnwrap(document["vectors"] as? [[String: Any]])
+        XCTAssertEqual(fixtures.count, 6)
+        func bytes(_ obj: Any) throws -> Data {
+            try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys, .withoutEscapingSlashes])
+        }
+        for fixture in fixtures {
+            let original = try bytes(XCTUnwrap(fixture["request"]))
+            var reply = try XCTUnwrap(fixture["response"] as? [String: Any])
+            let receipt = try MobileOrdinaryControl.terminalValue(response: bytes(reply), original: original)
+            let binding = HealthOutbox.CalendarNativeBinding(origin: "https://offline.invalid",
+                principal: receipt.original.principal, session: UUID(), endpoint: receipt.original.endpoint)
+            let disk = Storage()
+            let box = HealthOutbox(storage: disk)
+            try box.stageHealthControl(binding: binding, original: original)
+            try box.markHealthControlAttempted(binding: binding, original: original)
+            try box.settleHealthControl(binding: binding, terminal: receipt, reconciliation: true)
+            let saved = try XCTUnwrap(disk.data), writes = disk.writes
+            let reopened = HealthOutbox(storage: disk)
+            disk.locked = true
+            XCTAssertThrowsError(try reopened.settleHealthControl(binding: binding, terminal: receipt, reconciliation: false))
+            let foreign = HealthOutbox.CalendarNativeBinding(origin: "https://other.invalid",
+                principal: binding.principal, session: binding.session, endpoint: binding.endpoint)
+            XCTAssertThrowsError(try reopened.settleHealthControl(binding: foreign, terminal: receipt, reconciliation: true))
+            XCTAssertNoThrow(try reopened.settleHealthControl(binding: binding, terminal: receipt, reconciliation: true))
+            XCTAssertEqual(disk.writes, writes)
+            XCTAssertEqual(disk.data, saved)
+
+            // The stable operation identity deliberately excludes current policy.
+            // A changed current status must go through storage before publication.
+            var result = try XCTUnwrap(reply["result"] as? [String: Any])
+            var control = try XCTUnwrap(result["control"] as? [String: Any])
+            var outcome = try XCTUnwrap(control["result"] as? [String: Any])
+            outcome["current"] = try XCTUnwrap(fixture["changedCurrent"])
+            control["result"] = outcome
+            result["control"] = control
+            reply["result"] = result
+            let changed = try MobileOrdinaryControl.terminalValue(response: bytes(reply), original: original)
+            XCTAssertEqual(changed.identity, receipt.identity)
+            XCTAssertNotEqual(changed.currentness, receipt.currentness)
+            XCTAssertThrowsError(try reopened.settleHealthControl(binding: binding, terminal: changed, reconciliation: true))
+            XCTAssertEqual(disk.data, saved)
+            disk.locked = false
+            try reopened.settleHealthControl(binding: binding, terminal: changed, reconciliation: true)
+            XCTAssertEqual(disk.writes, writes + 2)
+            XCTAssertEqual(try HealthOutbox(storage: disk).healthControlLastTerminal(binding: binding)?.response, changed.response)
+        }
+    }
+
     func testFrozenProducerVectors() throws {
         let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: ios.appendingPathComponent("test/mobile-ordinary-control-vectors.json"))

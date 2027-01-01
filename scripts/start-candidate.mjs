@@ -12,14 +12,14 @@ import {candidateConfiguration,candidateInstallerToken,candidateObjects} from '.
 import {readRestoreQuarantine} from '../apps/server/src/admin/restore-quarantine.ts';
 import {fileURLToPath} from 'node:url';
 
-export const usage='node --experimental-transform-types scripts/start-candidate.mjs --directory OUTSIDE_GIT [--presentations PRIVATE_PACKAGE_DIRECTORY] [--profile ai5090|test | --config PRIVATE_JSON] [--port 43182] [--incident-review PRIVATE_CONFIG_JSON] [--urgent-conditions PRIVATE_CONFIG_JSON] [--objects PRIVATE_CONFIG_JSON|storage-only] [--telegram PRIVATE_CONFIG_JSON] [--reminders PRIVATE_BINDINGS_JSON] [--delivery conversation-delivery/1] [--history initializeEmpty|requireExisting]';
+export const usage='node --experimental-transform-types scripts/start-candidate.mjs --directory OUTSIDE_GIT [--presentations PRIVATE_PACKAGE_DIRECTORY] [--profile ai5090|test | --config PRIVATE_JSON] [--port 43182] [--incident-review PRIVATE_CONFIG_JSON] [--urgent-conditions PRIVATE_CONFIG_JSON] [--objects PRIVATE_CONFIG_JSON|storage-only] [--telegram PRIVATE_CONFIG_JSON] [--reminders PRIVATE_BINDINGS_JSON] [--delivery conversation-delivery/1] [--experience-history experience-history/1] [--history initializeEmpty|requireExisting]';
 
 // Composition can supply the documented desktop port without reimplementing
 // identity, authority, migrations or provider selection. Importing this
 // module starts no process, initializes no state and installs no handlers.
 export async function prepareCandidate(args,{desktop}={}){
  const values={};
- for(let i=0;i<args.length;i+=2){assert.ok(['--directory','--presentations','--profile','--config','--port','--incident-review','--urgent-conditions','--objects','--telegram','--reminders','--delivery','--history'].includes(args[i])&&args[i+1]&&!args[i+1].startsWith('--')&&values[args[i]]===undefined,'Unknown, duplicate or incomplete option');values[args[i]]=args[i+1];}
+ for(let i=0;i<args.length;i+=2){assert.ok(['--directory','--presentations','--profile','--config','--port','--incident-review','--urgent-conditions','--objects','--telegram','--reminders','--delivery','--experience-history','--history'].includes(args[i])&&args[i+1]&&!args[i+1].startsWith('--')&&values[args[i]]===undefined,'Unknown, duplicate or incomplete option');values[args[i]]=args[i+1];}
  assert.ok(values['--directory'],'An operator-local state directory is required');
  if(desktop!==undefined)assert.ok(desktop&&typeof desktop.hosts==='function'&&typeof desktop.trustedProxy==='function',
   'An explicit desktop provider and edge are required');
@@ -28,6 +28,14 @@ export async function prepareCandidate(args,{desktop}={}){
  const history=values['--history'],delivery=values['--delivery'];
  assert.ok(history===undefined||['initializeEmpty','requireExisting'].includes(history),'Invalid history selection');
  assert.ok(delivery===undefined||delivery==='conversation-delivery/1','Invalid conversation delivery plan');
+ const experienceHistory=values['--experience-history'];
+ if(experienceHistory!==undefined){
+  assert.equal(experienceHistory,'experience-history/1','Invalid experience history plan');
+  // Only the combination with a matching paired restore reader can opt
+  // in through this launcher. Do not infer delivery or an object provider.
+  assert.ok(delivery&&values['--objects'],
+   'Indexed history requires conversation delivery and an explicit object storage selection');
+ }
  const config=await candidateConfiguration({profile:values['--profile'],configurationPath:values['--config']});
  const objectSelection=await candidateObjects(values['--objects'],config.profile);
  const directory=resolve(values['--directory']);await mkdir(directory,{recursive:true,mode:0o700});const canonical=await realpath(directory);
@@ -61,10 +69,11 @@ export async function prepareCandidate(args,{desktop}={}){
  const app=createLifestreamServer({
   ...(desktop?{desktop}:{}),
   ...(delivery?{conversationDeliverySchemaPlan:delivery}:{}),
+  ...(experienceHistory?{experienceHistorySchemaPlan:experienceHistory}:{}),
   ...(history?{historyStateRoot:canonical,historyRetention:{mode:'localUserConsent',retention:'untilDeletion',journalInitialization:history}}:{}),
   ...objectSelection,...reminders,...(telegram?{telegram}:{}),sessionEnvironmentId:candidate.sessionEnvironmentId,...(incidentReview?{incidentReview}:{}),...(urgentConditions?{urgentConditions}:{}),config,audiencePrivacy:{},host:'127.0.0.1',port,localAuth:{stateDirectory:join(canonical,'safety'),installerToken:await candidateInstallerToken(canonical)},...(values['--presentations']?{presentationPackages:{directory:await realpath(values['--presentations'])}}:{})
  });
- return {app,describe:()=>({url:`http://127.0.0.1:${app.address().port}/control/#conversation`,profile,fixture:profile==='test',telegram:{configured:!!telegram,enabled:telegram?.enabled()??false,alertsConfigured:!!telegram?.localAlerts},stateDirectory:canonical,installerTokenFile:tokenFile,startupMode:app.health.acceptingInteractions?'ready':'administrationOnly',...(app.health.acceptingInteractions?{}:{notice:'Required selected providers are unavailable. Authenticated administration remains available; conversation is unavailable and no fallback was selected.'}),health:app.health})};
+ return {app,describe:()=>({url:`http://127.0.0.1:${app.address().port}/control/#conversation`,profile,fixture:profile==='test',...(experienceHistory?{restorePlan:'conversation-delivery-objects/2'}:{}),telegram:{configured:!!telegram,enabled:telegram?.enabled()??false,alertsConfigured:!!telegram?.localAlerts},stateDirectory:canonical,installerTokenFile:tokenFile,startupMode:app.health.acceptingInteractions?'ready':'administrationOnly',...(app.health.acceptingInteractions?{}:{notice:'Required selected providers are unavailable. Authenticated administration remains available; conversation is unavailable and no fallback was selected.'}),health:app.health})};
 }
 
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){

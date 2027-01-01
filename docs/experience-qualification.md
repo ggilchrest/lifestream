@@ -47,3 +47,48 @@ Compare disabled, warm, writer-loaded and reopened sessions separately.
 Report a missing choice with its recorded reason, including contention,
 revision change or deadline. Keep the number of successful background
 writes with each run. A low percentile alone can hide a lost choice.
+
+## Large histories and cold starts
+
+A relationship can accumulate years of configuration edits. The selection
+path needs to check every retained summary for a withdrawn source, even
+when the summary is older than the 128 entries displayed in administration.
+The visible list now limits the database query. Reconciliation separately
+visits nonempty summaries and retains the original case-sensitive identity
+comparison. Corrections, full withdrawal and rollback continue to operate
+on the complete history.
+
+For a fresh, disposable comparison run the following from the Lifestream
+checkout. The script creates the database twice from one closed synthetic
+copy for each history size. It alternates 200 fresh connections per variant
+with 100, 1,000 and 10,000 configuration changes, two retained sources and
+two choices. It reports every omitted result. Installation, connection
+startup and the first selection have separate timers. The operating
+system can retain its page cache. No provider runs.
+
+```sh
+pnpm build
+node --experimental-transform-types scripts/measure-experience-history.mjs
+node --experimental-transform-types --test packages/storage-sqlite/test/experience-history-index.test.ts
+```
+
+The indexed variant must select the expected topic on all attempts, stay
+within 5 ms median and 10 ms p95 and retain the 10 ms omission deadline.
+A delayed lookup remains a miss even if later attempts succeed.
+
+### Compatibility
+
+The authenticated host can explicitly select
+`experienceHistorySchemaPlan: 'experience-history/1'`. This appends migration
+103, with a partial index on the scope of records with a nonempty summary
+and a second index for ordering the review page. Neither index stores summary
+text. Selection leaves learning disabled until the relationship owner opts in.
+No existing profile gains the migration automatically.
+
+Use a separate copy for rehearsal. Record the exact migration list and
+verify the same application data before and after reopening it. A reader
+without migration 103 must refuse the upgraded copy. Keep a compatible
+reader for rollback. The [paired recovery guide](candidate-recovery.md) lists the exact
+version 2 plan for the integrated delivery and object inventory with
+these indexes. Other storage combinations still require their own
+qualified reader.

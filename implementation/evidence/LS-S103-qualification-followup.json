@@ -1,0 +1,3675 @@
+{
+  "slice": "LS-S103",
+  "caseIds": [
+    "LS-TEST-222",
+    "LS-TEST-223",
+    "LS-TEST-224"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "Local software follow-up only. The integrated release and Human review remain open.",
+  "collectedAt": "2026-12-29T21:40:30+00:00",
+  "revision": "71aa9c0780c4fe321be5e5bcc7de3e8a9c184fb8",
+  "specificationRevision": "1af7d0a85b28f988fa047daa53fb272a17a4aa0a",
+  "compositionRevision": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+  "worldRevision": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+  "worldSpecificationRevision": "660ebf579b070abe89d232470fd0d95987594d0f",
+  "method": "The captures used isolated accounts, synthetic application data and simulated device inputs. Test groups overlap. A retained test was counted only if its own named checks passed.",
+  "componentReceipts": {
+    "implementation/evidence/LS-S024-room-timing.json": {
+      "revision": "71f8090600e4a1fe0cfa8d3679e5a4f8715af204",
+      "sha256": "2a172b16a0755e7321d031b73655cf134dcf11fb42fa39b88d8b19e252b8a151"
+    },
+    "implementation/evidence/LS-S036-indexed-restore.json": {
+      "revision": "bfb7b13fc3091d7b9f5e0c52c64d1b9eb554a039",
+      "sha256": "36692d1d5ab880bf42d7a0e919d2641b7bee2a178d658c47821a09eb2934bd83"
+    },
+    "implementation/evidence/LS-S066-joined-display.json": {
+      "revision": "c2fede492d728290cd28ac553aeab61ed34a2c06",
+      "sha256": "bbc1ebefc92612ba371d672eb4b16513bbb61539782a8e2e0e62ec93c4cd05e2"
+    },
+    "implementation/evidence/LS-S066-matched-health.json": {
+      "revision": "c2fede492d728290cd28ac553aeab61ed34a2c06",
+      "sha256": "f1c591be32500435b492d140f8c628ea5b02e49f4d178b5aae67841640c3772d"
+    },
+    "implementation/evidence/LS-S086-selection-history.json": {
+      "revision": "ec0dee8fc912dae14e6b2c3974f995dce90da4d5",
+      "sha256": "63cbec649cdce26fb56c450fa27e57311989c9bc2cc119465935419d14be88fc"
+    }
+  },
+  "application": {
+    "localLauncher": {
+      "revision": "085202e87c8fb070430c7af4f8b86b55b7607e79",
+      "command": "node --experimental-transform-types --test --test-concurrency=1 scripts/candidate-{desktop,configuration,manifest}.test.mjs",
+      "passed": 9,
+      "logSHA256": "14826969da2935c44775e936a7d7e2c0852313abcf3ffca889b2c6f5d4170d1a",
+      "observed": "The optional indexes are off by default and need the matching delivery, object storage and recovery plan. The indexed launcher reports the version 2 paired reader."
+    },
+    "historicalJournal": {
+      "revision": "e2de8b26470339eddedd7bf5138fe8cd6ea1c2ec",
+      "passed": 30,
+      "skipped": 0,
+      "logDigest": "7123a220b3d957dbc0e19d44637d87b1f3b98b0381d8c4c0a3697bdb93ee23e7",
+      "scope": "Two historical refusal tests included. Rejected new consent records on the independently identified earlier reader, with no database or journal mutation. The full group includes mismatch checks."
+    },
+    "speechInput": {
+      "revision": "af8954d3a19567ff851ae2d4e3848ba249f255b4",
+      "checks": [
+        {
+          "id": "voice-red",
+          "finished": "2026-12-29T19:14:23+00:00",
+          "tests": 3,
+          "pass": 0,
+          "fail": 3,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "digest": "901b59184eb3750e3a160df689827f3123ec652cd310c48f2c8660f2776e6664"
+        },
+        {
+          "id": "voice-green",
+          "finished": "2026-12-29T19:14:55+00:00",
+          "tests": 3,
+          "pass": 3,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "digest": "faa310c7cb712bcc5fa40068e8e25cd79bff4ee0cf29c084bf8fe237506bf920"
+        },
+        {
+          "id": "voice-history",
+          "finished": "2026-12-29T19:16:31+00:00",
+          "tests": 80,
+          "pass": 80,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "digest": "2f2f96028388b6bf777201cf848b960a7ac4c856ea743762732f354308e262f1"
+        },
+        {
+          "id": "voice-wide1",
+          "finished": "2026-12-29T19:16:35+00:00",
+          "tests": 114,
+          "pass": 111,
+          "fail": 3,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "digest": "5f0905676643ff949827b1dac51d5ea375308a60c6a01b35200067a1f81a3bd6"
+        },
+        {
+          "id": "voice-wide2",
+          "finished": "2026-12-29T19:18:14+00:00",
+          "tests": 114,
+          "pass": 114,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "digest": "5d093dc6938db1d933ee3994c478b06a9dd71874fe983713502c77d1a9c8afd1"
+        }
+      ],
+      "observed": "Cancellation after an initial frame stopped the rest of a ready input queue. The original three cases consumed the entire queue. The wider tests now wait for real recognition completion or synthesis entry before checking downstream outcomes. Both streaming modes retained all samples on uninterrupted input."
+    },
+    "firstRegression": {
+      "revision": "085202e87c8fb070430c7af4f8b86b55b7607e79",
+      "groups": 18,
+      "executions": 1677,
+      "skipped": 0
+    },
+    "afterDisplayChanges": {
+      "revision": "c2fede492d728290cd28ac553aeab61ed34a2c06",
+      "executions": 1161,
+      "records": {
+        "build": {
+          "passes": null,
+          "logSHA256": "e412f9eadfed8eaa582c45eeb4662935b08a87dd408cefacdc38d0c5e517ab55"
+        },
+        "roster": {
+          "passes": null,
+          "logSHA256": "f6329cf7d3b570e99b443b903dbeae7dbed4a2784d2a48095a73e9277fa96674"
+        },
+        "lint": {
+          "passes": null,
+          "logSHA256": "c5271ad150901dfabf75e94b5774097ec60c84317c9dab6a00ec26d85b55e954"
+        },
+        "s052": {
+          "passes": 133,
+          "logSHA256": "af5a80686c3a181bcb762d044771b6f3e604f604e87e04d8b4e5fc87d13c3942"
+        },
+        "s071": {
+          "passes": 147,
+          "logSHA256": "5c72d49aa987988b7c7d9d8804a4e40d3aa75affa20ef5a43e6dee57e25f2d4d"
+        },
+        "outage": {
+          "passes": 49,
+          "logSHA256": "d03e746fec5cb561d121404f699e95f52375fa4f9d2befec1f1c936d91823e34"
+        },
+        "current": {
+          "passes": 356,
+          "logSHA256": "f94c8530ad61cba3a84ff6965ba95dcc7a81ee598efb0adeef3490c56fda96de"
+        },
+        "controller": {
+          "passes": 301,
+          "logSHA256": "ae33dc2fc5b7cc2632183fbeb32ce65c8dcaaef149b9c6e412f25ed04a4d99c6"
+        },
+        "camera-repeat": {
+          "passes": 167,
+          "logSHA256": "f0fb506026e88f2b43e9441d5ec1a401186cf4032deb12caae9ccd8920f425c5"
+        },
+        "daily-repeat": {
+          "passes": 8,
+          "logSHA256": "c2582cad04854d878d67ea96da33526c291c92363019ce126c78f5233c880357"
+        }
+      }
+    }
+  },
+  "mobile": {
+    "revision": "c2fede492d728290cd28ac553aeab61ed34a2c06",
+    "tools": "Xcode 27.0\nBuild version 27A266a\nApple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)\nTarget: arm64-apple-macosx27.2.0",
+    "commands": [
+      "pnpm install --offline --ignore-scripts --frozen-lockfile",
+      "pnpm build",
+      "npm --prefix apps/ios ci --offline --ignore-scripts --no-audit --no-fund",
+      "npm --offline --prefix apps/ios run sync",
+      "npm --prefix apps/ios run test:native -- --jobs 2",
+      "npm --prefix apps/ios run test:current"
+    ],
+    "nativeXCTest": {
+      "passed": 437,
+      "logSHA256": "f9337dece113607c37a7daeaa32988bd45885daa28c3104eb26afed831e4196e"
+    },
+    "suite": {
+      "tests": 304,
+      "pass": 289,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 15,
+      "todo": 0
+    },
+    "suiteLogSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf",
+    "retained": {
+      "acrossSuite": 7,
+      "separately": 7,
+      "open": 8,
+      "readOnlySnapshotChecks": 749,
+      "checks": [
+        {
+          "title": "Draft producer canonical vectors match native Foundation on macOS",
+          "file": "mobile-control-canonical.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Current Swift consumer replays pinned synthetic control capture without clearing",
+          "file": "mobile-control-captured-current.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Injected host assesses previously captured backend responses without clearing",
+          "file": "mobile-control-captured-host.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Injected source-only host keeps restrictions and unresolved originals",
+          "file": "mobile-control-host-fixture.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Sealed contract original requests and protected custody",
+          "file": "mobile-control-original.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Captured backend owner inventory exposes inconsistent bound lifecycle",
+          "file": "mobile-health-inventory-captured.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Captured Swift-to-server-to-Swift replay preserves scoped durable outcomes",
+          "file": "mobile-health-joined.test.mjs",
+          "coveredIn": "npm --prefix apps/ios run test:current",
+          "logSHA256": "3254982c96b1acb133a149662dbeb4c8d4096a939482341d34fefa23257eabcf"
+        },
+        {
+          "title": "Calendar source bootstrap, metadata, bounded settings, composition and concrete custody with fake ports",
+          "file": "native-calendar-selection.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "aa1d42b106267faaa4ee871543f7ae98b841c5741ab6a20ae43cb45a07508221",
+          "calendarSteps": 79
+        },
+        {
+          "title": "Actual prior readers refuse new consent semantics and latest compiled disabled recovery reads them without writes",
+          "file": "native-calendar-source-consent.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "627ea5c69662d0f8a84b75ac3e4bc454879de65b29f8ea6282f8aa5ce9c91e6e",
+          "originalSnapshots": 101,
+          "writes": 0
+        },
+        {
+          "title": "Configured settings retain the existing codec for genuine prior1cb0 and current disabled readers",
+          "file": "native-health-configured-settings.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "61d560390c70e120fccdb885a75d0583161a5c1ec222912e1ef83056c623e374",
+          "intactInputs": 339,
+          "originalSnapshots": 306,
+          "writes": 0
+        },
+        {
+          "title": "Observation uses the unchanged codec with genuine priorf98b and current disabled readers",
+          "file": "native-health-observation.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "536577c74c18a6ee0b26175c1d22a789af6f8438b2b507a545aae3618c7ad6e4",
+          "intactInputs": 141,
+          "originalSnapshots": 103,
+          "writes": 0
+        },
+        {
+          "title": "Prior real codecs refuse /4 before saving and latest disabled codec reads all new snapshots",
+          "file": "native-health-remote-control.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "0d8c2301b85113b641806b1492596658853fe23fa3b715bf62d1bc229fd3ab1d",
+          "intactInputs": 31,
+          "originalSnapshots": 31,
+          "writes": 0
+        },
+        {
+          "title": "Genuine prior codecs refuse version5 before writing while current disabled codec reads it",
+          "file": "native-health-saved-recovery.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "1ef9f8ce04b65fb726948cd44579a1b4689e6c95e7c31089c0e753750f0aa212",
+          "intactInputs": 260,
+          "originalSnapshots": 121,
+          "writes": 0
+        },
+        {
+          "title": "Prior actual readers refuse Health extension before writes and latest disabled recovery reads it inertly",
+          "file": "native-health-source-consent.test.mjs",
+          "coveredIn": "separate check on the same public source",
+          "logSHA256": "9ac685fe05286867859d37a7be85d88472f682ada67ce57aba33a453c12adec9",
+          "intactInputs": 87,
+          "originalSnapshots": 87,
+          "writes": 0
+        }
+      ],
+      "remaining": [
+        "Actual normal and compiled disabled launch composition with fake lowest ports",
+        "Native source consent uses one original store and survives actual Native process exits against frozen production",
+        "Configured Health settings actual original local→server edit→explicit local return uses one Root/store/SDK",
+        "Existing remote Health setup uses original app owners with actual producer and fake device ports",
+        "Typed in-process observations use original local commit and separately eligible actual delivery",
+        "First remote Health settings use exact durable original on actual non-listening producer",
+        "Saved selections recover only after original-owner retirement and fresh actual authority",
+        "Native Health source consent preserves original custody through actual handler and Native process exits"
+      ]
+    },
+    "builds": {
+      "version": "0.1.0",
+      "build": "1",
+      "scope": "Device build unsigned. Ad hoc simulator only. Nothing installed.",
+      "webSHA256": "bc483063225481c8aa0c297f379214f18bf2a4778e55c90d7e7777dabaa40cb2",
+      "rendererSHA256": "0058f5a718b4296ff252afb0d711c902d2d7ab59a15cbe783b1d9a81a67fb3b2",
+      "catalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+      "clipSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+      "verification": "Before compilation and in both extracted products, four test appearances, three declared clips and six directed transitions passed. Rejected controls after graphics loss. No page errors, relevant asset warnings or outside requests. Additional graphics readback warnings recorded separately.",
+      "reports": [
+        {
+          "stage": "package",
+          "logSHA256": "2fbdea131a4524b3663d60eebeac129217100d516229c66f5280f153ef4322d1",
+          "browser": "159.0.8154.113",
+          "readbackWarnings": 4
+        },
+        {
+          "stage": "device",
+          "logSHA256": "1a20d6f4c9745d7466b0caf1a754b4623778cbdea15f0561973bfa5fd8f262ff",
+          "browser": "159.0.8154.113",
+          "readbackWarnings": 4
+        },
+        {
+          "stage": "sim",
+          "logSHA256": "c2304331dccef471f4ac93bc7c221542d3b9c46f34f04ebba4763772a1431033",
+          "browser": "159.0.8154.113",
+          "readbackWarnings": 4
+        }
+      ]
+    }
+  },
+  "outstanding": [
+    "Prior real-model results and Human reviews stay at their original revisions. Fixtures cannot establish the current selected service or independent quality review.",
+    "Native Safari and Windows browsers, assistive technology, installed phone update, physical display and sound, permission and notification handling, field devices, backup destination, key custody and release approval are separate.",
+    "Default desktop sound and picture timing still missed a requirement in the opening sustained trials. The latest test run and independent foreground controls must be assessed before selecting a host profile.",
+    "No provider, live camera, deployment, training, account, device, sharing or production state was changed."
+  ],
+  "dailyDecember30": {
+    "at": "2026-12-30T08:24:37+00:00",
+    "revision": "2be24d7334306ce6fc1af610e5d04107535c68be",
+    "spec": "7699c3b223443ce5a5e09d227f9b1b5d959da450",
+    "checks": "Run pnpm typecheck, pnpm lint, pnpm build and node scripts/ci-application.mjs verify. Set PLAYWRIGHT_MODULE to a local installation and DESKTOP_TEST_ENGINE to chromium or webkit. Use node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/desktop-journeys.test.mjs. Daily used temporary accounts, a synthetic reply and a loopback test service.",
+    "scope": "UI-02-C, UI-03 and UI-13-A. Tests overlap. No live service, physical device, release or Human acceptance.",
+    "search": {
+      "revision": "d491e80e359b24e439f210c2d04c6b5f360e8c3d",
+      "before": 8,
+      "after": 18,
+      "trials": 18,
+      "observed": "Closing search lost focus in 10 of 18 checks. Chrome 159 and WebKit 26.4 passed all 18 after the correction. Escape and Close also returned focus to Search on installed Safari 27.2. Selecting the saved reply focused the reply.",
+      "digest": "e66a1fd51bc7858ac4d85248bb9478101a84c37c07d2051f7783a8bc9ac8060f"
+    },
+    "disconnection": {
+      "revision": "809b51f14a7c799fd3019ed2969f32b8af9a3839",
+      "prior": "A service interruption could outlast automatic retries without an online event. The previous action was in the account dialog. The original long attempt required test process cleanup after the protected result was recorded.",
+      "result": "A 36-second service interruption hid both rows and the unsent draft. Reconnect rechecked authority and restored both rows and only the original draft. A held, failed request and duplicate key press produced one check. Manual privacy protection remained in place.",
+      "after": {
+        "Chrome 159 at 320 pixels": "0bbf17acb3588d8fdc7ddc468e90b30973baf9887a4d587bdffa5ecac97c8474",
+        "WebKit 26.4 at 1440 pixels": "58c7a9cee71f0005c251286ad0540b456c0554e745954f52136d05eba1f61fb9"
+      },
+      "chromium": {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "7f5a09115a804b96b17ccf3d48cfe0a0b9c0cd6df3f308284345175ad38caab0"
+      },
+      "webkit": {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "3cb1399740f49cb46f1139b58b61b01a262b434813b72933879770499b499e30"
+      },
+      "accounts": {
+        "passed": 67,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "c16788a4c65b45d14ef1c1e547e51f211547e593f52cd2a58f4a20be0876d1a5"
+      }
+    },
+    "firstMessage": {
+      "revision": "ff92e6f6d1b01303f4a7c7dbd89f789d3f285642",
+      "observed": "First chat selection used to disable the focused input and strand focus on the document. An early attempt failed before the privacy check had completed. Chrome, WebKit and the installed Safari 27.2 kept typing focus after the verified selection. Shift+Enter left the next two lines unsent. A deliberate focus change during a held selection did not return to the composer in either automated engine.",
+      "chromium": {
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "42931e9928227b9ca1b3e6feb39cd97f6c27cffa01e6e2852d625dc884c16813"
+      },
+      "webkit": {
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "8e051769020c7cd89fb5ac9f272f4ef07a43ee8e0f957dd797846a2a7f6b2653"
+      },
+      "wider": {
+        "passed": 118,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "19322b3ad9598efdc61839e689dc13d7d9ce6316ac968263aa202861d0242784"
+      }
+    },
+    "protectedIdentity": {
+      "beforeRevision": "ff92e6f6d1b01303f4a7c7dbd89f789d3f285642",
+      "revision": "2be24d7334306ce6fc1af610e5d04107535c68be",
+      "before": [
+        {
+          "protected": false,
+          "width": 1440,
+          "theme": "light",
+          "checksPassed": 29,
+          "violations": [],
+          "navigationContrast": [
+            5.853,
+            5.853
+          ],
+          "overflow": false
+        },
+        {
+          "protected": false,
+          "width": 1440,
+          "theme": "dark",
+          "checksPassed": 29,
+          "violations": [],
+          "navigationContrast": [
+            8.535,
+            8.535
+          ],
+          "overflow": false
+        },
+        {
+          "protected": false,
+          "width": 320,
+          "theme": "light",
+          "checksPassed": 22,
+          "violations": [],
+          "navigationContrast": [],
+          "overflow": false
+        },
+        {
+          "protected": false,
+          "width": 320,
+          "theme": "dark",
+          "checksPassed": 22,
+          "violations": [],
+          "navigationContrast": [],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 1440,
+          "theme": "light",
+          "checksPassed": 28,
+          "violations": [
+            [
+              "button-name",
+              [
+                "#choose-assistant"
+              ]
+            ]
+          ],
+          "navigationContrast": [
+            5.853,
+            5.853
+          ],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 1440,
+          "theme": "dark",
+          "checksPassed": 28,
+          "violations": [
+            [
+              "button-name",
+              [
+                "#choose-assistant"
+              ]
+            ]
+          ],
+          "navigationContrast": [
+            8.535,
+            8.535
+          ],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 320,
+          "theme": "light",
+          "checksPassed": 24,
+          "violations": [
+            [
+              "button-name",
+              [
+                "#choose-assistant"
+              ]
+            ]
+          ],
+          "navigationContrast": [],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 320,
+          "theme": "dark",
+          "checksPassed": 24,
+          "violations": [
+            [
+              "button-name",
+              [
+                "#choose-assistant"
+              ]
+            ]
+          ],
+          "navigationContrast": [],
+          "overflow": false
+        }
+      ],
+      "after": [
+        {
+          "protected": false,
+          "width": 1440,
+          "theme": "light",
+          "checksPassed": 29,
+          "violations": [],
+          "navigationContrast": [
+            5.853,
+            5.853
+          ],
+          "overflow": false
+        },
+        {
+          "protected": false,
+          "width": 1440,
+          "theme": "dark",
+          "checksPassed": 29,
+          "violations": [],
+          "navigationContrast": [
+            8.535,
+            8.535
+          ],
+          "overflow": false
+        },
+        {
+          "protected": false,
+          "width": 320,
+          "theme": "light",
+          "checksPassed": 22,
+          "violations": [],
+          "navigationContrast": [],
+          "overflow": false
+        },
+        {
+          "protected": false,
+          "width": 320,
+          "theme": "dark",
+          "checksPassed": 22,
+          "violations": [],
+          "navigationContrast": [],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 1440,
+          "theme": "light",
+          "checksPassed": 28,
+          "violations": [],
+          "navigationContrast": [
+            5.853,
+            5.853
+          ],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 1440,
+          "theme": "dark",
+          "checksPassed": 28,
+          "violations": [],
+          "navigationContrast": [
+            8.535,
+            8.535
+          ],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 320,
+          "theme": "light",
+          "checksPassed": 24,
+          "violations": [],
+          "navigationContrast": [],
+          "overflow": false
+        },
+        {
+          "protected": true,
+          "width": 320,
+          "theme": "dark",
+          "checksPassed": 24,
+          "violations": [],
+          "navigationContrast": [],
+          "overflow": false
+        }
+      ],
+      "method": "Local Chrome 159 with axe-core 4.14.0 WCAG A/AA tags. The scanner left two navigation glyphs unscored. Their foreground and solid background sRGB values yielded the separately recorded contrast ratios. The user should still inspect the symbols and screen-reader navigation.",
+      "original": {
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "logSHA256": "dbe5989e4b93720ac1e9caa6625cde968bed12c362ec33a3f3ed57d8c40b1670"
+      },
+      "chromium": {
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "c46a16007b21e4946b19935a68d809ea12731dd6d67ccb4dc482de3777b6c08f"
+      },
+      "webkit": {
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "faf3fdc573a9129d6f88d35dc253103a2530a78f1690cba28566cd89c9c7afdd"
+      },
+      "wider": {
+        "passed": 30,
+        "failed": 0,
+        "skipped": 0,
+        "logSHA256": "9366b21447866e3ffe645e16def497c760ba322b371100aea71d6c528934cca6"
+      }
+    }
+  },
+  "phoneSpeechTiming": {
+    "revision": "acddf8ecbcf52cbc143af008365a8de5bd027cb9",
+    "original": {
+      "revision": "4e525a515fa620e36b674fac446936998421c0a2",
+      "manifestSHA256": "ac65299ea9a108587c77b39801b395b5c8c3a833faf5502989cbd602e4ed1c86",
+      "files": 77,
+      "failures": {
+        "apps/server/test/personal-phone-authenticated-session.test.mjs": 1,
+        "apps/server/test/personal-phone-composition.test.mjs": 5
+      },
+      "counts": {
+        "tests": 699,
+        "passed": 693,
+        "failed": 6,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0
+      }
+    },
+    "method": "For lock, permission withdrawal, authenticated application withdrawal, sign-out, authentication clock invalidation and endpoint withdrawal, delay the first and then the second packet at the provider. Release the packet despite cancellation. Test the unchanged-authority controls too. No changes to runtime permission or output behavior.",
+    "observed": "12 withdrawal checks suppressed the held output and could not report successful speech. Both positive controls received the packet and the subsequent segment. All 24 focused checks passed.",
+    "focused": {
+      "tests": 24,
+      "pass": 24,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "digest": "9cfbf97886ea8cc7b20c658158fa4912a61ca9d294e17ac7bf337e1014381c6e"
+    },
+    "wider": {
+      "tests": 228,
+      "pass": 228,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "digest": "284aa7b0dbf004bed3464f399279f0472a6315c325b66c870548ab04e12d1978"
+    },
+    "exclusions": "No actual microphone or audible playback. Listener judgment, OS audio routes and physical hardware remain separate.",
+    "changed": [
+      "apps/server/test/fixtures/personal-phone-host.mjs",
+      "apps/server/test/personal-phone-authenticated-session.test.mjs",
+      "apps/server/test/personal-phone-composition.test.mjs",
+      "docs/unified-desktop-acceptance.md"
+    ],
+    "diagnostic": "In six traced runs, the server emitted one packet before it received the change. The client reported it after the text-only counter sample. All six repeated with the first packet held until the change. No packet was sent after access changed in either set. These are loopback observations.",
+    "commands": [
+      "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/server/test/personal-phone-{authenticated-session,composition}.test.mjs",
+      "pnpm typecheck && pnpm lint && pnpm build && node scripts/ci-application.mjs verify",
+      "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/server/test/{calendar-settings-control,audio,pcm-pacer,audio-output,preview-speech}.test.ts apps/server/test/{personal-phone-authenticated-session,personal-phone-composition,conversation-reopen-context,desktop-audience-http,list-voice-authority,audio-continuation-http,canonical-audio-history-http,audio-history-lifecycle}.test.mjs"
+    ]
+  },
+  "visibleDesktopAndRestore": {
+    "runId": "LS-S103-20261230-MAC-WINDOW",
+    "revisions": {
+      "composition": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+      "lifestream": "8fa675d7ace286423e303007e285c0ef566afac3",
+      "lifestreamSpecs": "b7b5dbfadc1bdf5dd70f5193de7059aec58221c7",
+      "pwce": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "clock": "UTC",
+    "scope": "Separate local software verification. No provider, OS permission, user installation, deployment, launch default, good-standing record or supported release has been changed. Commands can overlap.",
+    "applicationChange": "Opt-in visible test windows for the three real fullscreen paths. Each focuses the active page and original fullscreen button before sending a trusted click. The denial path verifies both names, Escape and Return to my account in 320 CSS pixels. No product runtime or permission change.",
+    "earlierAttempts": "Two native fullscreen assertions timed out in headless Chrome. A first visible Chrome 159 run without explicit page focus also missed the assertions. Focused exploratory copies entered and exited fullscreen in both versions. Earlier results remain separate. The actual application also kept the two names and return control available after a real browser denial.",
+    "firstVisibleFailureLogSHA256": "e600864be6dc4dd715cc8d9735cc4b953c4548ebeb116ba0780082ff6f578549",
+    "execution": "The first full Chrome 159 pass exercised the pending test files from 93b3d3900d61da2db41f13b3d3cada175bb71c48. All three test file hashes matched the committed version. The remaining executions ran after commit.",
+    "image": "sha256:1976f9fb886662e97718f3abfd0b8abe210f7fcb165f2ccb51b76b099bb031c8",
+    "setup": "Fresh profiles and generated users. PLAYWRIGHT_MODULE, DESKTOP_QUALIFICATION_MODULE, DESKTOP_QUALIFICATION_IMAGE and DAILY_AXE_SOURCE point to local test inputs. See docs/unified-desktop-acceptance.md. The initial status and browser tests are not physical device tests.",
+    "commands": {
+      "live": "DESKTOP_FULLSCREEN_WINDOW=1 node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 --test-name-pattern='real native viewer over|real fullscreen keeps|administrator uses the account|denied fullscreen keeps' apps/daily-web/test/{desktop-activity-browser,desktop-session-browser}.test.mjs",
+      "access": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 apps/daily-web/test/{desktop-activity-browser,desktop-shell-browser,chat-timeline}.test.mjs",
+      "zoom": "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=1 scripts/desktop-client-matrix.test.mjs"
+    },
+    "modes": "Chrome 159 as installed, Chrome for Testing 158 via DESKTOP_BROWSER_PATH and WebKit via DESKTOP_TEST_ENGINE. Visible real fullscreen for the two Chrome versions. WebKit uses its headless engine. The 400% zoom case uses DESKTOP_ZOOM_TEST_BINARY pointing to the 158 test binary.",
+    "results": {
+      "live": [
+        {
+          "engine": "chromium 159.0.8154.113",
+          "start": "2026-12-30T11:22:16Z",
+          "end": "2026-12-30T11:24:20Z",
+          "counts": {
+            "tests": 4,
+            "pass": 4,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "4b78ae2604e53f7fc8043167f566b7085dee8b63a339f280f7f04fe9a2c55727"
+        },
+        {
+          "engine": "chromium 158.0.8127.18",
+          "start": "2026-12-30T11:24:39Z",
+          "end": "2026-12-30T11:25:53Z",
+          "counts": {
+            "tests": 4,
+            "pass": 4,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "05e7556d65011b135f343b1e1238bf4097e303fa2df48191b3a27dddb6828999"
+        }
+      ],
+      "access": [
+        {
+          "engine": "chromium 158.0.8127.18",
+          "start": "2026-12-30T11:26:01Z",
+          "end": "2026-12-30T11:26:37Z",
+          "counts": {
+            "tests": 7,
+            "pass": 7,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "62262f9d948c3aab25e6cbfdfc3f577539feeda4e3079c7c3098d46d4eaa3f04"
+        },
+        {
+          "engine": "chromium 159.0.8154.113",
+          "start": "2026-12-30T11:26:37Z",
+          "end": "2026-12-30T11:27:30Z",
+          "counts": {
+            "tests": 7,
+            "pass": 7,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "c7157e5b28d588eaf752a180752006d818f5d1d26274c52f5cec71af3ec3205e"
+        },
+        {
+          "engine": "webkit 26.4",
+          "start": "2026-12-30T11:27:31Z",
+          "end": "2026-12-30T11:28:09Z",
+          "counts": {
+            "tests": 7,
+            "pass": 7,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "d33ffcd770cfd5b36618d672e18edb6c665beee9799f83d04bdc748d38f601a0"
+        }
+      ],
+      "zoom": [
+        {
+          "engine": "Chrome for Testing 158 (configured binary)",
+          "start": "2026-12-30T11:28:10Z",
+          "end": "2026-12-30T11:28:19Z",
+          "counts": {
+            "tests": 1,
+            "pass": 1,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "f044f279b299e53a74d9c5f39b7037d4338802ce74421fa8b7aa213bb44b974c"
+        }
+      ]
+    },
+    "observed": [
+      "Native fullscreen showed both identities and a usable Return control. Enter restored the original geometry and focus.",
+      "The administrator took over the original desktop, the stale inputs were withdrawn and the initial owner chat returned.",
+      "On fullscreen refusal, both names remained visible, Escape restored the layout and the Return control worked at 320 CSS pixels.",
+      "Seven Daily checks in each browser engine with both color themes, keyboard navigation, enlarged text, draft preservation and account return. A separate true 400% tab zoom check verified editor reachability and a composed draft."
+    ],
+    "macPackage": {
+      "verified": [
+        "A current signed-in phone-independent session can reload the packaged Control window.",
+        "The offline retry returned to the chosen endpoint. Sandbox and local origin checks stayed in place."
+      ],
+      "commands": [
+        "node scripts/package-desktop.mjs <new empty output>",
+        "codesign --verify --deep --strict <built app>",
+        "LIFESTREAM_TEST_DESKTOP_EXECUTABLE=<built executable> PLAYWRIGHT_MODULE=<installed Playwright> pnpm test:desktop"
+      ],
+      "version": "0.1.0",
+      "engine": "44.3.0",
+      "architecture": "arm64",
+      "archiveSHA256": "0298974a823911d2ca914721e2ff755e38c0d24d9770c7bdfe79ab8b7da21c4e",
+      "signed": "ad hoc for offline verification",
+      "started": "2026-12-30T11:28:29Z",
+      "ended": "2026-12-30T11:28:53Z",
+      "counts": {
+        "tests": 32,
+        "pass": 30,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 2,
+        "todo": 0
+      },
+      "omitted": {
+        "file": "apps/desktop/test/game-host-composition-runtime.test.mjs",
+        "scope": "Two Windows-only game-host integration cases. Excluded from this profile under PLAN-04 and R-66. The same two cases were the recorded skips on December 25.",
+        "count": 2
+      },
+      "logSHA256": "210362d6ac3773cd37b681215c39924f18a2a2d301f9afa82b4083f2b7ef507c"
+    },
+    "phoneEvidence": {
+      "LS-S066-phone-startup": "bcc2bb9fc0607226b9f93f9a8f3756cd870ad256987938e5a5bcacee3d97b5f8",
+      "LS-S066-phone-delivery": "958d6440dbed59630bd5bc64c312b74827061c262725191c431be4a4e65fa20d"
+    },
+    "earlierAppChecks": {
+      "revision": "40b2b540291f159bfac74bde4b5481ee8d2b237c",
+      "overlappingGroups": 17,
+      "executions": 1745,
+      "failures": 0,
+      "skips": 0,
+      "other": [
+        "Build",
+        "Lint",
+        "Roster"
+      ],
+      "reportedBeforeTestOnlyChange": true
+    },
+    "joined": {
+      "command": "cd orchestration && node --experimental-transform-types --test --test-concurrency=2 integration/*.test.mjs device-host/test/*.test.js",
+      "start": "2026-12-30T11:28:54Z",
+      "end": "2026-12-30T11:32:34Z",
+      "check": {
+        "tests": 353,
+        "suites": 0,
+        "pass": 348,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 5,
+        "todo": 0
+      },
+      "logSHA256": "7ea47cee23e3b2310c5336ae214e7af6c27bfbb54358b8081c25db06022b65f7",
+      "speechInputDigest": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "skipped": [
+        "real encrypted pair · sqlite · delivery",
+        "real encrypted pair · json · combined",
+        "real encrypted pair · sqlite · indexed",
+        "encrypted rollback with an active Linux desktop preserves the newer file and one acknowledged reminder",
+        "Windows voice launcher preserves the delegated process result"
+      ]
+    },
+    "separateRecovery": {
+      "start": "2026-12-30T11:32:47Z",
+      "end": "2026-12-30T11:39:57Z",
+      "rollbackReader": "18eef116b419a4d7c109765b3e02578860d95bf7",
+      "checks": [
+        {
+          "command": "node --experimental-transform-types --test --test-concurrency=1 integration/paired-recovery.test.mjs",
+          "owner": "composition/orchestration",
+          "result": "pass",
+          "counts": {
+            "tests": 5,
+            "pass": 5,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "2e642e02b857f7ad8500486f4761978492edb1ecd1a4bab55b0ab2e04c7b758d"
+        },
+        {
+          "command": "node --experimental-transform-types --test --test-concurrency=1 apps/server/test/paired-recovery.test.ts apps/server/test/candidate-snapshot.test.ts packages/storage-sqlite/test/rehearsal.test.ts",
+          "owner": "lifestream",
+          "result": "pass",
+          "counts": {
+            "tests": 29,
+            "pass": 29,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "b73bcb4b8667036467a133b9735ab7a2f7e3568095927b2313df0fb4ce18511b"
+        },
+        {
+          "command": "node --test --test-concurrency=1 integration/backup-manifest.test.mjs integration/paired-manifest.test.mjs",
+          "owner": "composition/orchestration",
+          "result": "pass",
+          "counts": {
+            "tests": 8,
+            "pass": 8,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "a742121c25ac1636c12b528d7ad16bdd80edddab3d01aa02a0bad6545135fc39"
+        }
+      ],
+      "image": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02",
+      "trials": [
+        {
+          "plan": "delivery",
+          "backend": "sqlite",
+          "restoreMs": 6638,
+          "ageMs": 86400000,
+          "acknowledged": 1,
+          "automaticDeliveries": 0,
+          "additionalCalls": 0,
+          "quarantine": true,
+          "protectedAudience": true,
+          "verified": "full-data-and-owner-readback",
+          "testObjectives": {
+            "maxSnapshotAgeMs": 172800000,
+            "maxRestoreMs": 180000,
+            "ageWithinObjective": true,
+            "restoreWithinObjective": true
+          }
+        },
+        {
+          "plan": "combined",
+          "backend": "json",
+          "restoreMs": 6856,
+          "ageMs": 0,
+          "acknowledged": 1,
+          "automaticDeliveries": 0,
+          "additionalCalls": 0,
+          "quarantine": true,
+          "protectedAudience": true,
+          "verified": "full-data-and-owner-readback",
+          "testObjectives": {
+            "maxSnapshotAgeMs": 172800000,
+            "maxRestoreMs": 180000,
+            "ageWithinObjective": true,
+            "restoreWithinObjective": true
+          }
+        },
+        {
+          "plan": "indexed",
+          "backend": "sqlite",
+          "restoreMs": 6644,
+          "ageMs": 86400000,
+          "acknowledged": 1,
+          "automaticDeliveries": 0,
+          "additionalCalls": 0,
+          "quarantine": true,
+          "protectedAudience": true,
+          "verified": "full-data-and-owner-readback",
+          "testObjectives": {
+            "maxSnapshotAgeMs": 172800000,
+            "maxRestoreMs": 180000,
+            "ageWithinObjective": true,
+            "restoreWithinObjective": true
+          }
+        }
+      ],
+      "volumeRemoved": true,
+      "historyFrozen": true,
+      "oldReaderRefusedIndexed": true,
+      "currentReaderReopenedIndexed": true,
+      "legacyRollbackReadback": true,
+      "activeSession": {
+        "heldInputReleased": true,
+        "staleInputRefused": true,
+        "newerEditPreserved": true,
+        "additionalCalls": 0,
+        "automaticDeliveries": 0,
+        "quarantined": true
+      },
+      "delayedAction": "An earlier backup could not override a newer outcome. The updated copy preserved one request with zero retries."
+    },
+    "exclusions": [
+      "Four of the five omitted integration cases passed in the separate restore run at the same revisions. The Windows voice launcher still requires Windows PowerShell on Windows. Two retired Windows game cases are outside the Mac profile.",
+      "No qualification of the actual site, LAN, host performance, physical media, sensory permission, screen reader, production provider, release signing, custody, cutover or Human acceptance. The desktop timing decision is independent."
+    ],
+    "completedAt": "2026-12-30T11:39:57Z",
+    "acousticTiming": false
+  },
+  "currentDesktopTiming": {
+    "recorded": "2026-12-30T17:25:05+00:00",
+    "slice": "LS-S103",
+    "workItems": [
+      "R-10",
+      "R-24",
+      "ENG-01",
+      "REL-01"
+    ],
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "claim": "local software integration and performance",
+    "status": "implementationCompleteVerificationPending",
+    "application": "b54312fa6491986b415b60ef3c0e33ca33a591be",
+    "composition": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+    "specification": "b7b5dbfadc1bdf5dd70f5193de7059aec58221c7",
+    "hostImage": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02",
+    "host": "macOS 27.2.1 arm64, Node 24.14.1, pnpm 10.0.0, isolated Linux amd64 desktop, synthetic loopback TLS accounts and generated output",
+    "scope": "No timer or scoring limit changed. All prior cases are independent. Recordings and performance failures are both counted. Durations are seconds, other times milliseconds. See docs/desktop-performance.md for the fixture and command environment.",
+    "commands": [
+      "node --experimental-transform-types --experimental-vm-modules --test --test-concurrency=2 apps/server/test/{conversation-access,canonical-history-http,local-auth*,session-handoff*}.test.ts apps/server/test/{canonical-audio-history-http,returning-browser-owner,*bounded-audit*}.test.mjs",
+      "node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern='a warm Daily reader|repeated voice checks' apps/server/test/canonical-audio-history-http.test.mjs",
+      "node --test apps/daily-web/test/{desktop-measurement,desktop-playback-clock,desktop-audio,desktop-viewer}.test.mjs",
+      "pnpm typecheck",
+      "pnpm lint",
+      "pnpm build",
+      "node scripts/ci-application.mjs verify",
+      "node scripts/workspace.mjs check",
+      "DESKTOP_MOTION_SECONDS=610 DESKTOP_INPUT_COUNT=210 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"displayed motion\" apps/daily-web/test/desktop-session-browser.test.mjs",
+      "node scripts/qualify-unified-desktop.mjs probe \"$DESKTOP_MEASUREMENT_OUTPUT\"",
+      "DESKTOP_SPEECH_COUNT=210 DESKTOP_SPEECH_INTERVAL=2900 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"isolated foreground speech\" apps/daily-web/test/desktop-pressure.test.mjs"
+    ],
+    "access": {
+      "original": "c7e518dc4f3161080d5da70a84abab8c66b58255",
+      "checks": {
+        "regressionAgainstOldCode": {
+          "tests": 1,
+          "pass": 0,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "192cd230f3d2abedb66e2c7f680fd966c01e00994465637b9cd4ac0e7a97305b"
+        },
+        "widerServer": {
+          "tests": 195,
+          "pass": 195,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "2d9016945d0f702c41339b556b6ed20b75225f414c6564e85f4d89c90bc3a1a7"
+        },
+        "separateCurrentnessChecks": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "62cc6ebc7832bad42402367ea5dcba232e171a9a0d5920de3d5fe8df939922e3"
+        }
+      },
+      "passedCommandLogs": {
+        "build": "e412f9eadfed8eaa582c45eeb4662935b08a87dd408cefacdc38d0c5e517ab55",
+        "typecheck": "4359d29ff3168e8b447fb90ff3e6b47d98fd27f02b608413b7163f686a6b3cd3",
+        "lint": "c5271ad150901dfabf75e94b5774097ec60c84317c9dab6a00ec26d85b55e954",
+        "ci": "f6329cf7d3b570e99b443b903dbeae7dbed4a2784d2a48095a73e9277fa96674",
+        "workspace": "2f763d8db75a1d62072a68dc1d9f247eb4e501fe84e7295a57e3e69bda22b215"
+      },
+      "outcomes": [
+        "Reused statements still run the reads for session, selected conversation, Assistant access and endpoint binding. The same code exposes preparation and execution to a bounded audit.",
+        "A grant change, revocation, ended session, selection change or endpoint change in the middle of the audience check stops the affected read."
+      ],
+      "diagnostics": [
+        {
+          "application": "c7e518dc4f3161080d5da70a84abab8c66b58255",
+          "visibleInputs": 30,
+          "matchedSpeechTrials": 30,
+          "recognizedPreparations": 102903,
+          "selectedPreparations": 89583,
+          "selectedExecutions": 151056,
+          "recognizedPrepareMs": 763.85,
+          "traceSHA256": "822f94a56e21bc6a6807624b6f7cd6f94aa441954cb8aafa9a993004edc7772a",
+          "countsSHA256": "e22fd72ccbf32c06d1864e3c911d82e2457ce02a5ba6118609983b5200ab5a10"
+        },
+        {
+          "application": "b54312fa6491986b415b60ef3c0e33ca33a591be",
+          "visibleInputs": 30,
+          "matchedSpeechTrials": 30,
+          "recognizedPreparations": 13352,
+          "selectedPreparations": 36,
+          "selectedExecutions": 150901,
+          "recognizedPrepareMs": 210.56,
+          "traceSHA256": "10584653e7e70ae1f7d202709f98d685afa0d3c9d85cdf65c6064f017a3ce6bd",
+          "countsSHA256": "ec50d7cdfe467a2b6953e0ad7320326be85236602f7d9d21d2d0f1031efaf65e"
+        },
+        {
+          "application": "b54312fa6491986b415b60ef3c0e33ca33a591be",
+          "visibleInputs": 30,
+          "matchedSpeechTrials": 30,
+          "recognizedPreparations": 13352,
+          "selectedPreparations": 36,
+          "selectedExecutions": 150931,
+          "recognizedPrepareMs": 194.96,
+          "traceSHA256": "1b599780a987927ceb3f0d4da82ab3151f50fc04100a8b961de895f4c433d439",
+          "countsSHA256": "a1bf94d461d1c31a8f8c8f5fc1fbcfd1e31cdf77c8ae5872edba308dce800bd3"
+        },
+        {
+          "application": "c7e518dc4f3161080d5da70a84abab8c66b58255",
+          "visibleInputs": 30,
+          "matchedSpeechTrials": 30,
+          "recognizedPreparations": 102884,
+          "selectedPreparations": 89568,
+          "selectedExecutions": 151035,
+          "recognizedPrepareMs": 744.98,
+          "traceSHA256": "e519a22c2785bceabce71b3e9d0a0f5e3028c5599d58d8816247f044324b4026",
+          "countsSHA256": "64f284f943b70fcce8330815fb9f30dbf442c867cdcb252df86c0faba9e33671"
+        }
+      ],
+      "method": "Four 89 s runs, 30 inputs each, Chrome 159 with speech and competing work. Both orders reduced recognized preparations by 87.02%. Executions stayed above 150,000 for the six measured reads. A local observer counted static SQL groups in 25 ms bands. Counts depend on timing and are separate from the full software runs."
+    },
+    "earlier": {
+      "source": "c7e518dc4f3161080d5da70a84abab8c66b58255",
+      "attempted": 10,
+      "passed": 5,
+      "misses": [
+        {
+          "browser": 158,
+          "profile": "loopback-foreground-competing",
+          "issues": [
+            "audioVideoSkew"
+          ]
+        },
+        {
+          "browser": 159,
+          "profile": "loopback-constrained",
+          "issues": [
+            "audioVideoSkew"
+          ]
+        },
+        {
+          "browser": 159,
+          "profile": "loopback-foreground-competing",
+          "issues": [
+            "audioVideoSkew"
+          ]
+        },
+        {
+          "browser": 159,
+          "profile": "loopback-slow-observer",
+          "issues": [
+            "audioGap"
+          ]
+        },
+        {
+          "browser": 159,
+          "profile": "loopback-baseline",
+          "issues": [
+            "playbackClock",
+            "audioGap",
+            "audioVideoSkew"
+          ],
+          "unmeasured": "The playback clock failed. Audio gap and sync are unavailable."
+        }
+      ],
+      "independentClockRepeat": "Single-viewer 159 passed a separate complete repeat. The unmeasurable attempt stays in the original denominator."
+    },
+    "measured": {
+      "planSHA256": "a3d54fa01c027928d9fae9756c43532baf425adb5c9a252763212d0378ecf0d2",
+      "output": "default",
+      "reportedMaxOutputLatencyMs": 32,
+      "attempted": 10,
+      "recorded": 10,
+      "passed": 4,
+      "failed": 6,
+      "visible": 2100,
+      "currentControllerHeld": true,
+      "rows": [
+        {
+          "profile": "loopback-foreground-competing",
+          "version": "158.0.8127.18",
+          "visible": 210,
+          "duration": 610.004,
+          "passed": false,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "replies": 210,
+          "speechMismatches": 0,
+          "speechGap": 0,
+          "decoderDrops": 366,
+          "preDecodeDrops": 128,
+          "traceSHA256": "8cc2a99f554a29f9c37ad20fcde14c145de5e29c0cbed6ea91687fcbb16d3442",
+          "scoreSHA256": "7773297b1149c356005a4158f0a76a92dc57cf92acf1051e21432a81d5d78d20",
+          "input95": 61.1,
+          "frame95": 34,
+          "gap": 89.995,
+          "fps": 28.582,
+          "worstSkew": 100.269,
+          "warmMedian": 426.2,
+          "warm95": 464.2,
+          "matched": 609,
+          "soundOver100": 1,
+          "pictureOver100": 0
+        },
+        {
+          "profile": "loopback-constrained",
+          "version": "158.0.8127.18",
+          "visible": 210,
+          "duration": 610.002,
+          "passed": false,
+          "issues": [
+            "inputLatency",
+            "audioVideoSkew"
+          ],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "decoderDrops": 868,
+          "preDecodeDrops": 334,
+          "traceSHA256": "5ec700e5fc5c1bded857f90dea94e787600610cc7a0a2410e2fb87c3be19de5f",
+          "scoreSHA256": "bacabb2fdd384a727a299e3184b4e2472da380bba5032e20242e4af901a6f97b",
+          "input95": 154.9,
+          "frame95": 104,
+          "gap": 134.996,
+          "fps": 28.921,
+          "worstSkew": 105.187,
+          "matched": 609,
+          "soundOver100": 0,
+          "pictureOver100": 4
+        },
+        {
+          "profile": "loopback-constrained",
+          "version": "159.0.8154.113",
+          "visible": 210,
+          "duration": 610.001,
+          "passed": false,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "missedAudio": 2,
+          "missedVideo": 1,
+          "decoderDrops": 516,
+          "preDecodeDrops": 81,
+          "traceSHA256": "33d141d86e01ba75930cfe35096c0a34293dac2d8c03aa6c9096b64c76613a0a",
+          "scoreSHA256": "01c2b5fdca13c2a00e53fe206502c5a04c066d083574fac523544d46899b180c",
+          "input95": 142.3,
+          "frame95": 88,
+          "gap": 239.991,
+          "fps": 28.552,
+          "worstSkew": 99.774,
+          "matched": 607,
+          "soundOver100": 0,
+          "pictureOver100": 0
+        },
+        {
+          "profile": "loopback-foreground-competing",
+          "version": "159.0.8154.113",
+          "visible": 210,
+          "duration": 610.003,
+          "passed": false,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "replies": 210,
+          "speechMismatches": 0,
+          "speechGap": 0,
+          "decoderDrops": 340,
+          "preDecodeDrops": 138,
+          "traceSHA256": "c48eb674bd27ef07f44677e97f8ebb7adf5bddd0435c5ffdeb9f5943ffdc6d64",
+          "scoreSHA256": "b8de98e638b074b92ffa2c7a4de173672e103fe0b4dddb73f880928fd658a1e4",
+          "input95": 62.9,
+          "frame95": 35,
+          "gap": 55,
+          "fps": 28.628,
+          "worstSkew": 104.57,
+          "warmMedian": 426.2,
+          "warm95": 463.2,
+          "matched": 609,
+          "soundOver100": 1,
+          "pictureOver100": 0
+        },
+        {
+          "profile": "loopback-foreground",
+          "version": "159.0.8154.113",
+          "visible": 210,
+          "duration": 610.007,
+          "passed": false,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "replies": 210,
+          "speechMismatches": 0,
+          "speechGap": 0,
+          "decoderDrops": 306,
+          "preDecodeDrops": 104,
+          "traceSHA256": "9c0e97a0a07924c088b79d434b7212a2ecd4f043e524f18648726a96f1dc7871",
+          "scoreSHA256": "cc7c16dee99cb375b0c838359173783c657a38fa202238e7a129057bb9becb37",
+          "input95": 73.4,
+          "frame95": 36,
+          "gap": 75,
+          "fps": 28.659,
+          "worstSkew": 102.643,
+          "warmMedian": 409.3,
+          "warm95": 513.9,
+          "matched": 609,
+          "soundOver100": 2,
+          "pictureOver100": 0
+        },
+        {
+          "profile": "loopback-foreground",
+          "version": "158.0.8127.18",
+          "visible": 210,
+          "duration": 610.001,
+          "passed": false,
+          "issues": [
+            "audioVideoSkew"
+          ],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "replies": 210,
+          "speechMismatches": 0,
+          "speechGap": 0,
+          "decoderDrops": 309,
+          "preDecodeDrops": 119,
+          "traceSHA256": "8610d8360550026b500a640024c8ae6d81bfb32b1102cbce32603d2bb2c19772",
+          "scoreSHA256": "c5e20c77e7159c1ce00ee36b1283cf91128fde8b7afd360853e61a7c3a786f81",
+          "input95": 62.3,
+          "frame95": 34.5,
+          "gap": 115.002,
+          "fps": 28.664,
+          "worstSkew": 100.871,
+          "warmMedian": 423.1,
+          "warm95": 453.4,
+          "matched": 609,
+          "soundOver100": 1,
+          "pictureOver100": 0
+        },
+        {
+          "profile": "loopback-slow-observer",
+          "version": "159.0.8154.113",
+          "visible": 210,
+          "duration": 610.001,
+          "passed": true,
+          "issues": [],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "decoderDrops": 14,
+          "preDecodeDrops": 0,
+          "traceSHA256": "7bd26ca3ce6482216b685eac4092be0b0460ba2aaf35a1f4fddbc87ed16a18f2",
+          "scoreSHA256": "cb56a12aac3e7e18b7d202486b4ac6f968b371ed5ad290b560335cdb5d741a0f",
+          "input95": 59.7,
+          "frame95": 32.5,
+          "gap": 45.003,
+          "fps": 29.916,
+          "worstSkew": 71.779,
+          "matched": 609,
+          "soundOver100": 0,
+          "pictureOver100": 0,
+          "observerClosuresMs": {
+            "count": 11,
+            "min": 3225,
+            "p50": 3702,
+            "p95": 5119,
+            "max": 5119
+          }
+        },
+        {
+          "profile": "loopback-slow-observer",
+          "version": "158.0.8127.18",
+          "visible": 210,
+          "duration": 610.001,
+          "passed": true,
+          "issues": [],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "decoderDrops": 12,
+          "preDecodeDrops": 0,
+          "traceSHA256": "5fd4f13b683dfa65855edeb6c2b8706faee209c1d6d4cd0e01cc322372834aef",
+          "scoreSHA256": "4ef7b7daf0135ad1f5837793c4116238e46628a53d86f882d9a63c6b479cabc2",
+          "input95": 59.7,
+          "frame95": 27,
+          "gap": 45,
+          "fps": 29.846,
+          "worstSkew": 71.993,
+          "matched": 609,
+          "soundOver100": 0,
+          "pictureOver100": 0,
+          "observerClosuresMs": {
+            "count": 11,
+            "min": 3090,
+            "p50": 3616,
+            "p95": 3830,
+            "max": 3830
+          }
+        },
+        {
+          "profile": "loopback-baseline",
+          "version": "159.0.8154.113",
+          "visible": 210,
+          "duration": 610.001,
+          "passed": true,
+          "issues": [],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "decoderDrops": 19,
+          "preDecodeDrops": 1,
+          "traceSHA256": "edd589240246ab8ff35bd96a9f4151cd146cc6c47604148b9c595b3c5a854a3e",
+          "scoreSHA256": "41d4760c807cbf58400c76a52127bf64c19da36876174915710710b95885125f",
+          "input95": 71.7,
+          "frame95": 40,
+          "gap": 65.007,
+          "fps": 29.928,
+          "worstSkew": 72.838,
+          "matched": 609,
+          "soundOver100": 0,
+          "pictureOver100": 0
+        },
+        {
+          "profile": "loopback-baseline",
+          "version": "158.0.8127.18",
+          "visible": 210,
+          "duration": 610.002,
+          "passed": true,
+          "issues": [],
+          "missedAudio": 0,
+          "missedVideo": 0,
+          "decoderDrops": 23,
+          "preDecodeDrops": 0,
+          "traceSHA256": "320d73c01eae604883f884d8416b89dae9382843623d0366c00e8a7e4b008e46",
+          "scoreSHA256": "90bc3974163775f1f69babc22f79a99a9e3fcd61a051825558032c8189711984",
+          "input95": 67.1,
+          "frame95": 39,
+          "gap": 40,
+          "fps": 29.864,
+          "worstSkew": 86.001,
+          "matched": 609,
+          "soundOver100": 0,
+          "pictureOver100": 0
+        }
+      ],
+      "limit": "Two limited links and all four speech cases missed synchronization. One limited link also missed p95 input latency. A missing sound or picture match always counts."
+    },
+    "referenceSpeech": {
+      "samplesSHA256": "831e5225c30fa122a6501f2417e68c8c5ba7cb428c1bd5456532f56873b441b0",
+      "baseline": [
+        {
+          "version": "158.0.8127.18",
+          "referenceSHA256": "8485814f34a2d98b6deef6d82f7202b5fd9ed0d080f2cd508640feddb9528271",
+          "requested": 210,
+          "received": 210,
+          "coldRenderMs": 423.8,
+          "warmRenderMs": {
+            "count": 209,
+            "p50": 385.9,
+            "p95": 500.2,
+            "maximum": 638.6
+          },
+          "scheduledGapsMs": {
+            "count": 210,
+            "p50": 0,
+            "p95": 0,
+            "maximum": 0
+          }
+        },
+        {
+          "version": "159.0.8154.113",
+          "referenceSHA256": "80c240fcf1a7b95495e4620ee550bef65932d66bb7976edc0df83c58ccda6f24",
+          "requested": 210,
+          "received": 210,
+          "coldRenderMs": 397.9,
+          "warmRenderMs": {
+            "count": 209,
+            "p50": 383.1,
+            "p95": 474.8,
+            "maximum": 2764.3
+          },
+          "scheduledGapsMs": {
+            "count": 210,
+            "p50": 0,
+            "p95": 0,
+            "maximum": 0
+          }
+        }
+      ],
+      "withDesktop": [
+        {
+          "run": "desktop-reads30-1",
+          "changeMs": {
+            "p50": 40.3,
+            "p95": -36.0
+          }
+        },
+        {
+          "run": "desktop-reads30-4",
+          "changeMs": {
+            "p50": 43.1,
+            "p95": -11.6
+          }
+        },
+        {
+          "run": "desktop-reads30-5",
+          "changeMs": {
+            "p50": 26.2,
+            "p95": 39.1
+          }
+        },
+        {
+          "run": "desktop-reads30-6",
+          "changeMs": {
+            "p50": 37.2,
+            "p95": -46.8
+          }
+        }
+      ],
+      "outcome": "All 1,260 sample counts matched and all six software speech checks passed. The four joined desktop streams still missed desktop sync. A render time does not establish audibility."
+    },
+    "diagnostic": {
+      "first": "73bbe21b300ce4638a3143bb9964961776062ace",
+      "revised": "e454f54d3fef179eca7dd4becace474b7d66248e",
+      "checks": [
+        {
+          "stage": "intervals-red",
+          "tests": 2,
+          "pass": 0,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "f7cea5f5e24b5eaacabaa4dde136781cbfdcb748debc3c5d275e6721541028f0"
+        },
+        {
+          "stage": "intervals-wide",
+          "tests": 32,
+          "pass": 32,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "d045db20f552fbda8a2b030cd8728072d57e3b1a7dbc28b79013945746e2400b"
+        },
+        {
+          "stage": "pieces-red",
+          "tests": 6,
+          "pass": 3,
+          "fail": 3,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "dfdaa6b1a57b90115cafcf270ced7b711eb241ea580c69451805f817d5ca7ac3"
+        },
+        {
+          "stage": "pieces-final",
+          "tests": 35,
+          "pass": 35,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "logSHA256": "c0e18698c9492112a6c3e83cde82d1c20a52aa94cf3a4d2592b6359672ade534"
+        }
+      ],
+      "passedCommandLogs": [
+        {
+          "check": "typecheck",
+          "logSHA256": "4359d29ff3168e8b447fb90ff3e6b47d98fd27f02b608413b7163f686a6b3cd3"
+        },
+        {
+          "check": "lint",
+          "logSHA256": "c5271ad150901dfabf75e94b5774097ec60c84317c9dab6a00ec26d85b55e954"
+        },
+        {
+          "check": "build",
+          "logSHA256": "e412f9eadfed8eaa582c45eeb4662935b08a87dd408cefacdc38d0c5e517ab55"
+        },
+        {
+          "check": "ci",
+          "logSHA256": "f6329cf7d3b570e99b443b903dbeae7dbed4a2784d2a48095a73e9277fa96674"
+        },
+        {
+          "check": "workspace",
+          "logSHA256": "2f763d8db75a1d62072a68dc1d9f247eb4e501fe84e7295a57e3e69bda22b215"
+        }
+      ],
+      "method": "DESKTOP_TIMING_DIAGNOSTICS=1 with 219 s and 75 inputs on each separate short run. Both host configurations used identical quality, 10 ms sound and a 16 packet queue. Periodic recovery was 2.0 s for original and 2.5 s for spaced. These short scores cannot qualify.",
+      "earlierSingleMessages": [
+        {
+          "run": "video-bursts30-1",
+          "major": 158,
+          "load": "constrained",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 144.800048828125,
+          "frameP95": 88,
+          "maxGap": 105.00048828125,
+          "maxSkew": 86.560791015625,
+          "traceSHA256": "99b1ad8f3aad0b8c98e36af92b1ee091e6041a8f6efcd827a9c6941edcdb71b5",
+          "largeUpdates": 0,
+          "splitAtViewer": null
+        },
+        {
+          "run": "video-bursts30-2",
+          "major": 158,
+          "load": "constrained",
+          "variant": "spaced",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "audioGap",
+            "audioVideoSkew"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 131.39990234375,
+          "frameP95": 80,
+          "maxGap": 275.000244140625,
+          "maxSkew": 134.94775390625,
+          "traceSHA256": "f98160175acbf6fbd45d5a380b4dc3d73ea998bc7c9e16237b2101259bab11a4",
+          "largeUpdates": 0,
+          "splitAtViewer": null
+        },
+        {
+          "run": "video-bursts30-3",
+          "major": 158,
+          "load": "baseline",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 71.800048828125,
+          "frameP95": 49,
+          "maxGap": 60,
+          "maxSkew": 69.470458984375,
+          "traceSHA256": "226f3df5e67130c46e2d66403b3a26579f6beea9168732ec511138fdb6a10ca7",
+          "largeUpdates": 110,
+          "splitAtViewer": null
+        },
+        {
+          "run": "video-bursts30-4",
+          "major": 159,
+          "load": "baseline",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 79.60009765625,
+          "frameP95": 42,
+          "maxGap": 165.004638671875,
+          "maxSkew": 78.138671875,
+          "traceSHA256": "97e1f0ada0e649eabd8b24283d3491e421f1c2b7090a4ad0f48e72296b555630",
+          "largeUpdates": 109,
+          "splitAtViewer": null
+        },
+        {
+          "run": "video-bursts30-5",
+          "major": 159,
+          "load": "constrained",
+          "variant": "spaced",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 118,
+          "frameP95": 85.5,
+          "maxGap": 129.99853515625,
+          "maxSkew": 86.2158203125,
+          "traceSHA256": "2d590c77f7cd11c9d78312bf72c9b9a415e23b608d64cfcd2c13921ac8a23247",
+          "largeUpdates": 0,
+          "splitAtViewer": null
+        },
+        {
+          "run": "video-bursts30-6",
+          "major": 159,
+          "load": "constrained",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 137.60009765625,
+          "frameP95": 87,
+          "maxGap": 90.003662109375,
+          "maxSkew": 83.0517578125,
+          "traceSHA256": "2b5188f14c7fed6af00e148edad8cff7374df7db2c1537909f4c2526b2412520",
+          "largeUpdates": 0,
+          "splitAtViewer": null
+        }
+      ],
+      "additionalImage": "sha256:4101a432bedf2a9a711b8c6e1ef7388869499cbb247a2f1c0293346a31e0b121",
+      "revisedSplitMessages": [
+        {
+          "run": "video-pieces30-1",
+          "major": 158,
+          "load": "constrained",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "inputLatency"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 152.89990234375,
+          "frameP95": 86,
+          "maxGap": 129.998779296875,
+          "maxSkew": 78.667724609375,
+          "traceSHA256": "835095b9b3e5a8db51fccade13510c17f8ee2d6b834b0e063839d1493a584732",
+          "largeUpdates": 109,
+          "splitAtViewer": 109
+        },
+        {
+          "run": "video-pieces30-2",
+          "major": 158,
+          "load": "constrained",
+          "variant": "spaced",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "audioGap",
+            "audioVideoSkew"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 149.400146484375,
+          "frameP95": 85,
+          "maxGap": 1517.72705078125,
+          "maxSkew": 303.136962890625,
+          "traceSHA256": "df0b2061dae1bba7e9034d955d3f34a5444d94ff9ab4ce987b78d0a28c7856da",
+          "largeUpdates": 88,
+          "splitAtViewer": 88
+        },
+        {
+          "run": "video-pieces30-3",
+          "major": 158,
+          "load": "baseline",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "audioVideoSkew"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 68.89990234375,
+          "frameP95": 33,
+          "maxGap": 180.007080078125,
+          "maxSkew": 224.110107421875,
+          "traceSHA256": "f35cc783d11942d915aadba828f5fbcc1b993e0c359acaa9a15d77ac16853c73",
+          "largeUpdates": 112,
+          "splitAtViewer": 0
+        },
+        {
+          "run": "video-pieces30-4",
+          "major": 159,
+          "load": "baseline",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "audioVideoSkew"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 75.5,
+          "frameP95": 48.5,
+          "maxGap": 30,
+          "maxSkew": 202.592529296875,
+          "traceSHA256": "5eb5c921aa3f63515363bd46799ec2e788cf6e200d48fca7ce11bd9c1e75df6f",
+          "largeUpdates": 110,
+          "splitAtViewer": 0
+        },
+        {
+          "run": "video-pieces30-5",
+          "major": 159,
+          "load": "constrained",
+          "variant": "spaced",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "inputLatency",
+            "audioVideoSkew"
+          ],
+          "visible": 75,
+          "state": "incomplete",
+          "inputP95": 150.699951171875,
+          "frameP95": 79,
+          "maxGap": 114.998779296875,
+          "maxSkew": 230.610595703125,
+          "traceSHA256": "1ea95187f6fec1fd512971f4fea6cd17677ba1d5892a4a912242e89d0bf678c5",
+          "largeUpdates": 87,
+          "splitAtViewer": 87
+        },
+        {
+          "run": "video-pieces30-6",
+          "major": 159,
+          "load": "constrained",
+          "variant": "original",
+          "flags": [
+            "shortMotion",
+            "incompleteInputs",
+            "inputLatency",
+            "audioVideoSkew"
+          ],
+          "visible": 75,
+          "state": "diagnostic",
+          "inputP95": 153.2001953125,
+          "frameP95": 73.5,
+          "maxGap": 110.001708984375,
+          "maxSkew": 225.861572265625,
+          "traceSHA256": "1b98095cc0c2d45ad08dedb2101dfb897295c8b7de1e64d29bda02b6474a5496",
+          "largeUpdates": 110,
+          "splitAtViewer": 110
+        }
+      ],
+      "separateRepeat": {
+        "run": "video-pieces30-repeat",
+        "major": 159,
+        "load": "constrained",
+        "variant": "spaced",
+        "flags": [
+          "shortMotion",
+          "incompleteInputs",
+          "audioGap",
+          "audioVideoSkew"
+        ],
+        "visible": 75,
+        "state": "diagnostic",
+        "inputP95": 133.199951171875,
+        "frameP95": 88,
+        "maxGap": 254.367431640625,
+        "maxSkew": 228.681640625,
+        "traceSHA256": "324ea7fe6f1d3314b20f7565e77795a6879d69c113ffb3a4a2b18567425c0e30",
+        "largeUpdates": 88,
+        "splitAtViewer": 88
+      },
+      "limitations": "An unfinished message in the fifth revised recording precluded the event comparison. Its repeat is separate. The reported output estimate changed between 32 and 168 ms in the short series. No device or network conclusion follows. No playback adjustment.",
+      "updateWindowMethod": "Exploratory follow-up. The original grouping looked at the end of the host message. The first limited recording showed those messages themselves could take over 80 ms to send. Use that one as an example. Assess the remaining independent traces with the same rules.",
+      "updateWindowNotes": [
+        "Compare the same single, ordered stream. Both observers must be complete with equal event counts and identical ordered lengths and piece counts, chronological timestamps, and nonnegative first and last transfer times. Otherwise do not assume a pairing. No packet contents are present.",
+        "An active transfer spans first host piece through last viewer piece. Single messages use their actual times at both ends. Start and end boundaries inclusive. For a second measurement, allow one 30 fps source frame before the first part. No thresholds in the actual test change.",
+        "Count whether the input time and the optical source update time each occur during a transfer, independent of eventual viewing time. The second estimate uses the host offset. Keep missed thresholds and unmatched signals. No causal or release claim."
+      ],
+      "exploratoryLimited": [
+        {
+          "run": "video-pieces30-1",
+          "matchedUpdateCount": 109,
+          "durationMs": {
+            "count": 109,
+            "median": 133,
+            "p95": 161,
+            "maximum": 191
+          },
+          "inputAtSourceDuring": {
+            "during": {
+              "visibleMs": {
+                "count": 5,
+                "median": 152.9,
+                "p95": 178.9,
+                "maximum": 178.9
+              },
+              "over150": 3,
+              "firstLegMs": {
+                "count": 5,
+                "median": 30.1,
+                "p95": 42.9,
+                "maximum": 42.9
+              },
+              "secondLegMs": {
+                "count": 5,
+                "median": 116,
+                "p95": 173,
+                "maximum": 173
+              }
+            },
+            "outside": {
+              "visibleMs": {
+                "count": 70,
+                "median": 50.45,
+                "p95": 88.2,
+                "maximum": 175.4
+              },
+              "over150": 1,
+              "firstLegMs": {
+                "count": 70,
+                "median": 28.6,
+                "p95": 40.5,
+                "maximum": 46.8
+              },
+              "secondLegMs": {
+                "count": 70,
+                "median": 27.0,
+                "p95": 62,
+                "maximum": 139
+              }
+            }
+          },
+          "inputAtSourceIncludingOnePriorFrame": {
+            "during": {
+              "visibleMs": {
+                "count": 6,
+                "median": 154.85,
+                "p95": 178.9,
+                "maximum": 178.9
+              },
+              "over150": 4,
+              "firstLegMs": {
+                "count": 6,
+                "median": 33.25,
+                "p95": 42.9,
+                "maximum": 42.9
+              },
+              "secondLegMs": {
+                "count": 6,
+                "median": 117.0,
+                "p95": 173,
+                "maximum": 173
+              }
+            },
+            "outside": {
+              "visibleMs": {
+                "count": 69,
+                "median": 50.2,
+                "p95": 82.7,
+                "maximum": 103.8
+              },
+              "over150": 0,
+              "firstLegMs": {
+                "count": 69,
+                "median": 28.5,
+                "p95": 40.5,
+                "maximum": 46.8
+              },
+              "secondLegMs": {
+                "count": 69,
+                "median": 27,
+                "p95": 52,
+                "maximum": 72
+              }
+            }
+          }
+        },
+        {
+          "run": "video-pieces30-6",
+          "matchedUpdateCount": 110,
+          "durationMs": {
+            "count": 110,
+            "median": 134.0,
+            "p95": 154,
+            "maximum": 188
+          },
+          "inputAtSourceDuring": {
+            "during": {
+              "visibleMs": {
+                "count": 6,
+                "median": 144.55,
+                "p95": 198.4,
+                "maximum": 198.4
+              },
+              "over150": 3,
+              "firstLegMs": {
+                "count": 6,
+                "median": 45.7,
+                "p95": 140.9,
+                "maximum": 140.9
+              },
+              "secondLegMs": {
+                "count": 6,
+                "median": 81.5,
+                "p95": 131.5,
+                "maximum": 131.5
+              }
+            },
+            "outside": {
+              "visibleMs": {
+                "count": 69,
+                "median": 52.3,
+                "p95": 102.5,
+                "maximum": 176.7
+              },
+              "over150": 1,
+              "firstLegMs": {
+                "count": 69,
+                "median": 27.1,
+                "p95": 53.6,
+                "maximum": 59.3
+              },
+              "secondLegMs": {
+                "count": 69,
+                "median": 24.5,
+                "p95": 61.5,
+                "maximum": 143.5
+              }
+            }
+          },
+          "inputAtSourceIncludingOnePriorFrame": {
+            "during": {
+              "visibleMs": {
+                "count": 7,
+                "median": 153.2,
+                "p95": 198.4,
+                "maximum": 198.4
+              },
+              "over150": 4,
+              "firstLegMs": {
+                "count": 7,
+                "median": 45.4,
+                "p95": 140.9,
+                "maximum": 140.9
+              },
+              "secondLegMs": {
+                "count": 7,
+                "median": 86.5,
+                "p95": 143.5,
+                "maximum": 143.5
+              }
+            },
+            "outside": {
+              "visibleMs": {
+                "count": 68,
+                "median": 52.2,
+                "p95": 84.1,
+                "maximum": 130.7
+              },
+              "over150": 0,
+              "firstLegMs": {
+                "count": 68,
+                "median": 27.05,
+                "p95": 53.6,
+                "maximum": 59.3
+              },
+              "secondLegMs": {
+                "count": 68,
+                "median": 24.0,
+                "p95": 53.5,
+                "maximum": 107.5
+              }
+            }
+          }
+        }
+      ]
+    },
+    "exclusions": [
+      "No real user data, active camera, microphone or remote connection.",
+      "No large-host LAN, Windows client, actual model, physical output, Human acceptance, rollout or default change. No independent renderer qualification.",
+      "The separate packet duration and silent output comparisons do not supersede these scores."
+    ]
+  },
+  "applicationAndRecoveryDecember31": {
+    "slice": "LS-S103",
+    "status": "implementationCompleteVerificationPending",
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "items": [
+      "R-10",
+      "R-12",
+      "R-14",
+      "R-15",
+      "R-19",
+      "R-38",
+      "REL-01",
+      "REL-03",
+      "R-24",
+      "R-25",
+      "ENG-01"
+    ],
+    "claim": "Local synthetic regression, integrated package and rollback checks at the listed sources. Scopes overlap. Keep the earlier evidence and separate Desktop measurements.",
+    "revision": "c92d4f84600550c01cb48cca0a5ec10c1038edd1",
+    "specificationRevision": "1310a2a78f95b0463d6d8828779aa90377407fec",
+    "compositionRevision": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+    "worldRevision": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+    "worldSpecificationRevision": "660ebf579b070abe89d232470fd0d95987594d0f",
+    "rechecks": [
+      {
+        "revision": "e4615f5e431b6d35c175afa7d279309e2542b457",
+        "scope": "A cancelled grant sends no change. A confirmed grant survives an interrupted reply and appears once on authority refresh.",
+        "checks": [
+          2,
+          2,
+          2,
+          2,
+          15,
+          6,
+          45
+        ],
+        "recordSHA256": "900f91c9f47139556c37fc1b682a38300dc60d9781b10d0cc398785b3edebe4e"
+      },
+      {
+        "revision": "1fbfb9ca08ffe719d879a5df7c2ad2f2e8cea584",
+        "scope": "Rebind the saved chat after a settled reply so empty composers reconnect and kept drafts stay in their own chats.",
+        "browserEngine": {
+          "chromium": 5,
+          "webkit": 5
+        },
+        "related": 239,
+        "recordSHA256": "fecbc54fd14fd3a902371fdf74684f7d51dc6c076a30581d1befd72e3e0e249e"
+      },
+      {
+        "revision": "eea3856b2e3a3da2385d02ba395f4b68e27a242c",
+        "scope": "Assert all redacted fields while accepting valid opaque identifiers. Offline Telegram tests only.",
+        "passed": 64,
+        "command": "node --experimental-transform-types --test --test-concurrency=2 apps/server/test/telegram*.test.ts",
+        "logSHA256": "719a2eec0d72b77ae9761c8567e72ee5f4f49ec82aebc3e699f084c187c1e257"
+      },
+      {
+        "revision": "8f465917689016fd5c323721d5de5c107000f176",
+        "scope": "Preserve a pending fullscreen request through a delayed previous exit. Privacy withdrawal still prevents entry.",
+        "command": "DESKTOP_FULLSCREEN_WINDOW=1 node --experimental-vm-modules --experimental-transform-types --test apps/daily-web/test/desktop-activity-browser.test.mjs",
+        "browsers": [
+          {
+            "version": "158.0.8127.18",
+            "totals": {
+              "tests": 6,
+              "pass": 6,
+              "fail": 0,
+              "cancelled": 0,
+              "skipped": 0,
+              "todo": 0
+            },
+            "logSHA256": "4307a4d71dcc40332ed6ec372fb1e92c086e3b40eeb7fd7b6194cbd209f03b72"
+          },
+          {
+            "version": "159.0.8154.113",
+            "totals": {
+              "tests": 6,
+              "pass": 6,
+              "fail": 0,
+              "cancelled": 0,
+              "skipped": 0,
+              "todo": 0
+            },
+            "logSHA256": "d452e82cf6db75289fca4d44c045de45e45b65a9d6d02ed879a4ed3b684a9bf7"
+          }
+        ]
+      }
+    ],
+    "application": {
+      "preparation": [
+        "pnpm install --offline --frozen-lockfile --ignore-scripts",
+        "pnpm build",
+        "pnpm lint",
+        "pnpm typecheck",
+        "node scripts/ci-application.mjs verify"
+      ],
+      "roster": {
+        "jsFiles": 77,
+        "jsSha256": "64831126c8a35599da2f249fb3a097a74b5d38e659c3e55ef2722bd3029d5bdd",
+        "files": 385,
+        "sha256": "024c68dadf7e0046b32a2afa47e237bf869f108b880220f26bda58a377754697",
+        "scheduleSha256": "ee979db43b7cf23fefd978b44622c50172f70f8f9aa3f8df3413da997b81c128"
+      },
+      "javascript": [
+        {
+          "command": "node scripts/ci-application.mjs test-js",
+          "system": "Mac",
+          "counts": {
+            "tests": 709,
+            "passed": 709,
+            "failed": 0,
+            "skipped": 0,
+            "todo": 0,
+            "cancelled": 0
+          },
+          "manifestSHA256": "c50d92ca36e7fd8c8e88745c51dca59ac858d311b055b8fc29840cfc15e98dad"
+        },
+        {
+          "command": "node scripts/ci-application.mjs test-js",
+          "system": "Linux",
+          "counts": {
+            "tests": 709,
+            "passed": 708,
+            "failed": 0,
+            "skipped": 1,
+            "todo": 0,
+            "cancelled": 0
+          },
+          "manifestSHA256": "1afa339dc8302667c114c66fa133d66f224a3cb53ad932d06b11796b17458fd9"
+        }
+      ],
+      "suites": [
+        {
+          "command": "pnpm test",
+          "system": "macOS",
+          "counts": {
+            "tests": 4020,
+            "pass": 4009,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 11,
+            "todo": 0
+          },
+          "digest": "1522b39bdb8ee8519c23f391ed680d1021fbd5f9d2ff46fdf1db645cabda0c8d"
+        },
+        {
+          "command": "pnpm test:browser-surface",
+          "system": "macOS",
+          "counts": {
+            "tests": 272,
+            "pass": 272,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "digest": "f8267bbda88b612d2fc894badaa0f0a700c18cca4c291fc3dec6abccabd230e1"
+        },
+        {
+          "command": "pnpm test:daily",
+          "system": "macOS",
+          "counts": {
+            "tests": 1298,
+            "pass": 1296,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 2,
+            "todo": 0
+          },
+          "digest": "58a5e1761f0d3b2b8b3d1e9edbac31d3eea0200f0f4f49444790fab01f22e882"
+        },
+        {
+          "command": "LIFESTREAM_TEST_VOXCPM_PYTHON=/usr/local/bin/python3 node --experimental-transform-types --test apps/server/test/voxcpm-priority.test.ts",
+          "system": "isolated Linux arm64",
+          "counts": {
+            "tests": 11,
+            "pass": 11,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "digest": "1c673e7a0e6dab18c0fbf092daad4dc8880961c233879f0b58f87e48d79a59fa"
+        }
+      ],
+      "settings": {
+        "summarySHA256": "8eb96ec8d4f3c9b7558ef8709b4c51e1d4e1f2a46943d904db6bf279bcd3c0ea",
+        "families": 31,
+        "targets": 34,
+        "links": 22
+      },
+      "earlierFailures": [
+        {
+          "revision": "dcc8b526a5058b05a8b8777c8a2c03aae26ab589",
+          "counts": {
+            "tests": 4020,
+            "pass": 4008,
+            "fail": 1,
+            "cancelled": 0,
+            "skipped": 11,
+            "todo": 0
+          },
+          "digest": "681ced6ec2fb38ca2cd55eaf825bc046849141945c1db9bf09ef309a71d8e43c"
+        },
+        {
+          "revision": "dcc8b526a5058b05a8b8777c8a2c03aae26ab589",
+          "counts": {
+            "tests": 1296,
+            "pass": 1293,
+            "fail": 1,
+            "cancelled": 0,
+            "skipped": 2,
+            "todo": 0
+          },
+          "digest": "aa2fc4732c34273f79c05128a8bebefbd844cba8e381c9353b0a807044d19de1"
+        }
+      ],
+      "outside": "Eleven Linux speech cases ran separately. The native Swift check ran on Mac. Two sustained Daily measurements have separate records."
+    },
+    "phone": {
+      "viewport": "1aaf0c9ce3127f6269f679d9bd98c8affaa865a9",
+      "phoneSourceUnchangedSince": "562bbb77894ae74c1f0a6293e262522b71d4858c",
+      "checks": [
+        "pnpm install --offline --ignore-scripts --frozen-lockfile",
+        "pnpm build",
+        "npm --offline --prefix apps/ios ci --ignore-scripts --no-audit --no-fund",
+        "npm --offline --prefix apps/ios run sync",
+        "npm --prefix apps/ios run test:native -- --jobs 2",
+        "IOS_VIEWPORT_WEBKIT=1 npm --prefix apps/ios run test:current"
+      ],
+      "nativeXCTest": {
+        "passed": 438,
+        "logSHA256": "1df26615bf90418339244f7d007b38e5b77fd8c37ec76e5a23e44c00d1a6ab34"
+      },
+      "app": {
+        "counts": {
+          "tests": 330,
+          "pass": 315,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 15,
+          "todo": 0
+        },
+        "logSHA256": "c6f41632106ecf61d6ec964c9ca5fc9565a29ed4654888bace121eca823411fa"
+      },
+      "releaseAssets": "18 matching web files in source, simulator and unsigned device package. Four presentations and context loss covered. Seven of the 15 exclusions passed on earlier inputs. Eight require their original hosts.",
+      "packageReceiptSHA256": "b06feec78a40b5e74974383fb61f6ab682be1c5c5a97727ce73c324b24e89429",
+      "simulatorReceiptSHA256": "0af3c0a1956f44305bcce502cc4e0f0452ae60b18e611c61d0f2a479b8f116c6",
+      "simulator": {
+        "fromRevision": "bf612badaabf4df43794d8f9919a861083982fbc",
+        "target": "c92d4f84600550c01cb48cca0a5ec10c1038edd1",
+        "method": "XCUITest with a synthetic member, installed update on iPhone 17 Pro Simulator iOS 27 and an independent desktop session.",
+        "passed": 17,
+        "attempts": 19,
+        "failedWaits": 2,
+        "timeoutSeconds": 15,
+        "observedPageLoadSeconds": 172.161,
+        "earlierLoadSeconds": 1.026,
+        "timing": "WebKit provisional navigation to frame finish. Two checks missed the saved chat during startup. The same running app later passed the original assertions. No physical timing or root cause inferred.",
+        "observations": "The test file survived the update. Three portrait taps and one landscape exit returned to chat. Header and Settings worked. Nine desktop observations confirmed one exchange per accepted request. Refusal required a deliberate retry. Missing delivery stayed unconfirmed through a new chat. The final history contained eight entries.",
+        "signOut": true,
+        "temporaryDeviceAndAccountRemoved": true
+      }
+    },
+    "collectedAt": "2026-12-31T04:57:15Z",
+    "macOS": {
+      "method": "Ad hoc local package. Disposable profile on loopback. Two retired game-host cases excluded.",
+      "commands": [
+        "node scripts/package-desktop.mjs <empty local directory>",
+        "codesign --verify --deep --strict <built app>",
+        "LIFESTREAM_TEST_DESKTOP_EXECUTABLE=<packaged executable> pnpm test:desktop"
+      ],
+      "archive": "e74543e63b556e5fe5f81bb12437211df05af10fe233d5b8089a45449b114b0c",
+      "testLogSHA256": "9b83c688d9842dcdf67e9cdc1765cf11a149052c6176dc216a3f4eda92a5a3f4",
+      "counts": {
+        "tests": 32,
+        "pass": 30,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 2,
+        "todo": 0
+      }
+    },
+    "integration": {
+      "command": "cd orchestration && node --experimental-transform-types --test --test-concurrency=2 integration/*.test.mjs device-host/test/*.test.js",
+      "check": {
+        "tests": 353,
+        "suites": 0,
+        "pass": 348,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 5,
+        "todo": 0
+      },
+      "logSHA256": "58f645ffcc4cea30131530e52c4e3a912bb31f07c0b917f5772c222cd3ac54f5",
+      "pending": [
+        "The Windows-only PowerShell test requires Windows, even if PowerShell is available elsewhere.",
+        "Approval and real deployments remain separate."
+      ]
+    },
+    "recovery": {
+      "checks": [
+        {
+          "command": "node --experimental-transform-types --test --test-concurrency=1 integration/paired-recovery.test.mjs",
+          "owner": "composition/orchestration",
+          "result": "pass",
+          "counts": {
+            "tests": 5,
+            "pass": 5,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "242680a669e7defc14bcebacbf9ad67bf1754b9c697334357c56e07d9142584d"
+        },
+        {
+          "command": "node --experimental-transform-types --test --test-concurrency=1 apps/server/test/paired-recovery.test.ts apps/server/test/candidate-snapshot.test.ts packages/storage-sqlite/test/rehearsal.test.ts",
+          "owner": "lifestream",
+          "result": "pass",
+          "counts": {
+            "tests": 29,
+            "pass": 29,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "92d98c7ad07ce5a268d3dbd3d1acaeea4ed1c8832e7c766664c76de93b7585aa"
+        },
+        {
+          "command": "node --test --test-concurrency=1 integration/backup-manifest.test.mjs integration/paired-manifest.test.mjs",
+          "owner": "composition/orchestration",
+          "result": "pass",
+          "counts": {
+            "tests": 8,
+            "pass": 8,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "logSHA256": "f4f61ec43e5ab853526641941e202ee31e76b9aa88aa2f576124b573a9f9d0b0"
+        }
+      ],
+      "previousRevisions": {
+        "composition": "fb4be75ecfcd1cac2a4abe3538baf3f60e02d431",
+        "lifestream": "18eef116b419a4d7c109765b3e02578860d95bf7",
+        "pwce": "6a381fd377d59bd193c25bcaa5d32ddb04109187"
+      },
+      "volumeRemoved": true,
+      "activeSession": {
+        "heldInputReleased": true,
+        "staleInputRefused": true,
+        "newerEditPreserved": true,
+        "additionalCalls": 0,
+        "automaticDeliveries": 0,
+        "quarantined": true
+      },
+      "image": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02",
+      "historyFrozen": true,
+      "oldReaderRefusedIndexed": true,
+      "currentReaderReopenedIndexed": true,
+      "readback": [
+        {
+          "plan": "delivery",
+          "backend": "sqlite",
+          "restoreMs": 6536,
+          "ageMs": 86400000,
+          "acknowledged": 1,
+          "automaticDeliveries": 0,
+          "additionalCalls": 0
+        },
+        {
+          "plan": "combined",
+          "backend": "json",
+          "restoreMs": 6557,
+          "ageMs": 0,
+          "acknowledged": 1,
+          "automaticDeliveries": 0,
+          "additionalCalls": 0
+        },
+        {
+          "plan": "indexed",
+          "backend": "sqlite",
+          "restoreMs": 6902,
+          "ageMs": 86400000,
+          "acknowledged": 1,
+          "automaticDeliveries": 0,
+          "additionalCalls": 0
+        }
+      ],
+      "overlap": "Four exclusions in the integration suite ran in the five separate recovery checks with the same revisions. Windows launcher remains open."
+    },
+    "exclusions": [
+      "No deployment, provider choice, signed iPhone release, real device, assistive technology, acoustic test, live messaging, backup custody, production load or new Human acceptance.",
+      "Desktop timing and the operating environment remain separate. The latest phone simulator missed two opening checks. Eight original iOS cases still need their original environment.",
+      "The selected runtime for LS-S081, full LS-TEST-084 and operator decisions remain outstanding."
+    ],
+    "humanAcceptance": false,
+    "productionAccepted": false,
+    "additionalGroups": {
+      "passCount": 1745,
+      "overlap": true,
+      "groups": 20,
+      "receipt": "4eafd8483a7002875dff38a7d04cf8b6a14fc676bb2d76407526a361ab0a679f",
+      "scope": "17 overlapping groups passed without skips. Build, lint and inventory passed. The count includes repeated tests. Local context, synthetic accounts, generated pixels, scripted model responses and inert devices only.",
+      "subsetNote": "The first run of 1,736 included 24 viewport checks. The expanded command covered all 33 original names and also checked startup and recovery. The final 1,745 count uses this set once. The other 19 groups stayed on the same revision and commands.",
+      "first": "b6167e8b96d01d1406a4082cf1c05c76211e99f043fe331e4300ef77b745cf60"
+    },
+    "discovery": {
+      "command": "node --experimental-transform-types scripts/benchmark-discovery-local.mjs --output <unused private path>",
+      "summary": {
+        "measured": 7200,
+        "enabled": 5400,
+        "included": 5400,
+        "missed": 0,
+        "deadlineOmissions": 0,
+        "maxCellSelectionP50Ms": 0.18454,
+        "maxCellSelectionP95Ms": 0.27421,
+        "maxCellPreparedP95Ms": 0.38283,
+        "limitsMissed": {}
+      },
+      "testCounts": {
+        "tests": 65,
+        "pass": 65,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "testLog": "bdb07f55d303bf74e059cc5a247edd338d3ddc737e46c85df474630ff4b950b2",
+      "recordSHA256": "443b75975c42efea6ec47b8f34421cbbe82393391cf451d7ab8bd647d00e1df1",
+      "excluded": "No selected reasoning or speech model. Human relevance, added latency to the first useful token, first audible word and audible interruption remain open. Values are observed per condition. Summary peaks are maxima over those percentiles."
+    }
+  },
+  "offlineHandoverDecember31": {
+    "slice": "LS-S103",
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "status": "implementationCompleteVerificationPending",
+    "collectedAt": "2026-12-31T05:18:18+00:00",
+    "revisions": {
+      "composition": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+      "lifestream": "b7941442490bec3c198be8ecb130bd1ba0a3963a",
+      "lifestreamSpecs": "1310a2a78f95b0463d6d8828779aa90377407fec",
+      "pwce": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "softwareTimingRevision": "c92d4f84600550c01cb48cca0a5ec10c1038edd1",
+    "scope": "Local synthetic tests for the completion handover. Only the earlier qualification and checkpoint files differ between the timed revision and the subsequent isolated checks. Keep original results and exclusions. Test groups overlap.",
+    "discoverySession": {
+      "cases": [
+        "AS-05",
+        "AS-07"
+      ],
+      "method": "Adapted test driver joining the synthetic Discovery corpus to AudioSession and the original prompt, response and cancellation protocol. Compare all six orders of disabled, enabled and background writes for each of 100, 10000 and 100000 records. Track the first pair separately. Each condition and size then contains 204 ordinary and 204 interrupted turns.",
+      "receiptSHA256": "3fd2ef4493f568b7ac21068deebfb9119cf1016eede9184426c23ae728ef61c9",
+      "runnerSHA256": "6a78996af27b3c0825d9942e698a3251ae88d5e05e64f81f1eb9c8485b7152b2",
+      "planSHA256": "9d052b245f4666c011b90ca5e72bc496d7f58c46d67413ddd3a37f6993772aa3",
+      "counts": {
+        "matched": 3780,
+        "outcomes": {
+          "completed": 1890,
+          "interrupted": 1890
+        },
+        "calls": 3780,
+        "knownDetail": 2520,
+        "omitted": 0,
+        "dispositions": {
+          "disabled": 1260,
+          "included": 2520
+        },
+        "dropped": 0,
+        "duplicates": 0,
+        "gaps": 0,
+        "attempts": 3780
+      },
+      "forcedOmissions": [
+        {
+          "fault": "timeout",
+          "attempts": 2,
+          "matched": 2,
+          "states": [
+            "completed",
+            "interrupted"
+          ]
+        },
+        {
+          "fault": "unavailable",
+          "attempts": 2,
+          "matched": 2,
+          "states": [
+            "completed",
+            "interrupted"
+          ]
+        }
+      ],
+      "maxIncreasesInP95Ms": {
+        "prepared": 0.18533,
+        "usefulToken": 0.23333,
+        "acceptedPacket": 0.25121,
+        "stopRequest": 0.00767
+      },
+      "limitations": "Scripted recognition, inference and synthesis. A socket taking a packet or a request for stop does not establish first speech or audible stop."
+    },
+    "visual": {
+      "cases": [
+        "AS-11",
+        "AS-12",
+        "AS-13",
+        "AS-14"
+      ],
+      "scenes": 30,
+      "turns": 33,
+      "stages": [
+        "node --experimental-transform-types scripts/qualify-visual-local.mjs <fresh directory>",
+        "node --experimental-transform-types scripts/visual-performance-local.mjs <new local directory> 220 200"
+      ],
+      "scope": "Generated observations and local muted playback. Six conditions. One cold turn and 220 warm turns per condition, then 200 interruptions each. No camera or speaker.",
+      "receiptSHA256": "2da6c748733e46ec29554b5d48b510341b100ca4f4279b55a811e7cc9eabf8ee",
+      "timingReportSHA256": "83625ee1c501139bf22cb36f7ebfa5c488bf779858e208608b773a8ef70e4cfc",
+      "fixtureSHA256": "0fe3472ed0cb66dfab2d8749d3f9e9c5794aaf495267b4ef560aae51024ed85a",
+      "attempts": 2526,
+      "interruptions": 1200,
+      "attemptFailures": 0,
+      "underruns": 0,
+      "duplicateAudioOwners": 0,
+      "sampleDifferences": 0,
+      "highestSoftwareStopP95Ms": 18.48,
+      "unmeasured": "Saturation and stalled input produced no usable observation. Both capture-to-usable measures remain unverified. Real provider performance, camera, operator perception and acoustic timing remain open."
+    },
+    "regressions": {
+      "cases": [
+        "DEF-01",
+        "DEF-02",
+        "DEF-03",
+        "DQ-01",
+        "DQ-02"
+      ],
+      "method": "Specification chapter 02 commands, source freshness and reconnect cases, isolated Swift build discovery, Daily text currency, GPU readiness and qualified reminders. Both JSON and SQLite. All at the listed pins on macOS with separate Linux tests on the listed image.",
+      "node": "v24.14.1",
+      "linuxImage": "sha256:18891fbd47ac7b0b996ca71c5e7db5ad8043d3ab40b3fc21f118d6ef287a851d",
+      "ownerPasses": {
+        "world": 43,
+        "sources": 15,
+        "derivation": 5,
+        "buildProbe": 1,
+        "currency": 23,
+        "gpu": 8,
+        "reminders": 32,
+        "linux": 13
+      },
+      "configuredExit": 0,
+      "originalExit": 1,
+      "original": "The original placement assumption still fails by design when no rule exists. Both configured cases passed. Missing or stale information was withheld.",
+      "receiptSHA256": "7481032c99e274d137a800ae5ac08c941e550a03578de295434acb98cbb1a182",
+      "native": "Authenticated Swift preview used a simulated endpoint. A deliberate compile failure cleaned up. Linux retained API assertions without a native playback claim."
+    },
+    "practice": {
+      "cases": 7,
+      "excluded": "Temporary accounts and sample data in check mode. WebKit test separate from installed Safari. Finder launch, physical interaction, real users and screen readers are unverified here.",
+      "receiptSHA256": "f93b52bc52d83f71cadc1f57a14af53607046886a76b06da337e6b1c8e9cb58d"
+    },
+    "humanAcceptance": false,
+    "liveProvider": false,
+    "physicalDevice": false,
+    "deployment": false
+  },
+  "desktopPacketComparisonDecember31": {
+    "slice": "LS-S103",
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "items": [
+      "R-10",
+      "R-24",
+      "ENG-01",
+      "REL-01"
+    ],
+    "status": "implementationCompleteVerificationPending",
+    "application": "c92d4f84600550c01cb48cca0a5ec10c1038edd1",
+    "composition": "7fa04f93dd24aeb73840eecd7a7c74011de28980",
+    "specification": "1310a2a78f95b0463d6d8828779aa90377407fec",
+    "measuredThrough": "2026-12-31T12:20:10+00:00",
+    "browsers": {
+      "158": "158.0.8127.18",
+      "159": "159.0.8154.113"
+    },
+    "commands": [
+      "DESKTOP_MOTION_SECONDS=610 DESKTOP_INPUT_COUNT=210 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"displayed motion\" apps/daily-web/test/desktop-session-browser.test.mjs",
+      "node scripts/qualify-unified-desktop.mjs probe \"$DESKTOP_MEASUREMENT_OUTPUT\"",
+      "DESKTOP_SPEECH_COUNT=210 DESKTOP_SPEECH_INTERVAL=2900 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"isolated foreground speech\" apps/daily-web/test/desktop-pressure.test.mjs"
+    ],
+    "diagnosticOnly": false,
+    "scope": "Two complete sets of ten 610-second workloads, 210 inputs each, same client, loopback on macOS with isolated Linux desktop, unmodified software timing limits. Reversed order in the second set. All runs reported the same 32 ms median, 95th percentile and maximum browser output estimate. Reported delay never subtracted.",
+    "regular": {
+      "frameMs": 10,
+      "attempts": 10,
+      "passes": 6,
+      "complete": 10,
+      "issues": {
+        "audioVideoSkew": 3,
+        "inputLatency": 1
+      },
+      "visible": 2100,
+      "replies": 840,
+      "maxSoundGapMs": 165.0115,
+      "peakSkewMs": 104.6243,
+      "medianSpeechPeakSkewMs": 100.156,
+      "missingPicture": 0,
+      "missingSound": 0,
+      "planSHA256": "9d931d796b11ff7cb329a818a114e091ee18827cf4e3cf9da04cd02ad911eb46",
+      "receiptSHA256": "f96c3108855a6a9df47fcce01ffff39329ec1637fa653a4a17db829e72e7d9c1",
+      "image": "sha256:f095bbee20d0e209d43bf4c2174516f1086265f044d9d5e8b94e11a0396fbb02"
+    },
+    "alternate": {
+      "frameMs": 5,
+      "attempts": 10,
+      "passes": 7,
+      "complete": 10,
+      "issues": {
+        "audioVideoSkew": 1,
+        "inputLatency": 2
+      },
+      "visible": 2100,
+      "replies": 840,
+      "maxSoundGapMs": 124.9971,
+      "peakSkewMs": 97.249,
+      "medianSpeechPeakSkewMs": 95.665,
+      "missingPicture": 2,
+      "missingSound": 0,
+      "planSHA256": "9125bc94c816e80db3bf6cd5aab925cf7695bc16fcb72d2ea9da9e1edf97bf85",
+      "receiptSHA256": "76fae726b2f7dc1521a92ae6b300d8015766735467c99ad1780bd960f81cd02d",
+      "image": "sha256:5c7e9873a9fc05d02eb167c8f01197c0c6eb90f98d753f6654588ab9dfb11076"
+    },
+    "table": "Rows give browser, workload, then regular and alternate measurements. Each group lists input p95, displayed frame age p95, frames per second, maximum gap, maximum absolute skew of paired markers, unmatched markers and issues. All times in milliseconds. A single unmatched marker fails synchronization.",
+    "results": [
+      [
+        158,
+        "foreground-competing",
+        [
+          64.8,
+          36,
+          28.5014,
+          165.0115,
+          99.1797,
+          0,
+          []
+        ],
+        [
+          74.8,
+          35,
+          28.5049,
+          74.9985,
+          97.249,
+          0,
+          []
+        ]
+      ],
+      [
+        158,
+        "constrained",
+        [
+          131.4001,
+          91,
+          28.6082,
+          139.9941,
+          104.6243,
+          0,
+          [
+            "audioVideoSkew"
+          ]
+        ],
+        [
+          150.3,
+          86.5,
+          28.6508,
+          100.0027,
+          87.114,
+          0,
+          [
+            "inputLatency"
+          ]
+        ]
+      ],
+      [
+        159,
+        "constrained",
+        [
+          152.3,
+          94,
+          28.6295,
+          104.9995,
+          94.9219,
+          0,
+          [
+            "inputLatency"
+          ]
+        ],
+        [
+          155.0999,
+          95,
+          28.8278,
+          95.0068,
+          96.7034,
+          0,
+          [
+            "inputLatency"
+          ]
+        ]
+      ],
+      [
+        159,
+        "foreground-competing",
+        [
+          66.5999,
+          34,
+          28.6114,
+          94.9988,
+          102.7678,
+          0,
+          [
+            "audioVideoSkew"
+          ]
+        ],
+        [
+          66.9001,
+          36,
+          28.4606,
+          105.0051,
+          94.0732,
+          2,
+          [
+            "audioVideoSkew"
+          ]
+        ]
+      ],
+      [
+        159,
+        "foreground",
+        [
+          64.8,
+          35,
+          28.4958,
+          109.9993,
+          95.7173,
+          0,
+          []
+        ],
+        [
+          65.5999,
+          35.5,
+          28.5211,
+          94.9983,
+          95.4177,
+          0,
+          []
+        ]
+      ],
+      [
+        158,
+        "foreground",
+        [
+          59.5,
+          35,
+          28.4688,
+          95.0024,
+          101.1331,
+          0,
+          [
+            "audioVideoSkew"
+          ]
+        ],
+        [
+          59.5,
+          32,
+          28.3974,
+          124.9971,
+          95.9119,
+          0,
+          []
+        ]
+      ],
+      [
+        159,
+        "slow-observer",
+        [
+          56.5,
+          24,
+          29.8836,
+          35.0027,
+          88.7266,
+          0,
+          []
+        ],
+        [
+          68.2,
+          36,
+          29.8574,
+          15,
+          56.9419,
+          0,
+          []
+        ]
+      ],
+      [
+        158,
+        "slow-observer",
+        [
+          71.1001,
+          39,
+          29.8934,
+          50,
+          80.2891,
+          0,
+          []
+        ],
+        [
+          54.4001,
+          23,
+          29.8492,
+          79.9978,
+          86.5229,
+          0,
+          []
+        ]
+      ],
+      [
+        159,
+        "baseline",
+        [
+          74.5999,
+          42,
+          29.8787,
+          44.9976,
+          62.823,
+          0,
+          []
+        ],
+        [
+          67.8,
+          37,
+          29.9344,
+          11.676,
+          54.7761,
+          0,
+          []
+        ]
+      ],
+      [
+        158,
+        "baseline",
+        [
+          65.9001,
+          36,
+          29.918,
+          40,
+          67.3635,
+          0,
+          []
+        ],
+        [
+          73.9001,
+          45,
+          29.9081,
+          20,
+          62.7004,
+          0,
+          []
+        ]
+      ]
+    ],
+    "constrainedInputs": {
+      "abovems150": 43,
+      "longerFromSourceToViewer": 34,
+      "method": "Split each individual optical effect at its source timestamp. The scoring limit applies to p95, not every sample."
+    },
+    "speech": {
+      "independentTurns": 420,
+      "joinedWithRegularDesktop": 840,
+      "mismatches": 0,
+      "largestScheduledGapMs": 0,
+      "standaloneMedianMs": [
+        400.7,
+        395.3
+      ],
+      "warmMedianAddedMs": [
+        31.4,
+        36.1,
+        36.5,
+        30.5
+      ],
+      "warmP95AddedMs": [
+        81.5,
+        53.6,
+        47.1,
+        55.7
+      ],
+      "receiptSHA256": "85c508ff5cc8ee884c804a41dc51e027445cb28cad0f92ee6f756c490f9739ae"
+    },
+    "earlier": {
+      "sha256": "2790eccf36f9350b6835be797a8b83deedf2e510544b6bc1b7cd5d1c612f74f6",
+      "revision": "b54312fa6491986b415b60ef3c0e33ca33a591be",
+      "originalRegularPassed": 4,
+      "originalShortPassed": 2,
+      "originalShortMissed": 2,
+      "originalShortIncomplete": 6,
+      "separateRepeatsPassed": 6,
+      "silentFull": 8,
+      "silentRegularPassed": 2,
+      "silentShortPassed": 3,
+      "readerOnlyCorrection": "a81b7e3c95019cdb9a6d0498e9ada3d6844212eeaecc2deb05a77cc599a31900"
+    },
+    "interpretation": "The alternate passed one more condition and met the prespecified threshold for review. It doubled the packet rate and still missed two input limits and two picture matches in another case. Retain the default. The prior long gap and interrupted recordings remain separate.",
+    "exclusions": "No stable LAN qualification, real acoustics, installed deployment change, Windows browser validation, provider activation or Human acceptance.",
+    "productionChanged": false,
+    "humanAcceptance": false
+  },
+  "desktopImageStudyDecember31": {
+    "slice": "LS-S103",
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "items": [
+      "R-10",
+      "R-12",
+      "R-19",
+      "R-24",
+      "ENG-01",
+      "REL-01",
+      "REL-03"
+    ],
+    "verificationLevel": "Local software measurements",
+    "status": "implementationCompleteVerificationPending",
+    "recorded": "2026-12-31T23:08:04+00:00",
+    "sources": {
+      "composition": "072afe125095da3a71eae04bafde1273482c849b",
+      "lifestream": "e810789479981b60d2983c0090aa81de680fd490",
+      "lifestreamSpecs": "1310a2a78f95b0463d6d8828779aa90377407fec",
+      "pwce": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "method": "One fresh 610-second Linux/amd64 Desktop on the macOS Docker host per workload, 210 inputs, five workloads in both browsers. Independent script re-evaluation must reproduce the stored score exactly. Count any missing interior marker as a sync failure. Keep each workload and prior version separate. No change to the limits.",
+    "study": "Two Chromium versions, five workloads and five host settings. All runs use the same production application modules, private offline Linux/amd64 desktop, synthetic inputs and default output. One run per setting per browser and condition. Every setting occurs twice in each order position. Every ordered predecessor pair occurs twice. Run durations and results are retained separately.",
+    "browsers": {
+      "158": "158.0.8127.18",
+      "159": "159.0.8154.113"
+    },
+    "commands": [
+      "DESKTOP_MOTION_SECONDS=610 DESKTOP_INPUT_COUNT=210 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"displayed motion\" apps/daily-web/test/desktop-session-browser.test.mjs",
+      "node scripts/qualify-unified-desktop.mjs probe \"$DESKTOP_MEASUREMENT_OUTPUT\"",
+      "DESKTOP_SPEECH_COUNT=210 DESKTOP_SPEECH_INTERVAL=2900 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"isolated foreground speech\" apps/daily-web/test/desktop-pressure.test.mjs"
+    ],
+    "workloads": [
+      "constrained",
+      "foreground-competing",
+      "slow-observer",
+      "foreground",
+      "baseline"
+    ],
+    "tests": 90,
+    "guardAndWorkspaceChecks": "2671c2a73ec4024b234d80bb7c17d1c50e1e0d9a737d5ba231c4aa2dd335fb33",
+    "integration": {
+      "total": 353,
+      "passed": 348,
+      "skipped": 5,
+      "rerunInRecovery": 4,
+      "logSHA256": "48fdf61a3fb28eb82639641d7d2dfe83ea45fffd8c13e80049761463e970e128",
+      "windows": "PowerShell launcher requires Windows"
+    },
+    "rollback": {
+      "passed": 5,
+      "receipt": "7cc56e361d3f1a820005145fefbbff8b2c6b2b6bd11626decdc70fec0baf02d2",
+      "workspace": "Preserved the newer file, refused stale input and retained one acknowledged reminder. The temporary disk was removed."
+    },
+    "readability": {
+      "scope": "Automatic English text recognition in the practice editor and browser. Correct file and content verified independently. No Human judgment.",
+      "panels": {
+        "inline": {
+          "observed": 80,
+          "expected": 120,
+          "runCount": 10,
+          "size": [
+            [
+              422,
+              298
+            ]
+          ],
+          "record": "read-fresh-inline31.json",
+          "receiptSHA256": "87b6d5f713624098783937c31b5542f4a15eddaf3a4c6cd16566a6749af5cb25"
+        },
+        "wide": {
+          "observed": 120,
+          "expected": 120,
+          "runCount": 10,
+          "size": [
+            [
+              822,
+              578
+            ]
+          ],
+          "record": "read-fresh-wide31.json",
+          "receiptSHA256": "fc890d291d4c37e0f3a4b66b629373ec9b8b93806d20da3af60ddfd34220624b"
+        }
+      }
+    },
+    "receipts": {
+      "plan": "828bcd58c2cb1185572c9fd901a1d4fc24586981d3dd3c0bb90a96749ba3ba75",
+      "trials": "80cead01e9627cb7f237068c057e58f1228746d318a7e36c1a277a937dcb9608",
+      "replayed": "dae428f2606e9c20d4d50a6e6fb43be45ac8465ac5f8b5f366fbb6c79a72da6e",
+      "verdict": "2571bfc9ec6c15569b32249378938f6e740c7b3e8d88623b9054af537ff59670",
+      "scorer": "bec38531c9378243c437826cb70ea18c68e26f4f4f04975c0369369df2faacd2"
+    },
+    "timing": {
+      "attempts": 50,
+      "full": 50,
+      "passCount": 33,
+      "issues": {
+        "inputLatency": 2,
+        "audioVideoSkew": 15,
+        "audioGap": 1
+      },
+      "visible": 10500,
+      "responses": 4200,
+      "mismatchedSpeech": 0,
+      "unmatchedSound": 0,
+      "unmatchedPicture": 11,
+      "soundLate": 19,
+      "pictureLate": 4,
+      "incomplete": []
+    },
+    "observedOutput": [
+      {
+        "p50": 32,
+        "p95": 32,
+        "maximum": 32,
+        "runs": 50
+      }
+    ],
+    "replayed": 50,
+    "slowObserverChecks": 110,
+    "measurements": {
+      "standard": {
+        "image": "sha256:91947ffb3ba0876799be7d133921cd670134936b3258aff4e809d13c54efe127",
+        "metAll": 5,
+        "misses": {
+          "inputLatency": 1,
+          "audioVideoSkew": 4
+        },
+        "maxInputP95Ms": 157.1001,
+        "maxDesktopGapMs": 184.9946,
+        "maxMatchedSkewMs": 104.2102,
+        "unmatchedAudio": 5,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.5154,
+        "medianNetworkMbps": 0.6973
+      },
+      "single-thread": {
+        "image": "sha256:8fccdbec839f6565c4cd57dfa4e73f13eb710fb817cf8e44a5ca770c299168da",
+        "metAll": 8,
+        "misses": {
+          "audioVideoSkew": 2
+        },
+        "maxInputP95Ms": 121.0999,
+        "maxDesktopGapMs": 115.002,
+        "maxMatchedSkewMs": 100.5378,
+        "unmatchedAudio": 2,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.4974,
+        "medianNetworkMbps": 0.6731
+      },
+      "crf-28": {
+        "image": "sha256:48ae35f83da0a6cd7077fb22f63fe34e780db78704c927619ab0ea0791eeda4c",
+        "metAll": 4,
+        "misses": {
+          "audioVideoSkew": 6,
+          "audioGap": 1
+        },
+        "maxInputP95Ms": 113.2,
+        "maxDesktopGapMs": 504.9993,
+        "maxMatchedSkewMs": 104.4705,
+        "unmatchedAudio": 4,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.5206,
+        "medianNetworkMbps": 0.647
+      },
+      "audio-5ms": {
+        "image": "sha256:75c0829d42cb65dee92f9616304f094230059d59afaa9a97d0782ebde63db038",
+        "metAll": 8,
+        "misses": {
+          "inputLatency": 1,
+          "audioVideoSkew": 1
+        },
+        "maxInputP95Ms": 150.5,
+        "maxDesktopGapMs": 204.9958,
+        "maxMatchedSkewMs": 106.5935,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.5645,
+        "medianNetworkMbps": 0.7111
+      },
+      "crf-28-audio-5ms": {
+        "image": "sha256:e0fdc07033ce8fe6a93cb0704314a16ff6c797cf03acea45d2a4788c5ebccbf5",
+        "metAll": 8,
+        "misses": {
+          "audioVideoSkew": 2
+        },
+        "maxInputP95Ms": 131.7,
+        "maxDesktopGapMs": 220,
+        "maxMatchedSkewMs": 108.6794,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.5768,
+        "medianNetworkMbps": 0.662
+      }
+    },
+    "softwareSpeech": {
+      "sha256": "c53d54ed6cfa7446e79649ce3b0ace845c613591200470411cb7d0f9deba30e8",
+      "independentReplies": 420,
+      "concurrentReplies": 4200,
+      "samplesNotMatched": 0,
+      "withinSoftwareLimits": 22,
+      "groupsExpected": 22,
+      "independentWarmMedianMs": {
+        "158": 399,
+        "159": 393.4
+      },
+      "medianChangeMs": {
+        "count": 20,
+        "min": 32.9,
+        "median": 38.0,
+        "p95": 42.7,
+        "max": 44.4
+      },
+      "p95ChangeMs": {
+        "count": 20,
+        "min": -12.5,
+        "median": 41.65,
+        "p95": 90.8,
+        "max": 98.1
+      },
+      "largestScheduledGapMs": 28.0
+    },
+    "allWorkloads": [],
+    "limitations": [
+      "The standard image remains the ordinary build. Alternatives require an explicitly isolated qualification session. No selection for deployment.",
+      "No stable LAN measurement, native Linux target, Windows client, device acoustics, live provider or new Human acceptance. Physical and release exclusions from the earlier record still apply."
+    ],
+    "humanAcceptance": false,
+    "productionChange": false,
+    "interpretation": "One encoder thread and short audio each recovered three regular misses with no lost regular pass. Their remaining misses differed. The next test evaluates that combination against a new control and leaves these results unchanged."
+  },
+  "jointStreamFollowup": {
+    "slice": "LS-S103",
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "items": [
+      "R-10",
+      "R-12",
+      "R-19",
+      "R-24",
+      "ENG-01",
+      "REL-01",
+      "REL-03"
+    ],
+    "verificationLevel": "Local software measurements",
+    "status": "implementationCompleteVerificationPending",
+    "recorded": "2027-01-01T04:09:35+00:00",
+    "sources": {
+      "composition": "2238f7563afbd96fad03c0c20787c904602380e0",
+      "lifestream": "cf6a4572d8701b576fca503b2e57dfc8c5d49633",
+      "lifestreamSpecs": "1310a2a78f95b0463d6d8828779aa90377407fec",
+      "pwce": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "method": "One fresh 610-second Linux/amd64 Desktop on the macOS Docker host per workload, 210 inputs, five workloads in both browsers. Independent script re-evaluation must reproduce the stored score exactly. Count any missing interior marker as a sync failure. Keep each workload and prior version separate. No change to the limits.",
+    "study": "Two Chromium versions, five workloads and two host settings. Follow-up to the first fifty cases, using the original video quality controls. All runs use the same production application modules, private offline Linux/amd64 desktop, synthetic inputs and default output. One run per setting per browser and condition. The setting order reverses between the two browsers for each workload. The standard setting is first in five pairs. Every original miss remains recorded separately. Run durations and results are retained separately.",
+    "browsers": {
+      "158": "158.0.8127.18",
+      "159": "159.0.8154.113"
+    },
+    "commands": [
+      "DESKTOP_MOTION_SECONDS=610 DESKTOP_INPUT_COUNT=210 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"displayed motion\" apps/daily-web/test/desktop-session-browser.test.mjs",
+      "node scripts/qualify-unified-desktop.mjs probe \"$DESKTOP_MEASUREMENT_OUTPUT\"",
+      "DESKTOP_SPEECH_COUNT=210 DESKTOP_SPEECH_INTERVAL=2900 node --experimental-transform-types --experimental-vm-modules --test --test-name-pattern=\"isolated foreground speech\" apps/daily-web/test/desktop-pressure.test.mjs"
+    ],
+    "workloads": [
+      "constrained",
+      "foreground-competing",
+      "slow-observer",
+      "foreground",
+      "baseline"
+    ],
+    "tests": 36,
+    "guardAndWorkspaceChecks": "4efe21d3937673a4b4e18129963046aeb1ad124f5857cee03f89f1f1156b57ae",
+    "integration": {
+      "total": 353,
+      "passed": 348,
+      "skipped": 5,
+      "rerunInRecovery": 4,
+      "logSHA256": "45f0884efceda603144b624e0c423291c136fdc8ebec3c42573147032391708e",
+      "windows": "PowerShell launcher requires Windows"
+    },
+    "rollback": {
+      "passed": 5,
+      "receipt": "c41428dd9611763bdc53b179e1f4c60ac663a2dbe7f8f7e49df18e027c93e6e0",
+      "workspace": "Preserved the newer file, refused stale input and retained one acknowledged reminder. The temporary disk was removed."
+    },
+    "readability": {
+      "scope": "Automatic English text recognition in the practice editor and browser. Correct file and content verified independently. No Human judgment.",
+      "panels": {
+        "inline": {
+          "observed": 48,
+          "expected": 48,
+          "runCount": 4,
+          "size": [
+            [
+              422,
+              298
+            ]
+          ],
+          "record": "read-type-inline31.json",
+          "receiptSHA256": "f1736f4f035eb71193d175c6de94104c8ff16ce26d4c61149f3e03980a9dfa88"
+        },
+        "wide": {
+          "observed": 48,
+          "expected": 48,
+          "runCount": 4,
+          "size": [
+            [
+              822,
+              578
+            ]
+          ],
+          "record": "read-type-wide31.json",
+          "receiptSHA256": "edbbb25b2f5d4f9ea1144a7192e44adcf449dbe29f5019e82295dbf6a2bbdf91"
+        }
+      }
+    },
+    "receipts": {
+      "plan": "11443839c6a6820973573f9976329c09f8f0c2cf0a97803eae92f48fc9d80c97",
+      "trials": "66cfd66a9e9f92f0b532d063ce5875fb90916ba892d5378729b365e768fd89a0",
+      "replayed": "4f28ef642dade5a77cf5b954afccdf453dadc5aefa0f53091c4a188516cd33b7",
+      "verdict": "5695741e9f000517065b58e86cb1cb60cfa26427a32aeda3e13da02d709b902b",
+      "scorer": "bec38531c9378243c437826cb70ea18c68e26f4f4f04975c0369369df2faacd2"
+    },
+    "timing": {
+      "attempts": 20,
+      "full": 20,
+      "passCount": 15,
+      "issues": {
+        "audioVideoSkew": 5
+      },
+      "visible": 4200,
+      "responses": 1680,
+      "mismatchedSpeech": 0,
+      "unmatchedSound": 0,
+      "unmatchedPicture": 3,
+      "soundLate": 2,
+      "pictureLate": 3,
+      "incomplete": []
+    },
+    "observedOutput": [
+      {
+        "p50": 32,
+        "p95": 32,
+        "maximum": 32,
+        "runs": 20
+      }
+    ],
+    "replayed": 20,
+    "slowObserverChecks": 44,
+    "measurements": {
+      "standard": {
+        "image": "sha256:6c5cace20a219762278c0fdd79e860152970f4f4e57bbcd088e4e555d3417fdb",
+        "metAll": 5,
+        "misses": {
+          "audioVideoSkew": 5
+        },
+        "maxInputP95Ms": 139.5,
+        "maxDesktopGapMs": 195.0037,
+        "maxMatchedSkewMs": 125.6904,
+        "unmatchedAudio": 3,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.5272,
+        "medianNetworkMbps": 0.6976
+      },
+      "single-thread-audio-5ms": {
+        "image": "sha256:8697da90fabba56b32be386da0ff94ca4da6b60b27c2e8a62de07be81941f512",
+        "metAll": 10,
+        "misses": {},
+        "maxInputP95Ms": 120.7,
+        "maxDesktopGapMs": 169.9956,
+        "maxMatchedSkewMs": 96.9358,
+        "unmatchedAudio": 0,
+        "unmatchedVideo": 0,
+        "medianHostCPUCores": 0.5369,
+        "medianNetworkMbps": 0.6869
+      }
+    },
+    "softwareSpeech": {
+      "sha256": "1e756599421cfb3524b92a76e82be3890729553bf864efc887beadf8ed28bfb9",
+      "independentReplies": 420,
+      "concurrentReplies": 1680,
+      "samplesNotMatched": 0,
+      "withinSoftwareLimits": 10,
+      "groupsExpected": 10,
+      "independentWarmMedianMs": {
+        "158": 396.9,
+        "159": 396
+      },
+      "medianChangeMs": {
+        "count": 8,
+        "min": 33.8,
+        "median": 37.1,
+        "p95": 45.4,
+        "max": 45.4
+      },
+      "p95ChangeMs": {
+        "count": 8,
+        "min": 32.4,
+        "median": 50.35,
+        "p95": 158.7,
+        "max": 158.7
+      },
+      "largestScheduledGapMs": 42.67
+    },
+    "allWorkloads": [
+      "single-thread-audio-5ms"
+    ],
+    "limitations": [
+      "The standard image remains the ordinary build. Alternatives require an explicitly isolated qualification session. No selection for deployment.",
+      "No stable LAN measurement, native Linux target, Windows client, device acoustics, live provider or new Human acceptance. Physical and release exclusions from the earlier record still apply."
+    ],
+    "humanAcceptance": false,
+    "productionChange": false,
+    "editorText": {
+      "sampledBefore": {
+        "inline": {
+          "observed": 32,
+          "expected": 48,
+          "runCount": 4,
+          "size": [
+            [
+              422,
+              298
+            ]
+          ],
+          "record": "read-joined-inline31.json",
+          "receiptSHA256": "3c53d32081bb19dafd2201511f73acc7e97cc35d9e4d90a2cf5cc3b189928541"
+        },
+        "wide": {
+          "observed": 48,
+          "expected": 48,
+          "runCount": 4,
+          "size": [
+            [
+              822,
+              578
+            ]
+          ],
+          "record": "read-joined-wide31.json",
+          "receiptSHA256": "f5cf6b831ef09e998ae6a5293a750b9f65338a59e0112219bd7618b2e24e32c1"
+        }
+      },
+      "fixtureComparison": "405fb385e0833c970371c30b13142dcc9d94121a8ea04d49dc53cf1850e63b4a",
+      "finalMeasurements": "b305c3e059af0f8f4b0ab7350e429ff12575b73674ca9c993c5b393ebcf6a9e3"
+    },
+    "earlierHostAttempt": {
+      "revision": "35484088ea1ed7cdf6b0fe2f03f8dbbf3237f88a",
+      "result": "First startup stopped before the audio-loss result. A second attempt missed the editor focus deadline, then attempted cleanup with a writer still attached. Preserved both attempts. Verified a controlled reproduction and the revised startup before these measurements.",
+      "initial": "b443f31d4af39e1d4f9be348f2903fc323d8dc3592fbb81382c656a49b1de46d",
+      "repeat": "705ea48714333d94a7854c80add4f44b2765f28632e51294da3c98aa06a353bf",
+      "repair": "3bf9fd3c46348ea75ef5514c3f5acceada3b680d8a4493cc175f8a71be7781b2"
+    },
+    "interpretation": "The combined option is evaluated separately on a fresh pair of images. Neither these trials nor any rerun replace the earlier scores."
+  },
+  "reverseOrderStreamRepeat": {
+    "at": "2027-01-01T05:59:25+00:00",
+    "sources": {
+      "composition": "2238f7563afbd96fad03c0c20787c904602380e0",
+      "lifestream": "cf6a4572d8701b576fca503b2e57dfc8c5d49633",
+      "lifestreamSpecs": "1310a2a78f95b0463d6d8828779aa90377407fec",
+      "pwce": "41545da9506e6f0388f828a6dbde5fc21b73a73b",
+      "pwceSpecs": "660ebf579b070abe89d232470fd0d95987594d0f"
+    },
+    "testedImage": "sha256:8697da90fabba56b32be386da0ff94ca4da6b60b27c2e8a62de07be81941f512",
+    "versions": {
+      "158": "158.0.8127.18",
+      "159": "159.0.8154.113"
+    },
+    "scope": "Original Chrome 158 and 159, Linux/amd64 container on macOS, one desktop at a time, same software speech recording and default browser audio output. No change of settings, input pacing or decision rules. Each trial takes 610 seconds and requests 210 visible inputs.",
+    "order": "Reverse of the first ten combined recordings. One repeat per workload. No other setting was repeated here.",
+    "decision": "All ten must meet every limit in this repeat to reproduce the full first result. A difference in one case is a miss in this study. Neither a pass nor a miss replaces the first result. No adjustment for output delay or removal of outliers. This does not establish native Linux, stable LAN, device audio or release acceptance.",
+    "originalSHA256": "5695741e9f000517065b58e86cb1cb60cfa26427a32aeda3e13da02d709b902b",
+    "originalCombined": 10,
+    "originalControl": 5,
+    "reproducedFullResult": false,
+    "totals": {
+      "tested": 10,
+      "windowComplete": 10,
+      "replayed": 10,
+      "passed": 0,
+      "missed": 10,
+      "issues": {
+        "audioGap": 1,
+        "audioVideoSkew": 10
+      },
+      "visible": 2100,
+      "observers": 22,
+      "matchingOutput": 0,
+      "speechReplies": 840,
+      "speechWithinLimits": 4,
+      "speechWorkloads": 4,
+      "sampleMismatchCount": 0,
+      "maxScheduledSpeechGapMs": 0,
+      "unmatchedAudio": 0,
+      "unmatchedVideo": 1,
+      "originalOutput": [
+        {
+          "medianMs": 32,
+          "p95Ms": 32,
+          "maximumMs": 32,
+          "runs": 10
+        }
+      ],
+      "repeatOutput": [
+        {
+          "medianMs": 32,
+          "p95Ms": 168,
+          "maximumMs": 168,
+          "runs": 1
+        },
+        {
+          "medianMs": 168,
+          "p95Ms": 168,
+          "maximumMs": 168,
+          "runs": 9
+        }
+      ],
+      "matchedPulses": 6089,
+      "soundOver100MsLate": 5539,
+      "pictureOver100MsLate": 0
+    },
+    "metrics": {
+      "inputP95": {
+        "count": 10,
+        "minimum": 58.8999,
+        "median": 69.5,
+        "maximum": 120.9001
+      },
+      "frameP95": {
+        "count": 10,
+        "minimum": 24,
+        "median": 38.0,
+        "maximum": 89
+      },
+      "fps": {
+        "count": 10,
+        "minimum": 28.5016,
+        "median": 29.2475,
+        "maximum": 29.9278
+      },
+      "maxGap": {
+        "count": 10,
+        "minimum": 14.9993,
+        "median": 90.0017,
+        "maximum": 832.5837
+      },
+      "maxSkew": {
+        "count": 10,
+        "minimum": 194.9224,
+        "median": 228.3619,
+        "maximum": 435.0789
+      }
+    },
+    "planSHA256": "1ee6fabd916eff1208889c9216783156d71ee87c92147bbef46c0bd82f138df2",
+    "measurementsSHA256": "6a46c002f98feb8f904554c5be3fde51c66dd7488be776f4d06690e2cbf27765",
+    "replaySHA256": "51d34cbc536f56066b2adb45a17176448f22af92d7d8e5cf39bf5ba1b5a19dda",
+    "scorerSHA256": "bec38531c9378243c437826cb70ea18c68e26f4f4f04975c0369369df2faacd2",
+    "limitations": "No repeat matched the original browser output delay summary. The estimates were recorded without correction. This does not identify a causal mechanism. The two trials per workload on this combined setting do not establish long-term reliability. No production setting, real provider, physical sound or Human review was changed. Stable LAN, Linux target and Windows are separate.",
+    "humanAcceptance": false,
+    "slice": "LS-S103",
+    "status": "implementationCompleteVerificationPending",
+    "verificationLevel": "Local software measurements",
+    "caseIds": [
+      "LS-TEST-222",
+      "LS-TEST-223",
+      "LS-TEST-224"
+    ],
+    "items": [
+      "R-10",
+      "R-22",
+      "R-24",
+      "ENG-01",
+      "REL-01"
+    ],
+    "comparisonSHA256": "b26ee5d6dc042c6eac28106189057fbb3f81f08d7479dd2906075f317b0b784b",
+    "caseResults": [
+      {
+        "browser": 159,
+        "workload": "loopback-baseline",
+        "passed": false,
+        "issues": [
+          "audioGap",
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 158,
+        "workload": "loopback-baseline",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 159,
+        "workload": "loopback-foreground",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 158,
+        "workload": "loopback-foreground",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 158,
+        "workload": "loopback-slow-observer",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 159,
+        "workload": "loopback-slow-observer",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 158,
+        "workload": "loopback-foreground-competing",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 159,
+        "workload": "loopback-foreground-competing",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 159,
+        "workload": "loopback-constrained",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      },
+      {
+        "browser": 158,
+        "workload": "loopback-constrained",
+        "passed": false,
+        "issues": [
+          "audioVideoSkew"
+        ]
+      }
+    ]
+  }
+}

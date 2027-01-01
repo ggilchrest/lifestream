@@ -209,6 +209,9 @@ default:source.healthResumeConfiguredReturn(input:input,completion:done)}}}
  if stage=="policy-denied"{_ = joinedDriver.call("revokeConsent",["category":"SleepSegment"]);connection.foregroundHealthOpportunity();await waitUntil{runtime.observationState=="deferred"};var done=0;sdk.observerCallbacks[0](nil){done+=1};await waitUntil{done==1};check(sdk.queries==0 && handle.data==beforeStart && sdk.observerStops==1,"actual revoked consent cannot rearm/query or reset original state");finishObservation();return}
  if stage=="write-before"{handle.failBefore=true};if stage=="write-after"{handle.ambiguous=true}
  if stage=="protected"{joinedProtected=false}
+ // The user-context call refreshes observation after delivery. The
+ // session-context call is the earlier gate before the queued upload.
+ if stage=="session-never" || stage=="revoked-queued"{delayPath="/api/runtime/v1/session-context"}
  if stage=="auth-never"{delayPath="/api/auth/v1/user-context"}
  if stage=="network-never"{delayOperation="ingest"}
  if stage=="entry-stop"{availableHook={availableHook=nil;runtime.stopObservation()}}
@@ -221,6 +224,25 @@ default:source.healthResumeConfiguredReturn(input:input,completion:done)}}}
  if stage=="entry-stop" || stage=="entry-withdraw"{for _ in 0..<5{await turn()};check(sdk.queries==0 && handle.data==beforeStart && joinedRequestBytes.count==wireAtNotification,"extensible SDK preparation Stop/withdraw cannot enter query or commit after cancellation");finishObservation();return}
  if stage=="protected"{check(sdk.queries==0 && handle.data==beforeStart,"protected gate defers notification without query/store/network");finishObservation();return}
  if stage=="empty"{for _ in 0..<10{await turn()};check(sdk.queries==1 && sdk.registrations==1 && joinedRequestBytes.count==wireAtNotification,"empty anchored result needs no network or fresh registration loop");finishObservation();return}
+ if stage=="session-never" || stage=="revoked-queued"{
+  await waitUntil{delayedDelivery != nil}
+  let rows=healthRows(try! JSONSerialization.jsonObject(with:handle.data!) as! [String:Any])
+  let key=UUID(uuidString:selected["enrollmentId"] as! String)!.uuidString
+  let saved=try! JSONSerialization.jsonObject(with:rows[key]!) as! [String:Any]
+  check(handle.writes>initialWrites && (saved["queue"] as! [Any]).count==1 &&
+        !(saved["anchors"] as! [String:Any]).isEmpty,"local change queued before the session check")
+  check(sdk.queries==1 && !runtime.choiceAdmissionAvailable && completions==1,"only one pending delivery owner")
+  if stage=="revoked-queued"{
+   let result=joinedDriver.call("revokeConsent",["category":"SleepSegment"])
+   check(result["kind"] as? String=="fixtureRevoked","withdraw transmission while the delivery is queued")
+   let pending=delayedDelivery;delayedDelivery=nil;pending?()
+   await waitUntil{runtime.observationState=="deferred"}
+   connection.foregroundHealthOpportunity()
+   await waitUntil{runtime.observationState=="deferred"}
+   check(sdk.queries==1 && completions==1 && sdk.registrations==1,"no replay or rearm from the prior selection")
+  }
+  finishObservation();return
+ }
  if stage=="auth-never" || stage=="network-never"{await waitUntil{delayedDelivery != nil};check(handle.writes>initialWrites && sdk.queries==1 && !runtime.choiceAdmissionAvailable && completions==1,"actual local commit/SDK finish precedes NEVER Auth/network while same session/query owner remains held");finishObservation();return}
  if stage=="write-before" || stage=="write-after"{await waitUntil{runtime.observationState=="unavailable"};check(completions==1 && sdk.queries==1 && joinedRequestBytes.count==wireAtNotification && !runtime.choiceAdmissionAvailable,"uncertain local write never permits send/rearm/replacement");check(stage=="write-before" ? handle.data==beforeStart:handle.writes==initialWrites+1,"before/after-write uncertainty preserves actual original bytes without reset");finishObservation();return}
  if ["never","late","stop-never","finish-withdraw","finish-pause","duplicate","pause-never","settings-never","manual-overlap","stale-anchor","narrowed-query","commit-read-stop","commit-read-positive","commit-write-stop","independent-fence-stop"].contains(stage){

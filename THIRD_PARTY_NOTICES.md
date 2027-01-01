@@ -152,3 +152,38 @@ and Playwright 1.62.1 (Apache-2.0, Microsoft; tests only). Dependency distributi
 retain their notices. The app bundle additionally includes `THIRD_PARTY_NOTICES.txt`
 with Capacitor, Three.js and the native Cordova dependency's complete license text.
 The generic waveform icon is project-authored SVG, not a private Assistant asset.
+
+## PlotPhysics web comparison
+
+[PlotPhysics by NexRush](https://github.com/NexRushVr/plotphysics/blob/0948178b16b4d61dc2e09fc5e6586bbfaa299b91/docs/index.html) supplies the browser demo's
+`PB.Bone` and `PB.Combined` solver code and default PlotPhysics fit used
+in `apps/daily-web/owners/plotphysics-solver.js`. Its settings were fitted
+to outputs from [NatuPy](https://github.com/mino-minomushi/NatuPy). The
+upstream [notice](https://github.com/NexRushVr/plotphysics/blob/0948178b16b4d61dc2e09fc5e6586bbfaa299b91/NOTICE)
+identifies the authors and third-party components. Only the JavaScript
+needed for this preset and its numeric parameters are included.
+
+```text
+MIT License
+
+Copyright (c) 2026 NexRush
+Copyright (c) 2026 るー (@ru__ru__ru__ru)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -255,6 +255,25 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   if(!dailyOwnerSame(record)||!selected||selected.assistantId!==owner.assistantId||selected.effectiveUserId!==owner.envelope.context.effectiveUserId||finalBinding.busy||finalBinding.pending||finalBinding.conversationId!==selectedInput.conversationId)throw Error('Conversation selection is not confirmed. Reconcile it before retrying.');
   return selected;}
  };
+ // First send can briefly disable the composer while History creates
+ // the chat. Only undo that specific blur, and only if the user stayed
+ // here. Never move focus when a reply arrives later.
+ let keyboardSubmit=false;
+ const watchComposerFocus=()=>{
+  const input=$('message');
+  if(document.activeElement!==input||!document.hasFocus())return null;
+  const watch=new AbortController(),{signal}=watch;
+  const cancel=()=>watch.abort();
+  let disabledBlur=false;
+  input.addEventListener('blur',()=>{if(input.disabled)disabledBlur=true;else cancel();},{signal});
+  for(const type of ['pointerdown','keydown','focusin'])window.addEventListener(type,cancel,{capture:true,signal});
+  window.addEventListener('blur',cancel,{signal});
+  document.addEventListener('visibilitychange',cancel,{signal});
+  return {cancel,restore(){
+   if(!signal.aborted&&disabledBlur&&document.activeElement===document.body&&document.hasFocus()&&
+     !document.hidden&&input===$('message')&&input.isConnected&&!input.disabled)input.focus({preventScroll:true});
+  }};
+ };
  // The repair budget includes the original History reads/selection mutation,
  // not only the later projection wait. Retiring this local preparation cannot
  // cancel an admitted History operation; it only prevents a late message send.
@@ -602,7 +621,14 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
  async function sendMessage(action){const retry=explicitRetry;
   if(recovery?.waiting()&&!retry){status('Check the previous message before sending again.',true);return;}
   const source=action?.source,prompt=action?.payload.userInput??$('message').value;
+  const typing=keyboardSubmit&&!action&&!retry?watchComposerFocus():null;
   let submittedText=null,submittedPreparation=null,payload;try{if(dailyView){if(dailySavingSetting)throw Error('Wait for your saving choice to be confirmed.');if(dailyTextPreparation)return;const owner=dailyOwner();if(!owner)throw Error('The current private conversation is unavailable.');const preparation={owner,retired:false,text:prompt,repairDeadline:Date.now()+6000};if(!preparation.text.trim())return;submittedPreparation=preparation;dailyTextPreparation=preparation;if(!action)$('message').value='';renderBusy();status('Connecting…');await prepareDailyTextSelection(preparation);if(preparation.retired||!dailyPendingOwnerSame(preparation))return;submittedText=preparation.text;}let s=dailyView?null:scope(),ticket=epoch;const text=(dailyView?submittedText:prompt).trim();if(!text||busy)return;if(!dailyView&&!s.conversationId)throw Error('Select or create a saved conversation first.');busy=true;renderBusy();let entry,userEntry,controller,textResponse,attempt,started=false;try{capture.stop();await suspend();if(dailyView){for(;;){await waitDailySelectionRepair(submittedPreparation,{conversationId:submittedPreparation.expectedConversationId,minimumRevision:submittedPreparation.minimumSessionRevision});s=scope();ticket=epoch;if(dailyOwnerSame(submittedPreparation)&&s.conversationId===submittedPreparation.expectedConversationId&&same(s,ticket))break;if(!dailyPendingOwnerSame(submittedPreparation))throw Error('The selected conversation changed. This action was canceled.');}}else if(!same(s,ticket))return;if(source&&!source.node.isConnected)return;const textDisplay=dailyView?{modality:'text',conversationId:s.conversationId,epoch:ticket,textOwner:submittedPreparation.owner}:{};userEntry=addTurn('user',cardPrompt(action?.payload,text),textDisplay);if(!action){if(!dailyView)$('message').value='';historyOwner?.writeDraft(dailyView?$('message').value:'');}entry=addTurn('assistant','',textDisplay);mark(entry,'Responding');status('Responding…');presentation.state('preparing');controller=request=new AbortController();if(dailyView)textResponse={owner:submittedPreparation.owner,scope:s,ticket,controller,projection:window.lifestreamShellScope,metadataMethod:Object.getOwnPropertyDescriptor(window.lifestreamShellScope,'readBindingMetadata')?.value,endpointBinding:submittedPreparation.endpointBinding};
+  // Selection and session projection can settle in separate turns.
+  // Recheck the binding again after focus handlers have run.
+  if(typing){
+   if(!submittedPreparation.retired&&dailyOwnerSame(submittedPreparation)&&same(s,ticket))typing.restore();
+   typing.cancel();
+  }
   if(dailyView&&(submittedPreparation.retired||!dailyOwnerSame(submittedPreparation)||!same(s,ticket)))throw Error('The conversation changed before sending.');const negotiated=dailyView&&recovery&&historyOwner?.readDeliveryScope?.();
   if(retry&&(!negotiated||retry.conversationId!==s.conversationId||retry.assistantId!==s.assistantId||
     retry.userInput!==text||recovery.retry()?.requestId!==retry.requestId))throw Error('Check the original message from the same conversation.');
@@ -687,7 +713,7 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
     }
    }
    if(!controller?.signal.aborted){if(entry&&same(s,ticket)){presentation.state('idle');if(started)window.dispatchEvent(new CustomEvent('lifestream-conversation-written'));}throw error;}}finally{if(request===controller)request=null;if(epoch===ticket){busy=false;renderBusy();if(dailyView&&entry&&userEntry){entry.textTransportSettled=true;userEntry.textTransportSettled=true;publishDailyLocalTurnDisplay();}}}
- }finally{if(dailyView){const preparation=submittedPreparation;if(!action&&preparation&&!preparation.transportStarted){if(dailyOwnerSame(preparation)&&!$('message').value){$('message').value=preparation.text;try{if(historyOwner?.readSelection())historyOwner.writeDraft(preparation.text);}catch{}}else if(!preparation.retired&&dailyPendingOwnerSame(preparation))dailyDeferredDraft=preparation;}if(dailyTextPreparation===preparation)dailyTextPreparation=null;renderBusy();}}
+ }finally{typing?.cancel();if(dailyView){const preparation=submittedPreparation;if(!action&&preparation&&!preparation.transportStarted){if(dailyOwnerSame(preparation)&&!$('message').value){$('message').value=preparation.text;try{if(historyOwner?.readSelection())historyOwner.writeDraft(preparation.text);}catch{}}else if(!preparation.retired&&dailyPendingOwnerSame(preparation))dailyDeferredDraft=preparation;}if(dailyTextPreparation===preparation)dailyTextPreparation=null;renderBusy();}}
  }
  if(!dailyView)urgent=installUrgentAttention({anchor,api,scope,output,alertAnchor:$('turns'),stopCurrent:async()=>{epoch++;request?.abort();request=null;capture.stop(false);busy=false;await suspend();renderBusy();},prepareOutput:async mode=>{
   const s=scope(),ticket=epoch;
@@ -734,7 +760,9 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
   $('message').addEventListener('compositionend',()=>{composing=false;});
   $('message').addEventListener('keydown',event=>{
    if(event.key!=='Enter'||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||event.isComposing||composing||event.keyCode===229)return;
-   event.preventDefault();if(!$('send').disabled)$('message-form').requestSubmit($('send'));
+   event.preventDefault();if($('send').disabled)return;
+   keyboardSubmit=true;
+   try{$('message-form').requestSubmit($('send'));}finally{keyboardSubmit=false;}
   });
  }
  $('message').oninput=()=>{saveDraft();rememberDailyDraft();};
@@ -756,8 +784,17 @@ export function installConversationRoom({anchor,api,context,cameraCapture=null,d
  const roomOwner={openCamera:()=>camera?.open?.(),restoreSubmissions:()=>recovery?.restore(),submissionInFlight:()=>busy||!!dailyTextPreparation||!!capture?.pending,clearVoiceDebug:()=>voiceDebug?.clear(),beginReadAloudDebug:()=>voiceDebug?.begin('Read aloud'),renderSavedList(messages,node,conversationId){const s=scope(),ticket=epoch;if(!dailyView||!node?.isConnected||s.conversationId!==conversationId||!same(s,ticket))return false;return renderList(messages,{node},s,ticket);},readSavedMessageBinding(){try{const owner=dailyOwner();return owner&&this.canPreviewResponseCue()?Object.freeze({assistantId:owner.assistantId,profileRevision:owner.profileRevision}):null;}catch{return null;}},canPreviewResponseCue(){try{return dailyView&&!!dailyOwner()&&!document.hidden&&document.documentElement.dataset.audienceProtected!=='true'&&!busy&&!dailyPreparation&&!dailyTextPreparation&&!dailySavingSetting&&!output.turn&&!capture?.active&&!capture?.pending&&!capture?.speaking;}catch{return false;}},suspendInitiativeForScope,/*BEGIN_NATIVE_DAILY5*/subscribeCare(listener){nativeCareListeners.add(listener);try{listener();}catch{}return()=>nativeCareListeners.delete(listener);},/*END_NATIVE_DAILY5*/presentation,presentUnifiedLayout,readActivityScope(){try{return {...scope(),endpointId:session?.endpoint?.endpointId??null,sessionRevision:session?.revision??null,ended:session?.ended??false};}catch{return null;}},protectScope(){cancelDailyPreparation();clear();scopeKey='';historyOwner?.invalidate();},protectTemporaryScope(){const proof=readNativeUserContextDraftContinuity(window.lifestreamUserContext);if(!proof||proof.stage==='verified'||!historyOwner?.protectTemporaryContext())return false;cancelDailyPreparation();clear(true,draftDisplayContinuity);scopeKey='';return true;},timelineAnchor:$('saved-timeline'),attachHistory(owner){
    if(dailyView&&owner&&!initialHistoryOwner){
     let ready=false;
-    const unwatch=owner.subscribeBinding?.(()=>{
+    const unwatch=owner.subscribeBinding?.(binding=>{
      const next=owner.savedNavigationReady?.()!==false;
+     // Selection can restore a kept draft while History is still busy.
+     // Capture its owner only when the selected chat admits input again.
+     // A saved reply also advances the revision under an empty composer.
+     const settled=next&&!ready&&!dailyDraftBinding;
+     const advanced=next&&!$('message').value&&
+      (dailyDraftBinding?.conversationId!==binding?.conversationId||
+       dailyDraftBinding?.conversationRevision!==binding?.conversationRevision);
+     if((settled||advanced)&&binding?.conversationId&&owner===historyOwner&&
+        $('message').value===owner.readDraft().text)rememberDailyDraft();
      if(ready===next)return;
      ready=next;queueMicrotask(()=>{if(owner===historyOwner)renderBusy();});
     });

@@ -898,6 +898,10 @@ public final class HealthOutbox {
         }else{
             guard let last=state.calendarNative?.healthControlResult,last.original==terminal.original.canonical,last.binding.origin==binding.origin,last.binding.principal==binding.principal,
                   try MobileOrdinaryControl.terminalIdentity(response:last.response,original:last.original)==terminal.identity else{throw HealthOutboxError.disabled}
+            // The original and binding were verified above. A repeated receipt
+            // already survives restart, even when the store is now read-only.
+            // Identity alone excludes current policy, so compare the full reply.
+            if last.response == terminal.response { return }
             state.calendarNative!.healthControlResult = .init(binding:last.binding,original:last.original,response:terminal.response)
         }
         try save(state)

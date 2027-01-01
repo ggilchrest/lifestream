@@ -59,8 +59,12 @@ export function installDailyActivities({scope,history,api,presentation,user,layo
   if(ended)return;
   if(doc.fullscreenElement===anchor){
    if(!fullscreenRequest||!scope()||subject(scope())!==fullscreenRequest.subject){void leaveFull();return;}
+   fullscreenRequest.entered=true;
    modal();full.focus({preventScroll:true});
-  }else if(restore){
+  }else if(restore&&(!fullscreenRequest||fullscreenRequest.entered)){
+   // A previous exit can be delivered while a new request is waiting
+   // for native entry. Only retire a view that actually entered or
+   // whose request was explicitly withdrawn.
    const target=restore;restore=null;fullscreenRequest=null;
    if(scope())maximize(priorExpanded);
    if(target.isConnected&&target.getClientRects().length)target.focus({preventScroll:true});
@@ -74,12 +78,15 @@ export function installDailyActivities({scope,history,api,presentation,user,layo
   if(doc.fullscreenElement===anchor)return leaveFull();
   const s=scope();if(!event.isTrusted||!s||!onScreen()||fullscreenRequest)return;
   priorExpanded=shell.classList.contains('activity-expanded');
-  const ticket=fullscreenRequest={subject:subject(s)};
+  const ticket=fullscreenRequest={subject:subject(s),entered:false};
   restore=full;
   try{
    if(typeof anchor.requestFullscreen!=='function')throw Error('Unsupported');
    await anchor.requestFullscreen();
-   if(fullscreenRequest!==ticket||!scope()||subject(scope())!==ticket.subject)await leaveFull();
+   if(fullscreenRequest!==ticket||!scope()||subject(scope())!==ticket.subject){await leaveFull();return;}
+   ticket.entered=true;
+   // Entry and exit can both finish before the first change handler runs.
+   if(doc.fullscreenElement!==anchor)exitChange();
   }catch{
    if(ended||fullscreenRequest!==ticket)return;
    fullscreenRequest=null;restore=null;

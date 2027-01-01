@@ -1,0 +1,169 @@
+{
+  "slice": "LS-S066",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "workItems": [
+    "AS-19",
+    "AS-20",
+    "R-14",
+    "R-15",
+    "R-23",
+    "R-38",
+    "R-39",
+    "REL-01"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "technical-component",
+  "revision": "1f24e4c4b825f86919e2130471ca139087a4e7cc",
+  "specificationRevision": "7699c3b223443ce5a5e09d227f9b1b5d959da450",
+  "collectedAt": "2026-12-30T07:56:31+00:00",
+  "scope": "iPhone conversation display and gestures in the generic app, in-place simulator replacement and selected current-host checks. The full renderer qualification and physical acceptance remain separate.",
+  "source": {
+    "incoming": "1aaf0c9ce3127f6269f679d9bd98c8affaa865a9",
+    "registered": "bf85d63c3371543f46efdf45618b6ae3134f781c",
+    "integrated": "466c6af320ec450f33fc786494b604c88219d812",
+    "fileCount": 12,
+    "localFollowups": {
+      "af4f376": "af4f3762827eb19675e8c0a8037ca2dee1f2d54d",
+      "eac1391": "eac13911f63bc36b51af94ae3c3ee966304991cb",
+      "7497edd": "7497edd0a2ea116405494e3fa2715636629f4891",
+      "e32c7c4": "e32c7c4eeca1675dba21d48dd3b5e6dee220e588",
+      "1f24e4c": "1f24e4c4b825f86919e2130471ca139087a4e7cc"
+    },
+    "firstBackend": "af4f3762827eb19675e8c0a8037ca2dee1f2d54d",
+    "secondBackend": "7497edd0a2ea116405494e3fa2715636629f4891"
+  },
+  "build": {
+    "version": "0.1.0",
+    "build": "1",
+    "tools": "Xcode 27.0\nBuild version 27A266a\nApple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)\nTarget: arm64-apple-macosx27.2.0",
+    "signature": "No device signing. Local ad hoc simulator signature only.",
+    "webAndResources": {
+      "label": "retarget",
+      "revision": "1f24e4c4b825f86919e2130471ca139087a4e7cc",
+      "publicFiles": 18,
+      "version": "0.1.0",
+      "build": "1",
+      "publicSHA256": "8a0c095df21b27cc63df91c762d84be6c7fdcd2361dc7c398edfe066b3602cca",
+      "appJS": "4dd23b0a16558b6d5940043f4dde5aea3036a76cd8ac413eba79c21faa79ac7c",
+      "native": "81ea450d82c01262bac4995b2cdb798d3777d1e3e0a343a71dae4c61e3e6a2ba",
+      "assetLogs": [
+        "6848fb0e16c53b7123f7e8f05dcb605e4d8c1eaae86c799091f848425cce5284",
+        "584026fd9d17c0a2eb0c1469bc986579072c59e5cc918f55eb2b1a6f3dfd31ec"
+      ],
+      "adHocSimulator": true
+    },
+    "nativeSourceFiles": 183,
+    "resources": [
+      {
+        "stage": "package",
+        "expectedCatalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+        "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+        "packagedAppJSSHA256": "4dd23b0a16558b6d5940043f4dde5aea3036a76cd8ac413eba79c21faa79ac7c",
+        "rendererManifestSHA256": "a97cf39e07e9e6eadaff137aa35fdf2b868d4c1cba4a96153bbf92a82f73c200",
+        "contextLossAccepted": true,
+        "reportSHA256": "6848fb0e16c53b7123f7e8f05dcb605e4d8c1eaae86c799091f848425cce5284"
+      },
+      {
+        "stage": "device",
+        "expectedCatalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+        "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+        "packagedAppJSSHA256": "4dd23b0a16558b6d5940043f4dde5aea3036a76cd8ac413eba79c21faa79ac7c",
+        "rendererManifestSHA256": "a97cf39e07e9e6eadaff137aa35fdf2b868d4c1cba4a96153bbf92a82f73c200",
+        "contextLossAccepted": true,
+        "reportSHA256": "a6de49db3d8bab34b8ff47aee08bc1397ea6ed163ea3477958c124df4ce73c91"
+      },
+      {
+        "stage": "sim",
+        "expectedCatalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+        "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+        "packagedAppJSSHA256": "4dd23b0a16558b6d5940043f4dde5aea3036a76cd8ac413eba79c21faa79ac7c",
+        "rendererManifestSHA256": "a97cf39e07e9e6eadaff137aa35fdf2b868d4c1cba4a96153bbf92a82f73c200",
+        "contextLossAccepted": true,
+        "reportSHA256": "584026fd9d17c0a2eb0c1469bc986579072c59e5cc918f55eb2b1a6f3dfd31ec"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "command": "IOS_VIEWPORT_WEBKIT=1 PLAYWRIGHT_MODULE=<installed Playwright> node --experimental-transform-types --test --test-concurrency=1 apps/ios/test/{mobile-camera,mobile-view-motion,avatar-viewport,conversation-viewport,mobile-appearance-transition,acknowledgment-mapping,packaged-redesign-regression,packaged-redesign-visual,connection-indicator-layout,personal-app-view,history-layout}.test.mjs",
+      "result": "pass",
+      "evidence": "45 passed without skips. The close action covers missing click, cancellation, drag, second finger, mismatched identifier, unavailable render surface and accidental activation beneath the button. A deliberate new touch or keyboard action still opens Settings.",
+      "logSHA256": "e201f14e8a461b4ce4041484053c6ac6d6b34fcfcd792054e28d48ff20a1ab5f"
+    },
+    {
+      "command": "pnpm typecheck && pnpm build && pnpm lint && node scripts/ci-application.mjs verify",
+      "result": "pass",
+      "evidence": "All commands passed on the checked sources before commit.",
+      "logSHA256": "f6329cf7d3b570e99b443b903dbeae7dbed4a2784d2a48095a73e9277fa96674"
+    },
+    {
+      "command": "npm --prefix apps/ios run test:native -- --jobs 2",
+      "result": "pass",
+      "evidence": "437 passed on the detached application revision.",
+      "logSHA256": "bab260590fe6e87210e822e1949040e122da9000a5100dcdfdb63ce078fa3b61"
+    },
+    {
+      "command": "Follow docs/ios-build-checklist.md with a separate synthetic catalog and audio file. Run verify:release-assets on the staged package, unsigned iOS release resources and simulator product.",
+      "result": "pass",
+      "evidence": "183 native files matched. All three packages passed neutral plus three synthetic looks, all six ordered transitions, graphics loss and recompiled product equality. Inspected thirty pictures.",
+      "logSHA256": "99d7c4f81e2e1e7cb96ea981e8d92337d00cf6ccb994a39f84ea8138eaefb32e"
+    },
+    {
+      "command": "Run the installation and conversation journeys in docs/ios-current-project.md and docs/ios-v0.1.md on a new iOS 27 simulator. Use generic test data and an isolated server. Tap the avatar three times, exit with one short tap and check the saved chat. Repeat twice.",
+      "result": "pass",
+      "evidence": "Two independently authenticated sessions. Four desktop entries correspond to two test messages and two fixture replies. The draft stayed private. The new app responded to the short tap in three consecutive signed-in journeys, retained the saved chat and left Settings closed. A disposable Documents marker matched across the replacements on the second simulator.",
+      "previousSimulatorLogs": {
+        "login": "769fb836d8eaf0af655cf93ec530d8029acfd2d9d63797e6383c79c8cc535ea2",
+        "reply": "a75a7d758a10aa087cda6d618be21c0a16f0c0b2453479357770cada4c480ccb",
+        "reopen": "7b30587c08b1c23a571178caa4043e814aa9e3f9823e40afc45b6cdfae56684b",
+        "header": "c5782c992e1a127d5b6f69569c39d7ab14cb409e06a04a7561470bb7e30270f3",
+        "retap": "251c70af1b3deb947ff7955279011a310d7b257870b578b4c4af62c0c6cc3ff3",
+        "retap2": "4a549f8a241dc5f5b2b443afa2e0595b7471a3000a22d249df7f46f4737a397a",
+        "draft": "de5006dfe39d922be4a031a517774d4ce441f8aafa24db6f00a07cdd27a16722",
+        "outage": "b40df067a85e0f98c427832f4123f1686b56b5534bf5dd625755cd0b1ef8a88d",
+        "restored": "e8aa872a158422b4d156cced62fbe8bcb3851f418ffbde25f0a084781e3ff0db",
+        "lock": "0a9f86fbe3c805a4e0fe46f8ad6d6aecf3ac80b624e10e393fdf679009a15fa3",
+        "unlock": "ef72c73baf2fa926e9beb9dd37f15eab67c872766443ee9e076acc7fd5e205d3",
+        "closeDisconnected": "6e55196c49dc942752dd868bc753c57674f13e2f445c649520b260b00f6e93fb"
+      },
+      "currentSimulatorLogs": {
+        "loginReady": "d245e2472dd2b7ab1ffae64dd6cd0cfb1a6aec3599a06636b1d4fd3ad4c9861b",
+        "latestReply": "92c89554c01e199d2b0ae241dfc8c46fa2e11af6e4f0bbf63465722910ca1709",
+        "touchBaseline": "a22f0e696cc05dd76e3cefb4925b5c0d99e2f300ae9d2df7486b3901149de543",
+        "retargetBaseline": "d1be9e8d72d3a0c029319b78a5fc39899a2b1a40e9449a344961e7af4a753005",
+        "exitOne": "6cbb7c8b9191ca57f2be57c3113f249a720ff8a57fcab1e7c9a3aa46c0b4e495",
+        "exitTwo": "a7ac884976fa20d6fff363f86262e5da2ed8de09497735b12f21d7ab26f801e1",
+        "exitThree": "97f4b943d76ced9a644f65732840bed3b674b92739155289b8420c072c9d7a8b",
+        "exitHeader": "5a621b7cf680f70f0e5dd108ad205fe87c3189f357ef94cb090cd08420ccb7c2",
+        "finalSignout": "36111887b24b17c2493e1adbf5177859500fff420ed1a3c9dfa83c0f756df07c"
+      }
+    },
+    {
+      "command": "IOS_VIEWPORT_WEBKIT=1 npm --prefix apps/ios run test:current",
+      "result": "pass",
+      "evidence": "304 passed and 15 historical checks explicitly excluded. All six cases affected by the earlier interruption or failed assertions passed here. The four Health groups contain 142 stages. Executed on the subsequent test-only revision at 30fb3a9effc6618fb723a90325c6530bf92f1375.",
+      "logSHA256": "f13b2cd1278b47871c45855fe10e26f197ed941bcad24e5fef6649deae8fa182"
+    },
+    {
+      "command": "npm --prefix apps/ios run test:native -- --jobs 2",
+      "result": "pass",
+      "evidence": "Repeated 437 native tests in the checkout with the corrected test probe.",
+      "logSHA256": "7c27aa138656ea1c7197db68c56feab4abec2b0107bab4543285435f8cd947b6"
+    }
+  ],
+  "previousAttempts": [
+    "In the earlier browser layout only 12 of 36 audience labels were visible. The correction passed all 36. Checks also caught a label-height change and a wrapped narrow placeholder.",
+    "An earlier suite produced 298 passes, 15 historical exclusions, four cancelled timeouts and two failures. Host sleep overlapped the long Health and Calendar work. The heartbeat test could exit while the final simulated release was still pending. The immediate revocation assertion remains in place and the harness now also checks the release exchange.",
+    "In the first simulator four attempts to tap Close failed. Triple-tapping returned twice. The follow-up separate control closed while offline but a short tap still missed in the connected second simulator. On the same target a longer press succeeded. Both browser tests then failed in the missing-click case before the direct touch fix. On the next build, Close also opened Settings beneath it. Both browsers reproduced the retargeted click. These failures are excluded from the successful final runs.",
+    "The first replacement changed its container path and reopened both messages. A subsequent connected-indicator check missed green after more than 30 seconds. A changed path alone does not measure data retention. All tests with an explicit saved marker used byte-for-byte comparisons.",
+    "Four earlier sign-in attempts and the first attempt after an update on the second simulator did not find the sign-in field during startup. The same installation worked once the interface loaded. Startup reliability under load and on a personal device remains open.",
+    "The full mobile suite at the packaged revision had 303 passes, 15 retained exclusions and one premature saved Health queue check. The observer could already be registered while one local upload was still pending. The verification-only change checks the same runtime has completed its remaining sync work before reading the stored position and acknowledgment. It preserves the single-query, stored-record, no-duplicate and deadline requirements."
+  ],
+  "exclusions": [
+    "Current code and offline fixtures do not replace the eight missing original historical producer joins. No private identity, microphone, camera, provider or real sensor data were used.",
+    "No device signature, provisioning, real notification, real speaker or route, measured lip sync, accessibility judgment, physical upgrade or installation, release approval or new Human acceptance. LS-TEST-084 remains open beyond this scope."
+  ],
+  "verificationOnlyRevision": "30fb3a9effc6618fb723a90325c6530bf92f1375"
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {Database,ChannelSubscriptionRepository,TelegramPairingRepository} from '@lifestream/storage-sqlite';
-import {CapabilityResolver} from '@lifestream/runtime/capabilities/resolver';
+import {CapabilityResolver,capabilityInputDigest} from '@lifestream/runtime/capabilities/resolver';
 import type {CapabilityCallContext,AdmittedCapabilityInvocation} from '@lifestream/runtime/capabilities/ports';
 import {TelegramNoticeProvider,telegramNoticeCapability} from '../src/channels/telegram-notice-provider.ts';
 import {URGENT_AWAY_NOTICE,URGENT_AWAY_SIMULATION_NOTICE,UrgentAwayRuntime,type UrgentAwaySource} from '../src/runtime/urgent-away.ts';
@@ -13,12 +13,37 @@ function fixture(){
  const db=new Database({path:':memory:'});db.migrate();const principal=randomUUID(),assistant=randomUUID();db.connection.prepare('INSERT INTO local_accounts(principal_id,username,owner,password_verifier,created_at) VALUES (?,?,?,?,?)').run(principal,'synthetic',1,'synthetic',Date.now());const subscriptions=new ChannelSubscriptionRepository(db),pairs=new TelegramPairingRepository(db),sub=subscriptions.apply(assistant,principal,{operation:'create',principalId:principal,channel:'telegram',label:'Synthetic notice',requestedConversations:false,requestedAlerts:true});const i=pairs.issue(assistant,sub.id,principal,1,'9999');pairs.claim('9999',i.challenge,{chatId:'1234',userId:'1234',privateChat:true,isBot:false,sentAt:Date.now()});const claim=pairs.inspect(assistant,sub.id,principal),paired=pairs.confirm(assistant,sub.id,principal,claim.revision,claim.claimId!);pairs.enable(assistant,sub.id,principal,paired.revision,false,true);const binding=pairs.binding('9999','1234','1234')!,scope={assistantId:assistant,endpointId:randomUUID(),sessionId:randomUUID(),environment:'synthetic',authorityContextRef:{providerRef:'synthetic-authority',contextId:'existing-context',revision:1}},sent:{chat:string;text:string}[]=[];let allowed=true,unknown=false;
  const options={database:db,scope,binding,allowed:()=>allowed,api:{send:async(chat:string,text:string)=>{sent.push({chat,text});return unknown?{status:'unknown' as const}:{status:'accepted' as const,messageId:42};}}},provider=new TelegramNoticeProvider(options);
  const call=():CapabilityCallContext=>({requestId:randomUUID(),correlationId:randomUUID(),deadlineAt:new Date(Date.now()+10000).toISOString(),executionMode:'live',signal:new AbortController().signal,isCurrent:()=>true});
- const invocation=():AdmittedCapabilityInvocation=>{const id=randomUUID();return {...scope,invocationId:id,interactionId:id,capabilityId:telegramNoticeCapability.id,capabilityVersion:telegramNoticeCapability.version,snapshotId:'telegram-notice:'+sub.id,snapshotRevision:binding.revision,idempotencyKey:id,dispatchReceipt:{invocationId:id,status:'admitted',grantRevision:1},input:{schemaVersion:'1.0.0',destinationRef:sub.id,notificationRef:id,conditionRef:'condition',expiresAt:new Date(Date.now()+60000).toISOString(),message:URGENT_AWAY_NOTICE,evidenceRefs:[]}};};
+ const invocation=(id:string=randomUUID()):AdmittedCapabilityInvocation=>{return {...scope,invocationId:id,interactionId:id,capabilityId:telegramNoticeCapability.id,capabilityVersion:telegramNoticeCapability.version,snapshotId:'telegram-notice:'+sub.id,snapshotRevision:binding.revision,idempotencyKey:id,dispatchReceipt:{invocationId:id,status:'admitted',grantRevision:1},input:{schemaVersion:'1.0.0',destinationRef:sub.id,notificationRef:id,conditionRef:'condition',expiresAt:new Date(Date.now()+60000).toISOString(),message:URGENT_AWAY_NOTICE,evidenceRefs:[]}};};
  return {db,principal,assistant,sub,subscriptions,pairs,binding,scope,sent,provider,options,call,invocation,deny:()=>allowed=false,unknown:()=>unknown=true};
 }
 test('Telegram notice requires current dispatch admission and sends only fixed redacted text once',async t=>{
- const f=fixture();t.after(()=>f.db.close());const invocation=f.invocation();assert.equal((await f.provider.invoke({...invocation,dispatchReceipt:null},telegramNoticeCapability,f.call())).lifecycle,'denied');assert.deepEqual(f.sent,[]);
- const result=await f.provider.invoke(invocation,telegramNoticeCapability,f.call());assert.equal(result.lifecycle,'succeeded');assert.deepEqual(f.sent,[{chat:'1234',text:URGENT_AWAY_NOTICE}]);assert.equal((await f.provider.invoke(invocation,telegramNoticeCapability,f.call())).lifecycle,'succeeded');assert.equal(f.sent.length,1);assert.equal((await f.provider.getInvocation({...f.scope,invocationId:invocation.invocationId},f.call()))!.lifecycle,'succeeded');assert.doesNotMatch(JSON.stringify(f.db.connection.prepare('SELECT * FROM telegram_notice_deliveries').get()),/critical condition|1234/);
+ const f=fixture();t.after(()=>f.db.close());
+ // A valid opaque ID can contain the same digits as the destination.
+ const invocation=f.invocation('00000000-1234-4000-8000-000000000001');
+ assert.equal((await f.provider.invoke({...invocation,dispatchReceipt:null},telegramNoticeCapability,f.call())).lifecycle,'denied');assert.deepEqual(f.sent,[]);
+ const started=Date.now();
+ const result=await f.provider.invoke(invocation,telegramNoticeCapability,f.call());
+ assert.equal(result.lifecycle,'succeeded');
+ assert.deepEqual(f.sent,[{chat:'1234',text:URGENT_AWAY_NOTICE}]);
+ assert.equal((await f.provider.invoke(invocation,telegramNoticeCapability,f.call())).lifecycle,'succeeded');
+ assert.equal(f.sent.length,1);
+ assert.equal((await f.provider.getInvocation({...f.scope,invocationId:invocation.invocationId},f.call()))!.lifecycle,'succeeded');
+
+ // Verify every persisted field. A new column, raw recipient or notice
+ // body must fail even if the reviewed text or destination changes.
+ const rows=f.db.connection.prepare('SELECT * FROM telegram_notice_deliveries').all();
+ assert.equal(rows.length,1);
+ const {updated_at,...receipt}=rows[0]!;
+ assert.ok(typeof updated_at==='number'&&Number.isSafeInteger(updated_at)&&updated_at>=started&&updated_at<=Date.now());
+ assert.deepEqual(receipt,{
+  invocation_id:invocation.invocationId,
+  scope_digest:capabilityInputDigest(f.scope),
+  input_digest:capabilityInputDigest(invocation.input),
+  binding_digest:capabilityInputDigest(f.binding),
+  subscription_id:f.sub.id,
+  state:'accepted',
+  message_id:42
+ });
 });
 test('arbitrary text, evidence references, changed scope, expired condition and revoked subscriber cannot send',async t=>{
  const f=fixture();t.after(()=>f.db.close());for(const patch of [{message:'PRIVATE_INCIDENT_CONTENT'},{evidenceRefs:['private:incident']},{expiresAt:new Date(Date.now()-1000).toISOString()},{destinationRef:randomUUID()},{extra:'not_allowed'}]){const invocation=f.invocation();invocation.input={...invocation.input as object,...patch};assert.equal((await f.provider.invoke(invocation,telegramNoticeCapability,f.call())).lifecycle,'denied');}

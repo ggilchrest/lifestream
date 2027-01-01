@@ -45,15 +45,24 @@ export async function workspaceBrowser(t,options={}) {
   t.after(async()=>{await browser?.close();await options.edge?.close();await app.shutdown();});
   const engines=await import(process.env.PLAYWRIGHT_MODULE);
   const engine=process.env.DESKTOP_TEST_ENGINE??'chromium';
-  browser=await engines[engine].launch({headless:true,...(process.env.DESKTOP_BROWSER_PATH
+  // A visible window is opt-in and only for native fullscreen journeys.
+  // Exercise the real permission decision in both modes.
+  const visible=options.nativeFullscreen===true && process.env.DESKTOP_FULLSCREEN_WINDOW==='1';
+  browser=await engines[engine].launch({headless:!visible,...(process.env.DESKTOP_BROWSER_PATH
     ?{executablePath:process.env.DESKTOP_BROWSER_PATH}:engine==='chromium'?{channel:'chrome'}:{})});
+  if(options.nativeFullscreen)t.diagnostic('Fullscreen test window: '+(visible?'visible':'headless'));
   const errors=[];
   const open=async()=>{
     const context=await browser.newContext({viewport:{width:1440,height:900},colorScheme:'light',permissions:[],ignoreHTTPSErrors:!!options.edge});
     const page=await context.newPage();
     page.setDefaultTimeout(10000);
     page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+    // WebKit routes local object URLs through this guard too. The renderer
+    // reads verified in-memory package bytes from the test origin only.
+    await page.route('**/*',route=>{
+      const url=route.request().url();
+      return url.startsWith(origin+'/')||url.startsWith('blob:'+origin+'/')?route.continue():route.abort();
+    });
     return page;
   };
   const page=await open();
@@ -105,4 +114,15 @@ export async function workspaceBrowser(t,options={}) {
       app=createLifestreamServer({...serverOptions,port});
       await app.start();
     }};
+}
+
+// Switching accounts can leave a second browser window in front. Request
+// fullscreen from the active page and keep the application's real click.
+export async function clickActivityFullscreen(page) {
+  const control=page.locator('#fullscreen-activity:enabled');
+  await page.bringToFront();
+  await control.focus();
+  await page.waitForFunction(()=>document.hasFocus() && !document.hidden &&
+    document.activeElement?.id==='fullscreen-activity');
+  await control.click();
 }

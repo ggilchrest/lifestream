@@ -158,6 +158,7 @@ export class RoomFollowing {
  async #tick(plan:Transfer){
   try{
    if(!this.#fresh(plan))throw denied();
+   const nextPoll=performance.now()+this.#host.deployment.rules.pollMs;
    const sample=await this.#sample(plan,false);
    if(!this.#fresh(plan))throw denied();
    plan.stage=plan.dwell.observe(sample,currentTime());
@@ -165,7 +166,12 @@ export class RoomFollowing {
     await this.#move(plan);
     this.#finish(plan);return;
    }
-   plan.timer=setTimeout(()=>void this.#tick(plan),this.#host.deployment.rules.pollMs);
+   // Time spent reading the source already counts toward this interval.
+   // Keep a single in-flight read. After an overrun schedule at most one
+   // new poll, never synthetic observations for missed intervals. Dwell
+   // still uses the actual observation times and rejects real gaps.
+   const delay=Math.max(1,Math.ceil(nextPoll-performance.now()));
+   plan.timer=setTimeout(()=>void this.#tick(plan),delay);
    plan.timer.unref();
   }catch{this.#finish(plan);}
  }

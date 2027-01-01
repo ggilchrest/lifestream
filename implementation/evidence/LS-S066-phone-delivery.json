@@ -1,0 +1,396 @@
+{
+  "slice": "LS-S066",
+  "caseIds": [
+    "LS-TEST-084"
+  ],
+  "workItems": [
+    "UI-04",
+    "AS-19",
+    "R-14",
+    "R-15",
+    "R-33",
+    "R-38",
+    "REL-01"
+  ],
+  "status": "implementationCompleteVerificationPending",
+  "claimClass": "technical-component",
+  "runId": "LS-S066-20261230-iOS-delivery",
+  "revision": "bf612badaabf4df43794d8f9919a861083982fbc",
+  "specificationRevision": "24b6f86da9f5a1f7174491dc5b70463a632dc3d6",
+  "collectedAt": "2026-12-30T10:13:56Z",
+  "scope": "Unmodified synthetic app at the same revision as the local host. iPhone 17 Pro Simulator on iOS 27.0, native WebView, separate authenticated Daily browser session and a loopback fault injector. No installed device or live account.",
+  "source": {
+    "viewport": "1aaf0c9ce3127f6269f679d9bd98c8affaa865a9",
+    "integratedAs": "466c6af320ec450f33fc786494b604c88219d812",
+    "identicalIncomingPaths": 12,
+    "originalRecovery": "a41146291c5d40e28b65b289764b94249ca24beb",
+    "singleInset": "93bf6474f959d71ca9492f021618d9f07c8aa95d",
+    "deliveryAndHistory": "bf612badaabf4df43794d8f9919a861083982fbc",
+    "priorSimulator": "1f24e4c4b825f86919e2130471ca139087a4e7cc",
+    "fileSHA256": {
+      "apps/ios/ios/App/Lifestream.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "f0b056febe4fa4176fce0e9364b9699e1f3867f04ee07649131243bc91af3698",
+      "apps/ios/package-lock.json": "b126d9fc666fa6381e9c7b75f7beca237587b078118f7d77abb25dc58cf9db65",
+      "pnpm-lock.yaml": "114c4af6cd8bf97659a2db1c1e54af85a52b5b4fce76b3964809c739d18df670",
+      "apps/ios/capacitor.config.json": "715e68a53a6adee1dfdeb9faeab20d71d4f93707d2ac70a6055302e902cdc499"
+    },
+    "swiftPackages": [
+      {
+        "name": "capacitor-swift-pm",
+        "revision": "0b6882e9a3288342aacf36348e5a94e4f1dd7b13",
+        "version": "8.5.2"
+      }
+    ]
+  },
+  "build": {
+    "version": "0.1.0",
+    "build": "1",
+    "tools": "Xcode 27.0\nBuild version 27A266a\nApple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)\nTarget: arm64-apple-macosx27.2.0",
+    "device": "Release, unsigned",
+    "simulator": "Debug, arm64, ad hoc, signature verified",
+    "nativeSourceFiles": 183,
+    "publicFiles": 18,
+    "publicSHA256": "65d892e080b3385021b9b4685186cb32f78b63acf4b279b8a53d0269d38d8a6f",
+    "nativeBinarySHA256": "0b15943e8fa0ef9c244384505bfce1184c09a840a87605ac669684360ef93b4f",
+    "catalogSHA256": "2d6d0fb1847bbdc8e1edfdc3033546748290573d8baa79ca47e623b7b605cf9c",
+    "audioProbeSHA256": "450bc7644157e48cfd241a56251a2dc883541d6a03613ae310c3f51ebc697112",
+    "rendererManifestSHA256": "a97cf39e07e9e6eadaff137aa35fdf2b868d4c1cba4a96153bbf92a82f73c200",
+    "stages": {
+      "package": {
+        "at": "2026-12-30T09:38:54.232Z",
+        "reportSHA256": "6db166473b7f9c1278a5e6cc0b4a3fb5e06bd431309d0b7c183ebe4347a31ecc",
+        "browser": "159.0.8154.113"
+      },
+      "device": {
+        "at": "2026-12-30T09:40:38.073Z",
+        "reportSHA256": "aabe94e4b07e56ea30b123940a3d7fd7b1edefa9370017bd6bae7a3bb97136a4",
+        "browser": "159.0.8154.113"
+      },
+      "sim": {
+        "at": "2026-12-30T09:41:26.705Z",
+        "reportSHA256": "4272118ae26fd1d62b15a2174d8aa06b6f359c8e625940183316a6958ed55c0c",
+        "browser": "159.0.8154.113"
+      }
+    }
+  },
+  "checks": [
+    {
+      "command": "pnpm typecheck && pnpm lint && pnpm build && node scripts/ci-application.mjs verify",
+      "result": "pass",
+      "evidence": "Also ran 30 targeted checks. Three browser regressions failed before the fix. Four selected tests then passed in each of Chrome and WebKit. The native protocol suite passed 19 tests. The final full suites contain overlapping cases.",
+      "logSHA256": "8aa31a5d3ff414ead5b1905a55d968107b392731d492b2e5fbadf67c4dd12bbe",
+      "protocolLogSHA256": "ce28585930e2e1937b29ef7589b94bb1ccd1724e3603b1aa1713e2a375c000c6",
+      "browserLogs": {
+        "after-reconnect-red": "60f13b1af7b369a5a24a7827d110478596fb36930f0afc3553af75444d1f1672",
+        "after-reconnect-green1-chromium": "42924f341b6d0f40aa2b0affacea850afd5d353a0244c1db7444ecebd5e39f17",
+        "after-reconnect-green1-webkit": "06ca9ae70e8b87b27fdd4e06278823d238868b362b44e9eed4facda061190cb9"
+      }
+    },
+    {
+      "command": "npm --prefix apps/ios run test:native -- --jobs 2",
+      "result": "pass",
+      "evidence": "438 XCTest cases, zero failures. The separate Swift Testing runner discovered no additional cases.",
+      "logSHA256": "3af43902d4d5c8d33f6ded2053e8f5ac756eaa86de3063520f7a4c87e1f1cb0b"
+    },
+    {
+      "command": "xcodebuild -project apps/ios/ios/App/Lifestream.xcodeproj -scheme Lifestream -configuration <Release or Debug> -destination <generic/platform=iOS or generic/platform=iOS Simulator> -derivedDataPath <fresh> -clonedSourcePackagesDirPath <offline copy> -disableAutomaticPackageResolution -skipPackageUpdates -jobs 2 <signing> COMPILER_INDEX_STORE_ENABLE=NO build",
+      "result": "pass",
+      "evidence": "Packages from qualificationAppearances, copyNativeSources and syncNative. Release used CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO. Debug used CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES ARCHS=arm64. The installed simulator executable and resources matched their source builds.",
+      "deviceSHA256": "5b6d542fdeffa931de8fd05ce4a107b940d511cbd8a789f0edcfb22ba3311755",
+      "simulatorSHA256": "4f72a337477abbe1750dff3525d08474e2625d759454673bc8384158755380cc"
+    },
+    {
+      "command": "npm --offline --prefix apps/ios run verify:release-assets -- --source <clean source> --public <stage> --expected-catalog <test catalog> --expected-audio <probe> --dependencies <pinned modules> --browser <installed Chrome> --output <fresh directory>",
+      "result": "pass",
+      "evidence": "At each stage, four appearances, three animations, six directed switches with release before retrieval and context loss recovery. No page errors, relevant warnings, unapproved network requests or live microphone actions."
+    },
+    {
+      "command": "xcrun simctl install <fresh simulator> <verified simulator bundle> && xcrun simctl launch <same simulator> org.lifestream.assistant",
+      "result": "pass",
+      "evidence": "Updated in place from the older viewport package. Both generic packages use version 0.1.0 build 1. The container path changed. A test file remained byte-identical and the signed-in conversation reopened. Both desktop checks showed the same four entries."
+    },
+    {
+      "command": "xcodebuild -project Check.xcodeproj -scheme PhoneChecks -destination platform=iOS\\ Simulator,id=<isolated simulator> -parallel-testing-enabled NO -only-testing:PhoneChecks/Check/<case> test",
+      "result": "partial",
+      "evidence": "Local external XCUITest harness. 17 successful steps and one failed sign-in attempt on the prior build. No app edits, real accounts or access to existing simulator installations. Steps and local log hashes below.",
+      "testHarnessSHA256": "0e542681baf01e0301f35f9001dc8900c37dd32deced313309f985b41d665a9f",
+      "loopbackDriverSHA256": "57c2aabc06dc7ec844b1862722a1a3e5ac6bd82c7fe0e960a2cf3c24aa2f3e8b",
+      "started": "2026-12-30T09:42:51Z",
+      "ended": "2026-12-30T09:52:57Z"
+    },
+    {
+      "command": "IOS_VIEWPORT_WEBKIT=1 npm --prefix apps/ios run test:current",
+      "result": "pass",
+      "evidence": "Current-only suite in a clean checkout. Includes the eventual delivery and refusal UI, older-host refusal, scope and identity changes, reload, cancellation, original retry ID, long stream, layout, Health and Calendar checks. Six previously interrupted or failed checks passed. Seven of the 15 historical exclusions have separate earlier passes. Eight remain open.",
+      "counts": {
+        "tests": 329,
+        "pass": 314,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 15,
+        "todo": 0
+      },
+      "logSHA256": "540058284e3f4622eede427ee5764bce48aa5ac76e21385c77b7bf1d15a41e43",
+      "syntheticFixtureManifestSHA256": "3faf9f3bf7d776337d65da61a0afec63006feef0aefb7c7be6f9586adb0dd8e8",
+      "includedHealthGroups": [
+        {
+          "group": "remote-control",
+          "stages": 36,
+          "requests": 503,
+          "hidden": 2,
+          "storage": true,
+          "wire": true
+        },
+        {
+          "group": "existing-source",
+          "stages": 33,
+          "requests": 517,
+          "hidden": 0,
+          "storage": true,
+          "wire": false
+        },
+        {
+          "group": "configured-settings",
+          "stages": 33,
+          "requests": 3371,
+          "hidden": 31,
+          "storage": true,
+          "wire": false
+        },
+        {
+          "group": "observation",
+          "stages": 40,
+          "requests": 1551,
+          "hidden": 0,
+          "storage": true,
+          "wire": false
+        }
+      ],
+      "matchedHealth": {
+        "profile": "matched-current",
+        "completed": 61,
+        "actualProducerResponses": 2246,
+        "authTransitions": 1,
+        "physicalDevice": false
+      },
+      "started": "2026-12-30T09:53:45Z",
+      "ended": "2026-12-30T10:10:10Z"
+    }
+  ],
+  "simulator": {
+    "workflow": "All rows after replacement use the new app. A second session reloaded the same chat through the Daily UI after each operation. Checked per-message counts and the absence of all drafts and unaccepted messages. The isolated host, temporary account and simulator were removed.",
+    "attempts": [
+      {
+        "step": "login",
+        "method": "testPhoneLogin",
+        "exitCode": 65,
+        "logSHA256": "41cb2b51ae8672b4c293c79a751916f28d36ffb9163432c41e7915bbbc953286"
+      },
+      {
+        "step": "loginRetry",
+        "method": "testPhoneLogin",
+        "exitCode": 0,
+        "logSHA256": "8515b83efc592d2814c6be0920970813bb510965bee6cb01b19fd4b9d401437c"
+      },
+      {
+        "step": "reply",
+        "method": "testChooseSavedAndReply",
+        "exitCode": 0,
+        "logSHA256": "e2a0e01b87781669f208e9d3a608450acdc7f08eb2a55bee63b9d86e03282c81"
+      },
+      {
+        "step": "reopen",
+        "method": "testUpgrade",
+        "exitCode": 0,
+        "logSHA256": "26215b8b589a4da125258bd6fd8c558be8f4d0d31cd6b73b5feadf8b3c14ca88"
+      },
+      {
+        "step": "tap",
+        "method": "testGestureReturn",
+        "exitCode": 0,
+        "logSHA256": "9f7d4021cc2bac12dd9eb312e7516d563c21e69f9bc42ca9c430dd06100b4566"
+      },
+      {
+        "step": "header",
+        "method": "testExpandAndReturn",
+        "exitCode": 0,
+        "logSHA256": "e9ccb95762bae0c87c98de96f68f2672402bc897ced4fc4d87eead2b0c15bf9e"
+      },
+      {
+        "step": "tapRepeat",
+        "method": "testGestureReturn",
+        "exitCode": 0,
+        "logSHA256": "055e803146c622c0bf4176583f6670600591480634a2de29fa43361939429c2e"
+      },
+      {
+        "step": "tapLast",
+        "method": "testGestureReturn",
+        "exitCode": 0,
+        "logSHA256": "6243101f9eccf40b752584c1208e1b0ef63fdb7b309b3ecf3b787e1446fd499e"
+      },
+      {
+        "step": "settings",
+        "method": "testOpenActualSettings",
+        "exitCode": 0,
+        "logSHA256": "64c71d2d548688b92297690eab7b9503e0d924bde5228d5c47f076191ba510fe"
+      },
+      {
+        "step": "landscape",
+        "method": "testLandscapeClose",
+        "exitCode": 0,
+        "logSHA256": "9a38e7fb48c831eb22c61e93cc220bd58687466bf393e942775834067afbb750"
+      },
+      {
+        "step": "lost",
+        "method": "testDeliveryAcknowledgment",
+        "exitCode": 0,
+        "logSHA256": "2ae0430f164a0b69a1e636130a66d9378c975bd24ceeb3cd5b22f5c7cc73f17d"
+      },
+      {
+        "step": "refusal",
+        "method": "testPreAdmissionRefusal",
+        "exitCode": 0,
+        "logSHA256": "0737662e2dc4d9152ed7e5a603f786b1eb5957590cd9f51acf678928e863031b"
+      },
+      {
+        "step": "retry",
+        "method": "testConfirmedRetry",
+        "exitCode": 0,
+        "logSHA256": "f6035410150bf1643bcafd8f56c8b9034bd5afba04e7e89a3a6439c93dda8cae"
+      },
+      {
+        "step": "unknown",
+        "method": "testUncertainSend",
+        "exitCode": 0,
+        "logSHA256": "adda2517be35b059d41887086cb295c338a00311aafafdbe0b0f873128a51956"
+      },
+      {
+        "step": "draftOnly",
+        "method": "testAfterUncertain",
+        "exitCode": 0,
+        "logSHA256": "6086a0d71de68c4162a7c15e242ef62a3a6340a6d6f8840491b35367feab1368"
+      },
+      {
+        "step": "resume",
+        "method": "testReturnWithPendingNote",
+        "exitCode": 0,
+        "logSHA256": "7c1bc2babff1be79710011ddb0b793677c19928f043952d1f5ea7c9702601888"
+      },
+      {
+        "step": "leave",
+        "method": "testLeaveUnconfirmedChat",
+        "exitCode": 0,
+        "logSHA256": "87e1b1737d6dfb98cce81d6821a1ca1b7058ab432ed5006020e38cfc7da6cfcc"
+      },
+      {
+        "step": "signout",
+        "method": "testSignOut",
+        "exitCode": 0,
+        "logSHA256": "d37731ca52d88f7d715c28e308f9f3147e304490798acb37a223a600a31a29f5"
+      }
+    ],
+    "replacementAfterStep": "reply",
+    "savedEntryCount": {
+      "after-final-signout-matched": 8,
+      "after-geometry-matched": 4,
+      "after-orange-matched": 6,
+      "after-replace": 4,
+      "after-silver-matched": 8,
+      "before-replace": 4,
+      "confirm-no-write-matched": 6,
+      "missing-at-host-still-matched": 8,
+      "new-chat-safe-matched": 8
+    },
+    "desktopProofSHA256": "9a3d03ba4d2ca58a443b1e383c596db7ecaaac67706fcd7970a3f3734dece34c",
+    "observations": [
+      "Three short full-screen exits and one landscape exit returned to chat. The audience remained visible. A separate Settings tap opened the intended view.",
+      "The host completed the second send. Its response was dropped before the phone could see it. One lookup matched the original ID, confirmed completion and displayed the result. Daily showed six entries.",
+      "A 503 before admission preserved the refused text. No new entry appeared. A deliberate retry of the same request in the same chat yielded exactly one new exchange.",
+      "A fourth message did not reach the host. Three reads returned unknown for that original request with retry disallowed. The draft survived backgrounding. The new chat did not inherit the message, draft or retry action. Eight desktop entries remained after sign-out."
+    ]
+  },
+  "previousAttempts": [
+    {
+      "revision": "a41146291c5d40e28b65b289764b94249ca24beb",
+      "scope": "Pre-fix browser and native tests exposed a missing submission lookup, an unbound native request and action movement during keyboard blur. The first 96 hit checks found 16 obscured targets. Two subsequent sets of 96 had no misses. These are separate from the latest package.",
+      "receiptSHA256": "5081ca8abd35a70c026de553d77bbc4938c61fd37f0bb624b77395d23fec4938"
+    },
+    {
+      "revision": "a41146291c5d40e28b65b289764b94249ca24beb",
+      "scope": "First simulator run had eight successful and three failed steps. Exit missed, a successful recovery showed the wrong status, and refreshing after refusal hid the original text. A separate diagnostic copy measured a 62-point gap between touch and pointer. Disabling the extra WebView inset aligned both and restored the button. Only the later non-instrumented build counts for the final checks.",
+      "failed": {
+        "tap": "c5780274c16fb9c81849ec1e9d4e1f6707888d2bca9d246d3704e4ac37f8a311",
+        "lost": "c8124d6920037e72ea3a771deb4f0a5d36c94d2f9edef53ffc528419a80da4a4",
+        "refusal": "9382c31e4b33f42eccb57780a80e14b465809ba21ce4bfe250f77b2cefa686c1"
+      },
+      "diagnosticLogs": {
+        "diagnosticTap": "33c600f916165ab9a39f500e03f88c156bd2a10cb8ab6ba682ae00cb2c2de1aa",
+        "singleInset": "b65cbb0fe09100cfb6aab691022dec16264e4fde3368db8d15dcea02acfc0e6f",
+        "insetRepeat": "2d6bf1d9dfc866da5252ad87c8503799622209664a1b1cd8aff462ff47e3597c",
+        "insetHeader": "f070575aba60193674a8842ab24d977854f179af58f3845234d7ff2ed7a784dc",
+        "signout": "a165fe80eb574a90083a2d572adfed92defb557f06b1887f48ec31c5d569bee9"
+      }
+    },
+    {
+      "revision": "1f24e4c4b825f86919e2130471ca139087a4e7cc",
+      "scope": "Earlier 1f24e4c could not find the server field on the first attempt before any submission. A second attempt on the same running simulator succeeded. Both attempts are recorded."
+    }
+  ],
+  "exclusions": [
+    "Local fixtures and browser simulations do not certify a production provider, real microphone, speaker, notifications, sensors, account, network or graphics hardware. No deployment, physical installation, live data, signed device upgrade, independent renderer qualification, perceptual review or new Human acceptance.",
+    "Eight original frozen producer checks and full LS-TEST-084 remain outstanding. A simulator upgrade is not an authorization to replace the installed phone app.",
+    "Cold app startup remains unresolved. The earlier signed-in passes cannot be generalized to first launch or restart."
+  ],
+  "setup": [
+    "pnpm install --offline --ignore-scripts --frozen-lockfile",
+    "pnpm build",
+    "npm --offline --prefix apps/ios ci --ignore-scripts --no-audit --no-fund",
+    "npm --offline --prefix apps/ios run sync"
+  ],
+  "humanAcceptance": false,
+  "physicalDevice": false,
+  "releaseApproved": false,
+  "freshStarts": {
+    "command": "XCUITest testFirstStart, testRelaunch on a new, empty iPhone 17 Pro simulator per build. Wait for the WebView and then up to 15 seconds for Settings. Never send sign-in data.",
+    "methodSHA256": "b055228f7f12bfca164b4f1db1800e864af44aeb7fc463d19b1c83ffbc55344d",
+    "observed": [
+      {
+        "revision": "1f24e4c4b825f86919e2130471ca139087a4e7cc",
+        "started": "2026-12-30T10:10:18Z",
+        "removedAt": "2026-12-30T10:12:05Z",
+        "testResults": [
+          {
+            "test": "testFirstStart",
+            "exitCode": 0,
+            "logSHA256": "1f3e11a5eae10340597bd0fc9e72d5925d9e82c4c6abae4ca17cf87dd9ec82f3"
+          },
+          {
+            "test": "testRelaunch",
+            "exitCode": 65,
+            "logSHA256": "9ca12e4a6e1165a862eecd9f4b2a6d36ab30c0011799624307a19ccf085f5acd"
+          }
+        ]
+      },
+      {
+        "revision": "bf612badaabf4df43794d8f9919a861083982fbc",
+        "started": "2026-12-30T10:12:06Z",
+        "removedAt": "2026-12-30T10:13:56Z",
+        "testResults": [
+          {
+            "test": "testFirstStart",
+            "exitCode": 65,
+            "logSHA256": "1e2f3b335bac5718827ce3efce33c1dd3f34a0d2c391d93d4bea29c2d4458ad6"
+          },
+          {
+            "test": "testRelaunch",
+            "exitCode": 65,
+            "logSHA256": "c4505562987c96ad3ba815a3094aac16449b16a3cdf80ba76a03832ce42564fa"
+          }
+        ]
+      }
+    ],
+    "details": "The older viewport build passed first launch. Relaunch missed Settings. The updated app missed Settings on first launch and after relaunch. Neither reached the later background check in testRelaunch. The initial web document committed on the newer build but did not finish. A WebKit sample during the first stall was waiting for a synchronous prompt in an injected script. Both temporary devices were removed.",
+    "traceSHA256": "7d77c446e6f54472fc6bbaec3327160245697e3fe1eaa35ecef494797f4214ee",
+    "sampleSHA256": "37f3ec4392952add975e7c025d4cc1d39c27ae1e5842864169ffb9103e65c51f",
+    "result": "failure"
+  }
+}

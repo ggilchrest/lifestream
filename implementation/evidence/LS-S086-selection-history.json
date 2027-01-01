@@ -1,0 +1,325 @@
+{
+  "slice": "LS-S086",
+  "status": "implementationCompleteVerificationPending",
+  "revision": "ec0dee8fc912dae14e6b2c3974f995dce90da4d5",
+  "specificationRevision": "f2d18ef7c8db98c7076a4915da764e2824270f40",
+  "checkedAt": "2026-12-29T20:08:14+00:00",
+  "scope": "Local selection, source withdrawal and recovery on synthetic data. No user content or live model selection.",
+  "checks": [
+    {
+      "command": "node --experimental-transform-types --test --test-concurrency=1 packages/storage-sqlite/test/{database,experience,experience-history-index,*migration*}.test.ts packages/{runtime,performance}/test/experience.test.ts apps/server/test/{experience,telegram-experience-http}.test.ts",
+      "result": "pass",
+      "passed": 106,
+      "logSHA256": "e17e8fb090d2fe2fe603678d1c5466900ce43d4c8cf66eaa4891c6f199f1ca4d"
+    },
+    {
+      "command": "node --test scripts/qualification-report.test.mjs",
+      "result": "pass",
+      "passed": 5,
+      "logSHA256": "7b5b3cb5cddb50a7aab85fc6a8a005628c4456e22557534f335b1feed59f59f9"
+    },
+    {
+      "command": "node --experimental-transform-types --test scripts/qualify-s086-local.test.mjs",
+      "result": "pass",
+      "passed": 1,
+      "logSHA256": "620bc88c18c81c226a319f2b528102fa658577241a6f66ff340dcd372b7fe6c9"
+    },
+    {
+      "command": "LIFESTREAM_S086_EVIDENCE_DIR=<new directory> node --experimental-transform-types scripts/qualify-s086-local.mjs",
+      "result": "pass",
+      "passed": 150,
+      "reportSHA256": "4821e6d9acb2c6d57820ef0a6000805cf048ed03bc1fba43aa37d83f3d7d9607"
+    }
+  ],
+  "previous": "A diagnostic with 10,000 configuration rows missed the deadline on all 20 attempts. Separate two-source comparisons below used the same code and data in each arm. The earlier plan and the indexed plan are distinct.",
+  "initialTestObservations": [
+    "Before implementation the indexed plan and host setting were absent. The first test wrongly expected clearing a summary to reverse the entire relationship. The corrected case separately verifies summary removal and full policy reversal. The query-plan check now uses a direct statement for EXPLAIN."
+  ],
+  "indexed": {
+    "command": "node --experimental-transform-types scripts/measure-experience-history.mjs",
+    "callsPerCondition": 200,
+    "conditionsPerRun": 3,
+    "plan": "experience-history/1",
+    "selection": "Explicit only. No existing deployment or test account was upgraded.",
+    "reports": [
+      {
+        "run": 1,
+        "conditions": [
+          {
+            "history": 100,
+            "measurements": [
+              {
+                "mode": "previous",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.597,
+                "p95Ms": 0.852,
+                "maxMs": 3.438,
+                "openP95Ms": 1.365,
+                "migrationMs": 1.784
+              },
+              {
+                "mode": "indexed",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.509,
+                "p95Ms": 0.69,
+                "maxMs": 1.03,
+                "openP95Ms": 1.329,
+                "migrationMs": 2.063
+              }
+            ]
+          },
+          {
+            "history": 1000,
+            "measurements": [
+              {
+                "mode": "previous",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 1.301,
+                "p95Ms": 1.549,
+                "maxMs": 3.498,
+                "openP95Ms": 1.401,
+                "migrationMs": 1.906
+              },
+              {
+                "mode": "indexed",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.546,
+                "p95Ms": 0.701,
+                "maxMs": 1.056,
+                "openP95Ms": 1.361,
+                "migrationMs": 3.086
+              }
+            ]
+          },
+          {
+            "history": 10000,
+            "measurements": [
+              {
+                "mode": "previous",
+                "count": 200,
+                "selected": 0,
+                "withheld": 200,
+                "medianMs": 11.73,
+                "p95Ms": 12.883,
+                "maxMs": 16.092,
+                "openP95Ms": 1.408,
+                "migrationMs": 2.0
+              },
+              {
+                "mode": "indexed",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.585,
+                "p95Ms": 0.77,
+                "maxMs": 0.989,
+                "openP95Ms": 1.451,
+                "migrationMs": 12.403
+              }
+            ]
+          }
+        ],
+        "reportSHA256": "9b726c6da50ad00092d3e11ad4cd980e313097239891ba4e0ff803509a0254d9",
+        "source": "uncommitted test build, committed in the next revision"
+      },
+      {
+        "run": 2,
+        "conditions": [
+          {
+            "history": 100,
+            "measurements": [
+              {
+                "mode": "previous",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.556,
+                "p95Ms": 0.762,
+                "maxMs": 3.473,
+                "openP95Ms": 1.274,
+                "migrationMs": 1.827
+              },
+              {
+                "mode": "indexed",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.492,
+                "p95Ms": 0.681,
+                "maxMs": 1.034,
+                "openP95Ms": 1.318,
+                "migrationMs": 2.03
+              }
+            ]
+          },
+          {
+            "history": 1000,
+            "measurements": [
+              {
+                "mode": "previous",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 1.185,
+                "p95Ms": 1.448,
+                "maxMs": 7.695,
+                "openP95Ms": 1.265,
+                "migrationMs": 1.849
+              },
+              {
+                "mode": "indexed",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.462,
+                "p95Ms": 0.645,
+                "maxMs": 1.94,
+                "openP95Ms": 1.321,
+                "migrationMs": 2.807
+              }
+            ]
+          },
+          {
+            "history": 10000,
+            "measurements": [
+              {
+                "mode": "previous",
+                "count": 200,
+                "selected": 0,
+                "withheld": 200,
+                "medianMs": 11.899,
+                "p95Ms": 12.967,
+                "maxMs": 14.222,
+                "openP95Ms": 1.477,
+                "migrationMs": 1.899
+              },
+              {
+                "mode": "indexed",
+                "count": 200,
+                "selected": 200,
+                "withheld": 0,
+                "medianMs": 0.629,
+                "p95Ms": 0.826,
+                "maxMs": 0.976,
+                "openP95Ms": 1.465,
+                "migrationMs": 12.752
+              }
+            ]
+          }
+        ],
+        "reportSHA256": "1b58b7e4bd2de45890edb883a55e0cde31543ea226105db72966581eccd9f380",
+        "source": "ec0dee8fc912dae14e6b2c3974f995dce90da4d5"
+      }
+    ]
+  },
+  "originalWorkloads": {
+    "command": "LIFESTREAM_S086_EVIDENCE_DIR=<new directory> node --experimental-transform-types scripts/qualify-s086-performance.mjs",
+    "sweeps": [
+      {
+        "run": 1,
+        "exit": 1,
+        "reportSHA256": "520c8b25ac99358daff74bf4ecb3eea9236624b1a294fe30d1d6dc03cb8f82b5"
+      },
+      {
+        "run": 2,
+        "exit": 0,
+        "reportSHA256": "7daa5303f9fa06667f3aad5390011f62eff09f1701abab4f93df1c78db446c3a"
+      },
+      {
+        "run": 3,
+        "exit": 1,
+        "reportSHA256": "ea3677a44ee9d998df3f9e165add0af551518be21c1b4a7f307fb6a7c40d99c7"
+      },
+      {
+        "run": 4,
+        "exit": 0,
+        "reportSHA256": "ef7658f83a9c7aa2ee52e3e16bddfdc3f5841d9347e0d9c5bd52129e410c01a1"
+      },
+      {
+        "run": 5,
+        "exit": 1,
+        "reportSHA256": "f9f8c518e06443c65d97638eacd729d8edf023debab89b298393713668bb28e1"
+      },
+      {
+        "run": 6,
+        "exit": 0,
+        "reportSHA256": "55dac8169ef6a06a1cc72d7ba36ba00cdebce79d20380c36ce839330b1fffe5e"
+      }
+    ],
+    "corpusReports": 18,
+    "passed": 15,
+    "concurrentWrites": 132,
+    "conditions": {
+      "disabled": {
+        "attempts": 3600,
+        "selected": 0,
+        "medianMs": 0.019,
+        "p95Ms": 0.026
+      },
+      "warm": {
+        "attempts": 3600,
+        "selected": 3600,
+        "medianMs": 0.211,
+        "p95Ms": 0.313
+      },
+      "background": {
+        "attempts": 3600,
+        "selected": 3598,
+        "medianMs": 0.207,
+        "p95Ms": 0.389
+      },
+      "cold": {
+        "attempts": 3600,
+        "selected": 3599,
+        "medianMs": 0.568,
+        "p95Ms": 0.919
+      }
+    },
+    "omitted": [
+      {
+        "run": 1,
+        "corpusSize": 100000,
+        "condition": "background",
+        "attempt": "pair-38",
+        "reason": "contention",
+        "ms": 4.805,
+        "threadCpuUs": 298,
+        "itemReturned": false
+      },
+      {
+        "run": 3,
+        "corpusSize": 100,
+        "condition": "cold",
+        "attempt": "pair-99",
+        "reason": "deadline",
+        "ms": 32.505,
+        "threadCpuUs": 3477,
+        "itemReturned": false
+      },
+      {
+        "run": 5,
+        "corpusSize": 100000,
+        "condition": "background",
+        "attempt": "pair-169",
+        "reason": "contention",
+        "ms": 4.879,
+        "threadCpuUs": 371,
+        "itemReturned": false
+      }
+    ]
+  },
+  "limitations": [
+    "No permission or authority decision is cached. The unindexed large history still misses the limit. New indexes require a compatible reader. No production change or paired profile adoption.",
+    "Fixture results do not prove model inference, listening quality, durable usefulness, physical devices or human acceptance. The separate original workload retains the three omissions."
+  ],
+  "humanAcceptance": false,
+  "deployment": false
+}

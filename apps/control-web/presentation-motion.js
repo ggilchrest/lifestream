@@ -54,3 +54,79 @@ export class FaceMotion {
   if(x||y)for(const {node,yaw,pitch,yawLimit,pitchLimit} of this.gaze){this.remember(node,'quaternion');node.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(yaw,x*yawLimit)).multiply(new THREE.Quaternion().setFromAxisAngle(pitch,y*pitchLimit));}
  }
 }
+
+// The viewer orbits the camera, so a stationary rig normally produces no
+// velocity in the world-space spring solver. Express the rig in the original
+// camera's frame during the solve only. All joints and colliders move together.
+// Zoom, aspect changes, auto-fit and animated camera tracking are not impulses.
+export class ViewMotion {
+ constructor(bounds,view,camera){
+  const height=bounds.max.y-bounds.min.y;
+  // Tilt about the upper torso to keep a short peek from swinging the
+  // head around a hip-height pivot.
+  this.center=bounds.getCenter(new THREE.Vector3());
+  this.center.y=bounds.min.y+height*.76;
+  // A screen-width drag can pan an entire body height. Couple a fraction
+  // of that travel so normal drags don't immediately hit the joint limits.
+  this.travel=height*.07;
+  this.origin={...view};
+  this.orientation=camera.quaternion.clone();
+  this.rotation=new THREE.Quaternion();
+  this.offset=new THREE.Vector3();
+  this.pivot=new THREE.Vector3();
+  this.transform=new THREE.Matrix4();
+  this.saved=new THREE.Matrix4();
+ }
+ update({root,adapter},view,camera,delta){
+  // A fixed simulation frame between ticks lets the existing integrator
+  // respond to distance per unit time, including a stop or reversal.
+  const rotation=this.rotation.copy(camera.quaternion).invert().premultiply(this.orientation);
+  const offset=this.offset.set(this.origin.panX-view.panX,this.origin.panY-view.panY,0)
+   .multiplyScalar(this.travel).applyQuaternion(this.orientation);
+  const transform=this.transform.makeRotationFromQuaternion(rotation);
+  offset.add(this.center).sub(this.pivot.copy(this.center).applyQuaternion(rotation));
+  transform.setPosition(offset);
+
+  // Never change the local rest pose used to bind a new clip. Restore world
+  // matrices before evaluating face, speech, camera tracking or drawing.
+  root.updateWorldMatrix(true,false);
+  const automatic=root.matrixWorldAutoUpdate;
+  this.saved.copy(root.matrixWorld);
+  try{
+   root.matrixWorldAutoUpdate=false;
+   root.matrixWorld.premultiply(transform);
+   root.updateMatrixWorld(true);
+   adapter.update(delta,{motionEnabled:true});
+  }finally{
+   root.matrixWorldAutoUpdate=automatic;
+   root.matrixWorld.copy(this.saved);
+   root.updateMatrixWorld(true);
+  }
+ }
+}
+
+// CSS pixels, independent of device pixel ratio. Limit the gain on small
+// displays and give tilt a smaller range than a horizontal turn.
+export function dragRotation(dx,dy,canvas){
+ return {yaw:-dx/clamp(canvas.clientWidth*.5,320,500),pitch:dy/clamp(canvas.clientHeight,500,750)};
+}
+
+// Integrate all pointer events once per render. Exponential damping leaves
+// the same total rotation at different frame rates, without a free spin.
+export class DragRotation {
+ constructor(){this.clear();}
+ clear(){this.yaw=0;this.pitch=0;}
+ add(view,{yaw,pitch}){
+  if(!Number.isFinite(yaw)||!Number.isFinite(pitch))return;
+  this.yaw+=yaw;
+  this.pitch=clamp(view.pitch+this.pitch+pitch,-.8,.8)-view.pitch;
+ }
+ step(delta){
+  if(!(delta>0)||(!this.yaw&&!this.pitch))return null;
+  const fraction=-Math.expm1(-delta/.045);
+  const portion=value=>Math.abs(value)<.0001?value:value*fraction;
+  const yaw=portion(this.yaw),pitch=portion(this.pitch);
+  this.yaw-=yaw;this.pitch-=pitch;
+  return {yaw,pitch};
+ }
+}

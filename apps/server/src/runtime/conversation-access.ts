@@ -1,3 +1,4 @@
+import {audit} from './bounded-audit.mjs';
 import type {ConversationHistoryRepository,ConversationHistoryScope,Database} from '@lifestream/storage-sqlite';
 import type {LocalAuthentication,LocalContext} from '../auth/local-auth.ts';
 
@@ -18,6 +19,14 @@ export function conversationGrant(auth:LocalAuthentication,actor:LocalContext,as
  return null;
 }
 
+// A warmed reader must still observe selection changes and must expose
+// both preparation and execution to an active database audit.
+export function selectedConversation(database:Database,sessionId:string){
+ const sql="SELECT conversation_id FROM sessions WHERE id=? AND status='active'";
+ const row=audit.context()?database.connection.prepare(sql).get(sessionId):database.readGet(sql,sessionId);
+ return row?.conversation_id;
+}
+
 /** The selection and grant used for a turn stay fixed through completion.
  * The route still owns its own transport, CSRF, payload and cancellation. */
 export function bindConversationTurn(access:Access,actor:LocalContext,assistantId:string,conversationId:string) {
@@ -28,7 +37,7 @@ export function bindConversationTurn(access:Access,actor:LocalContext,assistantI
   try{
    if(!grant||scope.authorityCurrent!==access.current||!access.authorizeSelection(assistantId,conversationId))return false;
    return sessionId===actor.sessionId&&grant===conversationGrant(auth,actor,assistantId)&&
-    database.connection.prepare("SELECT conversation_id FROM sessions WHERE id=? AND status='active'").get(sessionId)?.conversation_id===conversationId;
+    selectedConversation(database,sessionId)===conversationId;
   }catch{return false;}
  };
  return {chatOnly:grant==='chat',current,

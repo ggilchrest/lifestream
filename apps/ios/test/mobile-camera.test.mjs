@@ -65,7 +65,7 @@ test('orbit starts from the press, stays a drag on return, and breaks pending ta
  emit('pointermove',1,80,90,{timeStamp:300});
  emit('pointerup',1,80,90,{timeStamp:320});
  tap(400);tap(550);
- assert.deepEqual(calls,[{yaw:-.06,pitch:.02},{yaw:.06,pitch:-.02}]);
+ assert.deepEqual(calls,[{yaw:-12/320,pitch:4/500},{yaw:12/320,pitch:-4/500}]);
 });
 
 test('two fingers pan and pinch without toggling or rotating as the last finger lifts',()=>{

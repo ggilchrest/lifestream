@@ -128,3 +128,59 @@ DESKTOP_SPEECH_COUNT=210 DESKTOP_SPEECH_INTERVAL=2900 \
   intelligible word. An emulated CPU or local loopback result cannot
   establish the stable LAN target, concurrent real inference, device
   performance, perceptual quality or Human acceptance.
+
+## Trace a sound interruption
+
+Repeat the affected synthetic workload in a separate output directory
+with `DESKTOP_TIMING_DIAGNOSTICS=1`. Keep the first measurement. This
+option records when native packets arrived at the host connection and
+at the sound-enabled viewer. Both observers run only in the measurement
+test. The player, queue limits, input deadlines and scorer stay unchanged.
+
+Read `deliveryTimeline` in the private measurement file. Times are in
+milliseconds relative to the start of the original recording window.
+
+- `source` observes the application end of the host stream. `viewer`
+  observes message delivery in the page, before decoding. Each leg
+  separates audio and video. `packets` includes startup. `gaps` lists
+  start and end offsets for intervals over 50 ms inside the window.
+  At most the 256 longest per channel are retained. `omitted` counts
+  the excess. An absent observer or a backwards clock fails the
+  diagnostic. No addresses, socket arguments or media bytes are saved.
+- `largeVideo` lists the arrival offset and byte length of video messages
+  at least 8,000 bytes long at each end. At the 160,000 bytes/s test limit
+  that size uses 50 ms of link capacity. Both observers retain the first
+  768 such messages per attachment, then exclude out-of-window samples.
+  Check `largeVideoOmitted` before comparing them. Equal sizes need not
+  identify the same message. No compressed frame or sound bytes are saved.
+- The stream can split one picture across smaller messages. On both
+  legs, count a split update once its last piece arrives, excluding the
+  two-byte header of each piece. `splitVideo` lists first and last arrival
+  offsets, total length and piece count for large split updates entirely
+  within the window. It shares the 768-update bound with `largeVideo`.
+  `pieces` counts fragments received, sequences completed, discarded
+  observations and whether there is an unfinished sequence. A gap in
+  coverage or a partial update limits what can be inferred from counts.
+  These counters never reassemble content. Older reports without
+  `pieces` counted only the unsplit messages.
+- `inputStarts` lists the input number and key time inside the window.
+  Use its original number to find the matching display delay in a complete
+  run. The startup key is excluded. Overlap with a large message can
+  suggest a transport delay. It cannot establish causality or replace
+  the input or synchronization score.
+- `challenges` lists the input number and actual start and end offsets
+  of each completed measurement interval, including unsuccessful attempts.
+  `stalls` gives the test process's late timer intervals. `signalGaps`
+  gives the rounded start and end of the output gaps from the playback
+  meter. The original lists of delays and output gaps are bounded to 80
+  and 300 observations. Use the independent score for maxima.
+- Each `queue` entry contains a timestamp, the last reported buffer
+  duration, packets rejected before decoding, underrun samples and
+  dropped worklet packets. Missing values stay null. Reports can be older
+  than the corresponding playback block.
+
+Look for the first interval with missing packets. A continuous input
+stream and a gap at the output warrant checking decoding and playback.
+If both legs pause, inspect the host and the application's event loop.
+A timestamp records when the callback ran. It cannot establish when a
+packet reached the network interface or what a listener heard.

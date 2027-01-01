@@ -4,6 +4,13 @@ Daily keeps a request ID until a message resolves. If a response disappears, **C
 
 A delivered text response and a played speech response are different outcomes. Provisional recognition replaces the last provisional line. An approved final transcript joins the same timeline as typed messages. The client labels interrupted and failed replies. Playback needs its own matched endpoint receipt. A microphone session cannot establish a physical speaker’s identity.
 
+**Reconnect** checks access to the signed-in account. After access returns,
+the current saved chat should reopen even when its message box is empty.
+If you chose **Keep draft in this session** in another chat, switch back
+to that chat to see the draft. Reconnecting sends neither the draft nor a
+second copy of a saved message. A sign-out, a lock or a change of account
+can clear temporary drafts.
+
 ## Host and compatibility
 
 Select `conversationDeliverySchemaPlan: 'conversation-delivery/1'` when constructing an authenticated Lifestream server. Use an offline copy to qualify the selected SQLite cohort before a deployment. Migration 100 adds metadata, event pointers and list or activity operation references. Existing migration bytes, history 1.0 and all legacy operation IDs are unchanged. A host without this selection cannot advertise the companion and refuses requests that require it. Unnegotiated clients retain the original ordinary chat path.

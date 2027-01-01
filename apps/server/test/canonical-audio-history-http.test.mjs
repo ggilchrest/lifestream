@@ -8,6 +8,9 @@ import {mkdtempSync,realpathSync,chmodSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {WebSocket} from 'ws';
+import {DatabaseSync} from 'node:sqlite';
+import {audit} from '../src/runtime/bounded-audit.mjs';
+import {bindConversationTurn} from '../src/runtime/conversation-access.ts';
 import {AssistantProfileRepository} from '@lifestream/storage-sqlite';
 import {unifiedDesktopContractPin} from '@lifestream/contracts/unified-desktop-contracts';
 import {createLifestreamServer} from '../src/index.ts';
@@ -67,11 +70,14 @@ async function fixture({useOnly=false,delivery=false,enabled=true,selected=true,
   const created=await request(route,envelope('create',{assistantId,title:'Synthetic voice route'}));assert.equal(created.status,200);const conversationId=(await created.json()).result.conversationId;
   const select=async(id,assistant=assistantId)=>{const value=await request(route+'/select',{producerPin:pin,conversationId:id,assistantId:assistant,expectedSessionRevision:readSessionEndpoint(app.database,owner.sessionId).revision});assert.equal(value.status,200,await value.clone().text());};if(selected)await select(conversationId);
 
-  return {app,owner,assistantId,conversationId,request,select,calls,release,observed,
-   async revoke(){const response=await request('/api/auth/v1/permissions',
-     {principalId:owner.principalId,assistantId,access:'none'},
+  const setAccess=async access=>{
+    const response=await request('/api/auth/v1/permissions',
+     {principalId:owner.principalId,assistantId,access},
      {cookie:administrator.cookie,'x-lifestream-csrf':administrator.csrf,'x-lifestream-user-context':administrator.contextRef});
-    assert.equal(response.status,200);},
+    assert.equal(response.status,200);
+  };
+  return {app,owner,assistantId,conversationId,request,select,calls,release,observed,
+   setAccess,revoke:()=>setAccess('none'),
    async otherConversation(){const id=randomUUID();createProfile(id);const response=await request(route,envelope('create',{assistantId:id,title:'Other synthetic chat'}));assert.equal(response.status,200);return {assistantId:id,conversationId:(await response.json()).result.conversationId};},
    async page(){const response=await request(route,envelope('page',{conversationId,direction:'older',pageSize:50}));assert.equal(response.status,200,await response.clone().text());return (await response.json()).result.entries;},
    rows:()=>app.database.connection.prepare('SELECT speaker,state,modality,retained_text FROM conversation_timeline ORDER BY ordinal').all(),
@@ -401,6 +407,93 @@ test('a continuing voice session shares an exact live reader, but a fresh socket
  assert.equal(f.calls.inference,2);
 });
 
+test('a warm Daily reader checks binding and registration again after audience evaluation',async t=>{
+ const f=await fixture({useOnly:true,endpointClass:'desktopCompanion'});t.after(()=>f.close());
+ const {app,owner}=f;
+ const actor=app.localAuth.hostSessionContext(owner.sessionId);
+ const reader=app.dailyReadAccess(actor);
+ const {endpointId}=reader.session.endpoint;
+ const db=app.database.connection;
+ const audience=app.audiencePermits;
+ assert.equal(reader.current(true),true);
+ const changeRegistration=()=>db.prepare(
+  'UPDATE interaction_endpoints SET configuration_revision=configuration_revision+1 WHERE endpoint_id=?'
+ ).run(endpointId);
+ const unbind=()=>db.prepare('DELETE FROM endpoint_bindings WHERE principal_id=? AND endpoint_id=?')
+  .run(owner.principalId,endpointId);
+ for(const change of [changeRegistration,unbind]){
+  const rollback=Error('restore test endpoint');
+  const probe=t.mock.method(app,'audiencePermits',function(...args){
+   const permitted=audience.apply(this,args);
+   assert.equal(change().changes,1);
+   return permitted;
+  });
+  try{
+   assert.throws(()=>app.database.transaction(()=>{
+    assert.equal(reader.current(true),false);
+    assert.equal(probe.mock.callCount(),1);
+    assert.equal(probe.mock.calls[0].result,true);
+    throw rollback;
+   }),error=>error===rollback);
+  }finally{probe.mock.restore();}
+  assert.equal(reader.current(true),true);
+ }
+});
+
+test('repeated voice checks reuse compilation but see current selection, revocation and session end',async t=>{
+ const f=await fixture({useOnly:true,delivery:true});t.after(()=>f.close());
+ const {app,owner,assistantId,conversationId}=f;
+ const auth=app.localAuth, actor=auth.hostSessionContext(owner.sessionId);
+ const reader=app.historyReadAccess(actor,'conversation');
+ const turn=bindConversationTurn(reader,actor,assistantId,conversationId);
+ const check=()=>{
+  assert.equal(app.sessionEnded(owner.sessionId),false);
+  assert.equal(auth.canUseAssistant(actor,assistantId),false);
+  assert.equal(auth.canAdminister(actor,assistantId),false);
+  assert.equal(turn.current(),true);
+ };
+ check();
+ // Count actual compilations on this file's isolated server. Never replace
+ // a statement, its results, or the actor/selection checks.
+ const compiled=[],traced=new Set(),events=[];
+ const prepare=DatabaseSync.prototype.prepare;
+ const probe=t.mock.method(DatabaseSync.prototype,'prepare',function(sql,...args){
+  const table=/^SELECT (1|conversation_id) FROM (sessions|assistant_profiles|local_assistant_permissions) WHERE /.exec(sql);
+  if(table){
+   const read=table[2]+'.'+table[1];
+   if(audit.context())traced.add(read);else compiled.push(read);
+  }
+  return Reflect.apply(prepare,this,[sql,...args]);
+ });
+ const diagnostic=t.mock.method(audit,'event',(name,data)=>{
+  if(name==='database')events.push(data.operation);
+ });
+ try{
+  for(let n=0;n<4;n++)check();
+  audit.runContext({fixture:'voice-currentness'},check);
+  assert.deepEqual(traced,new Set(['sessions.1','sessions.conversation_id','assistant_profiles.1','local_assistant_permissions.1']));
+  assert.ok(events.filter(op=>op==='prepare').length>=4);
+  assert.ok(events.filter(op=>op==='get').length>=4);
+  check();
+ }finally{diagnostic.mock.restore();probe.mock.restore();}
+ const db=app.database.connection;
+ const select=db.prepare("UPDATE sessions SET conversation_id=? WHERE id=?");
+ select.run(randomUUID(),owner.sessionId);
+ assert.equal(turn.current(),false);
+ select.run(conversationId,owner.sessionId);
+ assert.equal(turn.current(),true);
+ await f.setAccess('admin');
+ assert.equal(auth.canAdminister(actor,assistantId),true);
+ assert.equal(turn.current(),false,'changing the grant cannot keep the original speech binding');
+ await f.revoke();
+ assert.equal(auth.canAdminister(actor,assistantId),false);
+ assert.equal(turn.current(),false);
+ db.prepare("UPDATE sessions SET status='ended' WHERE id=?").run(owner.sessionId);
+ assert.equal(app.sessionEnded(owner.sessionId),true);
+ assert.equal(turn.current(),false);
+ assert.deepEqual([...new Set(compiled)],[]);
+});
+
 test('checking a personal conversation uses the conversation role without requesting an administration session',async t=>{
  const f=await fixture({useOnly:true,delivery:true});t.after(()=>f.close());
  const {app,owner,assistantId,conversationId}=f;
@@ -419,4 +512,69 @@ test('checking a personal conversation uses the conversation role without reques
  call.mock.restore();
  await f.revoke();
  assert.equal(reader.authorizeSelection(assistantId,conversationId),false);
+});
+
+// The same transport serves live capture and a short, contiguous backlog
+// after endpoint recovery. Make the client send a single compressed-in-time
+// burst. Test scheduling with event order rather than a machine speed limit.
+function inputBurst(voice,count){
+ const frameSamples=320;
+ const write=data=>voice.socket.send(JSON.stringify({...data,audioInputId:voice.inputId}));
+ voice.socket._socket.cork();
+ try{
+  for(let sequence=0;sequence<count;sequence++){
+   write({type:'frame',frame:{sequence,frameId:randomUUID(),sampleOffset:sequence*frameSamples,
+    sampleCount:frameSamples,format:{encoding:'pcm_s16le',sampleRateHz:16000,channels:1},
+    dataBase64:Buffer.alloc(2*frameSamples,sequence).toString('base64')}});
+  }
+  write({type:'commitTurn',nextSequence:count,sampleCount:count*frameSamples});
+ }finally{voice.socket._socket.uncork();}
+}
+
+for(const ordered of [false,true])test('batched microphone input lets pending I/O run before the next '+(ordered?'ordered':'ordinary')+' frame',{timeout:30000},async t=>{
+ const f=await fixture({delivery:true});t.after(()=>f.close());
+ let intake=0,receivedAtPoll,consumedAtPoll,ended;
+ const heard=[];
+ f.app.providers.stt={async *transcribe(_,stream){
+  for await(const event of stream){
+   if(event.type==='end'){ended=[event.nextSequence,event.sampleCount];continue;}
+   heard.push([event.frame.sequence,event.frame.sampleOffset,Buffer.from(event.frame.dataBase64,'base64')[0]]);
+   if(heard.length===1)setImmediate(()=>{consumedAtPoll=heard.length;});
+  }
+  yield {kind:'data',payload:{type:'committed',text:'Controlled ordinary reply.'}};
+  yield {kind:'terminal',outcome:'succeeded'};
+ }};
+ const voice=await f.connect(f.owner.contextRef,{deliveryPin:unifiedDesktopContractPin('conversation-delivery'),
+  ...(ordered?{continuationMode:'ordered-v1'}:{})});
+ await voice.start();
+ const [server]=f.app.audioServer.clients;
+ server.on('message',raw=>{
+  if(JSON.parse(raw.toString()).type==='frame'&&++intake===1)setImmediate(()=>{receivedAtPoll=intake;});
+ });
+ inputBurst(voice,12);await voice.complete();
+ assert.deepEqual(heard,Array.from({length:12},(_,i)=>[i,i*320,i]));
+ assert.deepEqual(ended,[12,3840]);
+ assert.deepEqual({receivedAtPoll,consumedAtPoll},{receivedAtPoll:1,consumedAtPoll:1});
+ assert.equal(voice.events.filter(e=>e.type==='turnStarted').length,1);
+});
+
+test('a cancelled recognition burst never gives the next buffered frame to the provider',{timeout:30000},async t=>{
+ const f=await fixture();t.after(()=>f.close());
+ const heard=[];
+ let consumed=false;
+ f.app.providers.stt={async *transcribe(_,stream){
+  try{
+   for await(const item of stream){
+    if(item.type!=='frame')continue;
+    heard.push(item.frame.sequence);
+    if(heard.length===1)setImmediate(()=>{for(const session of f.app.audioSessions)session.close();});
+   }
+   yield {kind:'terminal',outcome:'succeeded'};
+  }finally{consumed=true;}
+ }};
+ const voice=await f.connect();await voice.start();
+ inputBurst(voice,12);
+ await wait(()=>consumed);
+ assert.deepEqual(heard,[0]);assert.equal(f.calls.inference,0);
+ assert.equal(voice.events.some(e=>e.type==='audio'),false);
 });

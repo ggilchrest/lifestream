@@ -1,3 +1,5 @@
+import {animationLoops} from '../../control-web/presentation-state.js';
+
 export const animationKey=(item,clip)=>JSON.stringify([item.id,item.digest,clip]);
 
 export function animationChoices(item){
@@ -6,10 +8,8 @@ export function animationChoices(item){
  return [...clips].map(([clip,states])=>({clip,label:states.map(x=>x[0].toUpperCase()+x.slice(1)).join(' / ')}));
 }
 
-// The approved adapter can play only clips present in its declared cycle.
 export function adapterAnimationChoices(item){
- const recipe=item?.manifest?.worldDelta;if(item?.manifest?.schemaVersion!=='1.5.0'||!Array.isArray(recipe?.animations)||!Array.isArray(recipe?.cycle))return [];
- const playable=new Set(recipe.cycle);return recipe.animations.filter(clip=>playable.has(clip.sourceAnimationId));
+ return animationLoops(item?.manifest);
 }
 
 // A package author must explicitly approve each predecessor. Arbitrary digest

@@ -2,7 +2,7 @@ import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {rmSync} from 'node:fs';
-import {fixture,auditFixtureRoot,isolatedAudit,wait,settle} from './fixtures/personal-phone-host.mjs';
+import {fixture,auditFixtureRoot,isolatedAudit,wait} from './fixtures/personal-phone-host.mjs';
 import {capturePersonalPhoneAccess} from '../src/runtime/personal-phone-access.ts';
 after(()=>{isolatedAudit.close();rmSync(auditFixtureRoot,{recursive:true,force:true});});
 const policy=authenticatedAfterMs=>({mode:'authenticatedSession',authenticatedAfterMs});
@@ -66,14 +66,23 @@ test('desktop retains explicit legacy Lock/Unlock even when phone policy is enab
  try{assert.equal((await (await f.request(personal)).json()).personalSessionPolicy,'personalDesktop');const session=await (await f.request('/api/runtime/v1/session-context')).json(),current=await (await f.request(personal)).json();assert.equal(current.personalSessionBasis,'explicitUnlock');const response=await f.request(personal,{...command(f,session),declarationId:current.personalSessionId,expectedAudienceRevision:current.revision,expectedPersonalSessionEpoch:current.personalSessionEpoch});assert.equal(response.status,200);assert.equal((await response.json()).privateAllowed,false);assert.equal(f.app.audiencePermits(f.app.localAuth.hostSessionContext(f.owner.sessionId)),false);}finally{await f.close();}
 });
 
-test('personalApp keeps Assistant revocation and in-flight output cancellation effective',async()=>{
- const f=await fixture({endpointClass:'personalCompanion',personalPhoneAccess:policy(0),holdGeneration:true});
- try{
-  const wrong=await f.connect(f.owner.contextRef,{assistantId:randomUUID()});await wait(()=>wrong.events.some(e=>e.type==='error'));assert.ok(!wrong.events.some(e=>e.type==='accepted'));
-  const voice=await f.connect();await voice.start();voice.turn();await wait(()=>voice.events.some(e=>e.event?.payload.type==='textDelta'));const audioCount=voice.events.filter(e=>e.type==='audio').length;
-  const revoked=await f.request('/api/auth/v1/permissions',{principalId:f.owner.principalId,assistantId:f.assistantId,administer:false});assert.equal(revoked.status,200);await wait(()=>voice.socket.readyState===3);f.release();await settle();assert.equal(voice.events.filter(e=>e.type==='audio').length,audioCount);assert.ok(voice.events.some(e=>e.type==='stopPlayback'));assert.ok(!voice.events.some(e=>e.event?.payload.type==='terminal'&&e.event.payload.state==='completed'));
- }finally{await f.close();}
-});
+for(const holdAudioAfter of [0,1]){
+ const phase=holdAudioAfter===0?' · before first audio':' · after first audio';
+ test('personalApp keeps Assistant revocation and in-flight output cancellation effective'+phase,async()=>{
+  const f=await fixture({endpointClass:'personalCompanion',personalPhoneAccess:policy(0),holdGeneration:true,holdAudioAfter});
+  try{
+   const wrong=await f.connect(f.owner.contextRef,{assistantId:randomUUID()});
+   await wait(()=>wrong.events.some(e=>e.type==='error'));
+   assert.ok(!wrong.events.some(e=>e.type==='accepted'));
+   const voice=await f.pendingPhoneReply();
+   const revoked=await f.request('/api/auth/v1/permissions',{principalId:f.owner.principalId,assistantId:f.assistantId,administer:false});
+   assert.equal(revoked.status,200);
+   await wait(()=>voice.socket.readyState===3);
+   await voice.assertNoLateAudio();
+   assert.ok(voice.events.some(e=>e.type==='stopPlayback'));
+  }finally{await f.close();}
+ });
+}
 
 test('existing persistent-owner policy retains null expiry across long idle and restart',async()=>{
  const f=await fixture({endpointClass:'personalCompanion',personalPhoneAccess:policy(0),persistentSession:true});

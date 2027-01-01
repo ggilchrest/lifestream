@@ -86,12 +86,30 @@ Scheduling can take longer on a busy system. Include that time in latency
 measurements. A passive observer, closed viewer or Assistant task by
 itself does not request the timer.
 
+The last preparation check also chooses the delivery lookahead for this
+reply. With an active desktop controller, a ready speech producer can
+start immediately and send packets up to 250 ms ahead of their start
+times. Ordinary playback retains 1,500 ms of lookahead. The producer
+queue keeps its own limit. A slow producer is never rushed and the
+pacer neither discards nor reorders samples. A wait is cancellable and
+every packet must still clear the current input, timing and output
+checks. The hint does not poll the controller during playback.
+
 The scheduling check reads a local yes or no. It makes no host call and
 cannot grant access. Stop, a changed audience and expired or withdrawn
 authority still take precedence when work resumes. There is no such timer
 on individual playback frames. Use the [desktop procedure](desktop-performance.md)
 to compare input delay and speech under the same load. Keep the single
 controller, concurrent speech and additional rendering workloads separate.
+
+The server can reuse a compiled SQLite statement on the same connection
+for session end, chat selection, Assistant access and endpoint checks.
+Each use still reads the current rows. Daily checks read registration and
+binding again after the audience decision. Switching chats, removing
+access or ending the session takes effect on the next check, including
+during a reply. A bounded audit observes both preparation and execution,
+so keep diagnostic runs separate from timing runs. Count preparations and
+executions independently when comparing CPU work.
 
 ## What the clocks mean
 

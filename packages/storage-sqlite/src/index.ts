@@ -1,6 +1,6 @@
 export { Database } from "./database.js";
 export * from './game-starts.ts';
-export { loadMigrations, loadCoreMigrations, loadResearchMigrations, loadMessageReactionMigrations, loadDiscoveryMigrations, loadEmailSignalMigrations, loadConversationDeliveryMigrations, loadVisualAppearanceMigrations, loadObjectAssistanceMigrations } from "./migrations/index.js";
+export { loadMigrations, loadCoreMigrations, loadResearchMigrations, loadMessageReactionMigrations, loadDiscoveryMigrations, loadEmailSignalMigrations, loadConversationDeliveryMigrations, loadVisualAppearanceMigrations, loadObjectAssistanceMigrations, loadExperienceHistoryMigrations } from "./migrations/index.js";
 export * from "./visual-appearance.ts";
 export type { Transaction } from "./database.js";
 export { AssistantProfileRepository } from "./assistant-profile.js";

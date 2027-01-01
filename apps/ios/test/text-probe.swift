@@ -28,6 +28,11 @@ Task { @MainActor in
         let trace="b392061b-0300-46b9-ab89-aad7f611093c"
         let result=try await withCheckedThrowingContinuation {(c:CheckedContinuation<[String:Any],Error>) in
             var input:[String:Any]=["assistantId":config["assistantId"]!,"userInput":config["input"] ?? "Synthetic typed question.","trace":trace]
+            if let value=config["deliveryPin"]{
+                input["deliveryPin"]=try! JSONSerialization.jsonObject(with: Data(value.utf8))
+            }
+            if let id=config["conversationId"] {input["conversationId"]=id}
+            if let revision=config["retryRevision"] {input["retryRevision"]=try! JSONSerialization.jsonObject(with:Data(revision.utf8),options:.fragmentsAllowed)}
             if let id=config["listSurfaceId"] {input["listSurfaceId"]=id}
             if let revision=Int(config["itemRevision"] ?? "") {input["itemRevision"]=revision}
             if config["refreshListSurface"]=="true" {input["refreshListSurface"]=true}

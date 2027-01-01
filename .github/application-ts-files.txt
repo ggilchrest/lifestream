@@ -23,6 +23,7 @@ apps/server/test/game-host-http.test.ts
 apps/server/test/local-auth-http.test.ts
 packages/storage-sqlite/test/campaign-journal.test.ts
 packages/storage-sqlite/test/initiative-delivery.test.ts
+packages/storage-sqlite/test/experience-history-index.test.ts
 packages/storage-sqlite/test/experience.test.ts
 apps/server/test/audience-lease-http.test.ts
 apps/server/test/urgent-attention-http.test.ts
@@ -290,6 +291,7 @@ apps/server/test/health-sharing-network.test.ts
 apps/server/test/history-retention-composition.test.ts
 apps/server/test/impersonation-memory.test.ts
 apps/server/test/initiative-memory-preparation.test.ts
+apps/server/test/legacy-health-reader.test.ts
 apps/server/test/legacy-history-journal-host.test.ts
 apps/server/test/loopback-browser-origin.test.ts
 apps/server/test/memory-continuity.test.ts

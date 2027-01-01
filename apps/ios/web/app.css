@@ -229,6 +229,22 @@ canvas[data-constellation-visible="false"]{opacity:0;}
 .email-original .email-original-text[tabindex]{max-block-size:46dvh;overflow:auto;scroll-padding-block:1rem;overflow-wrap:anywhere}
 .email-original mark{background:#ffe291;color:#382700;border-radius:3px;padding-inline:.1em}
 
+/* Keep the same audience label outside the collapsible and scrollable chat
+   controls. The connection lamp still reports transport state separately. */
+.app-heading{min-width:0;margin-right:8px}
+.app-heading h1{margin:0;font-size:clamp(22px,6vw,26px);line-height:1.12}
+.app-heading .stage-note{margin:3px 0 0;line-height:1.25;overflow-wrap:anywhere}
+.app-heading .dot{flex:none}
+/* On a narrow phone the shared-audience notice wraps. Reserve its second
+   line so a privacy update cannot shift the conversation under a touch. */
+@media(max-width:360px){body > header{min-height:58px}}
+.avatar-fullscreen .app-heading .stage-note{
+ position:fixed;visibility:visible;z-index:31;inset:auto;
+ left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));
+ max-width:calc(100% - max(12px,env(safe-area-inset-left)) - 116px - max(12px,env(safe-area-inset-right)));
+ margin:0;padding:6px 10px;background:var(--bg);color:var(--text);
+}
+
 /* The handle shares the existing heading row, including on short screens. */
 .chat-heading{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);flex:none}
 .chat-heading #new-chat{grid-column:3;justify-self:end}
@@ -249,10 +265,14 @@ canvas[data-constellation-visible="false"]{opacity:0;}
 #avatar-viewport{position:absolute;inset:0}
 body.avatar-fullscreen{visibility:hidden;overflow:hidden}
 .avatar-fullscreen #avatar-viewport{position:fixed;z-index:30;visibility:visible;background:inherit}
+/* Keep Close out of the clipped renderer and its gesture capture area.
+   The native WebView needs a separate touch target above the canvas. */
 .avatar-fullscreen #exit-avatar-fullscreen{
- position:absolute;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));
+ position:fixed;visibility:visible;z-index:32;touch-action:manipulation;
+ top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));
  background:#101923b8;color:white;
 }
+#exit-avatar-fullscreen svg{pointer-events:none}
 .avatar-fullscreen #audit-indicator{
  position:fixed;visibility:visible;z-index:31;top:max(8px,env(safe-area-inset-top));margin:0;
  left:max(12px,env(safe-area-inset-left));right:calc(64px + env(safe-area-inset-right));
@@ -264,3 +284,25 @@ body.avatar-fullscreen{visibility:hidden;overflow:hidden}
  right:max(12px,env(safe-area-inset-right));
 }
 .avatar-fullscreen #text-chat #finish-speech{right:calc(54px + max(12px,env(safe-area-inset-right)))}
+
+#message-recovery:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;flex:none;max-height:30dvh;overflow:auto;padding:6px 0;border-top:1px solid var(--line)}
+#message-recovery-note{flex:1 1 145px;min-width:0;font-size:.875rem;line-height:1.35;margin:0}
+#message-recovery button{min-height:44px;max-width:100%;padding:6px 10px}
+/* Blurring the draft must not move a recovery action between touch down and release. */
+#message-recovery:not([hidden]) ~ #text-chat:focus-within textarea{height:44px}
+:root[data-short-chat=true] #message-recovery:not([hidden]){
+ flex-wrap:nowrap;gap:4px;padding:2px 0;max-height:none
+}
+:root[data-short-chat=true] #message-recovery-note{font-size:.8125rem;line-height:1.15}
+:root[data-short-chat=true] #message-recovery button{flex:none;padding:4px 7px;font-size:.875rem}
+:root[data-short-chat=true] #retry-message span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+/* Match the fixed composer on very short screens. The history and
+   heading can scroll clear of both controls without moving a tap. */
+@media(max-height:330px){
+ #main-pane .conversation:has(#message-recovery:not([hidden])){padding-bottom:calc(136px + env(safe-area-inset-bottom))}
+ :root[data-short-chat=true] #message-recovery:not([hidden]){
+  position:fixed;z-index:19;left:50%;bottom:0;transform:translateX(-50%);
+  width:min(680px,calc(100% - 32px));background:var(--bg);
+  padding-bottom:calc(56px + max(8px,env(safe-area-inset-bottom)) + var(--keyboard-inset,0px))
+ }
+}

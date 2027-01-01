@@ -1,3 +1,4 @@
+import {loadLegacyHealthReader} from './fixtures/legacy-health-reader.ts';
 import {AssistantProfileRepository} from '../../../packages/storage-sqlite/src/assistant-profile.ts';
 import {HealthPolicyOwner,healthPolicyContextIdentity} from '../src/runtime/mobile-context-policy-owner.ts';
 import {healthProductionBackendOptions} from '../src/runtime/health-production-composition.ts';
@@ -39,7 +40,7 @@ export function registerHealthProductionCases({createHealthProductionFixture,cre
   if(!legacyJournal){t.skip('Requires the independently pinned predecessor journal fixture');return;}
   const f=await createHealthProductionFixture();try{
   const e=await f.enroll();await approve(f,consentRequest(f,e));const jp=join(f.app.admin.recovery.journal.directory,'journal.json'),before=readFileSync(jp),sql=readFileSync(join(f.root,'test.sqlite'));
-  const {RecoveryJournal:Old}=await import(legacyJournal);const old=new Old(f.app.database as any,f.app.admin.recovery.journal.directory);assert.equal(old.currency,'current');assert.equal(old.enableSources('requireExisting'),false);assert.equal(old.sourceCurrent(),false);assert.deepEqual(readFileSync(jp),before);assert.deepEqual(readFileSync(join(f.root,'test.sqlite')),sql);
+  const {RecoveryJournal:Old}=await loadLegacyHealthReader(t,legacyJournal);const old=new Old(f.app.database as any,f.app.admin.recovery.journal.directory);assert.equal(old.currency,'current');assert.equal(old.enableSources('requireExisting'),false);assert.equal(old.sourceCurrent(),false);assert.deepEqual(readFileSync(jp),before);assert.deepEqual(readFileSync(join(f.root,'test.sqlite')),sql);
  }finally{await f.close();}});
  test('approved original request/confirmation never changes paused enrollment or creates collection work',async()=>{const f=await createHealthProductionFixture();try{let e=await f.enroll();e=await f.mobile('configure',{enrollmentId:e.enrollmentId,expectedRevision:e.revision,state:'active',configuration:{...e.configuration,collectionPaused:true}});const before=f.app.database.connection.prepare('SELECT rowid,* FROM mobile_context_enrollments').all();await approve(f,consentRequest(f,e));await approve(f,consentRequest(f,e,'transmission'));assert.deepEqual(f.app.database.connection.prepare('SELECT rowid,* FROM mobile_context_enrollments').all(),before);assert.equal(f.checkpoint().records,0);}finally{await f.close();}});
 

@@ -40,7 +40,8 @@ body[data-native-daily-product] dialog::backdrop{background:rgb(0 0 0 / .3)}
 
 html[data-audience-protected='true'] body[data-native-daily-product] .native-daily-display,html[data-audience-protected='true'] body[data-native-daily-product] .room-scroll-body{visibility:hidden}
 
-html[data-audience-protected='true'] body[data-native-daily-product] :is(#assistant-name,#assistant-initial,#conversation-title,#appearance-name,#appearance-initial,#acting-context:not([data-covered])){visibility:hidden}
+/* Hide the picker itself so a covered name never leaves a blank tab stop. */
+html[data-audience-protected='true'] body[data-native-daily-product] :is(#choose-assistant,#assistant-name,#assistant-initial,#conversation-title,#appearance-name,#appearance-initial,#acting-context:not([data-covered])){visibility:hidden}
 
 /* Private workspace popovers are covered before the source event closes/clears them. Account and privacy settings stay reachable. */
 html[data-audience-protected='true'] body[data-native-daily-product] #workspace-dialog{visibility:hidden}

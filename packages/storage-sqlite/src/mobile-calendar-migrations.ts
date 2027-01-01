@@ -20,14 +20,14 @@ export function loadCalendarBasicMigrations(policy=false,consent=false,lists=fal
 
 /** Refuse unknown/partial inventories before constructor or candidate migration.
  * Full DDL/cohort admission remains the prepared package's exact schema check. */
-export function assertCalendarMigrationInventory(database: Database,policy=false,consent=false,lists=false,research=false,reactions=false,discovery=false,email=false,delivery=false,appearance=false,objectAssistance=false): void {
+export function assertCalendarMigrationInventory(database: Database,policy=false,consent=false,lists=false,research=false,reactions=false,discovery=false,email=false,delivery=false,appearance=false,objectAssistance=false,experienceHistory=false): void {
   if(discovery&&!reactions)throw Error('calendar_discovery_migration_inventory');
   if(reactions&&!(policy&&consent&&lists&&research))throw Error('calendar_reaction_migration_inventory');
   const connection = database.connection;
   const objects = connection.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all();
   if (!objects.length) return;
   if (!objects.some(row => row.name === 'schema_migrations')) throw Error('calendar_migration_inventory');
-  const actual = beforeVisualAppearance(connection.prepare('SELECT id,name,digest FROM schema_migrations ORDER BY id').all().map(({id,name,digest})=>({id,name,digest})),appearance,objectAssistance);
+  const actual = beforeVisualAppearance(connection.prepare('SELECT id,name,digest FROM schema_migrations ORDER BY id').all().map(({id,name,digest})=>({id,name,digest})),appearance,objectAssistance,experienceHistory);
   if (!actual.length && objects.every(row => row.name === 'schema_migrations')) return;
   const identity = (rows: readonly {id:number;name:string;digest:string}[]) => JSON.stringify(rows.map(({id,name,digest}) => ({id,name,digest})));
   const plan = loadCalendarBasicMigrations(policy,consent,lists), base = loadCoreMigrations();

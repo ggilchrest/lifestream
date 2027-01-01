@@ -6,7 +6,8 @@ import {createConnectionIndicator} from './connection-indicator.js';
 import {persistMobileAppearanceSelection,commitMobileAppearance} from './mobile-appearance-transition.js';
 import {shareOptionalCapture} from './optional-capture-share.js';
 import {appendReactionControls} from '../../daily-web/owners/message-reactions.js';
-import {createMobileHistory} from './conversation-history.js';
+import {createMobileHistory,createMobileSubmissionRecovery,mobileDeliveryGeneration} from './conversation-history.js';
+import {deliveryPin} from '../../daily-web/owners/conversation-delivery.js';
 import {presentTypedReply,appendConversationMessage,trackConversationViewport} from './conversation-render.js';
 import {bundledAppearances,bundledResource} from './bundled-appearances.js';
 import {animationKey,animationChoices,adapterAnimationChoices,resolveAppearance} from './animation-preferences.js';
@@ -33,6 +34,40 @@ export function installApp(native) {
  let newChat=true,needsChatResolution=false,chatsLoaded=false;
  let selectionReady=false, explicitDraft=false, rosterJob=null, selectedRead=0, offline=false;
  let backgroundDraft=null;
+ let deliveryGeneration=null,deliveryAvailable=false,deliveryView=null,recovery=null,restorePending=null,deliveryResult=null;
+ function resetDelivery(){
+  deliveryAvailable=false;deliveryResult=null;restorePending=null;recovery?.clear();
+ }
+ function deliveryScope(){
+  const selected=context?.selectedConversation;
+  if(!deliveryAvailable||deliveryGeneration===null||!session||!privateAllowed||document.hidden||userLocked||
+     pendingLock||!selectionReady||!historyConversation||selected?.conversationId!==historyConversation||
+     selected.assistantId!==$('assistant').value||selected.effectiveUserId!==session.principalId||
+     !context.endpoint?.endpointId||!personalSnapshot)return null;
+  return {principalId:session.principalId,sessionId:session.sessionId,effectiveUserId:session.principalId,
+   contextGeneration:deliveryGeneration,assistantId:selected.assistantId,conversationId:historyConversation,
+   endpointId:context.endpoint.endpointId,revision:context.revision,audience:textAudienceKey(personalSnapshot),epoch};
+ }
+ function renderRecovery(){
+  const panel=$('message-recovery'),state=deliveryView;
+  const shown=!!state&&recovery?.waiting()===true;
+  panel.hidden=!shown;
+  const note=$('message-recovery-note'),check=$('check-message'),retry=$('retry-message');
+  if(!shown){note.textContent='';retry.hidden=true;return;}
+  const hasDraft=!!$('text-input').value;
+  const label=state.checking?'Checking the previous message…':state.retry?
+   (hasDraft?'Keep your draft or clear it to retry the previous message.':'The previous message was not accepted.'):
+   state.status?.disposition==='pending'?'The previous message is still pending.':'The previous send is unconfirmed. Check again or start a new chat.';
+  if(note.textContent!==label)note.textContent=label;
+  check.disabled=state.checking||!!textState.busy||historyBusy||offline;
+  retry.hidden=!state.retry||hasDraft||!reviewedMessage();retry.disabled=check.disabled;
+ }
+ function restoreDelivery(){
+  if(!deliveryScope()||textState.busy||recovery.waiting())return;
+  const ticket=restorePending={};
+  void recovery.restore().finally(()=>{if(ticket===restorePending){restorePending=null;controls();}});
+ }
+
  const drafts=new Map();
  function draftKey(chat){const scope=draftScope();return scope&&JSON.stringify([scope,chat]);}
  function changeDraft(chat){
@@ -47,6 +82,7 @@ export function installApp(native) {
  const draftScope=()=>session&&context?.endpoint?.endpointId&&$('assistant').value
   ? JSON.stringify([savedIdentity,session.principalId,session.sessionId,context.endpoint.endpointId,$('assistant').value]) : null;
  function clearChatChoice(){
+  resetDelivery();
   selectedRead++;selectionReady=false;explicitDraft=false;rosterJob=null;
  }
  function rememberBackgroundDraft(){
@@ -65,7 +101,7 @@ export function installApp(native) {
   backgroundDraft=null;
  }
  let personalGeneration=0,personalSnapshot=null,userLocked=false,pendingLock=null,pendingLockBody=null,unresolvedElsewhere=false,personalAppConfirmed=false;
- const selections=new Map();let disabledAnimations={},physicsPreferences={},rememberedAssistant='',connectionGeneration=0,restoring=false,savedIdentity='',textGeneration=0,textState={},audienceGeneration=0,declaringAudience=0,audienceLeaseId=null,probeActive=false,probeGeneration=0,probeMode='media';
+ const selections=new Map();let disabledAnimations={},physicsPreferences={},loopPreferences={},rememberedAssistant='',connectionGeneration=0,restoring=false,savedIdentity='',textGeneration=0,textState={},audienceGeneration=0,declaringAudience=0,audienceLeaseId=null,probeActive=false,probeGeneration=0,probeMode='media';
 const settingsNavigation=createSettingsNavigation();
  let emailScopeKey=null;
  const email=mountEmailSignals({root:$('phone-email-signals'),
@@ -91,14 +127,24 @@ const settingsNavigation=createSettingsNavigation();
  const pane=(settings,account=false)=>{
   if(settings){viewport.suspend();log('settings_opened');}
   $(settings?'status-settings':'status-home').append($('status'));$('settings-pane').hidden=!settings;$('main-pane').hidden=settings;$('open-settings').hidden=settings;$('open-settings').setAttribute('aria-expanded',String(settings));if(settings){$('sign-in-options').open=account||!session;settingsNavigation.home();if(account||!session)settingsNavigation.account();healthSharing.refresh();}else{healthSharing.invalidate();$('open-settings').focus();}showHealthProgress();updateEmail();window.scrollTo({top:0,behavior:'instant'});};
- const saveSettings=()=>native.saveSettings({settings:JSON.stringify({assistantId:$('assistant').value,selections:Object.fromEntries(selections),disabledAnimations,physicsPreferences,forceServerTranscription:$('force-server-transcription').checked})}).then(value=>{log('settings_saved');return value;},error=>{log('settings_failed');throw error;});
- const loadSettings=raw=>{selections.clear();disabledAnimations={};physicsPreferences={};rememberedAssistant='';$('force-server-transcription').checked=false;try{const value=JSON.parse(raw??'{}');$('force-server-transcription').checked=value.forceServerTranscription===true;if(typeof value.assistantId==='string')rememberedAssistant=value.assistantId;for(const [id,item] of Object.entries(value.selections??{}).slice(0,100))if(typeof item?.id==='string'&&typeof item?.digest==='string')selections.set(id,{id:item.id,digest:item.digest});for(const [id,off] of Object.entries(value.disabledAnimations??{}).slice(0,200))if(off===true)disabledAnimations[id]=true;for(const [key,p] of Object.entries(value.physicsPreferences??{}).slice(0,100))if(p&&['hair','soft','collision'].every(k=>typeof p[k]==='boolean'))physicsPreferences[key]={hair:p.hair,soft:p.soft,collision:p.collision};}catch{/* Invalid old preferences use safe defaults. */}};
+ const saveSettings=()=>native.saveSettings({settings:JSON.stringify({assistantId:$('assistant').value,selections:Object.fromEntries(selections),disabledAnimations,physicsPreferences,loopPreferences,forceServerTranscription:$('force-server-transcription').checked})}).then(value=>{log('settings_saved');return value;},error=>{log('settings_failed');throw error;});
+ const loadSettings=raw=>{selections.clear();disabledAnimations={};physicsPreferences={};loopPreferences={};rememberedAssistant='';$('force-server-transcription').checked=false;try{const value=JSON.parse(raw??'{}');$('force-server-transcription').checked=value.forceServerTranscription===true;if(typeof value.assistantId==='string')rememberedAssistant=value.assistantId;for(const [id,item] of Object.entries(value.selections??{}).slice(0,100))if(typeof item?.id==='string'&&typeof item?.digest==='string')selections.set(id,{id:item.id,digest:item.digest});for(const [id,off] of Object.entries(value.disabledAnimations??{}).slice(0,200))if(off===true)disabledAnimations[id]=true;for(const [key,index] of Object.entries(value.loopPreferences??{}).slice(0,100))if(Number.isInteger(index)&&index>=0&&index<32)loopPreferences[key]=index;for(const [key,p] of Object.entries(value.physicsPreferences??{}).slice(0,100))if(p&&['hair','soft','collision'].every(k=>typeof p[k]==='boolean'))physicsPreferences[key]={hair:p.hair,soft:p.soft,collision:p.collision};}catch{/* Invalid old preferences use safe defaults. */}};
  const animations=item=>{
   $('animation-options').replaceChildren();$('animation-selector-controls').hidden=true;$('animation-selector').replaceChildren();
   if(item.manifest?.schemaVersion==='1.5.0'&&renderer?.current?.adapter){
-   const clips=adapterAnimationChoices(item);for(const clip of clips)$('animation-selector').add(new Option(clip.clipName,clip.sourceAnimationId));
-   $('animation-selector-controls').hidden=!clips.length;$('animation-status').textContent=clips.length?'Choose a supported animation or resume the automatic cycle.':'No selectable animations are available for this appearance.';controls();return;
-  }const clips=animationChoices(item);
+   const choices=adapterAnimationChoices(item),player=renderer.current.adapter;
+   const selector=$('animation-selector');
+   for(const loop of choices)selector.add(new Option(loop.label,loop.id));
+   const selected=choices[loopPreferences[physicsKey(item)]];
+   if(selected&&selected.id!==player.state.loopId)player.playLoop(selected.id);
+   selector.value=player.state.loopId??player.defaultLoopId;
+   $('animation-library-hint').hidden=true;
+   $('animation-selector-controls').hidden=!choices.length;
+   $('animation-status').textContent=choices.length?'Choose a loop and tap Play loop. Its parts repeat in order. Reduce Motion still applies.':'No selectable animations are available for this appearance.';
+   controls();return;
+  }
+  $('animation-library-hint').hidden=false;
+  const clips=animationChoices(item);
   const summary=()=>{$('animation-status').textContent=clips.length?`${clips.filter(x=>!disabledAnimations[animationKey(item,x.clip)]).length} of ${clips.length} animations enabled. Enabled animations play in a shuffled cycle.`:'This appearance has no bundled animations.';};summary();
   for(const {clip,label:name,group} of clips){const label=document.createElement('label');label.className='check';const input=document.createElement('input');input.type='checkbox';input.checked=!disabledAnimations[animationKey(item,clip)];input.onchange=run(async()=>{const key=animationKey(item,clip),before=disabledAnimations[key];if(input.checked)delete disabledAnimations[key];else disabledAnimations[key]=true;summary();try{await saveSettings();status('Animation preference saved on this phone.');}catch(error){if(before)disabledAnimations[key]=true;else delete disabledAnimations[key];input.checked=!before;summary();throw error;}});label.append(input,document.createTextNode(group?`${group} · ${name}`:name));$('animation-options').append(label);}
  };
@@ -169,6 +215,7 @@ const settingsNavigation=createSettingsNavigation();
  }
  function withdrawTyped(){
   if(!textTurn)return;
+  if(textTurn.delivery)recovery.clear();
   clearTypedTurn(true);textGeneration++;textState={};void native.cancelText().catch(()=>{});
  }
  const setContext=value=>{
@@ -211,15 +258,16 @@ const settingsNavigation=createSettingsNavigation();
   if(history?.isPending())$('history-status').textContent='The last change is unconfirmed. Open the chat selector to check it.';
   if(probeActive){$('input-status').textContent=probeMode==='conversation'?'Test mic (no capture)':'Off';$('input-light').dataset.state=probeMode==='conversation'?'ready':'off';$('output-status').textContent='Local audio test';$('output-light').dataset.state='playing';$('audio-detail').textContent='Local test follows the system audio route. Microphone samples are never read, saved or sent.';}
   $('text-input').disabled=active||starting||!!textState.busy||userLocked||document.hidden;
-  $('send-text').disabled=$('text-input').disabled||offline||!session||!privateAllowed||!selectionReady||
+  renderRecovery();
+  $('send-text').disabled=$('text-input').disabled||!!restorePending||!!recovery?.waiting()||offline||!session||!privateAllowed||!selectionReady||
    historyUnavailable||!$('assistant').value||!$('text-input').value.trim();
   $('new-chat').disabled=active||starting||!!textState.busy||historyUnavailable||userLocked||document.hidden;
-  $('composer-state').textContent=$('text-input').value.trim()&&$('send-text').disabled&&!textState.busy
+  $('composer-state').textContent=!deliveryView&&$('text-input').value.trim()&&$('send-text').disabled&&!textState.busy
    ? (offline||!privateAllowed?'Waiting for a private connection.':'Waiting for the chat to be ready.') : '';
   $('connection').querySelector('button').disabled=restoring;
   for(const id of ['physics-hair','physics-soft','physics-collision'])$(id).disabled=busy||!renderer?.current?.adapter||!privateAllowed;
   for(const id of ['animation-selector','animation-play','animation-auto'])$(id).disabled=busy||!renderer?.current?.adapter||!privateAllowed||!!nativeState.playing;
-  $('start').disabled=restoring||userLocked||!!pendingLock||document.hidden||!session||!$('assistant').value||active||starting||busy||historyUnavailable;
+  $('start').disabled=!!restorePending||!!recovery?.waiting()||restoring||userLocked||!!pendingLock||document.hidden||!session||!$('assistant').value||active||starting||busy||historyUnavailable;
   $('stop').disabled=!active&&!starting&&!foregroundBusy&&!probeActive;
   $('finish-speech').hidden=!nativeState.canFinishSpeech;$('finish-speech').disabled=!nativeState.canFinishSpeech;
   $('start').hidden=active||starting||foregroundBusy||probeActive;$('stop').hidden=!$('start').hidden;
@@ -299,7 +347,10 @@ const settingsNavigation=createSettingsNavigation();
   let generation=personalGeneration;
   const isCurrent=()=>generation===personalGeneration&&ownsRequest()&&!document.hidden;
   try{
-   await api('/api/auth/v1/user-context');if(!isCurrent())return null;
+   const subject=await api('/api/auth/v1/user-context');if(!isCurrent())return null;
+   const nextGeneration=mobileDeliveryGeneration(subject,session);
+   if(nextGeneration!==deliveryGeneration)resetDelivery();
+   deliveryGeneration=nextGeneration;
    // Reconcile exact old-session withdrawals before mutating endpoint bindings.
    const before=await native.pendingPersonalLock();if(!isCurrent())return null;
    if(before.state==='matching'||(before.state==='mismatch'&&!(unlock&&configure))){
@@ -496,7 +547,14 @@ const settingsNavigation=createSettingsNavigation();
   }finally{if(ticket===startGeneration)starting=false;}
  });
  $('finish-speech').onclick=run(async()=>{nativeState=await native.finishUtterance();status('Transcribing your speech…');});
- $('stop').onclick=run(async()=>{appearanceLoad?.abort();clearTypedTurn();startGeneration++;textGeneration++;textState={};starting=false;nativeState=await native.stop();chatsLoaded=false;status('Conversation stopped. Microphone and playback are off.');});
+ $('stop').onclick=run(async()=>{
+  const interrupted=textTurn?.delivery;
+  appearanceLoad?.abort();clearTypedTurn();startGeneration++;textGeneration++;textState={};starting=false;
+  // Stop the native task first. Cancellation cannot determine whether
+  // the host accepted this message. Keep only the status check available.
+  try{nativeState=await native.stop();chatsLoaded=false;status('Conversation stopped. Microphone and playback are off.');}
+  finally{interrupted?.uncertain();}
+ });
  const localProbe=mode=>run(async()=>{
   const ticket=++probeGeneration;startGeneration++;textGeneration++;starting=false;textState={};probeActive=true;probeMode=mode;controls();
   $('probe-status').textContent='Stopping the conversation for a local audio test…';
@@ -532,6 +590,8 @@ const settingsNavigation=createSettingsNavigation();
   return label+(chat.archived?' (archived)':'');
  };
  const showHistory=result=>{
+  if(historyConversation!==result.selected?.conversationId)resetDelivery();
+  deliveryAvailable=result.delivery===true;
   changeDraft(result.selected?.conversationId??null);
   historyCursor=result.cursor;historyConversation=result.selected?.conversationId??null;
   if(result.selected){
@@ -541,7 +601,8 @@ const settingsNavigation=createSettingsNavigation();
   }
   selectionReady=true;restoreDraftText();
   $('transcript').replaceChildren();for(const entry of result.entries)renderHistoryEntry(entry);
-  $('history-status').textContent='';controls();
+  $('history-status').textContent='';
+  renderUnsentPreview();presentDeliveryResult(result);restoreDelivery();controls();
  };
  async function recoverSelected(expected=null){
   // Saved history can omit content by design. A foreground check while
@@ -594,7 +655,7 @@ const settingsNavigation=createSettingsNavigation();
  function beginNewChat(focus=true){
   if(focus)backgroundDraft=null;
   if(history.isPending()||needsChatResolution||historyBusy)return;
-  changeDraft(null);withdrawTyped();selectedRead++;textGeneration++;explicitDraft=true;selectionReady=true;newChat=true;
+  resetDelivery();changeDraft(null);withdrawTyped();selectedRead++;textGeneration++;explicitDraft=true;selectionReady=true;newChat=true;
   historyCursor=null;historyConversation=null;$('history-list').value='';
   $('transcript').replaceChildren();$('history-status').textContent='';controls();
   if(focus)$('text-input').focus();
@@ -609,8 +670,26 @@ const settingsNavigation=createSettingsNavigation();
  $('history-list').onfocus=()=>{if((!chatsLoaded||history.isPending()||!privateAllowed)&&!historyBusy&&!nativeState.active&&!starting&&!textState.busy)void loadChats();};
  $('history-list').onchange=run(async()=>{withdrawTyped();textGeneration++;const id=$('history-list').value;if(!id){if(needsChatResolution||history.isPending())throw Error('Select a chat to resolve the previous change.');beginNewChat();return;}if(!privateAllowed)throw Error('Open the selector to restore a private session.');historyBusy=true;declaringAudience++;controls();try{const result=await history.select(id);explicitDraft=false;newChat=false;needsChatResolution=false;showHistory(result);}catch(error){$('history-status').textContent='Chat selection could not be confirmed. Open the selector to check it.';throw error;}finally{declaringAudience--;historyBusy=false;controls();}});
  $('history-older').onclick=run(async()=>{if(!historyCursor||!historyConversation||historyBusy)return;historyBusy=true;controls();try{const page=await history.older(historyConversation,historyCursor);historyCursor=page.cursor;$('transcript').replaceChildren();for(const entry of page.entries)renderHistoryEntry(entry);$('history-status').textContent='';}finally{historyBusy=false;controls();}});
- $('animation-play').onclick=run(async()=>{log('animation_selected');if(!renderer?.motionAction('clip',$('animation-selector').value))throw Error('Animation is unavailable while speech is playing.');$('animation-status').textContent='Selected animation playing.';});
- $('animation-auto').onclick=run(async()=>{log('animation_automatic');if(!renderer?.motionAction('cycle'))throw Error('Automatic animation is unavailable while speech is playing.');$('animation-status').textContent='Automatic animation resumed.';});
+ const selectLoop=useDefault=>run(async()=>{
+  const target=renderer,item=target?.currentItem,player=target?.current?.adapter,ticket=epoch;
+  if(!player||!item||!privateAllowed||document.hidden||appearanceLoad)return;
+  const selector=$('animation-selector'),key=physicsKey(item),saved=loopPreferences;
+  const id=useDefault?player.defaultLoopId:selector.value;
+  const index=player.loops.findIndex(loop=>loop.id===id);
+  if(index<0)throw Error('Choose an available animation loop.');
+  if(!target.motionAction('loop',id))throw Error('Animation is unavailable while speech is playing.');
+  log(useDefault?'animation_automatic':'animation_selected');
+  selector.value=id;saved[key]=index;
+  const current=()=>target===renderer&&ticket===epoch&&player===renderer.current?.adapter&&privateAllowed&&saved===loopPreferences;
+  try{
+   await saveSettings();
+   if(current())$('animation-status').textContent='Loop saved for this appearance on this phone.';
+  }catch{
+   if(current())$('animation-status').textContent='Loop selected for now. This phone could not save it.';
+  }
+ });
+ $('animation-play').onclick=selectLoop(false);
+ $('animation-auto').onclick=selectLoop(true);
  $('text-input').oninput=controls;
  function showChatSurface(target,messages,owner,assistantId,conversationId=historyConversation){
   return renderChatSurface(target,messages,(name,item,revision)=>{
@@ -618,13 +697,68 @@ const settingsNavigation=createSettingsNavigation();
    return run(()=>sendTextTurn({source:target,payload:chatAction(messages,name,item,revision)}))();
   },$('transcript'));
  }
+ // A foreground refresh can replace the timeline while a receipt is
+ // being checked. Only the current conversation can restore a preview.
+ function reviewedMessage(){
+  const original=recovery?.retry(),row=$('transcript').querySelector('[data-unsent-preview]');
+  return original&&row?.dataset.trace===original.requestId&&row.querySelector('p')?.textContent===original.userInput?original:null;
+ }
+ function renderUnsentPreview(){
+  $('transcript').querySelector('[data-unsent-preview]')?.remove();
+  const original=deliveryView?.retry&&recovery.retry();
+  if(!original)return;
+  message('user',original.userInput,original.requestId);
+  const row=$('transcript').lastElementChild;
+  if(row?.dataset.trace!==original.requestId)return;
+  row.dataset.unsentPreview='true';
+  row.querySelector('strong').textContent='You · not sent';
+ }
+ function presentDeliveryResult(view){
+  const pending=deliveryResult;
+  if(!pending)return;
+  deliveryResult=null;
+  if(pending.generation!==textGeneration||JSON.stringify(deliveryScope())!==pending.scope)return;
+  const {result}=pending;
+  if(result.disposition==='notAdmitted')status('The previous message was not accepted.');
+  else if(result.state==='completed'){
+   const entry=view.entries.find(row=>row.speaker==='assistant'&&row.turnId===result.turnId&&row.modality===result.modality);
+   textState={complete:true};
+   status(entry?.state==='completed'&&entry.content.state==='retained'?'Reply recovered from saved history.':'The reply completed. Saved text is unavailable.');
+  }else status('The previous reply was interrupted or failed.');
+ }
+ recovery=createMobileSubmissionRecovery({
+  api,read:deliveryScope,storage:()=>window.sessionStorage,
+  show:state=>{
+   deliveryView=state;renderUnsentPreview();controls();
+   if(state&&!state.checking&&textState.error)status('Review the previous message below.');
+  },
+  settled:result=>{
+   const scope=deliveryScope();
+   if(!scope||scope.conversationId!==result.conversationId)return;
+   // A simultaneous connection refresh can win the history read. Let
+   // the admitted rendering publish the outcome exactly once.
+   const pending=deliveryResult={result,scope:JSON.stringify(scope),generation:textGeneration};
+   void recoverSelected(scope.conversationId).then(()=>{
+    if(deliveryResult===pending&&pending.generation===textGeneration&&JSON.stringify(deliveryScope())===pending.scope)
+     status('Message status received. Reopen the chat to check saved history.');
+   });
+  }
+ });
+ $('check-message').onclick=run(()=>recovery.check());
+ $('retry-message').onclick=event=>{
+  if(!event.isTrusted||event.currentTarget.disabled||event.currentTarget.hidden||!deliveryScope())return;
+  const retry=reviewedMessage();
+  if(!retry||$('text-input').value)return;
+  return run(()=>sendTextTurn(null,retry))(event);
+ };
  $('text-chat').onsubmit=run(()=>sendTextTurn());
- async function sendTextTurn(action){
-  const source=action?.source,prompt=action?.payload.userInput??$('text-input').value;if(!prompt.trim()||textState.busy)return;
+ async function sendTextTurn(action,retry=null){
+  if(restorePending||recovery.waiting()&&!retry)return;
+  const source=action?.source,prompt=retry?.userInput??action?.payload.userInput??$('text-input').value;if(!prompt.trim()||textState.busy)return;
   if(!session||!$('assistant').value||offline||!selectionReady||!privateAllowed||historyBusy||nativeState.active||starting)throw Error('Stop listening and select an Assistant before sending text.');
-  const ticket=++textGeneration,trace=crypto.randomUUID(),assistantId=$('assistant').value,owner=session;
-  let payload;
-  textState={busy:true};controls();status('Checking the current conversation…');
+  const ticket=++textGeneration,trace=retry?.requestId??crypto.randomUUID(),assistantId=$('assistant').value,owner=session;
+  let payload,attempt;
+  deliveryResult=null;textState={busy:true};controls();status('Checking the current conversation…');
   try{const current=await activatePersonalSession(()=>ticket===textGeneration&&!!session&&!document.hidden);if(!current||ticket!==textGeneration||!privateAllowed||document.hidden)return;const bound=await ensureChat(()=>ticket===textGeneration&&session===owner&&!document.hidden);
    if(ticket!==textGeneration||!privateAllowed||document.hidden||session!==owner)return;
    setContext(bound);
@@ -632,13 +766,24 @@ const settingsNavigation=createSettingsNavigation();
    if(!selected||selected.conversationId!==historyConversation||selected.assistantId!==assistantId||selected.effectiveUserId!==owner.principalId)throw Error('Select your private chat before sending.');
    textTurn={generation:ticket,trace,owner,assistant:assistantId,chat:selected.conversationId,endpoint:bound.endpoint?.endpointId,revision:bound.revision,audience:textAudienceKey(personalSnapshot)};
    if(source&&!source.isConnected){clearTypedTurn(true);return;}
+   // Structured list buttons already reconcile through their exact
+   // operation. Ordinary messages use the advertised delivery companion.
+   const negotiated=!action&&deliveryScope();
+   if(retry&&(!negotiated||reviewedMessage()?.requestId!==trace||retry.conversationId!==selected.conversationId||
+     retry.assistantId!==assistantId||$('text-input').value))throw Error('The original message cannot be retried here.');
+   payload=retry??{assistantId,conversationId:selected.conversationId,userInput:prompt,trace,...action?.payload,
+    ...(negotiated?{requestId:trace,deliveryPin}:{})};
+   if(negotiated){
+    attempt=recovery.begin(payload);
+    textTurn.delivery=attempt;
+   }
    message('user',cardPrompt(action?.payload,prompt),trace);
    if(!action){$('text-input').value='';drafts.delete(draftKey(historyConversation));}
    status('Sending text to your Assistant…');refreshDisplay();
-   payload={assistantId,conversationId:selected.conversationId,userInput:prompt,trace,...action?.payload};
    const result=await native.sendText(payload);
    if(!sameTurn(textTurn)||textTurn.trace!==trace)return;
    if(result.trace!==trace||(textTurn.interaction&&textTurn.interaction!==result.interactionTraceId)||typeof result.text!=='string')throw Error('The text response did not match this message.');
+   attempt?.complete();
    const row=presentTypedReply($('transcript'),trace,result.text,'completed');textTurn=null;
    if(result.surface&&row){
     const shown=showListReply(row,result.text,result.listPresentation,target=>showChatSurface(target,result.surface,owner,assistantId));
@@ -649,6 +794,7 @@ const settingsNavigation=createSettingsNavigation();
    // Only the native client's recognized pre-inference rejection is safe to
    // return to the draft. Unknown failures may already have been admitted.
    if(error.code==='list_scope_unavailable'&&sameTurn(textTurn)){
+    attempt?.complete();
     clearTypedTurn(true);
     for(const card of $('transcript').querySelectorAll('.list-surface'))card.remove();
     if(!action&&!$('text-input').value){$('text-input').value=prompt;drafts.set(draftKey(historyConversation),prompt);}
@@ -670,6 +816,11 @@ const settingsNavigation=createSettingsNavigation();
     if(!sameTurn(original))return;
     if(source.isConnected)source.textContent='Open the saved list to check the result.';
    }
+   if(attempt&&sameTurn(textTurn)&&!['runtime_context_changed','text_scope_changed','list_items_not_saved'].includes(error.code)){
+    clearTypedTurn(true);textState={error:true};
+    attempt.uncertain();return;
+   }
+   if(attempt){if(error.code==='text_scope_changed')recovery.clear();else attempt.complete();}
    if(!action&&error.code==='runtime_context_changed'&&session===owner&&privateAllowed&&!document.hidden&&$('assistant').value===assistantId&&!$('text-input').value){
     $('text-input').value=prompt;
     [...$('transcript').children].find(entry=>entry.dataset.role==='user'&&entry.dataset.trace===trace)?.remove();

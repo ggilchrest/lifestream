@@ -189,7 +189,14 @@ export function loadVisualAppearanceMigrations(existing:readonly Migration[]):Mi
 
 /** Check the optional tail before handing the original bytes back to an
  * existing cohort verifier. Unselected or changed inventory still fails. */
-export function beforeVisualAppearance<T extends {id:unknown;name:unknown;digest:unknown}>(actual:T[],selected:boolean,objectAssistance=false):T[]{
+export function beforeVisualAppearance<T extends {id:unknown;name:unknown;digest:unknown}>(actual:T[],selected:boolean,objectAssistance=false,experienceHistory=false):T[]{
+  if(experienceHistory&&actual.some(r=>r.id===103)){
+    const known=loadExperienceHistoryMigrations(loadCoreMigrations()).at(-1)!;
+    const last=actual.at(-1);
+    if(!last||last.id!==known.id||last.name!==known.name||last.digest!==known.digest||actual.filter(r=>r.id===known.id).length!==1)
+      throw Error('experience_history_inventory');
+    actual=actual.slice(0,-1);
+  }
   if(objectAssistance&&actual.some(r=>r.id===102)){
     const known=loadObjectAssistanceMigrations(loadCoreMigrations()).at(-1)!;
     const last=actual.at(-1);
@@ -219,4 +226,20 @@ export function loadObjectAssistanceMigrations(existing:readonly Migration[]):Mi
    throw Error('object_assistance_predecessor');
  }
  return [...existing.filter(m=>m.id!==row.id),row];
+}
+
+/** Only an explicitly selected history plan appends the two derived indexes. */
+export function loadExperienceHistoryMigrations(existing:readonly Migration[]):Migration[]{
+  const sql=readFileSync(join(migrationDirectory,'0103_experience_history_indexes.sql'),'utf8');
+  const row={id:103,name:'experience_history_indexes',sql,digest:migrationDigest(sql)};
+  if(existing.some((m,i)=>m.id>row.id||i>0&&existing[i-1]!.id>=m.id||
+     m.id===row.id&&(m.sql!==row.sql||m.name!==row.name||m.digest!==row.digest)))
+    throw Error('experience_history_inventory');
+  const byId=new Map(existing.map(m=>[m.id,m]));
+  for(const required of loadCoreMigrations()){
+    const prior=byId.get(required.id);
+    if(!prior||prior.name!==required.name||prior.digest!==required.digest||prior.sql!==required.sql)
+      throw Error('experience_history_predecessor');
+  }
+  return [...existing.filter(m=>m.id!==row.id),row];
 }

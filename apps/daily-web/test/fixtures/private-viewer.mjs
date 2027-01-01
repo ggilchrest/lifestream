@@ -5,6 +5,28 @@ async function message(page,text){
  await page.locator('#room-send:enabled').click();
  await page.locator('#room-saved-timeline').getByText('Fixture response: '+text,{exact:true}).waitFor({timeout:20000});
 }
+// Cold host startup and opening a second window can overlap a new
+// account check. Wait before arming network observers. Never unlock,
+// choose another chat or repeat a request on behalf of the fixture.
+export async function preparePrivateViewer(page,{context,conversationId}){
+ await page.bringToFront();
+ const admission=await page.waitForFunction(expected=>{
+  const controller=window.lifestreamUserContext,state=controller?.readScopeState();
+  if(document.hidden||!document.hasFocus()||state?.phase!=='ready'||state.busy||
+     document.documentElement.dataset.audienceProtected!=='false'||
+     !document.querySelector('#fullscreen-activity:enabled'))return false;
+  const current=controller.read()?.context;
+  const selected=window.lifestreamShell?.history?.readSelection();
+  if(!current||!selected)return false;
+  const keys=['actorId','effectiveUserId','authenticatedSessionId','generation','authorityRevision'];
+  return keys.every(key=>current[key]===expected.context[key])&&
+   selected.conversationId===expected.conversationId?'ready':'changed';
+ },{context,conversationId});
+ try{
+  assert.equal(await admission.jsonValue(),'ready','Viewer requires its original conversation and account');
+ }finally{await admission.dispose();}
+}
+
 const active=new WeakMap();
 async function mount(page,assistantId,type){
  const client=page.waitForResponse(r=>r.url().endsWith('/api/runtime/v1/desktop-clients')&&r.request().method()==='POST');

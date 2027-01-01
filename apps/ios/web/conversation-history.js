@@ -1,8 +1,35 @@
+import {createSubmissionRecovery,deliveryPin,readDeliveryResult} from '../../daily-web/owners/conversation-delivery.js';
 import {readReactionViews,validReactionView} from '../../daily-web/owners/message-reactions.js';
 import {admitUnifiedDesktopProducer,unifiedDesktopConsumerPins} from '../../daily-web/owners/unified-desktop-contracts.js';
 const pin=unifiedDesktopConsumerPins['conversation-history'];
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x);
 const stale=()=>Error('Conversation or privacy state changed.');
+
+// A valid history response can advertise the delivery companion. Both
+// contracts and the current signed-in subject must match before using it.
+export function mobileDeliveryGeneration(value,session){
+ const c=value?.context;
+ if(!session||!admitUnifiedDesktopProducer('effective-subject',value?.producerPin)||
+    value.impersonating!==false||!uuid(session.principalId)||!uuid(session.sessionId)||
+    c?.actorId!==session.principalId||c.effectiveUserId!==session.principalId||
+    c.authenticatedSessionId!==session.sessionId||!Number.isSafeInteger(c.generation)||c.generation<0)return null;
+ return c.generation;
+}
+
+export function createMobileSubmissionRecovery({read,api,show,settled,storage}){
+ // The shared owner persists only a scoped request reference. It never
+ // resubmits during restore or a status check.
+ const send=async(operation,payload)=>{
+  const scope=read();
+  if(!scope||!['lookupSubmission','unsettledSubmissions'].includes(operation))throw stale();
+  const args={...payload,conversationId:scope.conversationId};
+  const value=await api('/api/runtime/v1/conversations',{producerPin:deliveryPin,request:{
+   schemaVersion:'1.0.0',operationId:crypto.randomUUID(),operation,payload:args}});
+  if(JSON.stringify(read())!==JSON.stringify(scope))throw stale();
+  return readDeliveryResult(value,scope,operation,args);
+ };
+ return createSubmissionRecovery({read,send,show,settled,storage});
+}
 
 // All authority and retention decisions belong to the server. This owner holds
 // only bounded, foreground presentation state; it never retries an unknown write.
@@ -13,7 +40,10 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
  const valid=t=>t.generation===generation&&current(t.value);
  const check=t=>{if(!valid(t))throw stale();};
  const envelope=(operation,payload,write=false)=>({producerPin:pin,request:{schemaVersion:'1.0.0',operation,operationId:id(),...(write?{idempotencyKey:id()}:{}),payload}});
- const call=async(body,t)=>{const response=await api('/api/runtime/v1/conversations',body);check(t);if(!admitUnifiedDesktopProducer('conversation-history',response?.producerPin))throw Error('Conversation history is incompatible.');if(response.error)throw Error('Conversation history is unavailable.');return response.result;};
+ const call=async(body,t)=>{const response=await api('/api/runtime/v1/conversations',body);check(t);if(!admitUnifiedDesktopProducer('conversation-history',response?.producerPin))throw Error('Conversation history is incompatible.');if(response.error)throw Error('Conversation history is unavailable.');
+  if(body.request.operation==='page')t.delivery=admitUnifiedDesktopProducer('conversation-delivery',response.deliveryPin);
+  return response.result;
+ };
  const summary=(v,t)=>v&&uuid(v.conversationId)&&v.assistantId===t.value.assistantId&&v.effectiveUserId===t.value.principalId&&typeof v.title==='string'&&v.title.length<=160;
  async function timeline(conversationId,cursor,t){
   const page=await call(envelope('page',{conversationId,direction:'older',pageSize:50,...(cursor?{cursor}:{})}),t);
@@ -34,7 +64,7 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
    if(Array.isArray(reply?.surfaces)&&reply.surfaces.length<=turnIds.length&&new Set(reply.surfaces.map(row=>row.turnId)).size===reply.surfaces.length&&reply.surfaces.every(row=>turnIds.includes(row.turnId)&&Array.isArray(row.messages)&&row.messages.length<=4)&&JSON.stringify(reply).length<=512*1024){const surfaces=new Map(reply.surfaces.map(row=>[row.turnId,row]));entries=entries.map(entry=>entry.speaker==='assistant'&&surfaces.has(entry.turnId)?{...entry,listSurface:surfaces.get(entry.turnId).messages,listPresentation:surfaces.get(entry.turnId).listPresentation}:entry);}
   }catch{check(t);/* Older server or unavailable surface: retain the admitted text only. */}}
   try{const views=await readReactionViews(entries,async request=>{const response=await api('/api/runtime/v1/conversations/reactions',{schemaVersion:'1.0.0',producerPin:pin,conversationId,...request});check(t);if(!admitUnifiedDesktopProducer('conversation-history',response?.producerPin))throw Error('Invalid reaction producer.');return response;});entries=entries.map(row=>({...row,reaction:views.get(row.entryId)??null}));}catch{check(t);}
-  return {entries,cursor:next};
+  return {entries,cursor:next,...(t.delivery?{delivery:true}:{})};
  }
  // The server owns retention and the selected chat. This operation reads only:
  // no create/select, inference request or optimistic history append.
@@ -82,7 +112,7 @@ export function createMobileHistory({api,owner,current,afterSelect=async()=>{},i
    else if(pending.definitiveResponse){reconciliation='not_selected';pending=null;}
    else reconciliation='pending';
   }
-  return {session,list:conversations,selected,entries:page.entries,cursor:page.cursor,reconciliation,reconciledConversationId};
+  return {session,list:conversations,selected,...page,reconciliation,reconciledConversationId};
  }
  async function select(conversationId){
   if(pending)throw Error('Reopen conversations to confirm the previous change.');const t=ticket();if(!uuid(conversationId))throw Error('Choose a conversation.');

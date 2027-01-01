@@ -74,6 +74,60 @@ pnpm test:daily > "$OUT/daily.log" 2>&1
 node scripts/qualify-unified-desktop.mjs settings "$OUT/daily.log"
 ```
 
+### Check a real fullscreen window
+
+A headless browser can decline a fullscreen request even when it reports
+fullscreen support. For a separate windowed run, keep the same browser,
+test accounts and pinned local Desktop image. Set
+`DESKTOP_FULLSCREEN_WINDOW=1` for the three fullscreen journeys. Other
+tests keep their usual launch mode. The setting opens a temporary browser
+window and leaves the browser's permissions unchanged. Run one journey at
+a time so that the window receiving the click can keep focus.
+
+```sh
+DESKTOP_FULLSCREEN_WINDOW=1 node --experimental-transform-types \
+  --experimental-vm-modules --test --test-concurrency=1 \
+  --test-name-pattern='real native viewer over|real fullscreen keeps|administrator uses the account|denied fullscreen keeps' \
+  apps/daily-web/test/desktop-activity-browser.test.mjs \
+  apps/daily-web/test/desktop-session-browser.test.mjs
+```
+
+Require all four tests to run. The three native paths must enter real
+fullscreen. The refusal case deliberately denies the request on the test
+page. Both identities must remain visible. Escape must restore the layout,
+and **Return to my account** must work at 320 CSS pixels. Record each run
+separately, including any denial, timeout or missing prerequisite.
+
+### Check queued speech
+
+Exercise a queued microphone burst alongside desktop control. The server
+must service pending input between consecutive frames, including when the
+recognizer can read every frame immediately. Verify both ordinary and
+ordered capture. In the cancellation case the recognizer must stop before
+the next frame, without generating a reply. In the uninterrupted case
+every frame and the final partial sample count must arrive once, in order.
+
+```sh
+node --experimental-transform-types --test --test-concurrency=1 \
+  apps/server/test/canonical-audio-history-http.test.mjs \
+  apps/server/test/audio-long-utterance.test.mjs
+```
+
+For the phone tests, hold a synthetic speech packet at the provider.
+Change access before any packet arrives, then repeat after exactly one
+packet arrives. Release the held packet even after cancellation. Neither
+run may emit that packet or claim completion. A text update alone cannot
+tell whether an earlier audio packet is already on the wire.
+With permission unchanged the same held packet and continuation must arrive.
+
+```sh
+node --experimental-transform-types --test --test-concurrency=2 \
+  apps/server/test/personal-phone-{authenticated-session,composition}.test.mjs
+```
+
+Run the [sustained workload](desktop-performance.md) separately to measure
+audio gaps and synchronization under load.
+
 For a change to sign-in or control, also verify the active role journal.
 A valid change of whitespace must still pass. A different authority revision,
 a missing decision or a mismatch in any recorded approval must refuse the
@@ -116,6 +170,11 @@ does not establish Safari behavior. Keep every unavailable combination open.
 | Step | What the reviewer should observe |
 | --- | --- |
 | Start with the keyboard and VoiceOver on the Mac or a Windows screen reader. Sign in, send a message, search and reopen the result. | Each control has a name. The selected chat and the appropriate reply can be located without a pointer. Focus returns to the selected result. |
+| Press Enter to send the first message in a fresh chat. Type a second note and use Shift+Enter for another line. Repeat while moving to Search as the chat opens. | The typing field is ready for a second note without clicking. Shift+Enter inserts a line break. If you moved to Search, focus stays there. |
+| Open Search with the pointer. Close it with Escape, the Close button and a click outside. Repeat after narrowing or widening the window while the dialog is open. | Focus returns to Search if it is visible or the button that opens navigation on a narrow screen. Choosing a search result instead puts focus on the saved message. |
+| Leave an unsent note in a saved chat. Interrupt the test connection until automatic retries end. Restore the service and choose Reconnect. | During the outage, messages and the draft are hidden and the controls are disabled. Reconnect checks access. Only a verified return to the same chat restores the draft. The note stays unsent. A manual privacy lock still applies. |
+| Send a message, wait for the reply and reconnect with an empty message box. Type a second message. | The same chat reopens, the input works and each exchange appears once. |
+| Type a note in chat A, choose New chat and Keep draft in this session. Send a message in chat B. Return to A. Repeat with a connection interruption in B. | B stays empty after its reply. A shows its own unsent note. No saved message contains the note. |
 | Switch accounts as an authorized administrator. Change activity and request control. Enter fullscreen, then release and return to the original account. Repeat after denying fullscreen. | Both identities remain available. The current controller, waiting state and failure are announced. Escape and the visible return action work. The original account has its own chat and no previous frame or draft. |
 | Withdraw the acting role with a second test sign-in. Protect the screen during search and repeat with a held key. | The stale result and frame disappear from the screen and accessibility tree. No keyboard or pointer effect reaches the host after release. A fresh grant is required. |
 | Check 200% text, 400% browser zoom, keyboard composition, mixed writing directions, reduced motion, forced colors and all three theme choices. | No focus trap. Composition does not send a partial draft. Denied graphics and sound leave usable text, an honest explanation and a visible next action. |
